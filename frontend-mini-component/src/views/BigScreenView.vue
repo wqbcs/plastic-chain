@@ -1,0 +1,267 @@
+<template>
+  <div class="bigscreen">
+    <!-- 封榜遮罩 -->
+    <div v-if="frozen" class="freeze-banner">
+      <el-icon><Snowflake /></el-icon>
+      <span>封榜中 · {{ freezeLabel }}</span>
+      <span v-if="freezeCountdown > 0" class="countdown">距封榜 {{ freezeCountdown }}s</span>
+    </div>
+
+    <header class="bs-header">
+      <div class="bs-title">{{ freezeLabel || '塑链循环再生 · 实时排行大屏' }}</div>
+      <div class="bs-sub">
+        参与人数 {{ participants }} · 累计减排 {{ totalCarbonKg }} kg
+        <span class="live-dot" :class="{ off: !connected }" />
+        {{ connected ? '实时' : '重连中' }}
+      </div>
+    </header>
+
+    <main class="bs-body">
+      <section class="bs-teams">
+        <div class="panel-title">团队榜 TOP 10</div>
+        <div ref="teamChart" class="chart"></div>
+      </section>
+      <section class="bs-personal">
+        <div class="panel-title">个人榜 TOP 20</div>
+        <el-table :data="personal" size="small" height="560" stripe>
+          <el-table-column type="index" label="名次" width="60" />
+          <el-table-column prop="nickname" label="用户" />
+          <el-table-column label="积分/碳(kg)">
+            <template #default="{ row }">{{ formatScore(row.score) }}</template>
+          </el-table-column>
+          <el-table-column label="段位" width="70">
+            <template #default="{ row }">
+              <el-tag :type="tierTag(row.tier)" size="small">{{ row.tier }}</el-tag>
+            </template>
+          </el-table-column>
+        </el-table>
+      </section>
+    </main>
+  </div>
+</template>
+
+<script setup>
+import { ref, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import * as echarts from 'echarts'
+import http from '@/api/index'
+
+const teamChart = ref(null)
+const teams = ref([])
+const personal = ref([])
+const participants = ref(0)
+const totalCarbonKg = ref(0)
+const frozen = ref(false)
+const freezeLabel = ref('')
+const freezeCountdown = ref(0)
+const connected = ref(false)
+
+let chart = null
+let socket = null
+let reconnectTimer = null
+
+function apiBase() {
+  return (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/v1').replace(
+    /\/api\/v1$/,
+    ''
+  )
+}
+
+/** 首帧：HTTP 快照（断线/冷启动立即有数据） */
+async function fetchSnapshot() {
+  try {
+    const res = await http.get('/admin/bigscreen/snapshot', {
+      params: { scope: 'all', metric: 'carbon', limit: 10 },
+    })
+    applySnapshot(res)
+  } catch (e) {
+    /* 静默：WS 会补 */
+  }
+}
+
+function applySnapshot(snap) {
+  if (!snap) return
+  teams.value = snap.teams || []
+  personal.value = snap.personal || []
+  participants.value = snap.participants || 0
+  totalCarbonKg.value = Number(snap.total_carbon_kg || 0).toFixed(1)
+  frozen.value = Boolean(snap.frozen)
+  freezeLabel.value = snap.freeze_label || ''
+  freezeCountdown.value = Number(snap.freeze_countdown_sec) || 0
+  renderTeamChart()
+}
+
+function renderTeamChart() {
+  if (!chart) return
+  const names = teams.value.map((t) => t.team_name)
+  const scores = teams.value.map((t) => t.score)
+  const colors = teams.value.map((t) => tierColor(t.tier))
+  chart.setOption({
+    grid: { left: 90, right: 40, top: 20, bottom: 30 },
+    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+    xAxis: { type: 'value', name: 'kg' },
+    yAxis: {
+      type: 'category',
+      data: names.slice().reverse(),
+      axisLabel: { color: '#fff' },
+    },
+    series: [
+      {
+        type: 'bar',
+        data: scores.slice().reverse().map((v, i) => ({
+          value: v,
+          itemStyle: { color: colors[scores.length - 1 - i] },
+        })),
+        label: { show: true, position: 'right', color: '#fff' },
+        barWidth: '55%',
+      },
+    ],
+  })
+}
+
+function tierColor(tier) {
+  return { S: '#f7ba2a', A: '#67c23a', B: '#409eff', C: '#909399', D: '#c0c4cc' }[tier] || '#409eff'
+}
+function tierTag(tier) {
+  return { S: 'warning', A: 'success', B: '', C: 'info', D: 'info' }[tier] || ''
+}
+function formatScore(v) {
+  return Number(v || 0).toFixed(1)
+}
+
+/** WebSocket 实时流（board:live 房间，每 3s 推送） */
+function connectSocket() {
+  const url = `${apiBase()}/ws/leaderboard?scope=all&metric=carbon`
+  try {
+    socket = new WebSocket(url)
+  } catch (e) {
+    scheduleReconnect()
+    return
+  }
+  socket.onopen = () => {
+    connected.value = true
+  }
+  socket.onmessage = (ev) => {
+    let snap = ev.data
+    if (typeof snap === 'string') {
+      try {
+        snap = JSON.parse(snap)
+      } catch (e) {
+        return
+      }
+    }
+    applySnapshot(snap)
+  }
+  socket.onclose = () => {
+    connected.value = false
+    scheduleReconnect()
+  }
+  socket.onerror = () => {
+    connected.value = false
+  }
+}
+
+function scheduleReconnect() {
+  if (reconnectTimer) return
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null
+    connectSocket()
+  }, 3000)
+}
+
+onMounted(async () => {
+  await nextTick()
+  if (teamChart.value) {
+    chart = echarts.init(teamChart.value)
+  }
+  await fetchSnapshot()
+  connectSocket()
+})
+
+onBeforeUnmount(() => {
+  if (chart) chart.dispose()
+  if (socket) socket.close()
+  if (reconnectTimer) clearTimeout(reconnectTimer)
+})
+</script>
+
+<style scoped>
+.bigscreen {
+  background: #0b1a2b;
+  color: #fff;
+  min-height: 100vh;
+  padding: 16px 24px;
+}
+.freeze-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  background: linear-gradient(90deg, #c0392b, #e74c3c);
+  color: #fff;
+  padding: 8px 16px;
+  font-size: 16px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  z-index: 10;
+}
+.countdown {
+  margin-left: auto;
+  font-size: 13px;
+  opacity: 0.9;
+}
+.bs-header {
+  text-align: center;
+  padding: 12px 0 20px;
+}
+.bs-title {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+.bs-sub {
+  margin-top: 8px;
+  font-size: 14px;
+  color: #9fb3c8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #67c23a;
+  display: inline-block;
+}
+.live-dot.off {
+  background: #e6a23c;
+}
+.bs-body {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 24px;
+}
+.panel-title {
+  font-size: 18px;
+  font-weight: 700;
+  margin-bottom: 12px;
+  color: #cfe3ff;
+}
+.chart {
+  height: 560px;
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 12px;
+}
+.bs-personal :deep(.el-table) {
+  background: transparent;
+}
+.bs-personal :deep(.el-table tr),
+.bs-personal :deep(.el-table th.el-table__cell),
+.bs-personal :deep(.el-table td.el-table__cell) {
+  background: rgba(255, 255, 255, 0.04);
+  color: #e6f0fa;
+}
+</style>

@@ -1,0 +1,557 @@
+package handler
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/assert"
+
+	"github.com/plastic-chain/backend/internal/model"
+	"github.com/plastic-chain/backend/internal/service"
+	"github.com/plastic-chain/backend/pkg/errcode"
+)
+
+type mockRecyclingService struct {
+	recognizeFunc       func(userID uint64, imageBase64 string) (string, float64, error)
+	submitOrderFunc     func(userID uint64, req model.RecyclingOrderCreateRequest) (*model.RecyclingOrder, error)
+	getDispatchFunc     func(orderID uint64) (*model.DispatchTask, []service.CandidatePoint, error)
+	listOrdersFunc      func(userID uint64, page, pageSize int) ([]*model.RecyclingOrder, int64, error)
+	getCarbonAccountFunc func(userID uint64) (*model.CarbonAccount, error)
+	submitReturnFunc    func(userID uint64, orderID uint64) error
+	verifyOrderFunc     func(code string, verifierID uint64) (*service.VerifyResult, error)
+	rejectOrderFunc     func(code, reason string) error
+	incrementStockFunc  func(pointID uint64, weightKg float64) error
+	reportIssueFunc     func(pointID, adminID uint64, desc string) error
+	countPendingFunc    func() (int64, error)
+	listByStatusFunc    func(status string, page, pageSize int) ([]model.RecyclingOrder, int64, error)
+	previewOrderFunc    func(materialType string, inputKg float64) (float64, float64, float64, string, string, string, string, []string)
+	getOrderByCodeFunc  func(code string) (*model.RecyclingOrder, error)
+}
+
+func (m *mockRecyclingService) Recognize(userID uint64, imageBase64 string) (string, float64, error) {
+	if m.recognizeFunc != nil {
+		return m.recognizeFunc(userID, imageBase64)
+	}
+	return "PET", 0.95, nil
+}
+
+func (m *mockRecyclingService) SubmitOrder(userID uint64, req model.RecyclingOrderCreateRequest) (*model.RecyclingOrder, error) {
+	if m.submitOrderFunc != nil {
+		return m.submitOrderFunc(userID, req)
+	}
+	return &model.RecyclingOrder{ID: 1, Status: "PENDING"}, nil
+}
+
+func (m *mockRecyclingService) GetDispatchResult(orderID uint64) (*model.DispatchTask, []service.CandidatePoint, error) {
+	if m.getDispatchFunc != nil {
+		return m.getDispatchFunc(orderID)
+	}
+	return nil, nil, nil
+}
+
+func (m *mockRecyclingService) GetUserOrders(userID uint64, page, pageSize int) ([]*model.RecyclingOrder, int64, error) {
+	if m.listOrdersFunc != nil {
+		return m.listOrdersFunc(userID, page, pageSize)
+	}
+	return []*model.RecyclingOrder{}, 0, nil
+}
+
+func (m *mockRecyclingService) GetCarbonAccount(userID uint64) (*model.CarbonAccount, error) {
+	if m.getCarbonAccountFunc != nil {
+		return m.getCarbonAccountFunc(userID)
+	}
+	return &model.CarbonAccount{TotalCarbonReductionKg: 0}, nil
+}
+
+func (m *mockRecyclingService) SubmitReturn(userID uint64, orderID uint64) error {
+	if m.submitReturnFunc != nil {
+		return m.submitReturnFunc(userID, orderID)
+	}
+	return nil
+}
+
+func (m *mockRecyclingService) VerifyOrder(code string, verifierID uint64) (*service.VerifyResult, error) {
+	if m.verifyOrderFunc != nil {
+		return m.verifyOrderFunc(code, verifierID)
+	}
+	return &service.VerifyResult{Order: &model.RecyclingOrder{Status: "VERIFIED"}, PointsAwarded: 10}, nil
+}
+
+func (m *mockRecyclingService) RejectOrder(code, reason string) error {
+	if m.rejectOrderFunc != nil {
+		return m.rejectOrderFunc(code, reason)
+	}
+	return nil
+}
+
+func (m *mockRecyclingService) IncrementStockKg(pointID uint64, weightKg float64) error {
+	if m.incrementStockFunc != nil {
+		return m.incrementStockFunc(pointID, weightKg)
+	}
+	return nil
+}
+
+func (m *mockRecyclingService) ReportIssue(pointID, adminID uint64, desc string) error {
+	if m.reportIssueFunc != nil {
+		return m.reportIssueFunc(pointID, adminID, desc)
+	}
+	return nil
+}
+
+func (m *mockRecyclingService) CountPending() (int64, error) {
+	if m.countPendingFunc != nil {
+		return m.countPendingFunc()
+	}
+	return 0, nil
+}
+
+func (m *mockRecyclingService) ListByStatus(status string, page, pageSize int) ([]model.RecyclingOrder, int64, error) {
+	if m.listByStatusFunc != nil {
+		return m.listByStatusFunc(status, page, pageSize)
+	}
+	return []model.RecyclingOrder{}, 0, nil
+}
+
+func (m *mockRecyclingService) PreviewOrder(materialType string, inputKg float64) (float64, float64, float64, string, string, string, string, []string) {
+	if m.previewOrderFunc != nil {
+		return m.previewOrderFunc(materialType, inputKg)
+	}
+	return 10, 5.0, 0.5, "kg", "v1", "1kg -> 0.5kg carbon", "standard", []string{}
+}
+
+func (m *mockRecyclingService) GetOrderByCode(code string) (*model.RecyclingOrder, error) {
+	if m.getOrderByCodeFunc != nil {
+		return m.getOrderByCodeFunc(code)
+	}
+	return nil, errcode.ErrNotFound
+}
+
+func TestRecyclingHandler_Recognize(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	body := `{"image_base64":"data:image/png;base64,abc123"}`
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/recycling/recognize", strings.NewReader(body))
+	c.Set("user_id", uint64(1))
+
+	svc.Recognize(c)
+	assert.Equal(t, http.StatusOK, w.Code)
+}
+
+func TestRecyclingHandler_Recognize_MissingImage(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/recycling/recognize", nil)
+	c.Set("user_id", uint64(1))
+
+	svc.Recognize(c)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+func TestRecyclingHandler_UploadImage(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/recycling/upload", nil)
+
+	svc.UploadImage(c)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+func TestRecyclingHandler_SubmitOrder(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	body := `{"material_type":"PET","est_weight_kg":1.5}`
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/recycling-orders", strings.NewReader(body))
+	c.Set("user_id", uint64(1))
+
+	svc.SubmitOrder(c)
+	assert.Equal(t, http.StatusCreated, w.Code)
+}
+
+func TestRecyclingHandler_SubmitOrder_BadRequest(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/recycling-orders", nil)
+	c.Set("user_id", uint64(1))
+
+	svc.SubmitOrder(c)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+func TestRecyclingHandler_ListOrders(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/recycling-orders?page=1&page_size=10", nil)
+	c.Set("user_id", uint64(1))
+
+	svc.ListOrders(c)
+	assert.Equal(t, http.StatusOK, w.Code)
+}
+
+func TestRecyclingHandler_GetCarbonAccount(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/recycling/carbon-account", nil)
+	c.Set("user_id", uint64(1))
+
+	svc.GetCarbonAccount(c)
+	assert.Equal(t, http.StatusOK, w.Code)
+}
+
+func TestRecyclingHandler_SubmitReturn(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	body := `{"order_id":123}`
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/recycling-orders/return", strings.NewReader(body))
+	c.Set("user_id", uint64(1))
+
+	svc.SubmitReturn(c)
+	assert.Equal(t, http.StatusOK, w.Code)
+}
+
+func TestRecyclingHandler_SubmitReturn_MissingOrderID(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/recycling-orders/return", nil)
+	c.Set("user_id", uint64(1))
+
+	svc.SubmitReturn(c)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+func TestRecyclingHandler_VerifyDelivery(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	body := `{"verification_code":"ABC123"}`
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/m/verify-delivery", strings.NewReader(body))
+	c.Set("m_admin_id", uint64(999))
+
+	svc.VerifyDelivery(c)
+	assert.Equal(t, http.StatusOK, w.Code)
+}
+
+func TestRecyclingHandler_VerifyDelivery_BadRequest(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/m/verify-delivery", nil)
+
+	svc.VerifyDelivery(c)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+func TestRecyclingHandler_VerifyDelivery_CodeInvalid(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{
+		verifyOrderFunc: func(code string, verifierID uint64) (*service.VerifyResult, error) {
+			return nil, errcode.ErrVerifyCodeInvalid
+		},
+	})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	body := `{"verification_code":"INVALID"}`
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/m/verify-delivery", strings.NewReader(body))
+	c.Set("m_admin_id", uint64(999))
+
+	svc.VerifyDelivery(c)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+func TestRecyclingHandler_VerifyDelivery_AlreadyVerified(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{
+		verifyOrderFunc: func(code string, verifierID uint64) (*service.VerifyResult, error) {
+			return nil, errcode.ErrOrderAlreadyVerified
+		},
+	})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	body := `{"verification_code":"USED"}`
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/m/verify-delivery", strings.NewReader(body))
+	c.Set("m_admin_id", uint64(999))
+
+	svc.VerifyDelivery(c)
+	assert.Equal(t, http.StatusConflict, w.Code)
+}
+
+func TestRecyclingHandler_RejectOrder(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	body := `{"verification_code":"ABC123","reason":"Bad quality"}`
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/m/reject", strings.NewReader(body))
+
+	svc.RejectOrder(c)
+	assert.Equal(t, http.StatusOK, w.Code)
+}
+
+func TestRecyclingHandler_RejectOrder_BadRequest(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/m/reject", nil)
+
+	svc.RejectOrder(c)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+func TestRecyclingHandler_RejectOrder_CodeInvalid(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{
+		rejectOrderFunc: func(code, reason string) error {
+			return errcode.ErrVerifyCodeInvalid
+		},
+	})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	body := `{"verification_code":"INVALID"}`
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/m/reject", strings.NewReader(body))
+
+	svc.RejectOrder(c)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+func TestRecyclingHandler_RegisterStock(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	body := `{"recovery_point_id":1,"weight_kg":5.0}`
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/m/stock", strings.NewReader(body))
+
+	svc.RegisterStock(c)
+	assert.Equal(t, http.StatusOK, w.Code)
+}
+
+func TestRecyclingHandler_RegisterStock_BadRequest(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/m/stock", nil)
+
+	svc.RegisterStock(c)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+func TestRecyclingHandler_ReportIssue(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	body := `{"recovery_point_id":1,"description":"Broken scale"}`
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/m/report-issue", strings.NewReader(body))
+	c.Set("m_admin_id", uint64(999))
+
+	svc.ReportIssue(c)
+	assert.Equal(t, http.StatusOK, w.Code)
+}
+
+func TestRecyclingHandler_ReportIssue_MissingFields(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/m/report-issue", nil)
+	c.Set("m_admin_id", uint64(999))
+
+	svc.ReportIssue(c)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+func TestRecyclingHandler_GetDashboard(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/m/recycling-dashboard", nil)
+
+	svc.GetDashboard(c)
+	assert.Equal(t, http.StatusOK, w.Code)
+}
+
+func TestRecyclingHandler_PreviewOrder(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	body := `{"input_kg":2.5,"material_type":"PET"}`
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/recycling-orders/preview", strings.NewReader(body))
+
+	svc.PreviewOrder(c)
+	assert.Equal(t, http.StatusOK, w.Code)
+}
+
+func TestRecyclingHandler_PreviewOrder_BadRequest(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/recycling-orders/preview", nil)
+
+	svc.PreviewOrder(c)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+func TestRecyclingHandler_SubmitOrder_NoRecoveryPoint(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{
+		submitOrderFunc: func(userID uint64, req model.RecyclingOrderCreateRequest) (*model.RecyclingOrder, error) {
+			return nil, errcode.ErrNoAvailableRecoveryPoint
+		},
+	})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/recycling-orders", nil)
+	c.Set("user_id", uint64(1))
+	c.BindJSON(&struct {
+		MaterialType string  `json:"material_type" binding:"required"`
+		EstWeightKg  float64 `json:"est_weight_kg" binding:"required"`
+	}{MaterialType: "PET", EstWeightKg: 1.0})
+
+	svc.SubmitOrder(c)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+func TestRecyclingHandler_SubmitOrder_ServiceError(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{
+		submitOrderFunc: func(userID uint64, req model.RecyclingOrderCreateRequest) (*model.RecyclingOrder, error) {
+			return nil, assert.AnError
+		},
+	})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/recycling-orders", nil)
+	c.Set("user_id", uint64(1))
+	c.BindJSON(&struct {
+		MaterialType string  `json:"material_type" binding:"required"`
+		EstWeightKg  float64 `json:"est_weight_kg" binding:"required"`
+	}{MaterialType: "PET", EstWeightKg: 1.0})
+
+	svc.SubmitOrder(c)
+	// SubmitOrder errors map to BadRequest for business logic errors
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+func TestRecyclingHandler_GetCarbonAccount_ServiceError(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{
+		getCarbonAccountFunc: func(userID uint64) (*model.CarbonAccount, error) {
+			return nil, assert.AnError
+		},
+	})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/recycling/carbon-account", nil)
+	c.Set("user_id", uint64(1))
+
+	svc.GetCarbonAccount(c)
+	assert.Equal(t, http.StatusNotFound, w.Code)
+}
+
+func TestRecyclingHandler_RegisterStock_ServiceError(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{
+		incrementStockFunc: func(pointID uint64, weightKg float64) error {
+			return assert.AnError
+		},
+	})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	body := `{"recovery_point_id":1,"weight_kg":5.0}`
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/m/stock", strings.NewReader(body))
+
+	svc.RegisterStock(c)
+	assert.Equal(t, http.StatusInternalServerError, w.Code)
+}
+
+func TestRecyclingHandler_ReportIssue_ServiceError(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{
+		reportIssueFunc: func(pointID, adminID uint64, desc string) error {
+			return assert.AnError
+		},
+	})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	body := `{"recovery_point_id":1,"description":"Broken scale"}`
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/m/report-issue", strings.NewReader(body))
+	c.Set("m_admin_id", uint64(999))
+
+	svc.ReportIssue(c)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+func TestRecyclingHandler_HandleVerifyError_Expired(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	// Force the error path by mocking VerifyOrder to return expired error
+	mockSvc := &mockRecyclingService{
+		verifyOrderFunc: func(code string, verifierID uint64) (*service.VerifyResult, error) {
+			return nil, errcode.ErrVerifyCodeExpired
+		},
+	}
+	handler := NewRecyclingHandler(mockSvc)
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	body := `{"verification_code":"EXPIRED"}`
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/m/verify-delivery", strings.NewReader(body))
+	c.Set("m_admin_id", uint64(999))
+
+	handler.VerifyDelivery(c)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+}

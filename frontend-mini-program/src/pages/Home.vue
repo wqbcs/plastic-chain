@@ -1,0 +1,365 @@
+<template>
+  <van-nav-bar :title="greeting" fixed :border="false" safe-area-inset-top>
+    <template #right>
+      <view class="nav-icons">
+        <view class="nav-bell" @click="go('/notification')">
+          <van-icon name="bell" size="22" />
+          <view v-if="notify.unreadCount > 0" class="bell-badge">{{ badgeText }}</view>
+        </view>
+        <van-icon name="user-o" size="22" class="nav-user" @click="openUserDrawer" />
+      </view>
+    </template>
+  </van-nav-bar>
+
+  <view class="home-page">
+    <!-- UX-1 新手引导：未完成且后端也未标记时浮层展示 -->
+    <OnboardingGuide
+      v-if="showGuide"
+      :steps="onboardingSteps"
+      @finish="onOnboardedFinish"
+      @skip="onOnboardedSkip"
+    />
+
+    <ErrorBoundary :error="error" @retry="load">
+      <SkeletonLoader :loading="loading" :row="5">
+        <!-- 概览：积分 + 碳减排双卡 -->
+        <section class="summary">
+          <div class="summary-card">
+            <div class="summary-value">{{ pointsBalance }}</div>
+            <div class="summary-label">我的积分</div>
+          </div>
+          <div class="summary-card">
+            <div class="summary-value">{{ carbonKg }}<span class="unit">kg</span></div>
+            <div class="summary-label">累计碳减排</div>
+          </div>
+        </section>
+
+        <!-- 三大功能入口 -->
+        <section class="feature-grid">
+          <div
+            v-for="c in cards"
+            :key="c.name"
+            class="feature-card"
+            @click="go(c.path)"
+          >
+            <van-icon :name="c.icon" size="34" class="feature-icon" />
+            <div class="feature-name">{{ c.title }}</div>
+            <div class="feature-desc">{{ c.desc }}</div>
+          </div>
+        </section>
+
+        <!-- 邀请有礼 -->
+        <van-cell-group v-if="store.inviteCode" inset class="invite-card">
+          <van-cell
+            title="我的邀请码"
+            :label="store.inviteCode"
+            is-link
+            @click="copyInvite"
+          />
+        </van-cell-group>
+      </SkeletonLoader>
+    </ErrorBoundary>
+
+    <!-- 用户抽屉 -->
+    <van-popup
+      v-model:show="store.showUserDrawer"
+      position="right"
+      class="user-drawer"
+    >
+      <div class="drawer-inner">
+        <div class="drawer-avatar">{{ initial }}</div>
+        <div class="drawer-name">{{ nickname || '塑链用户' }}</div>
+        <van-cell-group inset>
+          <van-cell title="用户 ID" :value="String(store.userId || '-')" />
+          <van-cell title="邀请码" :value="store.inviteCode || '-'" />
+          <van-cell title="我的积分" :value="String(pointsBalance)" />
+        </van-cell-group>
+        <van-button
+          type="danger"
+          block
+          round
+          class="logout-btn"
+          @click="onLogout"
+        >
+          退出登录
+        </van-button>
+      </div>
+    </van-popup>
+  </view>
+</template>
+
+<script setup>
+import { ref, computed, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
+import { Toast } from 'vant'
+import api from '@/api'
+import { useMainStore } from '@/store'
+import { useNotificationStore } from '@/store/notification'
+import { ONBOARDING_STEPS } from '@/config/onboarding'
+import { NotifySocket, dispatchGameEvent } from '@/utils/ws'
+import SkeletonLoader from '@/components/SkeletonLoader.vue'
+import ErrorBoundary from '@/components/ErrorBoundary.vue'
+import OnboardingGuide from '@/components/OnboardingGuide.vue'
+
+const router = useRouter()
+const store = useMainStore()
+const notify = useNotificationStore()
+
+const loading = ref(true)
+const error = ref(null)
+const nickname = ref('')
+const pointsBalance = ref(0)
+const carbonKg = ref(0)
+
+// 三大功能入口：与 Home.test.js 约定的 /ai、/mall、/trace 路由对齐。
+const cards = [
+  { name: 'ai', title: 'AI 回收', desc: '拍照识别材质', icon: 'photograph-o', path: '/ai' },
+  { name: 'points', title: '积分商城', desc: '用积分兑换好物', icon: 'gift-o', path: '/mall' },
+  { name: 'trace', title: '溯源查询', desc: '扫码查循环履历', icon: 'scan', path: '/trace' },
+  { name: 'carbon', title: '碳普惠', desc: '多平台碳账户', icon: 'balance-list', path: '/carbon-hub' },
+  { name: 'enterprise', title: '企业碳资产', desc: '配额与信用管理', icon: 'orders-o', path: '/enterprise-carbon' },
+  { name: 'planet', title: '星球解锁', desc: '按减碳解锁星球', icon: 'like-o', path: '/gamification' },
+]
+
+// UX-1：引导步骤文案（来自可配置 onboarding 配置，缺省走默认 3 步）
+const onboardingSteps = ONBOARDING_STEPS
+// 仅在「本地未完成 且 后端也未标记」时展示引导
+const showGuide = computed(() => !store.onboarded)
+
+function onOnboardedFinish() {
+  store.setOnboarded(true)
+  // 后端标记（PRD ②）：尽力上报，失败静默（本地标记已生效）
+  api.markOnboarded().catch(() => {})
+}
+
+function onOnboardedSkip() {
+  // 跳过同样记为已引导，避免反复打扰（不阻断主流程）
+  store.setOnboarded(true)
+}
+
+const greeting = computed(() =>
+  nickname.value ? `你好，${nickname.value}` : '欢迎使用塑链'
+)
+
+// FE-3：红点角标（最多显示 99+）
+const badgeText = computed(() => {
+  const n = notify.unreadCount
+  return n > 99 ? '99+' : String(n)
+})
+
+// FE-3：实时通知推送（user:{id} 房间）。
+// 浏览器端走原生 WebSocket（NotifySocket）；微信端暂用轮询 refreshStats 兜底，
+// 待微信基础库支持 wx.connectSocket 到 /ws/notify 时再统一。
+let notifySocket = null
+
+function connectNotifySocket() {
+  const token = api.authToken.value || ''
+  if (!token) return
+  const base = (import.meta.env.VITE_WS_BASE_URL || 'ws://localhost:8080').replace(/\/api\/v1$/, '')
+  notifySocket = new NotifySocket({
+    url: `${base}/ws/notify?token=${encodeURIComponent(token)}`,
+  })
+  notifySocket
+    .onMessage((msg) => {
+      // 先剥离 game_event（OP-3 动画），返回 null 表示已被消费；其余交给通知通道。
+      const remaining = dispatchGameEvent(msg)
+      if (remaining && remaining.data) {
+        notify.pushRealtime(remaining.data)
+      }
+    })
+    .onError(() => {
+      /* 静默：退避重连由 NotifySocket 处理 */
+    })
+    .onClose(() => {
+      /* 静默 */
+    })
+  try {
+    notifySocket.connect()
+  } catch (e) {
+    /* 环境不支持时跳过，轮询兜底 */
+  }
+}
+const initial = computed(() =>
+  nickname.value ? nickname.value.slice(0, 1).toUpperCase() : '?'
+)
+
+async function load() {
+  loading.value = true
+  error.value = null
+  try {
+    const me = await api.getUserMe().catch(() => null)
+    if (me) {
+      nickname.value = me.nickname || ''
+      pointsBalance.value = me.points_balance || 0
+      if (me.id) store.setUserId(me.id)
+      if (me.invite_code) store.setInviteCode(me.invite_code)
+      // 后端若已标记引导完成（二次进入），以后端为准
+      if (typeof me.onboarded === 'boolean') store.setOnboarded(me.onboarded)
+    }
+    const carbon = await api.getCarbonAccount().catch(() => null)
+    if (carbon) {
+      carbonKg.value = Number(carbon.total_carbon_reduction_kg || 0).toFixed(1)
+    }
+  } catch (err) {
+    error.value = err
+  } finally {
+    loading.value = false
+  }
+}
+
+function go(path) {
+  router.push(path)
+}
+
+function openUserDrawer() {
+  store.showUserDrawer = true
+}
+
+function copyInvite() {
+  const code = store.inviteCode
+  if (!code) return
+  if (typeof wx !== 'undefined' && wx && typeof wx.setClipboardData === 'function') {
+    wx.setClipboardData({ data: code })
+  } else if (typeof navigator !== 'undefined' && navigator.clipboard) {
+    navigator.clipboard.writeText(code).catch(() => {})
+  }
+  Toast('邀请码已复制')
+}
+
+async function onLogout() {
+  await api.logout().catch(() => {})
+  store.showUserDrawer = false
+  router.replace('/login')
+}
+
+onMounted(() => {
+  store.loadOnboarding()
+  load()
+  notify.refreshStats().catch(() => {})
+  connectNotifySocket()
+})
+</script>
+
+<style scoped>
+.home-page {
+  padding-top: 48px;
+  padding-bottom: 24px;
+  min-height: 100vh;
+}
+.nav-user {
+  cursor: pointer;
+}
+.nav-icons {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.nav-bell {
+  position: relative;
+  cursor: pointer;
+}
+.bell-badge {
+  position: absolute;
+  top: -8px;
+  right: -10px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: #ee0a24;
+  color: #fff;
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+  box-sizing: border-box;
+}
+.summary {
+  display: flex;
+  gap: 12px;
+  padding: 16px;
+}
+.summary-card {
+  flex: 1;
+  background: linear-gradient(135deg, #4caf50, #2e7d32);
+  color: #fff;
+  border-radius: 14px;
+  padding: 18px 16px;
+  box-shadow: 0 6px 16px rgba(46, 125, 50, 0.25);
+}
+.summary-value {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.summary-value .unit {
+  font-size: 14px;
+  font-weight: 400;
+  margin-left: 2px;
+}
+.summary-label {
+  margin-top: 6px;
+  font-size: 13px;
+  opacity: 0.9;
+}
+.feature-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  padding: 0 16px;
+}
+.feature-card {
+  background: #fff;
+  border-radius: 14px;
+  padding: 18px 10px;
+  text-align: center;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  cursor: pointer;
+}
+.feature-icon {
+  color: #4caf50;
+}
+.feature-name {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #212121;
+}
+.feature-desc {
+  margin-top: 4px;
+  font-size: 11px;
+  color: #757575;
+}
+.invite-card {
+  margin-top: 16px;
+}
+.user-drawer {
+  width: 78%;
+  max-width: 320px;
+}
+.drawer-inner {
+  padding: 32px 20px;
+}
+.drawer-avatar {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: #4caf50;
+  color: #fff;
+  font-size: 28px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 12px;
+}
+.drawer-name {
+  text-align: center;
+  font-size: 18px;
+  font-weight: 600;
+  color: #212121;
+  margin-bottom: 20px;
+}
+.logout-btn {
+  margin-top: 24px;
+}
+</style>

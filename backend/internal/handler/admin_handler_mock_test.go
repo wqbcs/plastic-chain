@@ -1,0 +1,795 @@
+package handler_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+	"github.com/plastic-chain/backend/internal/dto"
+	"github.com/plastic-chain/backend/internal/handler"
+	"github.com/plastic-chain/backend/internal/model"
+	"github.com/plastic-chain/backend/internal/service"
+	"github.com/plastic-chain/backend/pkg/errcode"
+	"github.com/plastic-chain/backend/pkg/jwt"
+	"github.com/stretchr/testify/require"
+)
+
+// ---------- mock types ----------
+
+type mockRecyclingOrderRepo struct {
+	orders      []model.RecyclingOrder
+	pendingCount int64
+	listByStatusErr error
+	countPendingErr error
+}
+
+func (m *mockRecyclingOrderRepo) ListByStatus(status string, page, pageSize int) ([]model.RecyclingOrder, int64, error) {
+	if m.listByStatusErr != nil {
+		return nil, 0, m.listByStatusErr
+	}
+	var result []model.RecyclingOrder
+	for _, o := range m.orders {
+		if status == "" || o.Status == status {
+			result = append(result, o)
+		}
+	}
+	total := int64(len(result))
+	start := (page - 1) * pageSize
+	if start > len(result) {
+		start = len(result)
+	}
+	end := start + pageSize
+	if end > len(result) {
+		end = len(result)
+	}
+	return result[start:end], total, nil
+}
+
+func (m *mockRecyclingOrderRepo) CountPending() (int64, error) {
+	return m.pendingCount, m.countPendingErr
+}
+
+type mockExchangeItemRepo struct {
+	items       map[uint64]*model.ExchangeItem
+	nextID      uint64
+	filterErr   error
+	createErr   error
+	updateErr   error
+	deleteErr   error
+}
+
+func newMockExchangeItemRepo() *mockExchangeItemRepo {
+	return &mockExchangeItemRepo{items: make(map[uint64]*model.ExchangeItem)}
+}
+
+func (m *mockExchangeItemRepo) ListAdminFilter(q dto.ListQuery) ([]model.ExchangeItem, int64, error) {
+	if m.filterErr != nil {
+		return nil, 0, m.filterErr
+	}
+	var items []model.ExchangeItem
+	for _, it := range m.items {
+		items = append(items, *it)
+	}
+	total := int64(len(items))
+	return items, total, nil
+}
+
+func (m *mockExchangeItemRepo) Create(item *model.ExchangeItem) error {
+	if m.createErr != nil {
+		return m.createErr
+	}
+	m.nextID++
+	item.ID = m.nextID
+	m.items[m.nextID] = item
+	return nil
+}
+
+func (m *mockExchangeItemRepo) Update(id uint64, changes map[string]interface{}) error {
+	if m.updateErr != nil {
+		return m.updateErr
+	}
+	it, ok := m.items[id]
+	if !ok {
+		return nil // no-op for non-existent
+	}
+	if v, ok := changes["name"]; ok {
+		it.Name = v.(string)
+	}
+	if v, ok := changes["required_points"]; ok {
+		switch val := v.(type) {
+		case int:
+			it.RequiredPoints = val
+		case float64:
+			it.RequiredPoints = int(val)
+		}
+	}
+	if v, ok := changes["stock_quantity"]; ok {
+		switch val := v.(type) {
+		case int:
+			it.StockQuantity = val
+		case float64:
+			it.StockQuantity = int(val)
+		}
+	}
+	if v, ok := changes["category"]; ok {
+		it.Category = v.(string)
+	}
+	if v, ok := changes["description"]; ok {
+		it.Description = v.(string)
+	}
+	if v, ok := changes["image_url"]; ok {
+		it.ImageURL = v.(string)
+	}
+	if v, ok := changes["sort_order"]; ok {
+		switch val := v.(type) {
+		case int:
+			it.SortOrder = val
+		case float64:
+			it.SortOrder = int(val)
+		}
+	}
+	return nil
+}
+
+func (m *mockExchangeItemRepo) Delete(id uint64) error {
+	if m.deleteErr != nil {
+		return m.deleteErr
+	}
+	delete(m.items, id)
+	return nil
+}
+
+func (m *mockExchangeItemRepo) FindByID(id uint64) (*model.ExchangeItem, error) {
+	it, ok := m.items[id]
+	if !ok {
+		return nil, errcode.ErrNotFound
+	}
+	return it, nil
+}
+
+func (m *mockExchangeItemRepo) CountAll() (int64, error) {
+	return int64(len(m.items)), nil
+}
+
+type mockExchangeOrderRepo struct {
+	orders []model.ExchangeOrder
+	listErr error
+}
+
+func (m *mockExchangeOrderRepo) ListAllFilter(q dto.ListQuery) ([]model.ExchangeOrder, int64, error) {
+	if m.listErr != nil {
+		return nil, 0, m.listErr
+	}
+	return m.orders, int64(len(m.orders)), nil
+}
+
+func (m *mockExchangeOrderRepo) CountAll() (int64, error) {
+	return int64(len(m.orders)), nil
+}
+
+type mockRecoveryPointRepo struct {
+	points []model.RecoveryPoint
+	listErr error
+}
+
+func (m *mockRecoveryPointRepo) ListActive() ([]model.RecoveryPoint, error) {
+	if m.listErr != nil {
+		return nil, m.listErr
+	}
+	return m.points, nil
+}
+
+type mockSysConfigRepo struct {
+	configs   []model.SysConfig
+	listErr   error
+	updateErr error
+}
+
+func (m *mockSysConfigRepo) ListAll() ([]model.SysConfig, error) {
+	if m.listErr != nil {
+		return nil, m.listErr
+	}
+	return m.configs, nil
+}
+
+func (m *mockSysConfigRepo) UpdateByKey(key, value string) error {
+	if m.updateErr != nil {
+		return m.updateErr
+	}
+	for i, c := range m.configs {
+		if c.ConfigKey == key {
+			m.configs[i].ConfigValue = value
+			return nil
+		}
+	}
+	// Insert new config
+	m.configs = append(m.configs, model.SysConfig{ConfigKey: key, ConfigValue: value})
+	return nil
+}
+
+type mockDashboardSvc struct {
+	snapshot *service.DashboardSnapshot
+	buildErr error
+}
+
+func (m *mockDashboardSvc) BuildSnapshot() (*service.DashboardSnapshot, error) {
+	if m.buildErr != nil {
+		return nil, m.buildErr
+	}
+	return m.snapshot, nil
+}
+
+// ---------- router setup ----------
+
+func newTestRouter(t *testing.T, h *handler.AdminHandler) *gin.Engine {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	v1 := r.Group("/api/v1")
+	v1.GET("/admin/dashboard", h.GetDashboard)
+	v1.GET("/admin/recovery-points", h.ListRecoveryPoints)
+	v1.GET("/admin/configs", h.ListConfigs)
+	v1.PUT("/admin/configs/:key", h.UpdateConfig)
+	v1.GET("/admin/exchange-items", h.ListAdminItems)
+	v1.POST("/admin/exchange-items", h.CreateItem)
+	v1.PUT("/admin/exchange-items/:id", h.UpdateItem)
+	v1.DELETE("/admin/exchange-items/:id", h.DeleteItem)
+	v1.GET("/admin/orders", h.ListOrders)
+	v1.GET("/admin/recycling-orders", h.ListRecyclingOrders)
+	return r
+}
+
+func adminTokenOrFatal(t *testing.T) string {
+	t.Helper()
+	tok, err := jwt.GenerateAccessToken(1, "admin")
+	require.NoError(t, err)
+	return tok
+}
+
+func withAuth(t *testing.T) string {
+	return adminTokenOrFatal(t)
+}
+
+// ---------- Test cases ----------
+
+func TestAdminUpdateItem_MissingID(t *testing.T) {
+	r := newTestRouter(t, handler.NewAdminHandler(
+		&mockRecyclingOrderRepo{},
+		newMockExchangeItemRepo(),
+		&mockExchangeOrderRepo{},
+		&mockRecoveryPointRepo{},
+		&mockSysConfigRepo{},
+		&mockDashboardSvc{},
+	))
+	tok := withAuth(t)
+
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/admin/exchange-items/0",
+		bytes.NewBufferString(`{"name":"x"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+tok)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+func TestAdminUpdateItem_InvalidJSON(t *testing.T) {
+	r := newTestRouter(t, handler.NewAdminHandler(
+		&mockRecyclingOrderRepo{},
+		newMockExchangeItemRepo(),
+		&mockExchangeOrderRepo{},
+		&mockRecoveryPointRepo{},
+		&mockSysConfigRepo{},
+		&mockDashboardSvc{},
+	))
+	tok := withAuth(t)
+
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/admin/exchange-items/1",
+		bytes.NewBufferString(`not-json`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+tok)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+func TestAdminUpdateItem_Success(t *testing.T) {
+	itemRepo := newMockExchangeItemRepo()
+	itemRepo.Create(&model.ExchangeItem{Name: "TestItem", RequiredPoints: 100, StockQuantity: 50})
+
+	r := newTestRouter(t, handler.NewAdminHandler(
+		&mockRecyclingOrderRepo{},
+		itemRepo,
+		&mockExchangeOrderRepo{},
+		&mockRecoveryPointRepo{},
+		&mockSysConfigRepo{},
+		&mockDashboardSvc{},
+	))
+	tok := withAuth(t)
+
+	body := `{"name":"UpdatedItem","required_points":200}`
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/admin/exchange-items/1",
+		bytes.NewBufferString(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+tok)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	var resp map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	data := resp["data"].(map[string]any)
+	item := data["item"].(map[string]any)
+	require.Equal(t, "UpdatedItem", item["name"])
+	require.Equal(t, float64(200), item["required_points"])
+}
+
+func TestAdminUpdateItem_ReposError(t *testing.T) {
+	itemRepo := newMockExchangeItemRepo()
+	itemRepo.updateErr = http.ErrAbortHandler // sentinel for DB error
+
+	r := newTestRouter(t, handler.NewAdminHandler(
+		&mockRecyclingOrderRepo{},
+		itemRepo,
+		&mockExchangeOrderRepo{},
+		&mockRecoveryPointRepo{},
+		&mockSysConfigRepo{},
+		&mockDashboardSvc{},
+	))
+	tok := withAuth(t)
+
+	body := `{"name":"X"}`
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/admin/exchange-items/1",
+		bytes.NewBufferString(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+tok)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusInternalServerError, w.Code)
+}
+
+func TestAdminDeleteItem_MissingID(t *testing.T) {
+	r := newTestRouter(t, handler.NewAdminHandler(
+		&mockRecyclingOrderRepo{},
+		newMockExchangeItemRepo(),
+		&mockExchangeOrderRepo{},
+		&mockRecoveryPointRepo{},
+		&mockSysConfigRepo{},
+		&mockDashboardSvc{},
+	))
+	tok := withAuth(t)
+
+	req := httptest.NewRequest(http.MethodDelete, "/api/v1/admin/exchange-items/0", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+func TestAdminDeleteItem_Success(t *testing.T) {
+	itemRepo := newMockExchangeItemRepo()
+	itemRepo.Create(&model.ExchangeItem{Name: "DeleteMe", RequiredPoints: 50, StockQuantity: 5})
+
+	r := newTestRouter(t, handler.NewAdminHandler(
+		&mockRecyclingOrderRepo{},
+		itemRepo,
+		&mockExchangeOrderRepo{},
+		&mockRecoveryPointRepo{},
+		&mockSysConfigRepo{},
+		&mockDashboardSvc{},
+	))
+	tok := withAuth(t)
+
+	req := httptest.NewRequest(http.MethodDelete, "/api/v1/admin/exchange-items/1", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	var resp map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	data := resp["data"].(map[string]any)
+	require.Equal(t, float64(1), data["item_id"])
+	require.Equal(t, "item deleted", data["message"])
+	// Verify item was actually deleted
+	_, err := itemRepo.FindByID(1)
+	require.Error(t, err)
+}
+
+func TestAdminDeleteItem_ReposError(t *testing.T) {
+	itemRepo := newMockExchangeItemRepo()
+	itemRepo.deleteErr = http.ErrAbortHandler
+	itemRepo.Delete(1)
+
+	r := newTestRouter(t, handler.NewAdminHandler(
+		&mockRecyclingOrderRepo{},
+		itemRepo,
+		&mockExchangeOrderRepo{},
+		&mockRecoveryPointRepo{},
+		&mockSysConfigRepo{},
+		&mockDashboardSvc{},
+	))
+	tok := withAuth(t)
+
+	req := httptest.NewRequest(http.MethodDelete, "/api/v1/admin/exchange-items/1", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusInternalServerError, w.Code)
+}
+
+func TestAdminListRecoveryPoints_Success(t *testing.T) {
+	r := newTestRouter(t, handler.NewAdminHandler(
+		&mockRecyclingOrderRepo{},
+		newMockExchangeItemRepo(),
+		&mockExchangeOrderRepo{},
+		&mockRecoveryPointRepo{points: []model.RecoveryPoint{{Name: "RP-1"}, {Name: "RP-2"}}},
+		&mockSysConfigRepo{},
+		&mockDashboardSvc{},
+	))
+	tok := withAuth(t)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/recovery-points", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	var resp map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	data := resp["data"].(map[string]any)
+	points := data["recovery_points"].([]any)
+	require.Equal(t, 2, len(points))
+	require.Equal(t, float64(2), data["total"])
+}
+
+func TestAdminListRecoveryPoints_ReposError(t *testing.T) {
+	r := newTestRouter(t, handler.NewAdminHandler(
+		&mockRecyclingOrderRepo{},
+		newMockExchangeItemRepo(),
+		&mockExchangeOrderRepo{},
+		&mockRecoveryPointRepo{listErr: http.ErrAbortHandler},
+		&mockSysConfigRepo{},
+		&mockDashboardSvc{},
+	))
+	tok := withAuth(t)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/recovery-points", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusInternalServerError, w.Code)
+}
+
+func TestAdminListConfigs_Success(t *testing.T) {
+	r := newTestRouter(t, handler.NewAdminHandler(
+		&mockRecyclingOrderRepo{},
+		newMockExchangeItemRepo(),
+		&mockExchangeOrderRepo{},
+		&mockRecoveryPointRepo{},
+		&mockSysConfigRepo{configs: []model.SysConfig{
+			{ConfigKey: "key1", ConfigValue: "val1"},
+			{ConfigKey: "key2", ConfigValue: "val2"},
+		}},
+		&mockDashboardSvc{},
+	))
+	tok := withAuth(t)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/configs", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	var resp map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	data := resp["data"].(map[string]any)
+	configs := data["configs"].([]any)
+	require.Equal(t, 2, len(configs))
+}
+
+func TestAdminListConfigs_ReposError(t *testing.T) {
+	r := newTestRouter(t, handler.NewAdminHandler(
+		&mockRecyclingOrderRepo{},
+		newMockExchangeItemRepo(),
+		&mockExchangeOrderRepo{},
+		&mockRecoveryPointRepo{},
+		&mockSysConfigRepo{listErr: http.ErrAbortHandler},
+		&mockDashboardSvc{},
+	))
+	tok := withAuth(t)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/configs", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusInternalServerError, w.Code)
+}
+
+func TestAdminUpdateConfig_MissingValue(t *testing.T) {
+	r := newTestRouter(t, handler.NewAdminHandler(
+		&mockRecyclingOrderRepo{},
+		newMockExchangeItemRepo(),
+		&mockExchangeOrderRepo{},
+		&mockRecoveryPointRepo{},
+		&mockSysConfigRepo{},
+		&mockDashboardSvc{},
+	))
+	tok := withAuth(t)
+
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/admin/configs/some.key",
+		bytes.NewBufferString(`{}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+tok)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+func TestAdminUpdateConfig_EmptyBody(t *testing.T) {
+	r := newTestRouter(t, handler.NewAdminHandler(
+		&mockRecyclingOrderRepo{},
+		newMockExchangeItemRepo(),
+		&mockExchangeOrderRepo{},
+		&mockRecoveryPointRepo{},
+		&mockSysConfigRepo{},
+		&mockDashboardSvc{},
+	))
+	tok := withAuth(t)
+
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/admin/configs/some.key", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+func TestAdminUpdateConfig_Success(t *testing.T) {
+	r := newTestRouter(t, handler.NewAdminHandler(
+		&mockRecyclingOrderRepo{},
+		newMockExchangeItemRepo(),
+		&mockExchangeOrderRepo{},
+		&mockRecoveryPointRepo{},
+		&mockSysConfigRepo{configs: []model.SysConfig{
+			{ConfigKey: "test.key", ConfigValue: "old"},
+		}},
+		&mockDashboardSvc{},
+	))
+	tok := withAuth(t)
+
+	body := `{"value":"new-value"}`
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/admin/configs/test.key",
+		bytes.NewBufferString(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+tok)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	var resp map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	data := resp["data"].(map[string]any)
+	require.Equal(t, "test.key", data["key"])
+	require.Equal(t, "new-value", data["value"])
+}
+
+func TestAdminUpdateConfig_ReposError(t *testing.T) {
+	r := newTestRouter(t, handler.NewAdminHandler(
+		&mockRecyclingOrderRepo{},
+		newMockExchangeItemRepo(),
+		&mockExchangeOrderRepo{},
+		&mockRecoveryPointRepo{},
+		&mockSysConfigRepo{updateErr: http.ErrAbortHandler},
+		&mockDashboardSvc{},
+	))
+	tok := withAuth(t)
+
+	body := `{"value":"new"}`
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/admin/configs/test.key",
+		bytes.NewBufferString(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+tok)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusInternalServerError, w.Code)
+}
+
+func TestAdminListAdminItems_Success(t *testing.T) {
+	itemRepo := newMockExchangeItemRepo()
+	itemRepo.Create(&model.ExchangeItem{Name: "ItemA", RequiredPoints: 100, StockQuantity: 10})
+	itemRepo.Create(&model.ExchangeItem{Name: "ItemB", RequiredPoints: 200, StockQuantity: 20})
+
+	r := newTestRouter(t, handler.NewAdminHandler(
+		&mockRecyclingOrderRepo{},
+		itemRepo,
+		&mockExchangeOrderRepo{},
+		&mockRecoveryPointRepo{},
+		&mockSysConfigRepo{},
+		&mockDashboardSvc{},
+	))
+	tok := withAuth(t)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/exchange-items", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	var resp map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	data := resp["data"].(map[string]any)
+	items := data["items"].([]any)
+	require.Equal(t, 2, len(items))
+	pagination := data["pagination"].(map[string]any)
+	require.Equal(t, float64(2), pagination["total"])
+}
+
+func TestAdminListAdminItems_ReposError(t *testing.T) {
+	itemRepo := newMockExchangeItemRepo()
+	itemRepo.filterErr = http.ErrAbortHandler
+
+	r := newTestRouter(t, handler.NewAdminHandler(
+		&mockRecyclingOrderRepo{},
+		itemRepo,
+		&mockExchangeOrderRepo{},
+		&mockRecoveryPointRepo{},
+		&mockSysConfigRepo{},
+		&mockDashboardSvc{},
+	))
+	tok := withAuth(t)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/exchange-items", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusInternalServerError, w.Code)
+}
+
+func TestAdminListOrders_Success(t *testing.T) {
+	orderRepo := &mockExchangeOrderRepo{orders: []model.ExchangeOrder{
+		{OrderNo: "ORD-001", Status: "PENDING"},
+		{OrderNo: "ORD-002", Status: "CONFIRMED"},
+	}}
+
+	r := newTestRouter(t, handler.NewAdminHandler(
+		&mockRecyclingOrderRepo{},
+		newMockExchangeItemRepo(),
+		orderRepo,
+		&mockRecoveryPointRepo{},
+		&mockSysConfigRepo{},
+		&mockDashboardSvc{},
+	))
+	tok := withAuth(t)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/orders", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	var resp map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	data := resp["data"].(map[string]any)
+	items := data["items"].([]any)
+	require.Equal(t, 2, len(items))
+	pagination := data["pagination"].(map[string]any)
+	require.Equal(t, float64(2), pagination["total"])
+}
+
+func TestAdminListOrders_ReposError(t *testing.T) {
+	orderRepo := &mockExchangeOrderRepo{listErr: http.ErrAbortHandler}
+
+	r := newTestRouter(t, handler.NewAdminHandler(
+		&mockRecyclingOrderRepo{},
+		newMockExchangeItemRepo(),
+		orderRepo,
+		&mockRecoveryPointRepo{},
+		&mockSysConfigRepo{},
+		&mockDashboardSvc{},
+	))
+	tok := withAuth(t)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/orders", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusInternalServerError, w.Code)
+}
+
+func TestAdminListRecyclingOrders_Success(t *testing.T) {
+	orderRepo := &mockRecyclingOrderRepo{
+		orders: []model.RecyclingOrder{
+			{Status: "PENDING_VERIFY"},
+			{Status: "PENDING_VERIFY"},
+			{Status: "VERIFIED"},
+		},
+	}
+
+	r := newTestRouter(t, handler.NewAdminHandler(
+		orderRepo,
+		newMockExchangeItemRepo(),
+		&mockExchangeOrderRepo{},
+		&mockRecoveryPointRepo{},
+		&mockSysConfigRepo{},
+		&mockDashboardSvc{},
+	))
+	tok := withAuth(t)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/recycling-orders?status=PENDING_VERIFY", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	var resp map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	data := resp["data"].(map[string]any)
+	items := data["items"].([]any)
+	require.Equal(t, 2, len(items))
+}
+
+func TestAdminListRecyclingOrders_FilterAll(t *testing.T) {
+	orderRepo := &mockRecyclingOrderRepo{
+		orders: []model.RecyclingOrder{
+			{Status: "PENDING_VERIFY"},
+			{Status: "VERIFIED"},
+		},
+	}
+
+	r := newTestRouter(t, handler.NewAdminHandler(
+		orderRepo,
+		newMockExchangeItemRepo(),
+		&mockExchangeOrderRepo{},
+		&mockRecoveryPointRepo{},
+		&mockSysConfigRepo{},
+		&mockDashboardSvc{},
+	))
+	tok := withAuth(t)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/recycling-orders", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	var resp map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	data := resp["data"].(map[string]any)
+	items := data["items"].([]any)
+	require.Equal(t, 2, len(items))
+}
+
+func TestAdminListRecyclingOrders_ReposError(t *testing.T) {
+	orderRepo := &mockRecyclingOrderRepo{listByStatusErr: http.ErrAbortHandler}
+
+	r := newTestRouter(t, handler.NewAdminHandler(
+		orderRepo,
+		newMockExchangeItemRepo(),
+		&mockExchangeOrderRepo{},
+		&mockRecoveryPointRepo{},
+		&mockSysConfigRepo{},
+		&mockDashboardSvc{},
+	))
+	tok := withAuth(t)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/recycling-orders", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusInternalServerError, w.Code)
+}

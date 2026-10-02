@@ -1,0 +1,154 @@
+/**
+ * i18n 模块测试
+ *
+ * 测试范围：
+ *  - 翻译查找（包括嵌套键）
+ *  - 插值替换
+ *  - 语言切换
+ *  - 默认语言回退
+ *  - 缺失翻译警告
+ */
+
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { useI18nStore, LOCALES, DEFAULT_LOCALE, SUPPORTED_LOCALES } from './i18n'
+
+// 模拟 Pinia
+vi.mock('pinia', () => ({
+  defineStore: vi.fn((id, setup) => {
+    const store = setup()
+    return store
+  }),
+}))
+
+// 模拟 Vue reactivity
+vi.mock('vue', () => ({
+  ref: (initial) => ({ value: initial }),
+  computed: (fn) => ({ value: fn() }),
+}))
+
+// 模拟 cache utils
+vi.mock('@/utils/cache', () => ({
+  getCache: vi.fn(() => null),
+  setCache: vi.fn(),
+}))
+
+describe('i18n Module', () => {
+  let store
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    store = useI18nStore()
+  })
+
+  describe('Constants', () => {
+    it('should have DEFAULT_LOCALE as zh-CN', () => {
+      expect(DEFAULT_LOCALE).toBe('zh-CN')
+    })
+
+    it('should have SUPPORTED_LOCALES including all 4 languages', () => {
+      expect(SUPPORTED_LOCALES).toContain('zh-CN')
+      expect(SUPPORTED_LOCALES).toContain('en-US')
+      expect(SUPPORTED_LOCALES).toContain('ja-JP')
+      expect(SUPPORTED_LOCALES).toContain('ko-KR')
+    })
+
+    it('should have LOCALES with name and flag for each language', () => {
+      expect(LOCALES['zh-CN'].name).toBe('简体中文')
+      expect(LOCALES['zh-CN'].flag).toBe('🇨🇳')
+      expect(LOCALES['en-US'].name).toBe('English')
+      expect(LOCALES['en-US'].flag).toBe('🇺🇸')
+    })
+  })
+
+  describe('t() function', () => {
+    it('should return translated text for simple key', () => {
+      expect(store.t('common.confirm')).toBe('确认')
+    })
+
+    it('should return translated text for nested key', () => {
+      expect(store.t('profile.title')).toBe('我的资料')
+      expect(store.t('home.title')).toContain('塑链')
+    })
+
+    it('should switch to English when locale is changed', () => {
+      store.setLocale('en-US')
+      expect(store.t('common.confirm')).toBe('Confirm')
+      expect(store.t('profile.title')).toBe('My Profile')
+    })
+
+    it('should switch to Japanese', () => {
+      store.setLocale('ja-JP')
+      expect(store.t('common.confirm')).toBe('確認')
+      expect(store.t('profile.title')).toBe('プロフィール')
+    })
+
+    it('should switch to Korean', () => {
+      store.setLocale('ko-KR')
+      expect(store.t('common.confirm')).toBe('확인')
+      expect(store.t('profile.title')).toBe('내 프로필')
+    })
+
+    it('should return key for missing translation', () => {
+      const result = store.t('nonexistent.key')
+      expect(result).toBe('nonexistent.key')
+    })
+
+    it('should return key for non-string value', () => {
+      const result = store.t('common')
+      expect(typeof result).toBe('string')
+    })
+  })
+
+  describe('setLocale()', () => {
+    it('should update current locale', () => {
+      expect(store.locale).toBe('zh-CN')
+      store.setLocale('en-US')
+      expect(store.locale).toBe('en-US')
+    })
+
+    it('should reject unsupported locale', () => {
+      store.setLocale('fr-FR')
+      expect(store.locale).toBe('zh-CN') // Should remain at default
+    })
+
+    it('should persist locale to cache', () => {
+      const { setCache } = require('@/utils/cache')
+      store.setLocale('en-US')
+      expect(setCache).toHaveBeenCalledWith('i18n:locale', 'en-US')
+    })
+  })
+
+  describe('detectLocale()', () => {
+    it('should detect browser language', () => {
+      const originalNavigator = global.navigator
+      Object.defineProperty(global, 'navigator', {
+        value: { language: 'en-US' },
+        writable: true,
+      })
+
+      const detected = store.detectLocale()
+      expect(detected).toBe('en-US')
+
+      Object.defineProperty(global, 'navigator', {
+        value: originalNavigator,
+        writable: true,
+      })
+    })
+
+    it('should default to zh-CN when no language detected', () => {
+      const originalNavigator = global.navigator
+      Object.defineProperty(global, 'navigator', {
+        value: { language: 'de-DE' }, // Unsupported
+        writable: true,
+      })
+
+      const detected = store.detectLocale()
+      expect(detected).toBe('zh-CN')
+
+      Object.defineProperty(global, 'navigator', {
+        value: originalNavigator,
+        writable: true,
+      })
+    })
+  })
+})

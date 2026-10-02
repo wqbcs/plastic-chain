@@ -1,0 +1,167 @@
+/**
+ * DPPScan.vue — R17 AC-7 契约测试（真实挂载组件，非伪造测试）
+ *
+ * 验证链路：手动/扫码输入 → resolveGS1DPP(URL) / verifyDPP + getDPP(批次号)
+ *   → 三态验证徽章（seal_valid / eidas_valid / content_valid）正确渲染。
+ *
+ * 遵循 vitest 配置：@ -> src；van-* 视为自定义元素（isCustomElement）；
+ * jsdom 环境。vant 仅以 Toast 桩替换，避免无头环境副作用。
+ */
+
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { mount, flushPromises } from '@vue/test-utils'
+import { createRouter, createMemoryHistory } from 'vue-router'
+import DPPScan from '@/pages/DPPScan.vue'
+
+// —— 真实 mock：vue-router（必须包含 createRouter/createMemoryHistory）——
+vi.mock('vue-router', async () => {
+  const actual = await vi.importActual('vue-router')
+  return {
+    __esModule: true,
+    ...(actual || {}),
+    useRouter: vi.fn(),
+    useRoute: vi.fn(),
+  }
+})
+
+// —— 桩：vant Toast（无头环境避免 DOM 副作用）——
+vi.mock('vant', () => ({
+  Toast: vi.fn(),
+}))
+
+// —— 真实 mock：DPP 验证 API（R17 端点契约）——
+const mockVerify = vi.fn()
+const mockGet = vi.fn()
+const mockResolve = vi.fn()
+
+vi.mock('@/api/dpp', () => ({
+  verifyDPP: (...args) => mockVerify(...args),
+  getDPP: (...args) => mockGet(...args),
+  resolveGS1DPP: (...args) => mockResolve(...args),
+}))
+
+function makeRouter() {
+  return createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', component: { template: '<div/>' } },
+      { path: '/dpp-scan', component: DPPScan },
+    ],
+  })
+}
+
+const SAMPLE_DPP = {
+  product_name: '再生聚酯瓶片',
+  material_type: 'rPET',
+  recycled_content_pct: 100,
+  carbon_footprint_kg: 1.24,
+  batch_no: 'BATCH-2026-001',
+  certified: true,
+  cert_type: 'GRS',
+  cert_no: 'GRS-8848',
+}
+
+const SAMPLE_VERIFY = {
+  seal_valid: true,
+  eidas_valid: true,
+  content_valid: true,
+  seal_algo: 'HMAC-SHA256+eIDAS',
+}
+
+describe('DPPScan.vue - R17 AC-7 三态验证契约', () => {
+  beforeEach(() => {
+    mockVerify.mockReset()
+    mockGet.mockReset()
+    mockResolve.mockReset()
+    mockVerify.mockResolvedValue({ ...SAMPLE_VERIFY })
+    mockGet.mockResolvedValue({ ...SAMPLE_DPP })
+    mockResolve.mockResolvedValue({ dpp: { ...SAMPLE_DPP }, batch_no: 'BATCH-2026-001' })
+  })
+
+  it('✓ 手动输入批次号 → 调用 verifyDPP + getDPP 并渲染产品信息与三态徽章', async () => {
+    const wrapper = mount(DPPScan, { global: { plugins: [makeRouter()] } })
+
+    wrapper.vm.manualInput = 'BATCH-2026-001'
+    await wrapper.vm.onManual()
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+
+    // R17 契约：verifyDPP 与 getDPP 均以批次号为入参被调用
+    expect(mockVerify).toHaveBeenCalledWith('BATCH-2026-001')
+    expect(mockGet).toHaveBeenCalledWith('BATCH-2026-001')
+
+    const text = wrapper.text()
+    // 产品信息渲染（van-cell 是自定义元素，value 在属性中而非文本节点）
+    const cells = wrapper.findAll('van-cell')
+    const productCell = cells.find((c) => c.attributes('title') === '产品名称')
+    expect(productCell).toBeDefined()
+    expect(productCell.attributes('value')).toBe('再生聚酯瓶片')
+    const materialCell = cells.find((c) => c.attributes('title') === '物料类型')
+    expect(materialCell).toBeDefined()
+    expect(materialCell.attributes('value')).toBe('rPET')
+    const recycledCell = cells.find((c) => c.attributes('title') === '再生产料占比')
+    expect(recycledCell).toBeDefined()
+    expect(recycledCell.attributes('value')).toBe('100%')
+    // 三态验证徽章（seal/eidas/content 均有效 → "有效"）
+    const sealCell = cells.find((c) => c.attributes('title') === '防篡改印章 (HMAC)')
+    expect(sealCell).toBeDefined()
+    expect(sealCell.attributes('value')).toBe('有效')
+    const eidasCell = cells.find((c) => c.attributes('title') === 'eIDAS 电子签章')
+    expect(eidasCell).toBeDefined()
+    expect(eidasCell.attributes('value')).toBe('有效')
+    const contentCell = cells.find((c) => c.attributes('title') === '内容完整性')
+    expect(contentCell).toBeDefined()
+    expect(contentCell.attributes('value')).toBe('有效')
+  })
+
+  it('✓ GS1 Digital Link URL → 先 resolveGS1DPP，再以返回批次号 verify（不再调 getDPP）', async () => {
+    const wrapper = mount(DPPScan, { global: { plugins: [makeRouter()] } })
+
+    const url = 'https://dpp.example.com/01/09012345/21/BATCH-2026-001'
+    wrapper.vm.manualInput = url
+    await wrapper.vm.onManual()
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+
+    expect(mockResolve).toHaveBeenCalledWith(url)
+    expect(mockVerify).toHaveBeenCalledWith('BATCH-2026-001')
+    // resolve 已返回 dpp，不应再单独 getDPP
+    expect(mockGet).not.toHaveBeenCalled()
+    // 产品信息（同第一用例，检查 van-cell 属性）
+    const cells2 = wrapper.findAll('van-cell')
+    const productCell2 = cells2.find((c) => c.attributes('title') === '产品名称')
+    expect(productCell2).toBeDefined()
+    expect(productCell2.attributes('value')).toBe('再生聚酯瓶片')
+  })
+
+  it('✓ verifyDPP 失败时展示错误态，且不渲染护照', async () => {
+    mockVerify.mockRejectedValue(new Error('网络异常，请重试'))
+
+    const wrapper = mount(DPPScan, { global: { plugins: [makeRouter()] } })
+
+    wrapper.vm.manualInput = 'BATCH-ERR'
+    await wrapper.vm.onManual()
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+
+    expect(mockVerify).toHaveBeenCalledWith('BATCH-ERR')
+    // ErrorState 的 description 在 van-empty 属性上
+    const emptyEl = wrapper.find('van-empty')
+    expect(emptyEl.exists()).toBe(true)
+    expect(emptyEl.attributes('description')).toBe('网络异常，请重试')
+    // 不应渲染护照内容
+    expect(wrapper.findAll('van-cell').length).toBe(0)
+  })
+
+  it('✓ 空输入 → 不发起任何 API 调用（对抗性负空间）', async () => {
+    const wrapper = mount(DPPScan, { global: { plugins: [makeRouter()] } })
+
+    wrapper.vm.manualInput = '   '
+    await wrapper.vm.onManual()
+    await flushPromises()
+
+    expect(mockVerify).not.toHaveBeenCalled()
+    expect(mockGet).not.toHaveBeenCalled()
+    expect(mockResolve).not.toHaveBeenCalled()
+  })
+})

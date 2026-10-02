@@ -1,0 +1,28 @@
+# AI推理服务配置
+AI:
+  YOLO_MODEL_PATH: "./models/yolov8n.pt"          # YOLOv8n 模型路径（预训练权重）
+  TRAIN_EPOCHS: 50                                  # 训练轮次
+  TRAIN_IMG_SIZE: [640, 640]                        # 训练图片尺寸
+  TRAIN_BATCH_SIZE: 16                              # 训练批次大小
+  CONF_THRESHOLD: 0.25                              # 置信度阈值
+  IOU_THRESHOLD: 0.45                               # NMS IoU 阈值
+  NUM_DETECTION_CLASSES: 8                          # 塑料类别数
+  DEVICE: "cuda"                                    # cuda/cpu
+  EMBEDDING_DIM: 768                                # 图文嵌入维度
+
+INFLUENCE:
+  WEIGHT: 0.6                                       # 影响力系数
+  DECAY: 0.95                                       # 衰减因子
+  DECAY_INTERVAL_DAYS: 30                           # 衰减计算间隔（天）
+  MAX_DECAYED_POINTS: 5                             # 最大累计减积分
+
+DATABASE:
+  URL: "mysql://root:password@localhost:3306/plastic_chain"
+
+AUTH:
+  JWT_SECRET_KEY: "plastic-chain-inference-service-secret-key-change-me"
+  TOKEN_EXPIRATION_HOURS: 24
+
+LOGGING:
+  LEVEL: "INFO"
+  LOG_FILE: "./logs/inference.log"

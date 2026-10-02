@@ -1,0 +1,64 @@
+# =============================================================================
+# 塑链 · 管理后台构建上下文裁剪
+# 对应 docker-compose.yml 的 build.context: ./frontend-mini-component
+# =============================================================================
+
+# --- 依赖目录: 必须排除 ---
+# 宿主机的 node_modules 里可能含为 Windows 编译的原生模块(如 esbuild 二进制)，
+# 拷进 Linux 镜像会覆盖容器内正确安装的版本，导致 vite build 报
+# "You installed esbuild for another platform"。这是最典型的踩坑点。
+node_modules
+**/node_modules
+
+# --- 构建产物: 必须排除 ---
+# dist 由镜像内 pnpm build 重新生成；带入宿主机旧产物只会造成混淆，
+# 且可能让 COPY --from=builder 拷到过期内容。
+dist
+dist-ssr
+.vite
+
+# --- 测试与覆盖率产物 ---
+coverage
+.nyc_output
+
+# --- 版本控制 ---
+.git
+.gitignore
+
+# --- 机密 ---
+# 注意: 本项目前端的 .env / .env.development 是非机密的 Vite 构建配置，
+# 但仍不需要进镜像 —— VITE_ 变量在 Dockerfile 里通过 build-arg 显式传入，
+# 保留 .env 反而可能让本地配置意外覆盖构建参数。
+.env
+.env.*
+*.pem
+*.key
+
+# --- 编辑器 / 操作系统 ---
+.vscode
+.idea
+.DS_Store
+Thumbs.db
+*.swp
+
+# --- 日志 ---
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# --- 容器与编排文件自身 ---
+Dockerfile
+.dockerignore
+docker-compose*.yml
+
+# --- 文档 ---
+*.md
+
+# --- 单元测试 -------------------------------------------------------------
+# 测试在 CI 的 frontend-quality job 中原生执行，不需要进镜像上下文。
+# ⚠️ 若将来要在镜像内跑 vitest，需先注释掉下面几行。
+**/*.spec.js
+**/*.spec.ts
+**/*.test.js
+**/*.test.ts
+vitest.config.js

@@ -1,0 +1,351 @@
+package repository
+
+import (
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/plastic-chain/backend/internal/dto"
+	"github.com/plastic-chain/backend/internal/model"
+	"github.com/plastic-chain/backend/pkg/errcode"
+
+	"gorm.io/gorm"
+)
+
+// TeamAggRow is a single aggregated team ranking row produced by the team
+// leaderboard aggregation queries (see docs/R11-team-leaderboard-ARCHITECTURE.md
+// §3.2). It is the single source of truth for team scores — service/handler
+// layers must NEVER recompute these aggregates. OrgID carries the team's
+// organization (nullable) so the SP-3 league aggregation can GROUP BY it.
+type TeamAggRow struct {
+	TeamID      uint64  `json:"team_id" gorm:"column:team_id"`
+	TeamName    string  `json:"team_name" gorm:"column:team_name"`
+	AvatarURL   *string `json:"avatar_url" gorm:"column:avatar_url"`
+	Type        string  `json:"type" gorm:"column:type"`
+	OrgID       *uint64 `json:"organization_id" gorm:"column:organization_id"`
+	Score       float64 `json:"score" gorm:"column:score"`
+	MemberCount int     `json:"member_count" gorm:"column:member_count"`
+}
+
+// OrgAggRow is a single aggregated organization ranking row (SP-3). NULL org
+// teams are bucketed into the pseudo-organization -1 ("未分组").
+type OrgAggRow struct {
+	OrgID       int64   `json:"organization_id" gorm:"column:organization_id"`
+	OrgName     string  `json:"organization_name" gorm:"column:organization_name"`
+	Score       float64 `json:"score" gorm:"column:score"`
+	MemberCount int     `json:"member_count" gorm:"column:member_count"`
+	TeamCount   int     `json:"team_count" gorm:"column:team_count"`
+}
+
+// TeamRepository owns team + membership persistence and the team leaderboard
+// aggregation queries.
+type TeamRepository struct {
+	*BaseRepository
+}
+
+// NewTeamRepository builds a TeamRepository.
+func NewTeamRepository(db *gorm.DB) *TeamRepository {
+	return &TeamRepository{NewBaseRepository(db)}
+}
+
+// Create persists a new team. An empty invite code is filled with a generated
+// one (reusing the user-repo generator) so every team is joinable.
+func (r *TeamRepository) Create(team *model.Team) error {
+	if team.InviteCode == "" {
+		team.InviteCode = generateInviteCode()
+	}
+	if team.CreatedAt.IsZero() {
+		team.CreatedAt = time.Now()
+	}
+	team.UpdatedAt = time.Now()
+	return r.db.Create(team).Error
+}
+
+// Update applies a partial update to the team identified by id.
+func (r *TeamRepository) Update(id uint64, changes map[string]interface{}) error {
+	changes["updated_at"] = time.Now()
+	return r.db.Model(&model.Team{}).Where("id = ?", id).Updates(changes).Error
+}
+
+// FindByID returns the team with the given primary key.
+func (r *TeamRepository) FindByID(id uint64) (*model.Team, error) {
+	var t model.Team
+	if err := r.db.First(&t, id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, errcode.ErrNotFound
+		}
+		return nil, err
+	}
+	return &t, nil
+}
+
+// FindByInviteCode returns the team matching an invite code.
+func (r *TeamRepository) FindByInviteCode(code string) (*model.Team, error) {
+	var t model.Team
+	if err := r.db.Where("invite_code = ?", code).First(&t).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, errcode.ErrNotFound
+		}
+		return nil, err
+	}
+	return &t, nil
+}
+
+// ListAdminFilter returns paginated teams for the admin console with
+// server-side keyword (name) / type / status filters, white-list sort and
+// pagination (reusing the shared, injection-safe Apply helper).
+func (r *TeamRepository) ListAdminFilter(q dto.ListQuery) ([]model.Team, int64, error) {
+	var teams []model.Team
+	var total int64
+
+	scoped := r.db.Model(&model.Team{})
+	if q.Keyword != "" {
+		kw := "%" + q.Keyword + "%"
+		scoped = scoped.Where("name LIKE ?", kw)
+	}
+	if q.Type != "" {
+		scoped = scoped.Where("type = ?", q.Type)
+	}
+	if q.Status != "" {
+		scoped = scoped.Where("status = ?", q.Status)
+	}
+
+	if err := scoped.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	if err := Apply(scoped, q, teamAllowedSort, "created_at", "DESC").Find(&teams).Error; err != nil {
+		return nil, 0, err
+	}
+	return teams, total, nil
+}
+
+// AddMember inserts a membership row (role defaults to "member").
+func (r *TeamRepository) AddMember(teamID, userID uint64, role string) error {
+	if role == "" {
+		role = "member"
+	}
+	m := &model.TeamMember{TeamID: teamID, UserID: userID, Role: role}
+	return r.db.Create(m).Error
+}
+
+// RemoveMember deletes the membership row for a user (one-team-per-user).
+func (r *TeamRepository) RemoveMember(userID uint64) error {
+	return r.db.Where("user_id = ?", userID).Delete(&model.TeamMember{}).Error
+}
+
+// FindMember returns the membership row for a user, or errcode.ErrNotFound.
+func (r *TeamRepository) FindMember(userID uint64) (*model.TeamMember, error) {
+	var m model.TeamMember
+	if err := r.db.Where("user_id = ?", userID).First(&m).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, errcode.ErrNotFound
+		}
+		return nil, err
+	}
+	return &m, nil
+}
+
+// ListMembers returns all membership rows of a team (captain first).
+func (r *TeamRepository) ListMembers(teamID uint64) ([]model.TeamMember, error) {
+	var members []model.TeamMember
+	err := r.db.Where("team_id = ?", teamID).
+		Order("role = 'captain' DESC, joined_at ASC, id ASC").
+		Find(&members).Error
+	return members, err
+}
+
+// SetCaptain atomically promotes a member to captain, demotes any previous
+// captain(s), and refreshes the redundant Team.CaptainUserID (Q6).
+func (r *TeamRepository) SetCaptain(teamID, userID uint64) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&model.TeamMember{}).
+			Where("team_id = ? AND user_id = ?", teamID, userID).
+			Update("role", "captain").Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&model.TeamMember{}).
+			Where("team_id = ? AND user_id <> ? AND role = ?", teamID, userID, "captain").
+			Update("role", "member").Error; err != nil {
+			return err
+		}
+		return tx.Model(&model.Team{}).Where("id = ?", teamID).Update("captain_user_id", userID).Error
+	})
+}
+
+// CountMembers returns the number of members in a team.
+func (r *TeamRepository) CountMembers(teamID uint64) (int, error) {
+	var count int64
+	err := r.db.Model(&model.TeamMember{}).Where("team_id = ?", teamID).Count(&count).Error
+	return int(count), err
+}
+
+// buildAggQuery assembles the SELECT + JOIN + WHERE(status) clauses for a team
+// aggregation, parameterized entirely by `?` placeholders (no string-built
+// column names — injection safe). The caller adds GROUP BY / ORDER BY / LIMIT
+// (or the id IN filter for AggregateForTeams).
+//
+// Aggregation口径 (Q3):
+//   - carbon total  : SUM(carbon_accounts.total_carbon_reduction_kg)
+//   - carbon window : SUM(recycling_orders.carbon_reduction_kg WHERE VERIFIED & verified_at IN 窗)
+//   - points total  : SUM(users.points_balance)
+//   - points window : SUM(points_transactions.amount WHERE EARN & created_at IN 窗)
+func (r *TeamRepository) buildAggQuery(scope, metric string, start, end time.Time) *gorm.DB {
+	hasWindow := scope != "all"
+	sel := "t.id AS team_id, t.name AS team_name, t.avatar_url, t.type, t.organization_id, COUNT(DISTINCT tm.user_id) AS member_count"
+	q := r.db.Table("teams t").Where("t.status = ?", "ACTIVE")
+
+	switch {
+	case metric == "carbon" && !hasWindow:
+		sel += ", COALESCE(SUM(ca.total_carbon_reduction_kg), 0) AS score"
+		q = q.Select(sel).
+			Joins("LEFT JOIN team_members tm ON tm.team_id = t.id").
+			Joins("LEFT JOIN carbon_accounts ca ON ca.user_id = tm.user_id")
+	case metric == "carbon" && hasWindow:
+		sel += ", COALESCE(SUM(ro.carbon_reduction_kg), 0) AS score"
+		q = q.Select(sel).
+			Joins("LEFT JOIN team_members tm ON tm.team_id = t.id").
+			Joins("LEFT JOIN recycling_orders ro ON ro.user_id = tm.user_id AND ro.status = ? AND ro.verified_at >= ? AND ro.verified_at <= ?", "VERIFIED", start, end)
+	case metric == "points" && !hasWindow:
+		sel += ", COALESCE(SUM(u.points_balance), 0) AS score"
+		q = q.Select(sel).
+			Joins("LEFT JOIN team_members tm ON tm.team_id = t.id").
+			Joins("LEFT JOIN users u ON u.id = tm.user_id")
+	default: // points + window
+		sel += ", COALESCE(SUM(pt.amount), 0) AS score"
+		q = q.Select(sel).
+			Joins("LEFT JOIN team_members tm ON tm.team_id = t.id").
+			Joins("LEFT JOIN points_transactions pt ON pt.user_id = tm.user_id AND pt.type = ? AND pt.created_at >= ? AND pt.created_at <= ?", "EARN", start, end)
+	}
+	return q
+}
+
+// TeamAggRows returns the team ranking for the given scope/metric, ordered by
+// the deterministic tie-break (score DESC, created_at ASC, id ASC). limit caps
+// the result size.
+func (r *TeamRepository) TeamAggRows(scope, metric string, start, end time.Time, limit int) ([]TeamAggRow, error) {
+	var rows []TeamAggRow
+	q := r.buildAggQuery(scope, metric, start, end)
+	err := q.Group("t.id, t.name, t.avatar_url, t.type").
+		Order("score DESC, t.created_at ASC, t.id ASC").
+		Limit(limit).
+		Scan(&rows).Error
+	return rows, err
+}
+
+// AggregateForTeams returns the same aggregation restricted to the given team
+// ids (used by the admin list to decorate the current page). Returns an empty
+// map (no error) when ids is empty.
+func (r *TeamRepository) AggregateForTeams(ids []uint64, scope, metric string, start, end time.Time) (map[uint64]TeamAggRow, error) {
+	out := make(map[uint64]TeamAggRow)
+	if len(ids) == 0 {
+		return out, nil
+	}
+	var rows []TeamAggRow
+	q := r.buildAggQuery(scope, metric, start, end).Where("t.id IN ?", ids)
+	err := q.Group("t.id, t.name, t.avatar_url, t.type, t.organization_id").
+		Order("score DESC, t.created_at ASC, t.id ASC").
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.TeamID] = row
+	}
+	return out, nil
+}
+
+// OrgAggRows returns the organization-level league aggregation (SP-3). Teams
+// with a NULL organization are bucketed into the pseudo-org -1 ("未分组").
+// Reuses buildAggQuery's JOIN/score logic so the org league shares the exact
+// same score 口径 as the team leaderboard (single source of truth, Q5).
+func (r *TeamRepository) OrgAggRows(scope, metric string, start, end time.Time, limit int) ([]OrgAggRow, error) {
+	hasWindow := scope != "all"
+	sel := "COALESCE(t.organization_id, -1) AS organization_id, " +
+		"COALESCE(o.name, '未分组') AS organization_name, " +
+		"COUNT(DISTINCT tm.user_id) AS member_count, " +
+		"COUNT(DISTINCT t.id) AS team_count"
+
+	q := r.db.Table("teams t").Where("t.status = ?", "ACTIVE")
+
+	switch {
+	case metric == "carbon" && !hasWindow:
+		sel += ", COALESCE(SUM(ca.total_carbon_reduction_kg), 0) AS score"
+		q = q.Select(sel).
+			Joins("LEFT JOIN team_members tm ON tm.team_id = t.id").
+			Joins("LEFT JOIN carbon_accounts ca ON ca.user_id = tm.user_id").
+			Joins("LEFT JOIN organizations o ON o.id = t.organization_id")
+	case metric == "carbon" && hasWindow:
+		sel += ", COALESCE(SUM(ro.carbon_reduction_kg), 0) AS score"
+		q = q.Select(sel).
+			Joins("LEFT JOIN team_members tm ON tm.team_id = t.id").
+			Joins("LEFT JOIN recycling_orders ro ON ro.user_id = tm.user_id AND ro.status = ? AND ro.verified_at >= ? AND ro.verified_at <= ?", "VERIFIED", start, end).
+			Joins("LEFT JOIN organizations o ON o.id = t.organization_id")
+	case metric == "points" && !hasWindow:
+		sel += ", COALESCE(SUM(u.points_balance), 0) AS score"
+		q = q.Select(sel).
+			Joins("LEFT JOIN team_members tm ON tm.team_id = t.id").
+			Joins("LEFT JOIN users u ON u.id = tm.user_id").
+			Joins("LEFT JOIN organizations o ON o.id = t.organization_id")
+	default: // points + window
+		sel += ", COALESCE(SUM(pt.amount), 0) AS score"
+		q = q.Select(sel).
+			Joins("LEFT JOIN team_members tm ON tm.team_id = t.id").
+			Joins("LEFT JOIN points_transactions pt ON pt.user_id = tm.user_id AND pt.type = ? AND pt.created_at >= ? AND pt.created_at <= ?", "EARN", start, end).
+			Joins("LEFT JOIN organizations o ON o.id = t.organization_id")
+	}
+
+	var rows []OrgAggRow
+	err := q.Group("COALESCE(t.organization_id, -1), COALESCE(o.name, '未分组')").
+		Order("score DESC, organization_name ASC, organization_id ASC").
+		Limit(limit).
+		Scan(&rows).Error
+	return rows, err
+}
+
+// ListByOrganization returns the teams belonging to a given organization.
+func (r *TeamRepository) ListByOrganization(orgID uint64) ([]model.Team, error) {
+	var teams []model.Team
+	err := r.db.Where("organization_id = ?", orgID).Order("created_at ASC, id ASC").Find(&teams).Error
+	return teams, err
+}
+
+// seasonKey is the SysConfig key holding the current team season JSON (Q4).
+const seasonKey = "team:season"
+
+// GetSeason reads the current team season. Returns (nil, nil) when unset.
+func (r *TeamRepository) GetSeason() (*model.TeamSeason, error) {
+	var cfg model.SysConfig
+	err := r.db.Where("config_key = ?", seasonKey).First(&cfg).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var season model.TeamSeason
+	if err := json.Unmarshal([]byte(cfg.ConfigValue), &season); err != nil {
+		return nil, err
+	}
+	return &season, nil
+}
+
+// SetSeason upserts the current team season JSON.
+func (r *TeamRepository) SetSeason(s *model.TeamSeason) error {
+	b, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	var count int64
+	r.db.Model(&model.SysConfig{}).Where("config_key = ?", seasonKey).Count(&count)
+	if count > 0 {
+		return r.db.Model(&model.SysConfig{}).
+			Where("config_key = ?", seasonKey).
+			UpdateColumn("config_value", string(b)).Error
+	}
+	return r.db.Create(&model.SysConfig{
+		ConfigKey:   seasonKey,
+		ConfigValue: string(b),
+		ConfigType:  "JSON",
+		Description: "当前生效团队赛季",
+	}).Error
+}

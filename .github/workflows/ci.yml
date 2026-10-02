@@ -1,0 +1,249 @@
+# =============================================================================
+# 塑链 (Plastic Chain) — 最顶配 CI/CD 工程底座
+# -----------------------------------------------------------------------------
+# 触发: push 到 master 分支 或 任意 PR 指向 master
+# 编排:
+#   go-quality       (Go 后端: build -> vet -> test -race+coverage -> gosec)
+#   frontend-quality (双前端矩阵: pnpm install -> test(带覆盖率门禁) -> build)
+#   docker-build     (先硬校验 compose 静态配置(config --quiet), 再软构建
+#                     backend/ai-inference 镜像(可失败不阻断))
+#   contract-audit   (scripts/audit_contract.py --strict, 无第三方依赖; 当前保留
+#                      continue-on-error 待 P0-D/P0-F 闭环后摘除)
+#   required         (聚合门禁状态, 供 branch protection 单一绿勾)
+# 设计原则: 失败快速退出 + 可重现缓存 + 工件留存 + 最小权限默认令牌
+# =============================================================================
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+# 同一 ref 的重复运行自动取消, 节省 CI 分钟
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GO_VERSION: "1.26.4"
+  NODE_VERSION: "22"
+  PNPM_VERSION: "11"
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1) Go 后端最顶配质量门禁
+  # ---------------------------------------------------------------------------
+  go-quality:
+    name: Go Backend Quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go ${{ env.GO_VERSION }}
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true # 自动缓存 Go module 下载
+
+      - name: Cache Go build cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/go-build
+          key: ${{ runner.os }}-go-build-${{ hashFiles('backend/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-build-
+
+      - name: Build
+        working-directory: backend
+        run: go build ./...
+
+      - name: Vet
+        working-directory: backend
+        run: go vet ./...
+
+      - name: Test (race detector + atomic coverage)
+        working-directory: backend
+        run: go test -count=1 -race -coverprofile=coverage.out -covermode=atomic ./...
+
+      - name: Upload Go coverage artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: go-coverage
+          path: backend/coverage.out
+          if-no-files-found: warn
+          retention-days: 14
+
+      # 安全扫描: gosec 严格模式, 仅高危(HIGH)发现即阻断。
+      # 排除 tests 目录以降低误报噪声; 如本 step 因网络/安装不稳阻塞整体,
+      # 可临时将 continue-on-error 改为 true 并在 PR 描述注明"待固化"。
+      - name: Security scan (gosec)
+        working-directory: backend
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@latest
+          "$(go env GOPATH)/bin/gosec" -severity=high -exclude-dir=tests ./...
+        continue-on-error: false
+
+  # ---------------------------------------------------------------------------
+  # 2) 双前端质量门禁 (matrix: frontend-mini-program / frontend-mini-component)
+  # ---------------------------------------------------------------------------
+  frontend-quality:
+    name: Frontend Quality (${{ matrix.app }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: frontend-mini-program
+          - app: frontend-mini-component
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: ${{ matrix.app }}/pnpm-lock.yaml
+
+      - name: Set up pnpm ${{ env.PNPM_VERSION }}
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Install dependencies (no npm install)
+        working-directory: ${{ matrix.app }}
+        run: pnpm install --prefer-offline
+
+      # C 端小程序: 内置 vitest coverage 门禁 (statements/lines 70%, branches 55%, functions 65%)
+      # 通过 --coverage 显式开启阈值校验, 未达标则非零退出阻断。
+      - name: Test with coverage gate
+        if: matrix.app == 'frontend-mini-program'
+        working-directory: ${{ matrix.app }}
+        run: pnpm exec vitest run --coverage
+
+      # 后台控制台: 当前 package.json 未内置 coverage provider, 仅运行单测。
+      - name: Test
+        if: matrix.app == 'frontend-mini-component'
+        working-directory: ${{ matrix.app }}
+        run: pnpm test
+
+      # TypeScript 类型门禁（vue-tsc）：R13 P0② 试点引入。
+      # 本期为「报告态」(continue-on-error: true)，仅打印类型检查报告、不阻断其他 PR；
+      # 阶段 6 全量 strict 通过且连续 3 次 PR 零报错后，由主理人拍板翻为 false（硬阻断）。
+      - name: Type check (vue-tsc)
+        if: matrix.app == 'frontend-mini-program' || matrix.app == 'frontend-mini-component'
+        working-directory: ${{ matrix.app }}
+        run: pnpm exec vue-tsc --noEmit -p tsconfig.json
+        continue-on-error: true
+
+      - name: Build
+        working-directory: ${{ matrix.app }}
+        run: pnpm build
+
+      - name: Upload build dist artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.app }}-dist
+          path: ${{ matrix.app }}/dist
+          if-no-files-found: warn
+          retention-days: 14
+
+  # ---------------------------------------------------------------------------
+  # 3) Docker 构建校验
+  #    三阶段:
+  #      a) cp .env.example .env  —— CI runner 无 .env，而 compose 在插值阶段
+  #         会解析整个文件并对 5 个 ${VAR:?} 必填变量一律求值；缺则直接报错。
+  #         .env 已被 gitignore，示例值只参与插值、不连真库，安全。
+  #      b) docker compose config --quiet —— 纯静态校验(语法+插值+服务定义)，
+  #         不构建镜像、不连任何服务。比 build 快几十倍，几秒抓出所有
+  #         插值/语法错误。此步为【硬门禁】(无 continue-on-error)：compose 配置
+  #         错(如缺 .env 导致的 ${VAR:?} 失败)必须让 PR 红、阻断合入。
+  #      c) docker compose build —— 镜像可构建性验证。此步【可失败不阻断】
+  #         (continue-on-error: true)：镜像构建问题(Dockerfile 细节)不应阻断
+  #         主干合并，且与 (b) 的失败模式不同，单独软处理。
+  #    背景: 此前整 job 设 continue-on-error: true，把 (b) 类插值错误也吞成
+  #    黄灯，导致 compose 配置回归被静默放过(正是本轮在抓的"做了但没接通")。
+  # ---------------------------------------------------------------------------
+  docker-build:
+    name: Docker Build Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # (a) 提供插值所需的全部 ${VAR:?} 变量；仅参与插值，不连真库。
+      - name: Provide .env for compose interpolation
+        run: cp .env.example .env
+
+      # (b) 硬门禁: compose 静态校验。--quiet 仅抑制成功时的 yaml 输出，
+      #     校验失败时仍以非 0 退出，足以作为门禁。
+      - name: Validate compose config (hard gate)
+        run: docker compose config --quiet
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # (c) 软构建: 镜像构建失败不阻断主干合并。
+      - name: Build backend & ai-inference images
+        continue-on-error: true
+        run: docker compose build backend ai-inference
+
+  # ---------------------------------------------------------------------------
+  # 4) 契约扫描 (前后端路由集合差)
+  #    脚本 scripts/audit_contract.py 机械比对后端 110 条规范化路由与前端全部
+  #    请求 URL，抓"做了但没接通"类缺陷(单测/评审/目测都抓不到)。
+  #    --strict 模式下发现非白名单缺口则 exit 1。
+  #    ⚠️ TODO: 当前仍有 2 条真实缺口 (/points-transactions、/satisfaction/aggregate)
+  #       正由 P0-D / P0-F 闭环处理。在清零前本 job 保留 continue-on-error: true；
+  #       待主理人确认两个缺口清零后，由主理人摘掉此开关(改 false)。
+  #    脚本仅用标准库，无需 pip install。
+  # ---------------------------------------------------------------------------
+  contract-audit:
+    name: Contract Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true   # TODO: 待 P0-D/P0-F 闭环、缺口清零后摘除(改 false)
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Run contract audit (strict)
+        run: python scripts/audit_contract.py --strict
+
+  # ---------------------------------------------------------------------------
+  # 5) 聚合门禁 — 供 GitHub branch protection 单一_required_检查
+  # ---------------------------------------------------------------------------
+  required:
+    name: Required Checks
+    runs-on: ubuntu-latest
+    needs: [go-quality, frontend-quality, docker-build, contract-audit]
+    if: always()
+    steps:
+      - name: Aggregate status
+        run: |
+          echo "go-quality       : ${{ needs.go-quality.result }}"
+          echo "frontend-quality : ${{ needs.frontend-quality.result }}"
+          echo "docker-build     : ${{ needs.docker-build.result }}"
+          echo "contract-audit   : ${{ needs.contract-audit.result }}"
+          # docker-build 仅在 compose 静态校验(config)失败时变 failure：
+          #   构建镜像失败(build step 带 continue-on-error)时 job 仍为 success，
+          #   不阻断；但 config 硬门禁失败会让 job 变 failure，此处即阻断合入。
+          # contract-audit 当前 continue-on-error: true，失败也记为 success，不阻断。
+          if [ "${{ needs.go-quality.result }}" != "success" ] || [ "${{ needs.frontend-quality.result }}" != "success" ] || [ "${{ needs.docker-build.result }}" != "success" ]; then
+            echo "::error::核心门禁未全部通过 (docker-build 失败=compose 配置校验未过; contract-audit 失败暂不阻断)"
+            exit 1
+          fi
+          echo "::notice::所有核心门禁通过"

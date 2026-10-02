@@ -1,0 +1,23 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+dist-ssr/
+
+# logs & coverage
+*.log
+build.log
+coverage-report.txt
+coverage/
+
+# lockfile: 使用 pnpm，忽略 npm 生成的 lockfile
+package-lock.json
+
+# OS
+.DS_Store
+Thumbs.db
+
+# local env overrides (secrets)
+.env.local
+*.local

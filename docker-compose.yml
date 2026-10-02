@@ -1,0 +1,365 @@
+# =============================================================================
+# 塑链 (Plastic Chain) · 循环再生数字孪生系统 —— 服务编排
+# -----------------------------------------------------------------------------
+# 使用前必读:
+#   1. cp .env.example .env && vi .env        # 填入真实配置，.env 已被 gitignore
+#   2. docker compose config                  # 先校验，缺必填变量会在此报错中止
+#   3. docker compose up -d --build
+#
+# 已移除 `version:` 字段 —— Compose v2 起该字段无任何语义，只会产生弃用告警(P2-4)。
+#
+# 本轮修复对照 (详见 docs/R13-deployment-hardening.md 第 1 节):
+#   P0-4  admin-frontend 构建上下文 ./frontend/admin(不存在) -> ./frontend-mini-component
+#   P0-5  JWT_SECRET_KEY -> JWT_SECRET，且改为从 .env 强制注入，不再明文硬编码
+#   P0-6  AI_INFERENCE_URL -> AI_SERVICE_URL
+#   P0-7  healthcheck 不再使用镜像中不存在的 curl
+#   P0-8  prometheus 补齐 healthcheck，否则 grafana 永远等不到它 healthy
+#   P0-11 移除 MYSQL_USER=root，改建最小权限业务账号
+#   P1-8  全服务补日志轮转   P1-9 全服务补资源上限
+#   P1-10 数据库端口收敛到 127.0.0.1，不再暴露 0.0.0.0
+#   P1-11 Grafana 强口令 + 关闭匿名访问
+#   P1-13 移除从未被引用的 redis 服务
+# =============================================================================
+
+# YAML 锚点: 日志轮转策略全局复用。
+# 不配轮转是 Compose 生产化中最常被遗忘的一项 —— Docker 默认 json-file 无上限，
+# 一个刷日志的容器几天就能写满磁盘并 hang 死 dockerd(P1-8)。
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # ===========================================================================
+  # 后端服务 (Go + Gin)
+  # ===========================================================================
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        VERSION: ${IMAGE_VERSION:-dev}
+        VCS_REF: ${GIT_COMMIT:-unknown}
+        BUILD_DATE: ${BUILD_DATE:-unknown}
+    image: plastic-chain/backend:${IMAGE_VERSION:-dev}
+    container_name: plastic_chain_backend
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+    environment:
+      # --- 变量名必须与 internal/config/config.go 的 os.Getenv 键完全一致 ---
+      # 原先写的是 JWT_SECRET_KEY / AI_INFERENCE_URL，与代码对不上，
+      # 导致「镜像修好了容器依然起不来」。详见 .env.example 顶部说明。
+      SERVER_PORT: "8080"
+      # ⚠️ APP_ENV 不只是日志开关: main.go:29 仅在 development 时执行
+      #    GORM AutoMigrate。而本仓库 backend/sql/migrations 下只有一个
+      #    //go:build ignore 的 seed.go，没有任何 .sql —— 也就是说
+      #    目前**建表完全依赖 AutoMigrate**。改成 production 会得到一个空库。
+      #    在补齐正式迁移方案前，请保持 development。详见文档「未决问题 6」。
+      APP_ENV: ${APP_ENV:-development}
+      DB_HOST: ${DB_HOST:-mysql_db}
+      DB_PORT: ${DB_PORT:-3306}
+      # :? 语法 —— 变量缺失或为空时 Compose 直接报错中止，
+      # 比静默使用默认值安全得多(避免"以为配了其实没配"的生产事故)。
+      DB_USER: ${DB_USER:?DB_USER is required, see .env.example}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required, see .env.example}
+      DB_NAME: ${DB_NAME:-plastic_chain}
+      # 必须 >=32 字节随机值(RFC 7518 §3.2 对 HS256 的要求)
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required, generate via - openssl rand -base64 48}
+      # S10 存证印章密钥。证书上的 payload_hash 是无密钥 sha256——任何人都能
+      # 复现，**因此改完数据的人也能重算**，它证明不了"没被改过"。真正的防篡改
+      # 靠这把密钥签出的 HMAC 印章。三条硬约束(见 internal/config/config.go)：
+      #   1) 生产环境必须配置，否则服务启动失败(不许签发假装受保护的证书)
+      #   2) 长度 >=32，弱密钥可离线爆破，比没有印章更危险
+      #   3) 必须与 JWT_SECRET 不同，密钥用途隔离
+      # 轮换须知：换 key 后**历史证书的印章将无法校验**。轮换前请先取
+      # /api/v1/open/cert/chain/checkpoint 的链头并公示留档。
+      CERT_SEAL_KEY: ${CERT_SEAL_KEY:?CERT_SEAL_KEY is required, generate via - openssl rand -base64 48}
+      AI_SERVICE_URL: ${AI_SERVICE_URL:-http://ai-inference:8000}
+      AI_TIMEOUT: ${AI_TIMEOUT:-3}
+      # SEC-5 诊断面: pprof 默认关闭；开启后仅监听容器内 127.0.0.1(PPROF_PORT)，
+      # 主引擎 :8080 上的 /metrics 始终保留供 prometheus 抓取。
+      ENABLE_PPROF: ${ENABLE_PPROF:-false}
+      PPROF_PORT: ${PPROF_PORT:-6060}
+    depends_on:
+      mysql_db:
+        condition: service_healthy
+      ai-inference:
+        condition: service_healthy
+    networks:
+      - plastic_chain_net
+    # 注意: 此处**刻意不定义** healthcheck。
+    #   compose 的 healthcheck 会整体覆盖镜像内的 HEALTHCHECK 指令，
+    #   两处并存必然漂移(原文件就是这么坏的: 镜像里写 wget，compose 里写 curl，
+    #   而 alpine 根本没有 curl，结果容器恒 unhealthy，下游全部卡死)。
+    #   backend/Dockerfile 已定义了正确的 wget 探测，这里保持单一真源。
+    restart: unless-stopped
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "1.0"
+        reservations:
+          memory: 128M
+
+  # ===========================================================================
+  # MySQL 数据库
+  # ===========================================================================
+  mysql_db:
+    # ⚠️ 已知技术债: 5.7 已于 2023-10 EOL。
+    #    不在本轮直接升 8.0，因为**已存在的 mysql_data 卷是 5.7 数据格式，
+    #    8.0 无法直接读取**，盲目改 tag 会让所有人的本地环境起不来。
+    #    升级预案见文档第 7 节，走 dump -> 删卷 -> 换镜像 -> restore 流程。
+    #    届时只需在 .env 里设 MYSQL_IMAGE=mysql:8.0，无需改本文件。
+    image: ${MYSQL_IMAGE:-mysql:5.7}
+    container_name: plastic_chain_mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}
+      MYSQL_DATABASE: ${DB_NAME:-plastic_chain}
+      # ⚠️ MYSQL_USER 绝不能是 root。官方 entrypoint 有硬拦截:
+      #    "MYSQL_USER and MYSQL_PASSWORD are for configuring a regular user
+      #     and cannot be used for the root user" 然后 exit 1 —— 数据库直接起不来。
+      #    这里改为最小权限业务账号，entrypoint 会自动授予它 MYSQL_DATABASE 的全部权限，
+      #    但不会给全局 SUPER/GRANT，符合最小权限原则。后端用它连接。
+      MYSQL_USER: ${DB_USER:?DB_USER is required}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+    ports:
+      # 收敛到回环地址: 原来的 "3306:3306" 等于绑定 0.0.0.0，
+      # 在有公网 IP 的机器上直接把数据库暴露到互联网(P1-10)。
+      # 仅供宿主机上的 GUI 客户端调试；容器间通信走服务名，不需要端口映射。
+      - "127.0.0.1:${MYSQL_HOST_PORT:-3306}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      # ⚠️ 该目录当前只有一个 seed.go。MySQL entrypoint 只执行 .sh/.sql/.sql.gz，
+      #    .go 文件会被完全忽略 —— 即这个挂载目前不产生任何建表效果。
+      #    保留挂载是为将来放入正式 .sql 迁移脚本预留。
+      - ./backend/sql/migrations:/docker-entrypoint-initdb.d:ro
+    networks:
+      - plastic_chain_net
+    healthcheck:
+      # mysqladmin 是 mysql 镜像自带的，这里可以放心用(与 curl 的情况不同)。
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+    restart: unless-stopped
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: "1.5"
+        reservations:
+          memory: 256M
+
+  # ===========================================================================
+  # AI 推理服务 (FastAPI + YOLOv8)
+  # ===========================================================================
+  ai-inference:
+    build:
+      context: ./ai-inference
+      dockerfile: Dockerfile
+    image: plastic-chain/ai-inference:${IMAGE_VERSION:-dev}
+    container_name: plastic_chain_ai
+    ports:
+      - "${AI_HOST_PORT:-8001}:8000"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8000"
+      YOLO_MODEL_PATH: ${YOLO_MODEL_PATH:-/models/yolov8n.pt}
+      AI_DEVICE: ${AI_DEVICE:-cpu}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      # ⚠️ ./models 目录当前**不存在**，Docker 会自动建一个空目录，
+      #    模型加载必然失败。而 app/engine.py:59 捕获异常后只打 warning
+      #    就切到 mock 引擎 —— 服务照样 healthy、接口照样 200，
+      #    但返回的是**伪造的识别结果**(P0-12)。修复见任务 C2。
+      - ./models:/models
+      - ai_logs:/app/logs
+    # 已移除对 mysql_db 的依赖: AI 服务并不访问数据库，
+    # 该依赖只会无谓拉长启动链路(P2-9)。
+    networks:
+      - plastic_chain_net
+    # 同 backend: 不在此定义 healthcheck，由 ai-inference/Dockerfile 单一维护。
+    restart: unless-stopped
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          # torch + YOLO 模型常驻内存，上限给足，否则会被 OOM Killer 反复杀
+          memory: 2G
+          cpus: "2.0"
+        reservations:
+          memory: 512M
+
+  # ===========================================================================
+  # 管理后台 (Vue3 + Element Plus)
+  # ===========================================================================
+  admin-frontend:
+    build:
+      # 原为 ./frontend/admin —— 该路径在仓库中从不存在，
+      # 本服务从未构建成功过(P0-4)。真实目录是 frontend-mini-component。
+      context: ./frontend-mini-component
+      dockerfile: Dockerfile
+      args:
+        # ⚠️ VITE_ 变量是构建时内联的，必须走 build args。
+        #    写在下面的 environment: 里对已打包的 JS 完全无效。
+        #    默认相对路径 /api/v1，请求发往同源再由网关反代，避免把
+        #    localhost:8080 这种「用户本机地址」打进浏览器产物。
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api/v1}
+        VITE_AI_BASE_URL: ${VITE_AI_BASE_URL:-/ai-api/v1}
+        VITE_APP_TITLE: ${VITE_APP_TITLE:-塑链 - 管理后台}
+        VERSION: ${IMAGE_VERSION:-dev}
+        VCS_REF: ${GIT_COMMIT:-unknown}
+        BUILD_DATE: ${BUILD_DATE:-unknown}
+    image: plastic-chain/admin-frontend:${IMAGE_VERSION:-dev}
+    container_name: plastic_chain_admin
+    ports:
+      - "${ADMIN_HOST_PORT:-9000}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - plastic_chain_net
+    # healthcheck 由 frontend-mini-component/Dockerfile 定义(探测 /healthz)
+    restart: unless-stopped
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+          cpus: "0.5"
+
+  # ===========================================================================
+  # 网关 / 反向代理
+  # ===========================================================================
+  gateway:
+    # 原服务名 mini-program-proxy 有误导性 —— 它其实是整个系统的统一入口
+    # (/api、/ai-api、/admin 都经它转发)，不只是小程序的代理。
+    image: nginx:stable-alpine
+    container_name: plastic_chain_gateway
+    ports:
+      - "${GATEWAY_HTTP_PORT:-8081}:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      # 原为 ./frontend/miniprogram(不存在)。改为 C 端的真实构建产物目录。
+      # ⚠️ dist 被 .gitignore 忽略，需先在 frontend-mini-program 下执行
+      #    pnpm build。未构建时该路径 404，但不影响网关启动与 /api 转发。
+      - ./frontend-mini-program/dist:/www/html/miniprogram:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+      admin-frontend:
+        condition: service_healthy
+    networks:
+      - plastic_chain_net
+    healthcheck:
+      # nginx:alpine **没有 curl**，只有 busybox wget —— 原配置用 curl
+      # 是 P0-7 的一部分。这里探测 nginx.conf 中定义的 /healthz。
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+          cpus: "0.5"
+
+  # ===========================================================================
+  # 可观测性
+  # ===========================================================================
+  prometheus:
+    image: prom/prometheus:v2.48.0
+    container_name: plastic_chain_prometheus
+    ports:
+      # 监控端口不应暴露公网
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - plastic_chain_net
+    healthcheck:
+      # 原先 prometheus **没有任何 healthcheck**，而 grafana 却声明
+      # depends_on: prometheus: condition: service_healthy
+      # —— Compose 永远等不到它变 healthy，grafana 因此永不启动(P0-8)。
+      # prom/prometheus 基于 busybox，wget 可用。
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9090/-/healthy"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "0.5"
+
+  grafana:
+    image: grafana/grafana-enterprise:10.3.0
+    container_name: plastic_chain_grafana
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
+    environment:
+      # 原为硬编码 admin/admin + 开启匿名访问，等于把监控面板对全网公开(P1-11)
+      GF_SECURITY_ADMIN_PASSWORD: ${GF_SECURITY_ADMIN_PASSWORD:?GF_SECURITY_ADMIN_PASSWORD is required}
+      GF_USERS_ANONYMOUS_ENABLED: ${GF_USERS_ANONYMOUS_ENABLED:-false}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    networks:
+      - plastic_chain_net
+    restart: unless-stopped
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "0.5"
+
+# =============================================================================
+# 已移除的服务
+# -----------------------------------------------------------------------------
+# redis (原 redis:7-alpine)
+#   移除依据(已全仓验证，非推测):
+#     · grep -rn "redis\|REDIS" --include=*.go --include=*.py --include=*.js
+#       --include=*.ts --include=*.json  → 0 处引用
+#     · backend/go.mod 无任何 redis 客户端依赖
+#     · internal/config/config.go 无 REDIS_* 配置项
+#   即后端从未连接过它，纯属空跑占内存与启动时间，还给读者造成
+#   「本系统有缓存/限流」的错觉(compose 原注释确实这么写)。
+#   若将来要做分布式限流，再连同后端接入代码一起加回。
+# =============================================================================
+
+volumes:
+  mysql_data:
+    driver: local
+  grafana_data:
+    driver: local
+  prometheus_data:
+    driver: local
+  ai_logs:
+    driver: local
+
+networks:
+  plastic_chain_net:
+    driver: bridge
+    ipam:
+      config:
+        # 与 nginx.conf 中 /metrics 的 allow 网段保持一致，改这里记得同步改那边
+        - subnet: 172.28.0.0/16

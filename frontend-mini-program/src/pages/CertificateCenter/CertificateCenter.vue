@@ -1,0 +1,374 @@
+<template>
+  <van-nav-bar :title="$t('certificate.title')" left-text="返回" left-arrow @click-left="router.back()" :border="false" fixed>
+    <template #right>
+      <van-button size="small" type="primary" @click="showIssueModal = true">{{ $t('certificate.issue') }}</van-button>
+    </template>
+  </van-nav-bar>
+
+  <view class="certificate-center-page">
+    <ErrorBoundary :error="error" @retry="load">
+      <van-pull-refresh v-model="refreshing" @refresh="load">
+        <SkeletonLoader :loading="loading" :row="6">
+          <!-- 证书统计卡片 -->
+          <view class="stats-section">
+            <view class="stat-card">
+              <view class="stat-value">{{ certificates.length }}</view>
+              <view class="stat-label">{{ $t('certificate.held') }}</view>
+            </view>
+            <view class="stat-card">
+              <view class="stat-value">{{ totalCarbon.toFixed(1) }}</view>
+              <view class="stat-label">{{ $t('certificate.total_carbon') }}</view>
+            </view>
+            <view class="stat-card">
+              <view class="stat-value">{{ teams.length }}</view>
+              <view class="stat-label">{{ $t('certificate.team_cert') }}</view>
+            </view>
+          </view>
+
+          <!-- 证书筛选 -->
+          <view class="filter-tabs">
+            <van-tabs :active="activeTab" @change="onTabChange">
+            <van-tab :title="$t('certificate.all')" name="all" />
+            <van-tab :title="$t('certificate.user')" name="user" />
+            <van-tab :title="$t('certificate.team')" name="team" />
+            </van-tabs>
+          </view>
+
+          <!-- 证书列表 -->
+          <view class="certificate-list">
+            <view
+              v-for="cert in filteredCertificates"
+              :key="cert.cert_no"
+              class="cert-item"
+              @click="viewCertificate(cert)"
+            >
+              <view class="cert-badge">
+                <van-icon name="award" size="32" color="#f59e0b" />
+              </view>
+              <view class="cert-info">
+                <view class="cert-no">{{ cert.cert_no }}</view>
+                <view class="cert-subject">{{ cert.subject_name }}</view>
+                <view class="cert-meta">
+                  <span>{{ cert.subject_type === 'USER' ? $t('certificate.user_type') : $t('certificate.team_type') }}</span>
+                  <span>{{ formatDate(cert.issued_at) }}</span>
+                </view>
+              </view>
+              <view class="cert-carbon">
+                <view class="carbon-value">{{ cert.carbon_kg.toFixed(1) }}</view>
+                <view class="carbon-unit">kg</view>
+              </view>
+            </view>
+            <van-empty v-if="!filteredCertificates.length" :description="$t('certificate.empty')" />
+          </view>
+        </SkeletonLoader>
+      </van-pull-refresh>
+    </ErrorBoundary>
+
+    <!-- 签发证书弹窗 -->
+    <van-popup v-model:show="showIssueModal" position="bottom" round>
+      <view class="issue-modal">
+        <view class="modal-title">{{ $t('certificate.issue_modal_title') }}</view>
+        <van-field v-model="issueForm.subjectType" :label="$t('certificate.type')" :placeholder="$t('certificate.type_placeholder')">
+          <template #button>
+            <van-button size="small" type="primary" @click="issueForm.subjectType = 'USER'">{{ $t('certificate.user_type') }}</van-button>
+            <van-button size="small" type="primary" @click="issueForm.subjectType = 'TEAM'">{{ $t('certificate.team_type') }}</van-button>
+          </template>
+        </van-field>
+        <van-field v-if="issueForm.subjectType === 'TEAM'" v-model="issueForm.subjectId" :label="$t('certificate.team_id')" type="number" :placeholder="$t('certificate.team_id_placeholder')" />
+        <view class="modal-actions">
+          <van-button block @click="showIssueModal = false">{{ $t('common.cancel') }}</van-button>
+          <van-button block type="primary" :loading="issuing" @click="submitIssue">{{ $t('certificate.issue_confirm') }}</van-button>
+        </view>
+      </view>
+    </van-popup>
+
+    <!-- 证书详情弹窗 -->
+    <van-popup v-model:show="showDetailModal" position="bottom" round :style="{ height: '80%' }">
+      <view v-if="selectedCert" class="detail-modal">
+        <view class="detail-header">
+          <view class="cert-icon">
+            <van-icon name="medal-o" size="48" color="#f59e0b" />
+          </view>
+          <view class="cert-title">{{ selectedCert.subject_name }}</view>
+        </view>
+        <view class="detail-stats">
+          <view class="detail-stat">
+            <view class="detail-value">{{ selectedCert.carbon_kg.toFixed(1) }}</view>
+            <view class="detail-label">减碳量(kg)</view>
+          </view>
+          <view class="detail-stat">
+            <view class="detail-value">{{ formatDate(selectedCert.issued_at) }}</view>
+            <view class="detail-label">{{ $t('certificate.issued_date') }}</view>
+          </view>
+        </view>
+        <view class="detail-info">
+          <van-cell :title="$t('certificate.cert_no')" :value="selectedCert.cert_no" />
+          <van-cell :title="$t('certificate.type')" :value="selectedCert.subject_type === 'USER' ? $t('certificate.user_cert') : $t('certificate.team_cert_label')" />
+          <van-cell :title="$t('certificate.on_chain')" :value="truncateHash(selectedCert.payload_hash)" />
+        </view>
+        <view class="detail-actions">
+          <van-button block type="primary" @click="shareCertificate">{{ $t('certificate.share') }}</van-button>
+          <van-button block @click="showDetailModal = false">{{ $t('common.back') }}</van-button>
+        </view>
+      </view>
+    </van-popup>
+  </view>
+</template>
+
+<script setup>
+import { ref, computed, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
+import { Toast } from 'vant'
+import { getMyCertificates, issueCertificate } from '@/api/certificate'
+import SkeletonLoader from '@/components/SkeletonLoader.vue'
+import ErrorBoundary from '@/components/ErrorBoundary.vue'
+
+const router = useRouter()
+const loading = ref(true)
+const refreshing = ref(false)
+const error = ref(null)
+const certificates = ref([])
+const activeTab = ref('all')
+const showIssueModal = ref(false)
+const showDetailModal = ref(false)
+const issuing = ref(false)
+const selectedCert = ref(null)
+
+const issueForm = ref({
+  subjectType: 'USER',
+  subjectId: '',
+})
+
+const totalCarbon = computed(() => certificates.value.reduce((sum, c) => sum + c.carbon_kg, 0))
+const teams = computed(() => certificates.value.filter(c => c.subject_type === 'TEAM').length)
+
+const filteredCertificates = computed(() => {
+  if (activeTab.value === 'all') return certificates.value
+  return certificates.value.filter(c => c.subject_type === activeTab.value.toUpperCase())
+})
+
+function formatDate(dateStr) {
+  if (!dateStr) return '-'
+  return new Date(dateStr).toLocaleDateString('zh-CN')
+}
+
+function truncateHash(hash) {
+  if (!hash) return '-'
+  return `${hash.slice(0, 8)}...${hash.slice(-6)}`
+}
+
+function onTabChange(name) {
+  activeTab.value = name
+}
+
+function viewCertificate(cert) {
+  selectedCert.value = cert
+  showDetailModal.value = true
+}
+
+async function load() {
+  loading.value = true
+  refreshing.value = false
+  error.value = null
+  try {
+    const result = await getMyCertificates()
+    certificates.value = result.certificates || []
+  } catch (e) {
+    error.value = e?.message || '加载失败'
+  } finally {
+    loading.value = false
+    refreshing.value = false
+  }
+}
+
+async function submitIssue() {
+  if (!issueForm.value.subjectType) {
+    Toast.fail('请选择证书类型')
+    return
+  }
+  if (issueForm.value.subjectType === 'TEAM' && !issueForm.value.subjectId) {
+    Toast.fail('请输入团队ID')
+    return
+  }
+  issuing.value = true
+  try {
+    await issueCertificate({
+      subject_type: issueForm.value.subjectType,
+      subject_id: issueForm.value.subjectType === 'TEAM' ? parseInt(issueForm.value.subjectId) : undefined,
+    })
+    Toast.success('证书签发成功')
+    showIssueModal.value = false
+    await load()
+  } catch (e) {
+    Toast.fail(e?.message || '签发失败')
+  } finally {
+    issuing.value = false
+  }
+}
+
+function shareCertificate() {
+  if (typeof wx !== 'undefined' && wx && typeof wx.shareAppMessage === 'function') {
+    wx.shareAppMessage({
+      title: `我获得了塑链碳减排证书！减碳${selectedCert.value?.carbon_kg.toFixed(1)}kg`,
+      path: `/pages/CertificateView?cert_no=${selectedCert.value?.cert_no}`,
+    })
+  } else {
+    // Web fallback: copy link
+    const url = `${window.location.origin}/pages/CertificateView?cert_no=${selectedCert.value?.cert_no}`
+    navigator.clipboard?.writeText(url)
+    Toast.success('链接已复制')
+  }
+}
+
+onMounted(load)
+</script>
+
+<style scoped>
+.certificate-center-page {
+  padding-bottom: 24px;
+}
+.stats-section {
+  display: flex;
+  gap: 12px;
+  padding: 16px;
+}
+.stat-card {
+  flex: 1;
+  background: #fff;
+  padding: 16px;
+  border-radius: 12px;
+  text-align: center;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+.stat-value {
+  font-size: 24px;
+  font-weight: 700;
+  color: #f59e0b;
+}
+.stat-label {
+  font-size: 12px;
+  color: #666;
+  margin-top: 4px;
+}
+.filter-tabs {
+  padding: 0 16px;
+  margin-bottom: 8px;
+}
+.certificate-list {
+  padding: 0 16px;
+}
+.cert-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #fff;
+  padding: 14px;
+  border-radius: 12px;
+  margin-bottom: 10px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+}
+.cert-badge {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #fef3c7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cert-info {
+  flex: 1;
+}
+.cert-no {
+  font-size: 14px;
+  font-weight: 600;
+  color: #333;
+}
+.cert-subject {
+  font-size: 13px;
+  color: #666;
+  margin-top: 2px;
+}
+.cert-meta {
+  font-size: 11px;
+  color: #999;
+  margin-top: 4px;
+  display: flex;
+  gap: 8px;
+}
+.cert-carbon {
+  text-align: right;
+}
+.carbon-value {
+  font-size: 20px;
+  font-weight: 700;
+  color: #10b981;
+}
+.carbon-unit {
+  font-size: 11px;
+  color: #666;
+}
+.issue-modal, .detail-modal {
+  padding: 20px;
+}
+.modal-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: #333;
+  margin-bottom: 16px;
+  text-align: center;
+}
+.modal-actions {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.detail-header {
+  text-align: center;
+  margin-bottom: 20px;
+}
+.cert-icon {
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 12px;
+  border-radius: 50%;
+  background: #fef3c7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cert-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: #333;
+}
+.detail-stats {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.detail-stat {
+  flex: 1;
+  background: #f9fafb;
+  padding: 16px;
+  border-radius: 12px;
+  text-align: center;
+}
+.detail-value {
+  font-size: 20px;
+  font-weight: 700;
+  color: #f59e0b;
+}
+.detail-label {
+  font-size: 12px;
+  color: #666;
+  margin-top: 4px;
+}
+.detail-actions {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+</style>

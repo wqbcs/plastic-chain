@@ -1,0 +1,69 @@
+/**
+ * verifier.js - 核验员端状态（FE-1，独立于 C 端用户态）
+ * 管理 M 端登录态（token / m_admin_id / 回收点）、最近核验记录。
+ * 持久化到独立 storage key，避免与 C 端 auth token 混淆。
+ */
+import { defineStore } from 'pinia'
+import { ref } from 'vue'
+import { getCache, setCache } from '@/utils/cache'
+import { mLogin } from '@/api/verifier'
+
+const VERIFIER_CACHE_KEY = 'verifier_session'
+
+export const useVerifierStore = defineStore('verifier', () => {
+  const token = ref(getCache(VERIFIER_CACHE_KEY, null)?.token || '')
+  const adminId = ref(getCache(VERIFIER_CACHE_KEY, null)?.m_admin_id || 0)
+  const role = ref(getCache(VERIFIER_CACHE_KEY, null)?.role || '')
+  const recoveryPointId = ref(0)
+  const loading = ref(false)
+  const lastResult = ref(null) // 最近一次核验结果（用于结果页展示）
+
+  /** M 端登录 */
+  async function login(phone, password) {
+    loading.value = true
+    try {
+      const data = await mLogin(phone, password)
+      token.value = data.token || ''
+      adminId.value = Number(data.m_admin_id) || 0
+      role.value = data.role || 'manager'
+      setCache(VERIFIER_CACHE_KEY, {
+        token: token.value,
+        m_admin_id: adminId.value,
+        role: role.value,
+      })
+      return data
+    } finally {
+      loading.value = false
+    }
+  }
+
+  function setResult(result) {
+    lastResult.value = result
+  }
+
+  function logout() {
+    token.value = ''
+    adminId.value = 0
+    role.value = ''
+    recoveryPointId.value = 0
+    lastResult.value = null
+    setCache(VERIFIER_CACHE_KEY, null)
+  }
+
+  function isLoggedIn() {
+    return Boolean(token.value)
+  }
+
+  return {
+    token,
+    adminId,
+    role,
+    recoveryPointId,
+    loading,
+    lastResult,
+    login,
+    setResult,
+    logout,
+    isLoggedIn,
+  }
+})

@@ -1,0 +1,118 @@
+<template>
+    <van-nav-bar :title="t('leaderboard.title')" left-text="返回" left-arrow @click-left="goBack" :border="false" fixed />
+
+  <view class="leaderboard-page">
+    <van-tabs v-model:active="boardKind" @change="onBoardKindChange">
+      <van-tab :title="t('leaderboard.user_rank')" name="user" />
+      <van-tab :title="t('leaderboard.team_rank')" name="team" />
+    </van-tabs>
+
+    <van-tabs v-model:active="metric" @change="onMetricChange">
+      <van-tab :title="t('leaderboard.points_rank')" name="points" />
+      <van-tab :title="t('leaderboard.carbon_rank')" name="carbon" />
+    </van-tabs>
+
+    <ErrorBoundary :error="error" @retry="load">
+      <!-- 下拉刷新：用户手动刷新榜单（小程序原生下拉 + 浏览器降级） -->
+      <van-pull-refresh :model-value="refreshing" @update:model-value="refreshing = $event" @refresh="onRefresh">
+        <SkeletonLoader :loading="loading" :row="6">
+          <van-list>
+            <van-cell
+              v-for="e in entries"
+              :key="e.user_id"
+              :class="{ 'rank-current': isCurrentUser(e) }"
+              :title="`#${e.rank} ${e.nickname || ('用户#' + e.user_id)}${isCurrentUser(e) ? '（我）' : ''}`"
+              :label="metric === 'carbon' ? e.score + ' kg CO₂' : e.score + ' 分'"
+            >
+              <template #icon>
+                <van-image v-if="e.avatar_url" :src="e.avatar_url" round width="40" height="40" class="avatar" />
+                <van-icon v-else name="manager" size="40" class="avatar" />
+              </template>
+            </van-cell>
+          </van-list>
+          <van-empty v-if="!loading && !entries.length" :description="t('leaderboard.empty')" />
+        </SkeletonLoader>
+      </van-pull-refresh>
+    </ErrorBoundary>
+  </view>
+</template>
+
+<script setup>
+import { ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
+import { Toast } from 'vant'
+import api from '@/api'
+import SkeletonLoader from '@/components/SkeletonLoader.vue'
+import ErrorBoundary from '@/components/ErrorBoundary.vue'
+import { useMainStore } from '@/store'
+import { useI18nStore } from '@/locale/i18n'
+
+const router = useRouter()
+const store = useMainStore()
+const { t } = useI18nStore()
+const boardKind = ref('user')
+const metric = ref('points')
+const entries = ref([])
+const loading = ref(true)
+const refreshing = ref(false)
+const error = ref(null)
+
+// 个人/团队榜切换：选择「团队榜」跳转到团队榜专页（含我的团队卡片/入队/队内排名）。
+function onBoardKindChange(name) {
+  if (name === 'team') {
+    router.push('/team-leaderboard')
+  }
+}
+
+// 高亮当前登录用户所在行（数据来自 Home 登录后写入的 store.userId）。
+function isCurrentUser(e) {
+  return store.userId != null && e.user_id === store.userId
+}
+
+async function load() {
+  loading.value = true
+  error.value = null
+  try {
+    const data = await api.getLeaderboard(metric.value, 50)
+    entries.value = (data && data.entries) || []
+  } catch (err) {
+    error.value = err
+            Toast(t('leaderboard.load_failed'))
+  } finally {
+    loading.value = false
+  }
+}
+
+// 下拉刷新回调：重新拉取后复位 refreshing，避免刷新态卡死。
+async function onRefresh() {
+  refreshing.value = true
+  try {
+    await load()
+  } finally {
+    refreshing.value = false
+  }
+}
+
+function onMetricChange(name) {
+  metric.value = name
+  load()
+}
+
+function goBack() {
+  router.back()
+}
+
+onMounted(load)
+</script>
+
+<style scoped>
+.leaderboard-page { padding-top: 48px; padding-bottom: 20px; }
+/* 个人/团队 与 指标 两组 tabs 之间轻微留白 */
+.leaderboard-page :deep(.van-tabs) + :deep(.van-tabs) { margin-top: 2px; }
+.avatar { margin-right: 10px; }
+/* 当前用户行高亮：绿色描边 + 浅底，突出“我”的位置 */
+.rank-current :deep(.van-cell__title) {
+  color: #2e7d32;
+  font-weight: 600;
+}
+</style>

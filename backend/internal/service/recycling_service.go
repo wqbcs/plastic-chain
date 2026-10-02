@@ -1,0 +1,788 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"math"
+	"strconv"
+	"time"
+
+	"github.com/plastic-chain/backend/internal/client"
+	"github.com/plastic-chain/backend/internal/model"
+	"github.com/plastic-chain/backend/internal/repository"
+	"github.com/plastic-chain/backend/pkg/errcode"
+	"gorm.io/gorm"
+)
+
+// RecyclingService handles recycling order business logic
+type RecyclingService interface {
+	Recognize(userID uint64, imageBase64 string) (materialType string, confidence float64, err error)
+	SubmitOrder(userID uint64, req model.RecyclingOrderCreateRequest) (*model.RecyclingOrder, error)
+	GetOrderByCode(code string) (*model.RecyclingOrder, error)
+	GetUserOrders(userID uint64, page, pageSize int) ([]*model.RecyclingOrder, int64, error)
+	GetCarbonAccount(userID uint64) (*model.CarbonAccount, error)
+	SubmitReturn(userID uint64, orderID uint64) error
+	IncrementStockKg(recoveryPointID uint64, weightKg float64) error
+	CountPending() (int64, error)
+	ListByStatus(status string, page, pageSize int) ([]model.RecyclingOrder, int64, error)
+	// VerifyOrder performs the real FE-1 verification state machine: marks the
+	// order VERIFIED, credits points, adjusts recovery-point stock, notifies the
+	// user and invalidates the (non-frozen) leaderboard cache.
+	VerifyOrder(code string, verifierID uint64) (*VerifyResult, error)
+	// RejectOrder flips an order to REJECTED with an operator reason.
+	RejectOrder(code, reason string) error
+	// ReportIssue records a recovery-point exception as a notification to admins.
+	ReportIssue(pointID, verifierID uint64, description string) error
+	// GetDispatchResult returns the dispatch task + candidate snapshot for an
+	// order (R12 FE-4), for the C-end Top-3 candidate cards.
+	GetDispatchResult(orderID uint64) (*model.DispatchTask, []CandidatePoint, error)
+	// PreviewOrder estimates points and carbon reduction for a given material
+	// and weight without persisting an order. Used by the UX-8 preview card.
+	PreviewOrder(materialType string, weightKg float64) (estimatedPoints float64, estimatedCarbonKg float64, factorValue float64, factorUnit string, factorVersion string, formulaText string, reviewRule string, possibleRejectReasons []string)
+}
+
+// VerifyResult is the outcome of a successful verification (FE-1).
+type VerifyResult struct {
+	Order         *model.RecyclingOrder `json:"order"`
+	PointsAwarded int                   `json:"points_awarded"`
+}
+
+type recyclingService struct {
+	recyclingRepo   *repository.RecyclingOrderRepository
+	userRepo        *repository.UserRepository
+	carbonRepo      *repository.CarbonRepository
+	recoveryRepo    *repository.RecoveryPointRepository
+	pointsRepo      *repository.PointsTransactionRepository
+	verifyEffectRepo *repository.VerifyEffectRepository
+	notificationSvc NotificationService
+	teamService     TeamService
+	inviteService   InviteService
+	gamificationSvc GamificationService
+	aiClient        *client.Client
+	// dispatchSvc drives the R12 FE-4 nearest-available dispatch. It is the last
+	// constructor argument so existing test call sites keep compiling (they pass
+	// nil). When nil, SubmitOrder falls back to the legacy manual-point path.
+	dispatchSvc DispatchService
+	// db is the raw gorm handle; threaded through here so VerifyOrder can
+	// execute its core writes (status + points + carbon) inside a single
+	// transaction — preventing the "verified but un-credited" half-state.
+	db *gorm.DB
+}
+
+// NewRecyclingService builds a RecyclingService backed by the real repositories.
+// aiClient is the AI material-recognition client; it may be nil in tests that
+// do not exercise Recognize. notificationSvc / teamService / gamificationSvc may
+// be nil in tests that do not exercise verification (they are only touched by
+// VerifyOrder). dispatchSvc may be nil in tests that do not exercise dispatch.
+// verifyEffectRepo may be nil in legacy test setups that don't exercise the
+// idempotent effect ledger (S12 P0-B).
+func NewRecyclingService(
+	recyclingRepo *repository.RecyclingOrderRepository,
+	userRepo *repository.UserRepository,
+	carbonRepo *repository.CarbonRepository,
+	recoveryRepo *repository.RecoveryPointRepository,
+	pointsRepo *repository.PointsTransactionRepository,
+	notificationSvc NotificationService,
+	teamService TeamService,
+	inviteService InviteService,
+	gamificationSvc GamificationService,
+	aiClient *client.Client,
+	dispatchSvc DispatchService,
+	verifyEffectRepo *repository.VerifyEffectRepository,
+	db *gorm.DB,
+) RecyclingService {
+	return &recyclingService{
+		recyclingRepo:    recyclingRepo,
+		userRepo:         userRepo,
+		carbonRepo:       carbonRepo,
+		recoveryRepo:     recoveryRepo,
+		pointsRepo:       pointsRepo,
+		verifyEffectRepo: verifyEffectRepo,
+		notificationSvc:  notificationSvc,
+		teamService:      teamService,
+		inviteService:    inviteService,
+		gamificationSvc:  gamificationSvc,
+		aiClient:         aiClient,
+		dispatchSvc:      dispatchSvc,
+		db:               db,
+	}
+}
+
+// Recognize performs material recognition on the supplied image by forwarding
+// it to the AI inference service. It returns a real classification: on any
+// failure it surfaces an error rather than a fabricated material, because a
+// wrong label in a recycling app would mislead the user.
+func (s *recyclingService) Recognize(userID uint64, imageBase64 string) (string, float64, error) {
+	if len(imageBase64) == 0 {
+		return "", 0, fmt.Errorf("empty image payload")
+	}
+	if s.aiClient == nil {
+		log.Printf("[recycling] AI client not configured; cannot perform recognition user_id=%d", userID)
+		return "", 0, errcode.ErrAIService
+	}
+
+	materialType, confidence, err := s.aiClient.Recognize(context.Background(), imageBase64, userID)
+	if err != nil {
+		log.Printf("[recycling] AI recognize failed user_id=%d err=%v", userID, err)
+		return "", 0, errcode.ErrAIService
+	}
+	return materialType, confidence, nil
+}
+
+// SubmitOrder creates a new recycling order, credits the carbon score and
+// updates the user's recycling stats.
+func (s *recyclingService) SubmitOrder(userID uint64, req model.RecyclingOrderCreateRequest) (*model.RecyclingOrder, error) {
+	// Validate user exists
+	user, err := s.userRepo.FindByID(userID)
+	if err != nil {
+		return nil, fmt.Errorf("user not found: %w", err)
+	}
+	if user.Status != "ACTIVE" {
+		return nil, fmt.Errorf("user is deactivated")
+	}
+
+	// Generate verification code + 10-minute expiry (FE-1 state machine).
+	code := generateVerificationCode()
+	expiresAt := time.Now().Add(10 * time.Minute)
+
+	// Estimate carbon reduction based on material and weight.
+	carbonFactor := s.getCarbonFactor(req.MaterialType)
+	carbonScore := float64(req.WeightKg) * carbonFactor
+
+	order := model.RecyclingOrder{
+		UserId:              userID,
+		MaterialType:        req.MaterialType,
+		WeightKg:            req.WeightKg,
+		VerifyCode:          code,
+		VerifyCodeExpiresAt: expiresAt,
+		Status:              "PENDING_VERIFY",
+		CarbonScore:         carbonScore,
+		InfluencePoints:     calcInfluencePoints(req.WeightKg, carbonScore),
+		CreatedAt:           time.Now(),
+		UpdatedAt:           time.Now(),
+	}
+
+	// ===== R12 FE-4 智能派单（仅当提供了 origin 且 dispatchSvc 已接线）=====
+	// 当 origin 非零时同步推荐最近「容量可用」回收点并写入订单；若容量可用集
+	// 为空则原子拒绝（不建订单，返回 ErrNoAvailableRecoveryPoint）。origin 为零
+	// （如无定位）时回退既有手动 recovery_point_id 路径，不写派单。
+	if s.dispatchSvc != nil && (req.OriginLat != 0 || req.OriginLng != 0) {
+		candidates, derr := s.dispatchSvc.Recommend(req.OriginLat, req.OriginLng, float64(req.WeightKg), req.MaterialType)
+		if derr != nil {
+			return nil, fmt.Errorf("dispatch recommend failed: %w", derr)
+		}
+		if len(candidates) == 0 {
+			return nil, errcode.ErrNoAvailableRecoveryPoint
+		}
+		order.RecoveryPointID = candidates[0].PointID
+		order.PointAttribution = model.AttributionDispatch
+	} else if req.RecoveryPointID != 0 {
+		// 兼容既有 C 端：未带定位时仍可指定回收点。
+		//
+		// S8：这里必须校验存在性。recovery_point_id 在 schema 上没有外键约束，
+		// 此前是把客户端传来的整数原样落库——于是任何调用方都能把订单挂到任意
+		// 点位上，包括他从没去过的那个。而区域覆盖矩阵是参赛佐证材料，这等于
+		// 开放了"往任意省份注入覆盖率"的入口。
+		//
+		// 校验失败选择**硬拒绝**而不是静默降级为未归属：客户端引用了一个不存在
+		// 的资源，这是 400 类客户端错误；悄悄改成 0 会把客户端 bug 和真实的
+		// "用户没选点位"混成同一种状态，谁都查不出来。
+		if s.recoveryRepo == nil {
+			// 没接点位仓储 = 这个服务实例根本没有"知道点位存不存在"的能力。
+			// 这是装配问题，不是运行时状态。此时既不能全盘拒绝（会让 C 端整个
+			// 不可用），也不能假装校验过——所以放行但**大声记账**，让配置错误
+			// 在日志里尖叫，而不是变成一个安静的安全降级。
+			log.Printf("[recycling] recovery point repo not wired, existence check SKIPPED point=%d", req.RecoveryPointID)
+		} else {
+			exists, eerr := s.recoveryRepo.ExistsByID(req.RecoveryPointID)
+			if eerr != nil {
+				return nil, fmt.Errorf("verify recovery point failed: %w", eerr)
+			}
+			if !exists {
+				return nil, errcode.ErrRecoveryPointNotFound
+			}
+		}
+		order.RecoveryPointID = req.RecoveryPointID
+		order.PointAttribution = model.AttributionDeclared
+	}
+
+	if err := s.recyclingRepo.Create(&order); err != nil {
+		return nil, err
+	}
+
+	// 订单落库后，同一次请求内写派单记录（best-effort：订单已带 RecoveryPointID，
+	// 派单写失败仅记日志，不回滚订单）。
+	if s.dispatchSvc != nil && order.RecoveryPointID != 0 && (req.OriginLat != 0 || req.OriginLng != 0) {
+		if _, derr := s.dispatchSvc.Assign(order.ID, userID, req.OriginLat, req.OriginLng, float64(req.WeightKg), req.MaterialType); derr != nil {
+			log.Printf("[recycling] dispatch Assign failed order=%d user=%d err=%v", order.ID, userID, derr)
+		}
+	}
+
+	// Reward the inviter (if any) on the invitee's first recorded order. The
+	// invite service is idempotent: it only rewards once (PENDING -> REWARDED),
+	// so it is safe to call on every submission.
+	if s.inviteService != nil {
+		_ = s.inviteService.RewardInviterIfFirstOrder(userID)
+	}
+
+	return &order, nil
+}
+
+// GetDispatchResult returns the dispatch task + candidate snapshot bound to an
+// order, for the C-end Top-3 candidate cards. When no dispatch exists (legacy
+// manual-point submission) it returns errcode.ErrNotFound.
+func (s *recyclingService) GetDispatchResult(orderID uint64) (*model.DispatchTask, []CandidatePoint, error) {
+	if s.dispatchSvc == nil {
+		return nil, nil, errcode.ErrNotFound
+	}
+	task, err := s.dispatchSvc.GetByOrder(orderID)
+	if err != nil {
+		return nil, nil, err
+	}
+	var cands []CandidatePoint
+	if task.CandidateJSON != "" {
+		_ = json.Unmarshal([]byte(task.CandidateJSON), &cands)
+	}
+	return task, cands, nil
+}
+
+// GetOrderByCode returns an order by its verification code.
+func (s *recyclingService) GetOrderByCode(code string) (*model.RecyclingOrder, error) {
+	order, err := s.recyclingRepo.FindByVerifyCode(code)
+	if err != nil {
+		if err == errcode.ErrNotFound {
+			return nil, fmt.Errorf("order not found with code %s", code)
+		}
+		return nil, err
+	}
+	return order, nil
+}
+
+// GetUserOrders returns a user's recycling orders with pagination.
+func (s *recyclingService) GetUserOrders(userID uint64, page, pageSize int) ([]*model.RecyclingOrder, int64, error) {
+	orders, total, err := s.recyclingRepo.FindByUserID(userID, page, pageSize)
+	if err != nil {
+		return nil, 0, err
+	}
+	result := make([]*model.RecyclingOrder, 0, len(orders))
+	for i := range orders {
+		result = append(result, &orders[i])
+	}
+	return result, total, nil
+}
+
+// GetCarbonAccount returns or creates the user's carbon account.
+func (s *recyclingService) GetCarbonAccount(userID uint64) (*model.CarbonAccount, error) {
+	return s.carbonRepo.GetOrCreate(userID)
+}
+
+// SubmitReturn marks a recycling order as returned after verifying ownership.
+func (s *recyclingService) SubmitReturn(userID uint64, orderID uint64) error {
+	order, err := s.recyclingRepo.FindByID(orderID)
+	if err != nil {
+		return err
+	}
+	if order.UserId != userID {
+		return errcode.ErrInvalidCredentials
+	}
+	return s.recyclingRepo.UpdateStatus(orderID, "RETURNED", map[string]interface{}{})
+}
+
+// IncrementStockKg increases the collected stock at a recovery point.
+func (s *recyclingService) IncrementStockKg(recoveryPointID uint64, weightKg float64) error {
+	return s.recoveryRepo.AdjustStockKg(recoveryPointID, weightKg)
+}
+
+// CountPending returns the count of orders pending verification.
+func (s *recyclingService) CountPending() (int64, error) {
+	return s.recyclingRepo.CountPending()
+}
+
+// ListByStatus returns orders filtered by status with pagination.
+func (s *recyclingService) ListByStatus(status string, page, pageSize int) ([]model.RecyclingOrder, int64, error) {
+	return s.recyclingRepo.ListByStatus(status, page, pageSize)
+}
+
+// resolveAttribution decides which recovery point a verified order belongs to,
+// and records **how** that was decided (S8 数据血缘).
+//
+// # 为什么核销人优先于客户端声称
+//
+// 核销人是 M 端点位管理员，扫码即物理签收——这是平台亲眼见到的事实。
+// order.RecoveryPointID 在此之前只是客户端提交时的一句声称。事实优先于声称。
+//
+// 这同时堵掉一个佐证造假入口：区域覆盖矩阵是参赛材料，若归属以声称为准，
+// 任何调用方都能把订单挂到任意省份的点位上刷覆盖率。改成以扫码人为准之后，
+// 想让某个点位的数字变大，就只能真的有人把塑料送到那个点——那正是业务本身。
+//
+// # 为什么 len(points) != 1 时拒绝归属
+//
+// manager_user_id 没有唯一索引，一人可管多点。仓储层原有的 FindByManagerUserID
+// 用 .First() 会静默返回 ID 最小的那个：对 M 端首页只是"随便挑一个"，对归属却是
+// **编造**——订单会被记到一个平台从未观察到的位置上。歧义是数据的客观状态，
+// 用排序顺序把它消掉，是给谎言一个整齐的外形。
+//
+// 返回空 attribution 表示"本次不改动归属"（沿用订单已有的值，可能是 0）。
+func (s *recyclingService) resolveAttribution(order *model.RecyclingOrder, verifierID uint64) (uint64, string) {
+	if s.recoveryRepo == nil {
+		return order.RecoveryPointID, ""
+	}
+	points, err := s.recoveryRepo.ListByManagerUserID(verifierID)
+	if err != nil {
+		// 查询失败不能沉默地退回声称值：那会让一次数据库抖动看起来像是
+		// "这单本来就该按客户端说的算"。记日志，保持原状，交给 S7 对账兜底。
+		log.Printf("[recycling] resolve attribution failed order=%d verifier=%d err=%v", order.ID, verifierID, err)
+		return order.RecoveryPointID, ""
+	}
+
+	if len(points) == 1 {
+		p := points[0]
+		if order.RecoveryPointID != 0 && order.RecoveryPointID != p.ID {
+			// 声称与签收不一致。不是错误——用户完全可能临时改去了别的点。
+			// 以签收为准，但把分歧记下来：若某个点位频繁出现这种分歧，
+			// 那说明选点交互有问题，而这条日志是唯一能发现它的地方。
+			log.Printf("[recycling] attribution overridden by verifier order=%d declared=%d actual=%d",
+				order.ID, order.RecoveryPointID, p.ID)
+		}
+		return p.ID, model.AttributionVerifier
+	}
+
+	if len(points) > 1 {
+		log.Printf("[recycling] verifier manages %d points, refusing to guess attribution order=%d verifier=%d",
+			len(points), order.ID, verifierID)
+	}
+
+	// 核销人不绑定点位（例如运营/管理员代核销），或绑定了多个：
+	// 退回订单已有的归属。已有归属在下单时已通过存在性校验，是可信的；
+	// 若本来就是 0，就如实保持未归属，由 S7 作为具名调节项报出来。
+	return order.RecoveryPointID, ""
+}
+
+// VerifyOrder runs the FE-1 verification state machine (§4.3):
+//  1. resolve the pending order by code (ErrVerifyCodeInvalid if unknown)
+//  2. reject if already VERIFIED/REJECTED (ErrOrderAlreadyVerified)
+//  3. reject if the code has expired (ErrVerifyCodeExpired)
+//  4. mark VERIFIED (verified_by / verified_at / carbon_reduction_kg)
+//  5. credit points (AddEarn) + adjust recovery-point stock (+weightKg)
+//  6. credit the all-time carbon account + notify the user (verify_pass)
+//  7. invalidate the (non-frozen) leaderboard cache
+func (s *recyclingService) VerifyOrder(code string, verifierID uint64) (*VerifyResult, error) {
+	order, err := s.recyclingRepo.FindByVerifyCode(code)
+	if err != nil {
+		if errors.Is(err, errcode.ErrNotFound) {
+			return nil, errcode.ErrVerifyCodeInvalid
+		}
+		return nil, err
+	}
+	if order.Status == "VERIFIED" || order.Status == "REJECTED" {
+		return nil, errcode.ErrOrderAlreadyVerified
+	}
+	// A zero expiry time means "never expires" (legacy rows); only enforce a
+	// real, positive expiry window.
+	if !order.VerifyCodeExpiresAt.IsZero() && time.Now().After(order.VerifyCodeExpiresAt) {
+		return nil, errcode.ErrVerifyCodeExpired
+	}
+
+	now := time.Now()
+
+	// —— S8 归属真源化 ——
+	// 核销这一刻，平台手上握着一个**事实**：verifierID 是 M 端点位管理员，
+	// 他扫了码，就说明货物物理签收在他的点位。而 order.RecoveryPointID 至此
+	// 只是一个**声称**。事实优先于声称。
+	//
+	// 顺带修掉一个运营级 bug：下方 AdjustStockKg 此前直接吃 order.RecoveryPointID，
+	// 未归属时是 0 → FindByID(0) 报 ErrNotFound → 调用方只打日志 → 库存静默不加。
+	// 而派单按 CurrentStockKg + weight > CapacityPerDayKg 筛容量，库存少记会让
+	// 点位显得更空，派单持续往这儿送，最终现场爆仓。少记的不是一个报表数字。
+	pointID, attribution := s.resolveAttribution(order, verifierID)
+
+	updates := map[string]interface{}{
+		"verified_by":         verifierID,
+		"verified_at":         &now,
+		"carbon_reduction_kg": order.CarbonScore,
+	}
+	if attribution != "" {
+		// 与状态翻转写在同一次更新里：归属和"已核销"必须同生共死，
+		// 分两次写就会存在"已核销但没归属"的中间态，而中间态一旦崩在那里，
+		// 后面谁也说不清那是 bug 残留还是真的无法归属。
+		updates["recovery_point_id"] = pointID
+		updates["point_attribution"] = attribution
+	}
+
+	// Points awarded for a verified order (drives the points leaderboard).
+	// Computed BEFORE the transaction so we can record the correct amount in
+	// the effect ledger after the transaction commits.
+	points := int(math.Round(order.InfluencePoints))
+	if points <= 0 {
+		points = int(order.WeightKg * 5)
+	}
+
+	// —— P0-B 事务边界 ——
+	// 核销的核心四写（order 状态 + points 积分 + carbon 碳账 + user stats）
+	// 必须在同一个 DB 事务里完成。任何一个失败时整体回滚，拒绝让系统停在
+	// "已核销但没积分/没碳量/没统计"这种不可自愈的中间态。
+	//
+	// 关键：所有写操作直接在 tx 上执行，绝不调用各自包裹事务的 repository
+	// 方法（AddEarn / CreditReduction 都会再启子事务，SQLite MaxOpenConns=1
+	// 配置下必然死锁）。
+	coreTxErr := s.db.Transaction(func(tx *gorm.DB) error {
+		// 1) Order status → VERIFIED (atomic with attribution).
+		now := time.Now()
+		statusChanges := map[string]interface{}{
+			"status":                  "VERIFIED",
+			"verified_by":             verifierID,
+			"verified_at":             &now,
+			"carbon_reduction_kg":     order.CarbonScore,
+			"updated_at":              now,
+		}
+		if attribution != "" {
+			statusChanges["recovery_point_id"] = pointID
+			statusChanges["point_attribution"] = attribution
+		}
+		if res := tx.Model(&model.RecyclingOrder{}).Where("id = ?", order.ID).Updates(statusChanges); res.Error != nil {
+			return res.Error
+		}
+		// 2) Points credit — inline to avoid a second transaction.
+		var user model.User
+		if err := tx.Where("id = ?", order.UserId).First(&user).Error; err != nil {
+			return err
+		}
+		balanceAfter := user.PointsBalance + points
+		if err := tx.Create(&model.PointsTransaction{
+			UserID:       order.UserId,
+			Amount:       points,
+			BalanceAfter: balanceAfter,
+			Type:         "EARN",
+			SourceType:   "RECYCLE_VERIFY",
+			SourceID:     strconv.FormatUint(order.ID, 10),
+			Description:  "回收验核通过奖励",
+			Status:       "AWAITING",
+		}).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&model.User{}).Where("id = ?", order.UserId).Update("points_balance", balanceAfter).Error; err != nil {
+			return err
+		}
+		// 3) Carbon account: ensure exists, then atomic increment.
+		var account model.CarbonAccount
+		if err := tx.Where("user_id = ?", order.UserId).First(&account).Error; err != nil {
+			if !errors.Is(err, gorm.ErrRecordNotFound) {
+				return err
+			}
+			// Create missing account.
+			account = model.CarbonAccount{UserID: order.UserId, BadgeLevel: "BRONZE"}
+			if err := tx.Create(&account).Error; err != nil {
+				return err
+			}
+		}
+		if res := tx.Model(&model.CarbonAccount{}).Where("user_id = ?", order.UserId).Updates(map[string]interface{}{
+			"total_carbon_reduction_kg": gorm.Expr("total_carbon_reduction_kg + ?", order.CarbonScore),
+			"updated_at":                now,
+		}); res.Error != nil {
+			return res.Error
+		}
+		// 4) User stats: atomic total_recycled_kg increment.
+		if res := tx.Model(&model.User{}).Where("id = ?", order.UserId).Updates(map[string]interface{}{
+			"total_recycled_kg": gorm.Expr("total_recycled_kg + ?", order.WeightKg),
+			"updated_at":        now,
+		}); res.Error != nil {
+			return fmt.Errorf("failed to update user total_recycled_kg: %w", res.Error)
+		}
+		// 5) Carbon account progress (cycles) — read fresh total from user row.
+		if err := tx.Where("id = ?", order.UserId).First(&user).Error; err != nil {
+			return err
+		}
+		cycles := account.CyclesCompleted + 1
+		if res := tx.Model(&model.CarbonAccount{}).Where("user_id = ?", order.UserId).Updates(map[string]interface{}{
+			"total_recycled_kg": user.TotalRecycledKg,
+			"cycles_completed":  cycles,
+			"updated_at":        now,
+		}); res.Error != nil {
+			return fmt.Errorf("failed to update carbon progress: %w", res.Error)
+		}
+		return nil
+	})
+	if coreTxErr != nil {
+		return nil, coreTxErr
+	}
+
+	// Reflect the verified state on the returned order so VerifyResult.Order is
+	// self-describing (the repository update only mutates the DB row).
+	order.Status = "VERIFIED"
+	order.VerifiedBy = &verifierID
+	order.VerifiedAt = &now
+	order.CarbonReductionKg = order.CarbonScore
+	if attribution != "" {
+		order.RecoveryPointID = pointID
+		order.PointAttribution = attribution
+	}
+
+	// Effect ledger writes are OUTSIDE the core transaction: they are
+	// observational, not part of the financial invariant. Failures here
+	// log and record an effect row rather than rolling back the already-
+	// committed order/points/carbon writes.
+	if s.verifyEffectRepo != nil {
+		if err := s.verifyEffectRepo.CreateOrIgnoreUpsert(&model.VerifyEffect{
+			OrderID:    order.ID,
+			UserID:     order.UserId,
+			EffectType: model.VerifyEffectPoints,
+			AmountPts:  points,
+			Status:     model.VerifyEffectPending,
+		}); err != nil {
+			log.Printf("[recycling] verifyEffect create points failed order=%d err=%v", order.ID, err)
+		} else {
+			// Points were credited inside the core transaction above (no error
+			// would have rolled back the tx). Mark the effect SUCCESS.
+			_ = s.verifyEffectRepo.MarkSuccess(order.ID, model.VerifyEffectPoints)
+		}
+	}
+
+	// Recovery-point stock moves up by the verified weight — but only against a
+	// point we actually resolved. Calling this with 0 used to look like a
+	// harmless no-op; it is not. Stock feeds the dispatch capacity filter
+	// (dispatch_service.go: CurrentStockKg + weight > CapacityPerDayKg), so an
+	// under-counted point reads as emptier than it is and keeps being routed to.
+	if order.RecoveryPointID != 0 && s.recoveryRepo != nil {
+		if s.verifyEffectRepo != nil {
+			if err := s.verifyEffectRepo.CreateOrIgnoreUpsert(&model.VerifyEffect{
+				OrderID:   order.ID,
+				UserID:    order.UserId,
+				EffectType: model.VerifyEffectStock,
+				AmountKg:  order.WeightKg,
+				Status:    model.VerifyEffectPending,
+			}); err != nil {
+				log.Printf("[recycling] verifyEffect create stock failed order=%d err=%v", order.ID, err)
+			}
+		}
+		if err := s.recoveryRepo.AdjustStockKg(order.RecoveryPointID, order.WeightKg); err != nil {
+			if s.verifyEffectRepo != nil {
+				_ = s.verifyEffectRepo.MarkFailed(order.ID, model.VerifyEffectStock, err.Error())
+			}
+			log.Printf("[recycling] AdjustStockKg failed order=%d point=%d err=%v", order.ID, order.RecoveryPointID, err)
+		} else if s.verifyEffectRepo != nil {
+			_ = s.verifyEffectRepo.MarkSuccess(order.ID, model.VerifyEffectStock)
+		}
+	} else if order.RecoveryPointID != 0 {
+		// recoveryRepo 未接线却有归属点位。此前这里是无条件调用，
+		// AdjustStockKg 内部解引用 r.db —— nil 仓储直接 panic，把一次装配
+		// 错误升级成 500。核销是资金/积分链路的入口，它不该因为周边依赖
+		// 没接线就整条挂掉：记账、放行。
+		log.Printf("[recycling] recovery point repo not wired, stock NOT adjusted order=%d point=%d", order.ID, order.RecoveryPointID)
+	} else {
+		// Loud on purpose. An order can only reach here unattributed if the
+		// verifier manages no point (or several), which means real plastic just
+		// landed somewhere the platform cannot name. S7's reconciliation will
+		// carry it as a named reconciling item; this line is what lets an
+		// operator find it in the logs on the same day rather than at year-end.
+		log.Printf("[recycling] verified order left unattributed, stock not adjusted order=%d verifier=%d", order.ID, verifierID)
+	}
+
+	// Carbon already credited inside the core transaction above; this branch
+	// only updates the effect ledger (mark SUCCESS since the tx committed).
+	if s.verifyEffectRepo != nil {
+		if err := s.verifyEffectRepo.CreateOrIgnoreUpsert(&model.VerifyEffect{
+			OrderID:   order.ID,
+			UserID:    order.UserId,
+			EffectType: model.VerifyEffectCarbon,
+			AmountKg:  order.CarbonScore,
+			Status:    model.VerifyEffectPending,
+		}); err != nil {
+			log.Printf("[recycling] verifyEffect create carbon failed order=%d err=%v", order.ID, err)
+		} else {
+			_ = s.verifyEffectRepo.MarkSuccess(order.ID, model.VerifyEffectCarbon)
+		}
+	}
+	// updateUserStats already executed inside the core transaction (steps 4-5
+	// above), so no second call is needed.
+
+	// FE-8 游戏化：streak / 每日首投加倍 / 等级 / 里程碑 / game_event 推送。
+	// 在基础分已发放、碳量已入账之后调用，保证读到的累计态是最新的。
+	if s.gamificationSvc != nil {
+		if gerr := s.gamificationSvc.OnRecycleVerified(order.UserId, order.ID, points, order.CarbonScore, now); gerr != nil {
+			log.Printf("[recycling] gamification OnRecycleVerified failed order=%d user=%d err=%v", order.ID, order.UserId, gerr)
+		}
+	}
+
+	// Realtime + persisted notification to the order owner.
+	if s.notificationSvc != nil {
+		_ = s.notificationSvc.Notify(
+			order.UserId,
+			"verify_pass",
+			"核验通过",
+			fmt.Sprintf("订单 #%d 已核验，积分已到账 +%d", order.ID, points),
+			"recycling_order",
+			order.ID,
+		)
+	}
+
+	// Refresh the public ranking unless a freeze is active (封榜冻结排名).
+	if s.teamService != nil {
+		s.teamService.InvalidateLeaderboards()
+	}
+
+	return &VerifyResult{Order: order, PointsAwarded: points}, nil
+}
+
+// RejectOrder flips an order to REJECTED with an operator reason (FE-1 reject).
+func (s *recyclingService) RejectOrder(code, reason string) error {
+	if err := s.recyclingRepo.RejectOrder(code, reason); err != nil {
+		if errors.Is(err, errcode.ErrNotFound) {
+			return errcode.ErrVerifyCodeInvalid
+		}
+		return err
+	}
+	return nil
+}
+
+// ReportIssue records a recovery-point exception. It is persisted as a
+// notification addressed to every admin account so the admin VerifyReviewView
+// can surface it. A missing recovery point is rejected; a missing admin
+// audience degrades to a no-op (the issue is still logged via the service).
+func (s *recyclingService) ReportIssue(pointID, verifierID uint64, description string) error {
+	if _, err := s.recoveryRepo.FindByID(pointID); err != nil {
+		if errors.Is(err, errcode.ErrNotFound) {
+			return errcode.ErrInvalidParam
+		}
+		return err
+	}
+	if s.notificationSvc == nil {
+		return nil
+	}
+	admins, err := s.userRepo.ListByRole("admin")
+	if err != nil {
+		return err
+	}
+	audience := make([]uint64, 0, len(admins))
+	for _, a := range admins {
+		audience = append(audience, a.ID)
+	}
+	_, _ = s.notificationSvc.Broadcast(
+		audience,
+		"issue_reported",
+		"回收点异常上报",
+		description,
+		"recovery_point",
+		pointID,
+	)
+	return nil
+}
+
+// updateUserStats increments the user's recycled weight and updates the carbon
+// account progress atomically. Uses gorm.Expr for atomic add to avoid lost
+// updates (B2 fix: S9 pattern extended to users table).
+func (s *recyclingService) updateUserStats(userID uint64, weightKg float64, carbonScore float64) error {
+	// Atomic increment: total_recycled_kg += weightKg
+	if err := s.userRepo.Update(userID, map[string]interface{}{
+		"total_recycled_kg": gorm.Expr("total_recycled_kg + ?", weightKg),
+		"updated_at":        time.Now(),
+	}); err != nil {
+		return fmt.Errorf("failed to update user total_recycled_kg: %w", err)
+	}
+
+	// Get current total for badge recalculation
+	user, err := s.userRepo.FindByID(userID)
+	if err != nil {
+		return fmt.Errorf("failed to find user for badge recalc: %w", err)
+	}
+
+	// Atomic carbon account update — use the freshly-fetched user total
+	// (already incremented atomically above) instead of re-adding weightKg.
+	account, err := s.carbonRepo.GetOrCreate(userID)
+	if err != nil {
+		return fmt.Errorf("failed to get/create carbon account: %w", err)
+	}
+	cycles := 0
+	if account != nil {
+		cycles = account.CyclesCompleted + 1
+	}
+	if err := s.carbonRepo.UpdateProgress(userID, user.TotalRecycledKg, cycles); err != nil {
+		return fmt.Errorf("failed to update carbon progress: %w", err)
+	}
+	return nil
+}
+
+// getCarbonFactor resolves the carbon-reduction factor for a material. CO-4:
+// prefer the operator-managed CarbonCoefficient row (active only); fall back to
+// the built-in hardcoded table so the `carbon_score = weightKg × factor` chain
+// is NEVER broken when no coefficient is configured.
+func (s *recyclingService) getCarbonFactor(materialType string) float64 {
+	if coeff, err := s.carbonRepo.GetCoefficientByMaterial(materialType); err == nil && coeff != nil {
+		if coeff.RecycleReductionFactor > 0 {
+			return coeff.RecycleReductionFactor
+		}
+	}
+	return hardcodedCarbonFactor(materialType)
+}
+
+// hardcodedCarbonFactor is the fallback LCA factor table used when no active
+// CarbonCoefficient row exists. Values mirror the BUILTIN defaults.
+func hardcodedCarbonFactor(materialType string) float64 {
+	factors := map[string]float64{
+		"PET":   3.06,
+		"HDPE":  2.67,
+		"PVC":   2.71,
+		"LDPE":  2.43,
+		"PP":    2.29,
+		"PS":    2.80,
+		"OTHER": 2.50,
+	}
+	if v, ok := factors[materialType]; ok {
+		return v
+	}
+	return 2.50
+}
+
+func calcInfluencePoints(weightKg, carbonScore float64) float64 {
+	// Simple formula: base points + community bonus
+	return weightKg*10.0 + carbonScore*0.1
+}
+
+// PreviewOrder computes an order estimate without persisting anything.
+// It returns estimated influence points, carbon reduction in kg, the per-kg
+// factor value and its human-readable unit, a review rule hint, and a small
+// set of likely rejection reasons based on extreme weight values.
+func (s *recyclingService) PreviewOrder(materialType string, weightKg float64) (estimatedPoints float64, estimatedCarbonKg float64, factorValue float64, factorUnit string, factorVersion string, formulaText string, reviewRule string, possibleRejectReasons []string) {
+	// Resolve the factor: prefer the operator-managed active coefficient (CO-5),
+	// fall back to the hardcoded table.
+	factorValue = s.getCarbonFactor(materialType)
+	// Fetch the unit and version for display.
+	if coeff, err := s.carbonRepo.GetCoefficientByMaterial(materialType); err == nil && coeff != nil {
+		factorUnit = coeff.FactorUnit
+		factorVersion = coeff.StandardVersion
+	}
+	if factorUnit == "" {
+		factorUnit = "kgCO₂e/kg"
+	}
+	if factorVersion == "" {
+		factorVersion = "v1.0.0"
+	}
+
+	estimatedCarbonKg = weightKg * factorValue
+	estimatedPoints = calcInfluencePoints(weightKg, estimatedCarbonKg)
+
+	// Build human-readable formula text (CO-5 disclosure).
+	formulaText = fmt.Sprintf("%.2f kg × %.2f %s = %.2f kg CO₂e", weightKg, factorValue, factorUnit, estimatedCarbonKg)
+
+	// Review rule hint (CO-4 simplified narrative).
+	if weightKg >= 5.0 {
+		reviewRule = "重量 ≥ 5kg，将触发人工复核流程"
+	} else if weightKg < 0.1 {
+		reviewRule = "重量过轻，建议核实后再提交"
+	} else {
+		reviewRule = "预计自动核验通过"
+	}
+
+	// Possible rejection reasons for edge cases.
+	switch {
+	case weightKg <= 0:
+		possibleRejectReasons = []string{"重量必须大于 0"}
+	case weightKg > 1000:
+		possibleRejectReasons = []string{"单次重量不能超过 1000kg", "请分批提交"}
+	case materialType == "":
+		possibleRejectReasons = []string{"材质不能为空"}
+	}
+	return
+}

@@ -1,0 +1,112 @@
+<template>
+  <PageContainer title="核验审核（FE-1）">
+    <el-alert type="info" :closable="false" class="hint">
+      列出待核验（PENDING_VERIFY）的回收订单，供管理后台复核。核验员在 C 端「核验员模式」扫码完成实际核验与积分到账；
+      此处用于运营抽查与异常追溯。封榜期间（系统配置 leaderboard.freeze.*）公开排名冻结。
+    </el-alert>
+
+    <el-table :data="rows" v-loading="loading" stripe border class="table">
+      <el-table-column prop="id" label="订单ID" width="90" />
+      <el-table-column prop="user_id" label="用户ID" width="90" />
+      <el-table-column prop="recovery_point_id" label="回收点" width="90" />
+      <el-table-column prop="weight_kg" label="重量(kg)" width="100" />
+      <el-table-column prop="status" label="状态" width="130">
+        <template #default="{ row }">
+          <el-tag :type="row.status === 'VERIFIED' ? 'success' : row.status === 'REJECTED' ? 'danger' : 'warning'" size="small">
+            {{ row.status }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column prop="verify_code" label="核验码" width="140" />
+      <el-table-column prop="created_at" label="提交时间" min-width="160" />
+      <el-table-column label="操作" width="120">
+        <template #default="{ row }">
+          <el-button size="small" link type="primary" @click="onDetail(row)">详情</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <el-pagination
+      class="pager"
+      layout="prev, pager, next, total"
+      :total="total"
+      :page-size="pageSize"
+      v-model:current-page="page"
+      @current-change="load"
+    />
+
+    <el-dialog v-model="detailVisible" title="订单详情" width="460px">
+      <pre v-if="current" class="detail">{{ formatDetail(current) }}</pre>
+    </el-dialog>
+  </PageContainer>
+</template>
+
+<script setup>
+import { ref, onMounted } from 'vue'
+import PageContainer from '@/components/PageContainer.vue'
+import * as adminApi from '@/api/admin'
+
+const rows = ref([])
+const loading = ref(false)
+const page = ref(1)
+const pageSize = ref(20)
+const total = ref(0)
+const detailVisible = ref(false)
+const current = ref(null)
+
+async function load() {
+  loading.value = true
+  try {
+    const res = await adminApi.listRecyclingOrders('PENDING_VERIFY', page.value, pageSize.value)
+    rows.value = (res && res.items) || []
+    total.value = (res && res.pagination && res.pagination.total) || 0
+  } catch (e) {
+    /* 拦截器已提示 */
+  } finally {
+    loading.value = false
+  }
+}
+
+function onDetail(row) {
+  current.value = row
+  detailVisible.value = true
+}
+
+function formatDetail(row) {
+  return JSON.stringify(
+    {
+      id: row.id,
+      user_id: row.user_id,
+      recovery_point_id: row.recovery_point_id,
+      weight_kg: row.weight_kg,
+      status: row.status,
+      verify_code: row.verify_code,
+      created_at: row.created_at,
+    },
+    null,
+    2
+  )
+}
+
+onMounted(load)
+</script>
+
+<style scoped>
+.hint {
+  margin-bottom: 12px;
+}
+.table {
+  margin-top: 8px;
+}
+.pager {
+  margin-top: 16px;
+  justify-content: flex-end;
+}
+.detail {
+  background: #f7f8fa;
+  padding: 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+</style>

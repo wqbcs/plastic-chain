@@ -1,0 +1,160 @@
+<template>
+  <PageContainer title="派单列表">
+    <template #actions>
+      <el-select v-model="filterStatus" placeholder="全部状态" clearable style="width: 160px" @change="applyFilter">
+        <el-option v-for="s in statusOptions" :key="s.value" :label="s.label" :value="s.value" />
+      </el-select>
+      <el-button @click="applyFilter">查询</el-button>
+    </template>
+
+    <el-table v-loading="loading" :data="tasks" border stripe style="width: 100%">
+      <el-table-column prop="id" label="派单ID" width="100" />
+      <el-table-column prop="source_order_id" label="关联订单" width="120" />
+      <el-table-column prop="user_id" label="用户" width="100" />
+      <el-table-column prop="assigned_point_id" label="指派回收点" width="120" />
+      <el-table-column label="指派距离(km)" width="120">
+        <template #default="{ row }">{{ formatKm(row.assigned_distance_m) }}</template>
+      </el-table-column>
+      <el-table-column label="隐性碳减排(kg)" width="130">
+        <template #default="{ row }">{{ formatNum(row.saved_carbon_kg) }}</template>
+      </el-table-column>
+      <el-table-column prop="status" label="状态" width="140">
+        <template #default="{ row }">
+          <el-tag :type="statusTagType(row.status)">{{ statusLabel(row.status) }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column prop="created_at" label="创建时间" min-width="170" />
+      <el-table-column label="操作" width="120" fixed="right">
+        <template #default="{ row }">
+          <el-button size="small" type="warning" :disabled="row.status === 'MANUAL_OVERRIDE'" @click="openReassign(row)">
+            改派
+          </el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <div class="pager">
+      <el-pagination
+        background
+        layout="total, prev, pager, next"
+        :total="total"
+        :page-size="pageSize"
+        :current-page="page"
+        @current-change="onPageChange"
+      />
+    </div>
+
+    <!-- 改派 -->
+    <el-dialog v-model="reassignVisible" title="手动改派" width="420px">
+      <el-form label-width="90px">
+        <el-form-item label="当前回收点">
+          <el-tag>{{ currentTask.assigned_point_id }}</el-tag>
+        </el-form-item>
+        <el-form-item label="新回收点ID">
+          <el-input-number v-model="reassignForm.newPointID" :min="1" />
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="reassignForm.note" type="textarea" placeholder="改派原因（审计留痕）" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="reassignVisible = false">取消</el-button>
+        <el-button type="warning" :loading="submitting" @click="submitReassign">确认改派</el-button>
+      </template>
+    </el-dialog>
+  </PageContainer>
+</template>
+
+<script setup>
+import { ref, reactive, onMounted } from 'vue'
+import { ElMessage } from 'element-plus'
+import PageContainer from '@/components/PageContainer.vue'
+import { listDispatchTasks, reassignDispatchTask } from '@/api/dispatch'
+
+const statusOptions = [
+  { label: '已指派', value: 'ASSIGNED' },
+  { label: '手动改派', value: 'MANUAL_OVERRIDE' },
+]
+
+function statusLabel(s) {
+  return statusOptions.find((o) => o.value === s)?.label || s
+}
+function statusTagType(s) {
+  return { ASSIGNED: 'success', MANUAL_OVERRIDE: 'warning' }[s] || 'info'
+}
+function formatKm(m) {
+  return ((Number(m) || 0) / 1000).toFixed(2)
+}
+function formatNum(v) {
+  return (Number(v) || 0).toFixed(2)
+}
+
+const tasks = ref([])
+const total = ref(0)
+const page = ref(1)
+const pageSize = ref(20)
+const filterStatus = ref('')
+const loading = ref(false)
+const submitting = ref(false)
+
+const reassignVisible = ref(false)
+const currentTask = reactive({ id: 0, assigned_point_id: 0 })
+const reassignForm = reactive({ newPointID: 1, note: '' })
+
+async function load() {
+  loading.value = true
+  try {
+    const data = await listDispatchTasks(page.value, pageSize.value, filterStatus.value)
+    tasks.value = data.items || []
+    total.value = (data.pagination && data.pagination.total) || 0
+  } catch (e) {
+    /* 拦截器已提示 */
+  } finally {
+    loading.value = false
+  }
+}
+
+function applyFilter() {
+  page.value = 1
+  load()
+}
+function onPageChange(p) {
+  page.value = p
+  load()
+}
+
+function openReassign(row) {
+  currentTask.id = row.id
+  currentTask.assigned_point_id = row.assigned_point_id
+  reassignForm.newPointID = row.assigned_point_id
+  reassignForm.note = ''
+  reassignVisible.value = true
+}
+async function submitReassign() {
+  if (!reassignForm.newPointID) {
+    ElMessage.warning('请输入新回收点ID')
+    return
+  }
+  submitting.value = true
+  try {
+    await reassignDispatchTask(currentTask.id, reassignForm.newPointID, reassignForm.note)
+    ElMessage.success('改派成功')
+    reassignVisible.value = false
+    load()
+  } catch (e) {
+    ElMessage.error('改派失败')
+  } finally {
+    submitting.value = false
+  }
+}
+
+onMounted(load)
+</script>
+
+<style scoped>
+.pager {
+  margin-top: 12px;
+  justify-content: flex-end;
+  display: flex;
+}
+</style>

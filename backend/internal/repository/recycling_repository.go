@@ -1,0 +1,398 @@
+package repository
+
+import (
+	"errors"
+	"time"
+
+	"github.com/plastic-chain/backend/internal/model"
+	"github.com/plastic-chain/backend/pkg/errcode"
+
+	"gorm.io/gorm"
+)
+
+// RecyclingOrderRepository handles recycling order data access
+type RecyclingOrderRepository struct {
+	*BaseRepository
+}
+
+func NewRecyclingOrderRepository(db *gorm.DB) *RecyclingOrderRepository {
+	return &RecyclingOrderRepository{NewBaseRepository(db)}
+}
+
+// Create creates a new recycling order
+func (r *RecyclingOrderRepository) Create(order *model.RecyclingOrder) error {
+	order.CreatedAt = time.Now()
+	order.UpdatedAt = time.Now()
+	order.Status = "PENDING_VERIFY"
+	return r.db.Create(order).Error
+}
+
+// FindByID retrieves a recycling order by its primary key
+func (r *RecyclingOrderRepository) FindByID(id uint64) (*model.RecyclingOrder, error) {
+	var order model.RecyclingOrder
+	err := r.db.First(&order, id).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, errcode.ErrNotFound
+		}
+		return nil, err
+	}
+	return &order, nil
+}
+
+// FindByUserID retrieves orders by user with pagination
+func (r *RecyclingOrderRepository) FindByUserID(userID uint64, page, pageSize int) ([]model.RecyclingOrder, int64, error) {
+	var orders []model.RecyclingOrder
+	var total int64
+
+	r.db.Model(&model.RecyclingOrder{}).Where("user_id = ?", userID).Count(&total)
+	offset := (page - 1) * pageSize
+	err := r.db.Where("user_id = ?", userID).Order("created_at DESC").Offset(offset).Limit(pageSize).Find(&orders).Error
+	return orders, total, err
+}
+
+// FindByVerifyCode finds an order by its verification code
+func (r *RecyclingOrderRepository) FindByVerifyCode(code string) (*model.RecyclingOrder, error) {
+	var order model.RecyclingOrder
+	err := r.db.Where("verify_code = ?", code).First(&order).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, errcode.ErrNotFound
+		}
+		return nil, err
+	}
+	return &order, nil
+}
+
+// UpdateStatus updates order status
+func (r *RecyclingOrderRepository) UpdateStatus(id uint64, status string, extra map[string]interface{}) error {
+	changes := map[string]interface{}{"status": status, "updated_at": time.Now()}
+	for k, v := range extra {
+		changes[k] = v
+	}
+	return r.db.Model(&model.RecyclingOrder{}).Where("id = ?", id).Updates(changes).Error
+}
+
+// CountPending returns count of pending verification orders
+func (r *RecyclingOrderRepository) CountPending() (int64, error) {
+	var count int64
+	return count, r.db.Model(&model.RecyclingOrder{}).Where("status = ?", "PENDING_VERIFY").Count(&count).Error
+}
+
+// RejectOrder flips an order to REJECTED and records the operator reason in
+// notes (FE-1 reject path). Returns ErrNotFound when the code is unknown.
+func (r *RecyclingOrderRepository) RejectOrder(code, reason string) error {
+	res := r.db.Model(&model.RecyclingOrder{}).
+		Where("verify_code = ?", code).
+		Updates(map[string]interface{}{"status": "REJECTED", "notes": reason, "updated_at": time.Now()})
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return errcode.ErrNotFound
+	}
+	return nil
+}
+
+// ListPendingByPoint returns PENDING_VERIFY orders for a recovery point, oldest
+// first (FIFO for the verifier queue), paginated.
+func (r *RecyclingOrderRepository) ListPendingByPoint(pointID uint64, page, pageSize int) ([]model.RecyclingOrder, int64, error) {
+	var orders []model.RecyclingOrder
+	var total int64
+	r.db.Model(&model.RecyclingOrder{}).
+		Where("recovery_point_id = ? AND status = ?", pointID, "PENDING_VERIFY").
+		Count(&total)
+	offset := (page - 1) * pageSize
+	err := r.db.Where("recovery_point_id = ? AND status = ?", pointID, "PENDING_VERIFY").
+		Order("created_at ASC").Offset(offset).Limit(pageSize).Find(&orders).Error
+	return orders, total, err
+}
+
+// ListByStatus retrieves orders filtered by status
+func (r *RecyclingOrderRepository) ListByStatus(status string, page, pageSize int) ([]model.RecyclingOrder, int64, error) {
+	var orders []model.RecyclingOrder
+	var total int64
+
+	r.db.Model(&model.RecyclingOrder{}).Where("status = ?", status).Count(&total)
+	offset := (page - 1) * pageSize
+	err := r.db.Where("status = ?", status).Order("created_at DESC").Offset(offset).Limit(pageSize).Find(&orders).Error
+	return orders, total, err
+}
+
+// UpdateRecoveryPointID syncs only the recovery_point_id column of an order.
+// Used by the dispatch reassign path (iron rule #4: one column, no status /
+// stock / carbon / points side effects).
+func (r *RecyclingOrderRepository) UpdateRecoveryPointID(id, pointID uint64) error {
+	return r.db.Model(&model.RecyclingOrder{}).Where("id = ?", id).
+		Updates(map[string]interface{}{"recovery_point_id": pointID, "updated_at": time.Now()}).Error
+}
+
+// S9 移除：此处原有一个 IncrementStockKg，用 gorm.Expr 做原子自增——写法本身
+// 是对的，但它有两个问题：(1) 零调用者，真正接线的是 RecoveryPointRepository
+// 那个有竞态的 AdjustStockKg；(2) 订单仓储直接写点位表属越层。
+//
+// 同一件事留两份实现，最坏的情况不是重复，而是**修了没接线的那份**。
+// 现在点位库存的唯一真源是 RecoveryPointRepository.AdjustStockKg（已原子化）。
+
+// SumVerified returns the total recycled weight (kg) and total carbon reduction
+// (kg) summed over orders that have been verified. Both values use COALESCE so
+// an empty table yields zero instead of NULL. The carbon figure sums
+// carbon_reduction_kg (the real reduction), NOT carbon_score — the two columns
+// are distinct and must not be conflated.
+func (r *RecyclingOrderRepository) SumVerified() (float64, float64, error) {
+	var weightKg float64
+	var carbonKg float64
+	row := r.db.Model(&model.RecyclingOrder{}).
+		Where("status = ?", "VERIFIED").
+		Select("COALESCE(SUM(weight_kg), 0), COALESCE(SUM(carbon_reduction_kg), 0)").
+		Row()
+	if err := row.Scan(&weightKg, &carbonKg); err != nil {
+		return 0, 0, err
+	}
+	return weightKg, carbonKg, nil
+}
+
+// CountToday returns the number of recycling orders created since local midnight.
+func (r *RecyclingOrderRepository) CountToday() (int64, error) {
+	var count int64
+	now := time.Now()
+	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	err := r.db.Model(&model.RecyclingOrder{}).
+		Where("created_at >= ?", start).
+		Count(&count).Error
+	return count, err
+}
+
+// CountByUser returns the number of recycling orders submitted by a user. Used
+// for badge eligibility (e.g. "首次回收").
+func (r *RecyclingOrderRepository) CountByUser(userID uint64) (int64, error) {
+	var count int64
+	err := r.db.Model(&model.RecyclingOrder{}).
+		Where("user_id = ?", userID).
+		Count(&count).Error
+	return count, err
+}
+
+// CountByUserAndStatus returns the number of a user's orders with the given
+// status. Used for badge eligibility (e.g. "首次回收" needs a VERIFIED order).
+func (r *RecyclingOrderRepository) CountByUserAndStatus(userID uint64, status string) (int64, error) {
+	var count int64
+	err := r.db.Model(&model.RecyclingOrder{}).
+		Where("user_id = ? AND status = ?", userID, status).
+		Count(&count).Error
+	return count, err
+}
+
+// CountByDateRange returns the number of recycling orders created within
+// [start, end]. Used by the competition evidence-package export (SP-6).
+func (r *RecyclingOrderRepository) CountByDateRange(start, end time.Time) (int64, error) {
+	var count int64
+	err := r.db.Model(&model.RecyclingOrder{}).
+		Where("created_at >= ? AND created_at <= ?", start, end).
+		Count(&count).Error
+	return count, err
+}
+
+// VerifiedCountByDateRange counts orders that are VERIFIED and created within
+// [start, end]. It complements CountByDateRange so the evidence package can
+// show the full funnel (submitted → verified) rather than a single ambiguous
+// number.
+func (r *RecyclingOrderRepository) VerifiedCountByDateRange(start, end time.Time) (int64, error) {
+	var count int64
+	err := r.db.Model(&model.RecyclingOrder{}).
+		Where("status = ? AND created_at >= ? AND created_at <= ?", "VERIFIED", start, end).
+		Count(&count).Error
+	return count, err
+}
+
+// VerifiedWeightCarbonByDateRange sums the recycled weight (kg) and carbon
+// reduction (kg) over orders that are VERIFIED and created within [start, end].
+// Both values use COALESCE so an empty window yields zero instead of NULL.
+func (r *RecyclingOrderRepository) VerifiedWeightCarbonByDateRange(start, end time.Time) (float64, float64, error) {
+	var weightKg, carbonKg float64
+	row := r.db.Model(&model.RecyclingOrder{}).
+		Where("status = ? AND created_at >= ? AND created_at <= ?", "VERIFIED", start, end).
+		Select("COALESCE(SUM(weight_kg), 0), COALESCE(SUM(carbon_reduction_kg), 0)").
+		Row()
+	if err := row.Scan(&weightKg, &carbonKg); err != nil {
+		return 0, 0, err
+	}
+	return weightKg, carbonKg, nil
+}
+
+// UnattributedBucket is one **named reconciling item** between the
+// point-grouped coverage matrix (证据包第六页) and the platform-wide totals
+// (证据包第一页).
+//
+// Why this has to exist at all:
+//
+// RecoveryPointRepository.CoverageStats aggregates FROM recovery_points via a
+// LEFT JOIN, so an order whose recovery_point_id resolves to no station is
+// invisible on the coverage sheet — yet it still counts toward every
+// platform-wide figure. The gap is not hypothetical and not an edge case:
+// RecyclingOrderCreateRequest.RecoveryPointID carries no `binding:"required"`,
+// and the submit path leaves it at 0 whenever the client sends neither an
+// origin nor a station. Location-less submissions are a first-class product
+// path, so this residual is structural.
+//
+// Accounting calls an unexplained difference a "plug", and a plug is a fraud
+// signal, not a rounding detail. So the difference is enumerated here **by
+// cause** rather than absorbed silently — the two causes need different fixes:
+//
+//   - UnattributedUnset   — a product gap (no station was ever chosen).
+//   - UnattributedDangling — a referential-integrity incident (the order names
+//     a station that is not in the registry; nobody can answer "which station
+//     did order #123 come from?", which is precisely the follow-up a judge asks).
+type UnattributedBucket struct {
+	Reason   string  `json:"reason"`
+	Orders   int64   `json:"orders"`
+	Verified int64   `json:"verified"`
+	WeightKg float64 `json:"weight_kg"`
+	CarbonKg float64 `json:"carbon_kg"`
+}
+
+// Reason labels for UnattributedBucket. Kept out of the SQL so the query stays
+// ASCII and the wording can change without touching the predicate.
+const (
+	UnattributedUnset    = "未指定回收点"
+	UnattributedDangling = "回收点不存在"
+)
+
+// unattributedRow is the raw scan target. Grouping happens on a boolean flag
+// rather than on a localized CASE expression: the predicate stays portable
+// across SQLite/MySQL and the labels stay in Go.
+type unattributedRow struct {
+	Unset    bool    `gorm:"column:unset"`
+	Orders   int64   `gorm:"column:orders"`
+	Verified int64   `gorm:"column:verified"`
+	WeightKg float64 `gorm:"column:weight_kg"`
+	CarbonKg float64 `gorm:"column:carbon_kg"`
+}
+
+// UnattributedByDateRange returns the orders inside [start, end] that no
+// recovery point can claim, split by cause. Buckets with zero orders are not
+// emitted — an empty result means the coverage matrix ties out exactly.
+//
+// A single NOT EXISTS predicate covers both causes uniformly (id = 0 matches
+// no row either), so there is no special-casing of the zero value that could
+// drift apart from the dangling case.
+func (r *RecyclingOrderRepository) UnattributedByDateRange(start, end time.Time) ([]UnattributedBucket, error) {
+	var rows []unattributedRow
+	err := r.db.Model(&model.RecyclingOrder{}).
+		Select(`(recycling_orders.recovery_point_id = 0) AS unset,
+			COUNT(recycling_orders.id) AS orders,
+			COALESCE(SUM(CASE WHEN recycling_orders.status = 'VERIFIED' THEN 1 ELSE 0 END), 0) AS verified,
+			COALESCE(SUM(CASE WHEN recycling_orders.status = 'VERIFIED' THEN recycling_orders.weight_kg ELSE 0 END), 0) AS weight_kg,
+			COALESCE(SUM(CASE WHEN recycling_orders.status = 'VERIFIED' THEN recycling_orders.carbon_reduction_kg ELSE 0 END), 0) AS carbon_kg`).
+		Where("recycling_orders.created_at >= ? AND recycling_orders.created_at <= ?", start, end).
+		Where(`NOT EXISTS (SELECT 1 FROM recovery_points p WHERE p.id = recycling_orders.recovery_point_id)`).
+		Group("unset").
+		Order("unset ASC").
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	out := make([]UnattributedBucket, 0, len(rows))
+	for _, row := range rows {
+		if row.Orders == 0 {
+			continue
+		}
+		reason := UnattributedDangling
+		if row.Unset {
+			reason = UnattributedUnset
+		}
+		out = append(out, UnattributedBucket{
+			Reason: reason, Orders: row.Orders, Verified: row.Verified,
+			WeightKg: row.WeightKg, CarbonKg: row.CarbonKg,
+		})
+	}
+	return out, nil
+}
+
+// UnattributedOrderIDs returns up to limit order IDs behind the buckets above,
+// oldest first.
+//
+// A total without a repair list is not actionable: "40kg is missing" only
+// becomes fixable once someone can open the specific orders. The list is
+// capped because the caller renders it on a review page, and the cap being hit
+// is itself reported by the caller rather than hidden by a silent truncation.
+func (r *RecyclingOrderRepository) UnattributedOrderIDs(start, end time.Time, limit int) ([]uint64, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+	var ids []uint64
+	err := r.db.Model(&model.RecyclingOrder{}).
+		Where("recycling_orders.created_at >= ? AND recycling_orders.created_at <= ?", start, end).
+		Where(`NOT EXISTS (SELECT 1 FROM recovery_points p WHERE p.id = recycling_orders.recovery_point_id)`).
+		Order("recycling_orders.id ASC").
+		Limit(limit).
+		Pluck("recycling_orders.id", &ids).Error
+	return ids, err
+}
+
+// DistinctContributorsByDateRange counts unique users who submitted at least
+// one recycling order within [start, end].
+func (r *RecyclingOrderRepository) DistinctContributorsByDateRange(start, end time.Time) (int64, error) {
+	var count int64
+	err := r.db.Model(&model.RecyclingOrder{}).
+		Where("created_at >= ? AND created_at <= ?", start, end).
+		Select("COUNT(DISTINCT user_id)").
+		Scan(&count).Error
+	return count, err
+}
+
+// ListByDateRange returns recycling orders created within [start, end],
+// paginated and ordered newest-first. Used for the order-detail sheet of the
+// competition evidence package.
+func (r *RecyclingOrderRepository) ListByDateRange(start, end time.Time, page, pageSize int) ([]model.RecyclingOrder, int64, error) {
+	var orders []model.RecyclingOrder
+	var total int64
+	r.db.Model(&model.RecyclingOrder{}).
+		Where("created_at >= ? AND created_at <= ?", start, end).
+		Count(&total)
+	offset := (page - 1) * pageSize
+	err := r.db.Where("created_at >= ? AND created_at <= ?", start, end).
+		Order("created_at DESC").
+		Offset(offset).Limit(pageSize).
+		Find(&orders).Error
+	return orders, total, err
+}
+
+// UserRecyclingActivity is one C-end participation footprint: who recycled,
+// when, and whether it was verified.
+//
+// Only three scalar columns are selected. A RecyclingOrder carries the full
+// order payload (照片 URL、地址、备注、AI 识别结果); pulling all of it just to
+// count rows per member would waste memory and pull personal data into an
+// export path that has no business seeing it.
+type UserRecyclingActivity struct {
+	UserID    uint64    `gorm:"column:user_id"`
+	Status    string    `gorm:"column:status"`
+	CreatedAt time.Time `gorm:"column:created_at"`
+}
+
+// ActivityByUsers returns the recycling footprint of the given users inside
+// [start, end].
+//
+// An empty userIDs slice returns an empty result rather than every order in
+// the window — the caller always works from a known roster, and a silent
+// fan-out would be both slow and a privacy leak.
+//
+// Day-bucketing is deliberately left to Go: DATE()/strftime()/DATE_FORMAT()
+// disagree between SQLite (tests) and MySQL (production).
+func (r *RecyclingOrderRepository) ActivityByUsers(userIDs []uint64, start, end time.Time) ([]UserRecyclingActivity, error) {
+	if len(userIDs) == 0 {
+		return []UserRecyclingActivity{}, nil
+	}
+	var rows []UserRecyclingActivity
+	err := r.db.Model(&model.RecyclingOrder{}).
+		Select("user_id", "status", "created_at").
+		Where("user_id IN ?", userIDs).
+		Where("created_at >= ? AND created_at <= ?", start, end).
+		Order("created_at ASC").
+		Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	return rows, nil
+}

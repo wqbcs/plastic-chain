@@ -1,0 +1,5 @@
+# pnpm 11 构建脚本白名单（替代旧的 package.json#pnpm.onlyBuiltDependencies）
+# 仅允许 esbuild / vue-demi 在安装期执行生命周期脚本，其余依赖默认禁止。
+allowBuilds:
+  esbuild: true
+  vue-demi: true

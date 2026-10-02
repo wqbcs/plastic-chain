@@ -1,0 +1,335 @@
+<template>
+  <div class="page-container">
+    <van-nav-bar :title="t('trace.title')" :border="false" fixed />
+
+    <!-- Scanner Section -->
+    <van-view class="scanner-section">
+      <van-field
+        v-model="scanInput"
+        placeholder="输入溯源码或点击扫码"
+        clearable
+      >
+        <template #button>
+          <van-button round color="#4CAF50" @click="startScan">{{ t('trace.scan') }}</van-button>
+        </template>
+      </van-field>
+
+      <van-scanner v-if="showScanner" ref="scannerRef" @success="onScanSuccess" @cancel="stopScan" style="height: 400px;" />
+    </van-view>
+
+    <!-- Result Area -->
+    <ErrorBoundary :error="traceError" @retry="retryLast">
+      <SkeletonLoader :loading="traceLoading" :row="8">
+        <view v-if="traceResult" class="trace-result">
+          <!-- Product Info Card -->
+          <view class="product-info-card">
+            <view class="product-header">
+              <view class="product-name">{{ traceResult.product.product_name }}</view>
+              <view class="product-badge badge-level-{{ traceResult.product.badge_level.toLowerCase() }}">
+                {{ getBadgeLevelName(traceResult.product.badge_level) }}
+              </view>
+            </view>
+            <van-row gutter="15" class="stats-row">
+              <van-label weight>{{ t('trace.cycles') }}</van-label>{{ traceResult.product.cycles_completed }}</van-col>
+              <van-col span="6"><van-label weight>{{ t('trace.weight') }}</van-label>{{ traceResult.product.weight_kg }} kg</van-col>
+              <van-col span="6"><van-label weight>{{ t('trace.material') }}</van-label>{{ traceResult.product.material_type }}</van-col>
+              <van-col span="6"><van-label weight style="color:#4CAF50;">{{ t('trace.carbon_reduction') }}</van-label>{{ traceResult.product.carbon_reduction_kg }}kg CO₂</van-col>
+            </van-row>
+          </view>
+
+          <!-- 生产者认证区（CO-3）：徽标卡 + 工厂参观视频卡 -->
+          <view
+            v-if="producer && producer.certified"
+            class="producer-cert-section"
+          >
+            <!-- 徽标卡：已认证展示，已过期灰态 -->
+            <view
+              class="cert-badge-card"
+              :class="{ 'is-expired': producer.is_expired }"
+              @click="openCertDetail"
+            >
+              <image
+                v-if="producer.cert_logo_url && isValidMediaURL(producer.cert_logo_url)"
+                :src="producer.cert_logo_url"
+                class="cert-logo"
+                mode="aspectFit"
+              />
+              <view class="cert-badge-text">
+                <view class="cert-title">
+                  {{ producer.is_expired ? t('trace.cert_expired') : t('trace.certified') + ' · ' + producer.cert_type }}
+                </view>
+                <view class="cert-sub">
+                  {{ producer.is_expired ? producer.cert_type + ' · ' + t('trace.cert_invalid') : t('trace.view_cert') }}
+                </view>
+              </view>
+              <text v-if="!producer.is_expired" class="cert-arrow">›</text>
+            </view>
+
+            <!-- 视频卡（工厂参观）：URL 为空隐藏，非法静默降级 -->
+            <view
+              v-if="producer.factory_tour_url && isValidMediaURL(producer.factory_tour_url)"
+              class="cert-video-card"
+            >
+              <video
+                :src="producer.factory_tour_url"
+                class="cert-video"
+                controls
+                playsinline
+                :poster="producer.cert_logo_url || ''"
+              />
+            </view>
+          </view>
+
+          <!-- 认证详情弹层（P1）：字段 + 审计时间线 -->
+          <view v-if="showCertDetail && producer" class="cert-detail-mask" @click="showCertDetail = false">
+            <view class="cert-detail-panel" @click.stop>
+              <view class="cert-detail-header">
+                <text class="cert-detail-title">{{ t('trace.producer_cert') }}</text>
+                <text class="cert-detail-close" @click="showCertDetail = false">{{ t('trace.close') }}</text>
+              </view>
+              <view class="cert-detail-body">
+                <view class="cert-detail-row">
+                  <text class="label">{{ t('trace.producer') }}</text>
+                  <text class="value">{{ producer.name }}</text>
+                </view>
+                <view class="cert-detail-row">
+                  <text class="label">{{ t('trace.cert_status') }}</text>
+                  <text class="value">{{ producer.is_expired ? t('trace.expired') : (producer.certified ? t('trace.certified') : t('trace.not_certified')) }}</text>
+                </view>
+                <view class="cert-detail-row">
+                  <text class="label">{{ t('trace.cert_type') }}</text>
+                  <text class="value">{{ producer.cert_type || '—' }}</text>
+                </view>
+                <view class="cert-detail-row">
+                  <text class="label">{{ t('trace.cert_no') }}</text>
+                  <text class="value">{{ producer.cert_no || '—' }}</text>
+                </view>
+                <view class="cert-detail-row">
+                  <text class="label">{{ t('trace.valid_until') }}</text>
+                  <text class="value">{{ formatDate(producer.cert_expires_at) }}</text>
+                </view>
+                <view class="cert-detail-row">
+                  <text class="label">{{ t('trace.verify_link') }}</text>
+                  <text class="value cert-link">{{ producer.verify_url || '—' }}</text>
+                </view>
+                <view class="cert-detail-row">
+                  <text class="label">{{ t('trace.tamper_hash') }}</text>
+                  <text class="value cert-hash">{{ producer.payload_hash || '—' }}</text>
+                </view>
+
+                <view v-if="producer.audit_summary && producer.audit_summary.length" class="cert-audit">
+                  <text class="cert-audit-title">{{ t('trace.audit_timeline') }}</text>
+                  <view
+                    v-for="(a, i) in producer.audit_summary"
+                    :key="i"
+                    class="cert-audit-item"
+                  >
+                    <text class="cert-audit-action">{{ auditActionLabel(a.action) }}</text>
+                    <text class="cert-audit-time">{{ formatDateTime(a.created_at) }}</text>
+                  </view>
+                </view>
+              </view>
+            </view>
+          </view>
+
+          <!-- Timeline -->
+          <view class="timeline-section">
+            <view class="section-title">{{ t('trace.circulation_timeline') }}</view>
+            <van-timeline>
+              <van-timeline-item v-for="(stage, index) in traceResult.timeline" :key="index">
+                <van-cell
+                  :title="getStageLabel(stage.stage)"
+                  :value="formatDateTime(stage.timestamp)"
+                  :label="getStageDescription(stage)"
+                  icon="calendar-o"
+                  icon-color="#4CAF50"
+                />
+              </van-timeline-item>
+            </van-timeline>
+          </view>
+
+          <!-- Actions -->
+          <view class="action-buttons">
+            <van-button full-round color="#4CAF50" @click="generateSharePoster">{{ t('trace.share') }}</van-button>
+            <van-button full-round type="default" color="#f5f5f5" @click="resetTrace">{{ t('trace.reset') }}</van-button>
+          </view>
+        </view>
+        <van-empty v-else-if="!traceLoading" :description="t('trace.enter_code')" />
+      </SkeletonLoader>
+    </ErrorBoundary>
+  </div>
+</template>
+
+<script setup>
+import { ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { Toast } from 'vant'
+import api from '@/api'
+import SkeletonLoader from '@/components/SkeletonLoader.vue'
+import ErrorBoundary from '@/components/ErrorBoundary.vue'
+import { getCache, setCache } from '@/utils/cache'
+import { captureError } from '@/utils/errorBoundary'
+import { useI18nStore } from '@/locale/i18n'
+
+const router = useRouter()
+const { t } = useI18nStore()
+const scanInput = ref('')
+const traceResult = ref(getCache('trace.last', null))
+const showScanner = ref(false)
+const traceLoading = ref(false)
+const traceError = ref(null)
+const lastCode = ref('')
+// CO-3 认证详情弹层开关
+const showCertDetail = ref(false)
+
+// 溯源响应中的生产者认证视图（可能为空对象，统一兜底）
+const producer = ref(null)
+
+
+async function startScan() {
+  showScanner.value = true
+}
+
+function stopScan() {
+  showScanner.value = false
+  scanInput.value = ''
+}
+
+function onScanSuccess({ result }) {
+  stopScan()
+  scanInput.value = result
+  traceProduct(result)
+}
+
+async function traceProduct(code) {
+  if (!code) return
+  lastCode.value = code
+  traceLoading.value = true
+  traceError.value = null
+  try {
+    const response = await api.getSourceProduct(code)
+    traceResult.value = response.data
+    producer.value = response.data.producer || null
+    setCache('trace.last', response.data)
+    Toast(`${traceResult.value.product.product_name} ${t('trace.load_success')}`)
+  } catch (err) {
+    traceError.value = err
+    captureError(err, { page: 'Trace', phase: 'trace', code })
+    // 异常降级：保留缓存兜底数据
+    Toast(t('trace.query_failed'))
+  } finally {
+    traceLoading.value = false
+  }
+}
+
+function retryLast() {
+  if (lastCode.value) {
+    traceProduct(lastCode.value)
+  } else {
+    traceError.value = null
+  }
+}
+
+function generateSharePoster() {
+  if (!traceResult.value?.product.id) {
+    Toast(t('trace.poster_failed'))
+    return
+  }
+  Toast(t('trace.share_feature_developing'))
+}
+
+function resetTrace() {
+  traceResult.value = null
+  scanInput.value = ''
+}
+
+function getStageLabel(stage) {
+  const map = { RECYCLING: t('trace.stage_recycling'), PRODUCTION: t('trace.stage_production'), EXCHANGE: t('trace.stage_exchange') }
+  return map[stage] || stage
+}
+
+function getStageDescription(stage) {
+  if (stage.stage === 'RECYCLING') return `${stage.source_station || ''} | ${stage.material_type || ''}`
+  if (stage.stage === 'PRODUCTION') return `${stage.merchant_name || ''} | ${stage.batch_code || ''}`
+  return `${stage.pickup_point || ''}`
+}
+
+function getBadgeLevelName(level) {
+  const names = { BRONZE: t('trace.badge_bronze'), SILVER: t('trace.badge_silver'), GOLD: t('trace.badge_gold') }
+  return names[level] || level
+}
+
+function formatDateTime(dateString) {
+  if (!dateString) return ''
+  return new Date(dateString).toLocaleString('zh-CN')
+}
+
+// ===== CO-3 生产者认证区辅助 =====
+
+// isValidMediaURL：仅放行 http/https，用于视频/徽标 URL 静默降级（非法则隐藏）。
+function isValidMediaURL(url) {
+  if (!url || typeof url !== 'string') return false
+  return /^https?:\/\//i.test(url.trim())
+}
+
+// openCertDetail：打开认证详情弹层（仅已认证可点）。
+function openCertDetail() {
+  if (!producer.value || !producer.value.certified) return
+  showCertDetail.value = true
+}
+
+// auditActionLabel：审计动作中文映射。
+function auditActionLabel(action) {
+  const map = { MARK: t('trace.audit_mark'), REVOKE: t('trace.audit_revoke'), UPDATE: t('trace.audit_update') }
+  return map[action] || action
+}
+
+// formatDate：认证有效期展示（空视为长期有效）。
+function formatDate(dateString) {
+  if (!dateString) return t('trace.valid_permanent')
+  const d = new Date(dateString)
+  if (isNaN(d.getTime())) return t('trace.valid_permanent')
+  return d.toLocaleDateString('zh-CN')
+}
+</script>
+
+<style scoped>.page-container { min-height: 100vh; background: #f5f5f5; padding-top: 48px; padding-bottom: 80px; }.scanner-section { position: sticky; top: 48px; z-index: 100; background: white; padding: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }.trace-result { padding: 10px; }.product-info-card { background: white; border-radius: 12px; padding: 20px; margin: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); .product-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; .product-name { font-size: 18px; font-weight: bold; color: #212121; line-height: 1.4; }.product-badge { padding: 6px 16px; border-radius: 20px; font-size: 13px; font-weight: 500; color: white; }.badge-level-bronze { background: #9E7D6A; }.badge-level-silver { background: #C0C0C0; color: #333; }.badge-level-gold { background: #FFD700; color: #333; } } } .timeline-section { background: white; border-radius: 12px; padding: 15px; margin: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); .section-title { font-size: 16px; font-weight: bold; color: #212121; margin: 15px 10px 10px; padding-left: 10px; border-left: 4px solid #4CAF50; } }
+
+/* ===== CO-3 生产者认证区 ===== */
+.producer-cert-section { margin: 10px; }
+.cert-badge-card {
+  display: flex; align-items: center; background: linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%);
+  border-radius: 12px; padding: 14px 16px; box-shadow: 0 2px 8px rgba(76,175,80,0.18);
+  &.is-expired { background: linear-gradient(135deg, #f5f5f5 0%, #e0e0e0 100%); box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+  .cert-logo { width: 44px; height: 44px; border-radius: 8px; margin-right: 12px; background: #fff; flex-shrink: 0; }
+  .cert-badge-text { flex: 1; min-width: 0; .cert-title { font-size: 15px; font-weight: bold; color: #1b5e20; }
+    .is-expired & .cert-title { color: #757575; }
+    .cert-sub { font-size: 12px; color: #388e3c; margin-top: 2px; }
+    .is-expired & .cert-sub { color: #9e9e9e; } }
+  .cert-arrow { font-size: 22px; color: #388e3c; margin-left: 8px; }
+  .is-expired & .cert-arrow { color: #bdbdbd; } }
+.cert-video-card {
+  margin-top: 10px; background: #000; border-radius: 12px; overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+  .cert-video { width: 100%; display: block; height: 210px; } }
+
+.cert-detail-mask {
+  position: fixed; left: 0; right: 0; top: 0; bottom: 0; background: rgba(0,0,0,0.45);
+  display: flex; align-items: flex-end; z-index: 999;
+  .cert-detail-panel {
+    width: 100%; background: #fff; border-radius: 16px 16px 0 0; padding: 18px 18px 28px;
+    max-height: 80vh; overflow-y: auto;
+    .cert-detail-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;
+      .cert-detail-title { font-size: 17px; font-weight: bold; color: #212121; }
+      .cert-detail-close { font-size: 14px; color: #4CAF50; } }
+    .cert-detail-row { display: flex; padding: 8px 0; border-bottom: 1px solid #f0f0f0;
+      .label { width: 84px; color: #888; font-size: 13px; flex-shrink: 0; }
+      .value { flex: 1; color: #212121; font-size: 13px; word-break: break-all; }
+      .cert-link { color: #1565c0; }
+      .cert-hash { font-family: monospace; font-size: 11px; color: #555; } }
+    .cert-audit { margin-top: 14px;
+      .cert-audit-title { font-size: 14px; font-weight: bold; color: #212121; display: block; margin-bottom: 8px; }
+      .cert-audit-item { display: flex; justify-content: space-between; padding: 6px 0; font-size: 13px;
+        .cert-audit-action { color: #388e3c; }
+        .cert-audit-time { color: #999; } } } }
+}</style>

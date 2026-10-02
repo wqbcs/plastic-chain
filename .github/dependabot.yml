@@ -1,0 +1,38 @@
+# 依赖健康度自动化: 每周扫描并提议升级 PR
+version: 2
+updates:
+  # Go module (backend)
+  - package-ecosystem: "gomod"
+    directory: "/backend"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps(go)"
+
+  # C 端小程序 (Vue3 + Vant)
+  - package-ecosystem: "npm"
+    directory: "/frontend-mini-program"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps(fe-prog)"
+
+  # 后台控制台 (Vue3 + Element Plus)
+  - package-ecosystem: "npm"
+    directory: "/frontend-mini-component"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps(fe-comp)"
+
+  # GitHub Actions 自身版本
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci(actions)"

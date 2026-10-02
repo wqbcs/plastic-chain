@@ -1,0 +1,103 @@
+<template>
+  <PageContainer title="改派审计">
+    <template #actions>
+      <el-select v-model="filterStatus" placeholder="全部状态" clearable style="width: 160px" @change="applyFilter">
+        <el-option v-for="s in statusOptions" :key="s.value" :label="s.label" :value="s.value" />
+      </el-select>
+      <el-button @click="applyFilter">查询</el-button>
+    </template>
+
+    <el-alert
+      class="audit-tip"
+      type="info"
+      :closable="false"
+      title="审计说明：仅展示派单决策的不可变留痕。MANUAL_OVERRIDE 记录含操作员与备注；ASSIGNED 为提交时系统自动指派。"
+    />
+
+    <el-table v-loading="loading" :data="tasks" border stripe style="width: 100%; margin-top: 12px">
+      <el-table-column prop="id" label="派单ID" width="100" />
+      <el-table-column prop="source_order_id" label="关联订单" width="120" />
+      <el-table-column prop="user_id" label="用户" width="90" />
+      <el-table-column prop="assigned_point_id" label="指派回收点" width="110" />
+      <el-table-column prop="status" label="状态" width="130">
+        <template #default="{ row }">
+          <el-tag :type="statusTagType(row.status)">{{ statusLabel(row.status) }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column prop="operator_id" label="操作员" width="90" />
+      <el-table-column prop="note" label="改派备注" min-width="160" show-overflow-tooltip />
+      <el-table-column prop="created_at" label="时间" min-width="170" />
+    </el-table>
+
+    <div class="pager">
+      <el-pagination
+        background
+        layout="total, prev, pager, next"
+        :total="total"
+        :page-size="pageSize"
+        :current-page="page"
+        @current-change="onPageChange"
+      />
+    </div>
+  </PageContainer>
+</template>
+
+<script setup>
+import { ref, onMounted } from 'vue'
+import PageContainer from '@/components/PageContainer.vue'
+import { listDispatchTasks } from '@/api/dispatch'
+
+const statusOptions = [
+  { label: '已指派', value: 'ASSIGNED' },
+  { label: '手动改派', value: 'MANUAL_OVERRIDE' },
+]
+
+function statusLabel(s) {
+  return statusOptions.find((o) => o.value === s)?.label || s
+}
+function statusTagType(s) {
+  return { ASSIGNED: 'success', MANUAL_OVERRIDE: 'warning' }[s] || 'info'
+}
+
+const tasks = ref([])
+const total = ref(0)
+const page = ref(1)
+const pageSize = ref(20)
+const filterStatus = ref('')
+const loading = ref(false)
+
+async function load() {
+  loading.value = true
+  try {
+    const data = await listDispatchTasks(page.value, pageSize.value, filterStatus.value)
+    tasks.value = data.items || []
+    total.value = (data.pagination && data.pagination.total) || 0
+  } catch (e) {
+    /* 拦截器已提示 */
+  } finally {
+    loading.value = false
+  }
+}
+
+function applyFilter() {
+  page.value = 1
+  load()
+}
+function onPageChange(p) {
+  page.value = p
+  load()
+}
+
+onMounted(load)
+</script>
+
+<style scoped>
+.audit-tip {
+  margin-bottom: 12px;
+}
+.pager {
+  margin-top: 12px;
+  justify-content: flex-end;
+  display: flex;
+}
+</style>

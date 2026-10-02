@@ -1,0 +1,128 @@
+<template>
+  <div class="dashboard">
+    <el-row :gutter="16">
+      <el-col v-for="card in cards" :key="card.label" :xs="12" :sm="8" :md="4">
+        <el-card class="stat-card" shadow="hover">
+          <div class="stat-value">{{ card.value }}</div>
+          <div class="stat-label">{{ card.label }}</div>
+        </el-card>
+      </el-col>
+    </el-row>
+
+    <el-row :gutter="16" class="charts-row">
+      <el-col :md="12">
+        <el-card shadow="never">
+          <template #header>回收点库存排名</template>
+          <div :ref="rankChart.el" class="chart"></div>
+        </el-card>
+      </el-col>
+      <el-col :md="12">
+        <el-card shadow="never">
+          <template #header>运营概览</template>
+          <div :ref="barChart.el" class="chart"></div>
+        </el-card>
+      </el-col>
+    </el-row>
+
+    <el-card shadow="never" class="recent-card">
+      <template #header>近期订单（来自 /admin/dashboard）</template>
+      <el-table :data="recentOrders" empty-text="暂无数据">
+        <el-table-column prop="id" label="订单号" width="120" />
+        <el-table-column prop="user_id" label="用户" />
+        <el-table-column prop="status" label="状态" />
+        <el-table-column prop="created_at" label="创建时间" />
+      </el-table>
+    </el-card>
+  </div>
+</template>
+
+<script setup>
+import { computed, onMounted } from 'vue'
+import { storeToRefs } from 'pinia'
+import { useDashboardStore } from '@/store/dashboard'
+import { useECharts } from '@/composables/useECharts'
+
+const store = useDashboardStore()
+const { summary, loading } = storeToRefs(store)
+
+const cards = computed(() => [
+  { label: '注册用户', value: summary.value.user_total },
+  { label: '兑换商品', value: summary.value.item_total },
+  { label: '活跃积分', value: summary.value.recovery_total },
+  { label: '兑换订单', value: summary.value.order_total },
+  { label: '总回收量(kg)', value: summary.value.total_recycled_kg },
+  { label: '碳减排(kg)', value: summary.value.total_carbon_kg },
+  { label: '待处理订单', value: summary.value.pending_orders },
+  { label: '近期订单', value: summary.value.recent_orders.length },
+])
+
+const recentOrders = computed(() => summary.value.recent_orders || [])
+
+const rankChart = useECharts(() => ({
+  animation: false,
+  tooltip: { trigger: 'axis' },
+  xAxis: { type: 'category', data: summary.value.recovery_points.map((p) => p.name) },
+  yAxis: { type: 'value' },
+  series: [
+    {
+      type: 'bar',
+      data: summary.value.recovery_points.map((p) => p.stock_kg),
+      itemStyle: { color: '#1f7a4d' },
+    },
+  ],
+}))
+
+const barChart = useECharts(() => ({
+  animation: false,
+  tooltip: { trigger: 'axis' },
+  xAxis: { type: 'category', data: ['用户', '商品', '回收点', '订单', '待处理'] },
+  yAxis: { type: 'value' },
+  series: [
+    {
+      type: 'bar',
+      data: [
+        summary.value.user_total,
+        summary.value.item_total,
+        summary.value.recovery_total,
+        summary.value.order_total,
+        summary.value.pending_orders,
+      ],
+      itemStyle: { color: '#1f7a4d' },
+    },
+  ],
+}))
+
+onMounted(() => {
+  store.load()
+})
+</script>
+
+<style scoped>
+.dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.stat-card {
+  text-align: center;
+}
+.stat-value {
+  font-size: 28px;
+  font-weight: 700;
+  color: #1f7a4d;
+}
+.stat-label {
+  margin-top: 4px;
+  color: #909399;
+  font-size: 13px;
+}
+.charts-row {
+  margin-top: 4px;
+}
+.chart {
+  height: 280px;
+}
+.recent-card {
+  margin-top: 4px;
+}
+</style>

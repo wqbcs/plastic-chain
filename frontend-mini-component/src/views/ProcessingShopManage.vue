@@ -1,0 +1,297 @@
+<template>
+  <div class="processing-shop-manage">
+    <div class="ps-header">
+      <h2>加工坊协作</h2>
+      <el-button type="primary" @click="openCreate">分配批次</el-button>
+    </div>
+
+    <!-- 过滤 -->
+    <div class="ps-filter">
+      <el-input
+        v-model="keyword"
+        placeholder="批次号 / 物料 / 产品"
+        clearable
+        style="width: 240px"
+        @keyup.enter="onSearch"
+        @clear="onSearch"
+      />
+      <el-select v-model="filterStatus" placeholder="全部状态" clearable style="width: 160px" @change="onSearch">
+        <el-option v-for="s in statusOptions" :key="s.value" :label="s.label" :value="s.value" />
+      </el-select>
+      <el-button @click="onSearch">查询</el-button>
+    </div>
+
+    <!-- 列表 -->
+    <el-table v-loading="loading" :data="batches" border stripe style="width: 100%">
+      <el-table-column prop="batch_no" label="批次号" width="160" />
+      <el-table-column prop="material_type" label="物料" width="100" />
+      <el-table-column prop="status" label="状态" width="110">
+        <template #default="{ row }">
+          <el-tag :type="statusTagType(row.status)">{{ statusLabel(row.status) }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column prop="input_kg" label="原料(kg)" width="100" />
+      <el-table-column prop="output_kg" label="成品(kg)" width="100" />
+      <el-table-column prop="product_name" label="产品名" min-width="120" />
+      <el-table-column prop="trace_code" label="溯源码" width="140" />
+      <el-table-column prop="updated_at" label="更新时间" width="170" />
+      <el-table-column label="操作" width="200" fixed="right">
+        <template #default="{ row }">
+          <el-button size="small" @click="openAdvance(row)" :disabled="row.status === 'SHIPPED'">推进</el-button>
+          <el-button size="small" type="success" @click="openProduct(row)" :disabled="row.status === 'DONE' || row.status === 'SHIPPED'">成品录入</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <el-pagination
+      class="ps-pager"
+      background
+      layout="total, prev, pager, next"
+      :total="total"
+      :page-size="pageSize"
+      :current-page="page"
+      @current-change="onPageChange"
+    />
+
+    <!-- 分配批次 -->
+    <el-dialog v-model="createVisible" title="分配批次" width="460px">
+      <el-form :model="createForm" label-width="90px">
+        <el-form-item label="物料类型">
+          <el-input v-model="createForm.material_type" placeholder="如 PET" />
+        </el-form-item>
+        <el-form-item label="产品名">
+          <el-input v-model="createForm.product_name" placeholder="如 再生颗粒" />
+        </el-form-item>
+        <el-form-item label="回收单ID">
+          <el-input-number v-model="createForm.recycling_order_id" :min="0" />
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="createForm.remark" type="textarea" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="createVisible = false">取消</el-button>
+        <el-button type="primary" :loading="submitting" @click="submitCreate">确定</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 状态推进 -->
+    <el-dialog v-model="advanceVisible" title="状态推进" width="420px">
+      <el-form :model="advanceForm" label-width="90px">
+        <el-form-item label="当前状态">
+          <el-tag :type="statusTagType(currentBatch.status)">{{ statusLabel(currentBatch.status) }}</el-tag>
+        </el-form-item>
+        <el-form-item label="目标状态">
+          <el-select v-model="advanceForm.to_status" placeholder="选择目标状态">
+            <el-option v-for="s in nextStatuses(currentBatch.status)" :key="s" :label="statusLabel(s)" :value="s" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="advanceForm.remark" type="textarea" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="advanceVisible = false">取消</el-button>
+        <el-button type="primary" :loading="submitting" @click="submitAdvance">确定</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 成品录入 -->
+    <el-dialog v-model="productVisible" title="成品录入" width="420px">
+      <el-form :model="productForm" label-width="90px">
+        <el-form-item label="原料重量(kg)">
+          <el-input-number v-model="productForm.input_kg" :min="0" :step="0.1" :precision="2" />
+        </el-form-item>
+        <el-form-item label="成品重量(kg)">
+          <el-input-number v-model="productForm.output_kg" :min="0" :step="0.1" :precision="2" />
+        </el-form-item>
+        <el-form-item label="产品名">
+          <el-input v-model="productForm.product_name" />
+        </el-form-item>
+        <el-form-item label="物料类型">
+          <el-input v-model="productForm.material_type" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="productVisible = false">取消</el-button>
+        <el-button type="success" :loading="submitting" @click="submitProduct">录入并生成溯源码</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, onMounted } from 'vue'
+import { ElMessage } from 'element-plus'
+import {
+  listProcessingShops,
+  listProcessingBatches,
+  createProcessingBatch,
+  advanceBatch,
+  recordProduct,
+} from '@/api/processingShop'
+
+const statusOptions = [
+  { label: '待生产', value: 'PENDING' },
+  { label: '生产中', value: 'PRODUCING' },
+  { label: '已完成', value: 'DONE' },
+  { label: '已发货', value: 'SHIPPED' },
+]
+
+function statusLabel(s) {
+  return statusOptions.find((o) => o.value === s)?.label || s
+}
+function statusTagType(s) {
+  return { PENDING: 'info', PRODUCING: 'warning', DONE: 'success', SHIPPED: 'primary' }[s] || 'info'
+}
+function nextStatuses(current) {
+  const order = ['PENDING', 'PRODUCING', 'DONE', 'SHIPPED']
+  const i = order.indexOf(current)
+  return i >= 0 && i < order.length - 1 ? [order[i + 1]] : []
+}
+
+const shops = ref([])
+const batches = ref([])
+const total = ref(0)
+const page = ref(1)
+const pageSize = ref(20)
+const keyword = ref('')
+const filterStatus = ref('')
+const loading = ref(false)
+const submitting = ref(false)
+
+const createVisible = ref(false)
+const advanceVisible = ref(false)
+const productVisible = ref(false)
+const currentBatch = reactive({ id: 0, status: '' })
+
+const createForm = reactive({ material_type: '', product_name: '', recycling_order_id: 0, remark: '' })
+const advanceForm = reactive({ to_status: '', remark: '' })
+const productForm = reactive({ input_kg: 0, output_kg: 0, product_name: '', material_type: '' })
+
+async function loadShops() {
+  try {
+    const res = await listProcessingShops()
+    shops.value = (res && res.shops) || []
+  } catch (e) {
+    /* 下拉失败不影响列表 */
+  }
+}
+
+async function loadBatches() {
+  loading.value = true
+  try {
+    const res = await listProcessingBatches(page.value, pageSize.value, {
+      status: filterStatus.value,
+      keyword: keyword.value,
+    })
+    const data = res || {}
+    batches.value = data.items || []
+    total.value = (data.pagination && data.pagination.total) || 0
+  } catch (e) {
+    ElMessage.error('加载批次失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+function onSearch() {
+  page.value = 1
+  loadBatches()
+}
+function onPageChange(p) {
+  page.value = p
+  loadBatches()
+}
+
+function openCreate() {
+  Object.assign(createForm, { material_type: '', product_name: '', recycling_order_id: 0, remark: '' })
+  createVisible.value = true
+}
+async function submitCreate() {
+  submitting.value = true
+  try {
+    await createProcessingBatch({ ...createForm })
+    ElMessage.success('批次已分配')
+    createVisible.value = false
+    loadBatches()
+  } catch (e) {
+    ElMessage.error('分配失败')
+  } finally {
+    submitting.value = false
+  }
+}
+
+function openAdvance(row) {
+  currentBatch.id = row.id
+  currentBatch.status = row.status
+  const next = nextStatuses(row.status)
+  advanceForm.to_status = next[0] || ''
+  advanceForm.remark = ''
+  advanceVisible.value = true
+}
+async function submitAdvance() {
+  if (!advanceForm.to_status) {
+    ElMessage.warning('请选择目标状态')
+    return
+  }
+  submitting.value = true
+  try {
+    await advanceBatch(currentBatch.id, advanceForm.to_status, advanceForm.remark)
+    ElMessage.success('状态已更新')
+    advanceVisible.value = false
+    loadBatches()
+  } catch (e) {
+    ElMessage.error('推进失败')
+  } finally {
+    submitting.value = false
+  }
+}
+
+function openProduct(row) {
+  currentBatch.id = row.id
+  currentBatch.status = row.status
+  Object.assign(productForm, { input_kg: 0, output_kg: 0, product_name: row.product_name || '', material_type: row.material_type || '' })
+  productVisible.value = true
+}
+async function submitProduct() {
+  submitting.value = true
+  try {
+    const res = await recordProduct(currentBatch.id, { ...productForm })
+    const trace = res && res.trace_code
+    ElMessage.success(trace ? `录入成功，溯源码：${trace}` : '录入成功')
+    productVisible.value = false
+    loadBatches()
+  } catch (e) {
+    ElMessage.error('成品录入失败')
+  } finally {
+    submitting.value = false
+  }
+}
+
+onMounted(() => {
+  loadShops()
+  loadBatches()
+})
+</script>
+
+<style scoped>
+.processing-shop-manage {
+  padding: 4px;
+}
+.ps-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.ps-filter {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.ps-pager {
+  margin-top: 12px;
+  justify-content: flex-end;
+}
+</style>

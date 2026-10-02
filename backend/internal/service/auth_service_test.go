@@ -1,0 +1,215 @@
+package service
+
+import (
+	"testing"
+
+	"github.com/glebarez/sqlite"
+	"github.com/plastic-chain/backend/internal/model"
+	"github.com/plastic-chain/backend/internal/repository"
+	"github.com/plastic-chain/backend/pkg/crypto"
+	"github.com/plastic-chain/backend/pkg/jwt"
+	"gorm.io/gorm"
+)
+
+// setupTestDB opens an in-memory SQLite database and runs AutoMigrate for all models.
+func setupTestDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("failed to open sqlite: %v", err)
+	}
+	if sqlDB, err := db.DB(); err == nil {
+		sqlDB.SetMaxOpenConns(1)
+	}
+	if err := db.AutoMigrate(
+		&model.User{}, &model.CarbonAccount{}, &model.PointsTransaction{},
+		&model.RecyclingOrder{}, &model.CarbonCoefficient{}, &model.RecoveryPoint{},
+		&model.Product{}, &model.ExchangeItem{}, &model.ExchangeOrder{},
+		&model.SourceRecord{}, &model.SysConfig{}, &model.RefreshToken{},
+		&model.InviteRelation{}, &model.Challenge{},
+		&model.Team{}, &model.TeamMember{},
+		&model.VerifyEffect{}, // S12 P0-B 核销效果账本
+	); err != nil {
+		t.Fatalf("failed to migrate: %v", err)
+	}
+	return db
+}
+
+// newTestAuthService wires an AuthService with all repositories for tests.
+func newTestAuthService(t *testing.T, db *gorm.DB) AuthService {
+	t.Helper()
+	userRepo := repository.NewUserRepository(db)
+	carbonRepo := repository.NewCarbonRepository(db)
+	pointsRepo := repository.NewPointsTransactionRepository(db)
+	refreshRepo := repository.NewRefreshTokenRepository(db)
+	inviteRepo := repository.NewInviteRelationRepository(db)
+	inviteSvc := NewInviteService(inviteRepo, userRepo, pointsRepo)
+	return NewAuthService(userRepo, carbonRepo, pointsRepo, refreshRepo, inviteSvc)
+}
+
+func TestAdminLogin(t *testing.T) {
+	if err := jwt.Init("test-secret-key-for-jwt-signing-at-least-32-chars!!"); err != nil {
+		t.Fatalf("jwt.Init failed: %v", err)
+	}
+	db := setupTestDB(t)
+	userRepo := repository.NewUserRepository(db)
+	svc := newTestAuthService(t, db)
+
+	hash, err := crypto.BcryptHash("adminpw123", 12)
+	if err != nil {
+		t.Fatalf("hash: %v", err)
+	}
+	admin := &model.User{OpenID: "admin1", Nickname: "A", Role: "admin", PasswordHash: hash, Status: "ACTIVE"}
+	if err := userRepo.Create(admin); err != nil {
+		t.Fatalf("create admin: %v", err)
+	}
+
+	at, rt, err := svc.AdminLogin("admin1", "adminpw123")
+	if err != nil {
+		t.Fatalf("AdminLogin failed: %v", err)
+	}
+	if at == "" || rt == "" {
+		t.Fatal("expected both tokens to be returned")
+	}
+	claims, err := jwt.ParseAccessToken(at)
+	if err != nil {
+		t.Fatalf("access token must parse as access type: %v", err)
+	}
+	if claims.Role != "admin" {
+		t.Fatalf("expected admin role, got %s", claims.Role)
+	}
+
+	// A non-admin user must be rejected by AdminLogin.
+	hash2, _ := crypto.BcryptHash("userpw123", 12)
+	normal := &model.User{OpenID: "normal1", Nickname: "N", Role: "user", PasswordHash: hash2, Status: "ACTIVE"}
+	if err := userRepo.Create(normal); err != nil {
+		t.Fatalf("create normal: %v", err)
+	}
+	if _, _, err := svc.AdminLogin("normal1", "userpw123"); err == nil {
+		t.Fatal("expected non-admin user to be rejected")
+	}
+}
+
+func TestWechatLogin(t *testing.T) {
+	if err := jwt.Init("test-secret-key-for-jwt-signing-at-least-32-chars!!"); err != nil {
+		t.Fatalf("jwt.Init failed: %v", err)
+	}
+	db := setupTestDB(t)
+	svc := newTestAuthService(t, db)
+
+	at, rt, err := svc.WechatLogin("abc123")
+	if err != nil {
+		t.Fatalf("WechatLogin failed: %v", err)
+	}
+	if at == "" || rt == "" {
+		t.Fatal("expected both tokens")
+	}
+
+	// A second login with the same code returns the same user but rotates the
+	// refresh token (the old refresh is revoked).
+	_, rt2, err := svc.WechatLogin("abc123")
+	if err != nil {
+		t.Fatalf("WechatLogin second call failed: %v", err)
+	}
+	if rt == rt2 {
+		t.Fatal("expected a newly issued refresh token on repeated login")
+	}
+}
+
+func TestRefreshToken_Success(t *testing.T) {
+	if err := jwt.Init("test-secret-key-for-jwt-signing-at-least-32-chars!!"); err != nil {
+		t.Fatalf("jwt.Init failed: %v", err)
+	}
+	db := setupTestDB(t)
+	svc := newTestAuthService(t, db)
+
+	// Login to get a refresh token.
+	_, oldRefresh, err := svc.WechatLogin("refresh-test")
+	if err != nil {
+		t.Fatalf("WechatLogin failed: %v", err)
+	}
+
+	// Refresh token rotation must succeed.
+	newAccess, newRefresh, err := svc.RefreshToken(oldRefresh)
+	if err != nil {
+		t.Fatalf("RefreshToken failed: %v", err)
+	}
+	if newAccess == "" || newRefresh == "" {
+		t.Fatal("expected both new tokens")
+	}
+	if newRefresh == oldRefresh {
+		t.Fatal("expected a rotated refresh token")
+	}
+
+	// The old refresh must no longer work.
+	_, _, err = svc.RefreshToken(oldRefresh)
+	if err == nil {
+		t.Fatal("expected error when using rotated-away refresh token")
+	}
+}
+
+func TestRefreshToken_InvalidToken(t *testing.T) {
+	db := setupTestDB(t)
+	svc := newTestAuthService(t, db)
+
+	_, _, err := svc.RefreshToken("bad-token")
+	if err == nil {
+		t.Fatal("expected error for invalid token")
+	}
+}
+
+func TestLogout(t *testing.T) {
+	if err := jwt.Init("test-secret-key-for-jwt-signing-at-least-32-chars!!"); err != nil {
+		t.Fatalf("jwt.Init failed: %v", err)
+	}
+	db := setupTestDB(t)
+	svc := newTestAuthService(t, db)
+
+	// Login to create a session.
+	at, rt, err := svc.WechatLogin("logout-test")
+	if err != nil {
+		t.Fatalf("WechatLogin failed: %v", err)
+	}
+
+	// Logout using access token.
+	if err := svc.Logout(at); err != nil {
+		t.Fatalf("Logout failed: %v", err)
+	}
+
+	// Refresh token must no longer work.
+	_, _, err = svc.RefreshToken(rt)
+	if err == nil {
+		t.Fatal("expected error after logout")
+	}
+}
+
+func TestLogoutByRefresh(t *testing.T) {
+	if err := jwt.Init("test-secret-key-for-jwt-signing-at-least-32-chars!!"); err != nil {
+		t.Fatalf("jwt.Init failed: %v", err)
+	}
+	db := setupTestDB(t)
+	svc := newTestAuthService(t, db)
+
+	// Login to create a session.
+	_, rt, err := svc.WechatLogin("logout-refresh-test")
+	if err != nil {
+		t.Fatalf("WechatLogin failed: %v", err)
+	}
+
+	// Rotate the refresh token first so we have a new one.
+	_, newRefresh, err := svc.RefreshToken(rt)
+	if err != nil {
+		t.Fatalf("RefreshToken failed: %v", err)
+	}
+
+	// Logout by refresh must end the session.
+	if err := svc.LogoutByRefresh(newRefresh); err != nil {
+		t.Fatalf("LogoutByRefresh failed: %v", err)
+	}
+
+	// The new refresh token must no longer work.
+	_, _, err = svc.RefreshToken(newRefresh)
+	if err == nil {
+		t.Fatal("expected error after logout by refresh")
+	}
+}

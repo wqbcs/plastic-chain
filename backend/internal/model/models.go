@@ -1,0 +1,397 @@
+// Package model defines the domain entities persisted by the PlastiChain
+// backend. Every struct carries GORM column tags aligned with the schema in
+// docs/database_design.md (V1.0). Keeping all entities in a single file keeps
+// the package small and avoids cyclic import surprises across repository /
+// service / handler layers.
+package model
+
+import "time"
+
+// User is the C-end (WeChat mini-program) account.
+type User struct {
+	ID                 uint64  `gorm:"primaryKey;autoIncrement" json:"id"`
+	OpenID             string  `gorm:"column:open_id;type:varchar(64);not null;uniqueIndex" json:"open_id"`
+	SessionKey         string  `gorm:"column:session_key;type:varchar(128)" json:"-"`
+	Nickname           string  `gorm:"column:nickname;type:varchar(64);not null;default:''" json:"nickname"`
+	AvatarURL          string  `gorm:"column:avatar_url;type:varchar(255);not null;default:''" json:"avatar_url"`
+	MobileEncrypted    string  `gorm:"column:mobile_encrypted;type:varchar(128)" json:"-"`
+	Phone              string  `gorm:"column:phone;type:varchar(32)" json:"phone"`
+	StudentIDEncrypted string  `gorm:"column:student_id_encrypted;type:varchar(64)" json:"-"`
+	PasswordHash       string  `gorm:"column:password_hash;type:varchar(128)" json:"-"`
+	CarbonLevel        string  `gorm:"column:carbon_level;type:varchar(16);not null;default:'BRONZE'" json:"carbon_level"`
+	PointsBalance      int     `gorm:"column:points_balance;type:int;not null;default:0" json:"points_balance"`
+	TotalRecycledKg    float64 `gorm:"column:total_recycled_kg;type:decimal(10,2);not null;default:0" json:"total_recycled_kg"`
+	Status             string  `gorm:"column:status;type:varchar(16);not null;default:'ACTIVE'" json:"status"`
+	InviteCode         string  `gorm:"column:invite_code;type:varchar(32);uniqueIndex" json:"invite_code"`
+	// Role distinguishes ordinary C-end users from administrators. Empty for
+	// C-end users; "admin" only for accounts that may use AdminLogin.
+	Role string `gorm:"column:role;type:varchar(16);not null;default:''" json:"role"`
+	// Onboarded flags that the user has completed the UX-1 new-user 3-step
+	// guided onboarding. C-end clients skip the guide when this is true.
+	Onboarded bool `gorm:"column:onboarded;type:boolean;default:false" json:"onboarded"`
+	// StreakDays / StreakLastDate back the FE-8 continuous-recycle gamification
+	// (UX-3 daily-first / streak badge). StreakLastDate is the server (UTC+8)
+	// natural day of the last counted recycle, formatted "2006-01-02".
+	StreakDays     int       `gorm:"column:streak_days;type:int;not null;default:0" json:"streak_days"`
+	StreakLastDate *string   `gorm:"column:streak_last_date;type:varchar(10)" json:"streak_last_date"`
+	CreatedAt      time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at"`
+	UpdatedAt      time.Time `gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`
+}
+
+// TableName pins the physical table name.
+func (User) TableName() string { return "users" }
+
+// GetRole returns the user's role, defaulting to empty (ordinary C-end user).
+func (u *User) GetRole() string {
+	if u.Role == "" {
+		return "user"
+	}
+	return u.Role
+}
+
+// IsAdmin reports whether the account carries administrative privileges.
+func (u *User) IsAdmin() bool { return u.Role == "admin" }
+
+// CarbonAccount is the per-user cumulative carbon-reduction ledger.
+type CarbonAccount struct {
+	ID                     uint64     `gorm:"primaryKey;autoIncrement" json:"id"`
+	UserID                 uint64     `gorm:"column:user_id;type:bigint unsigned;not null;uniqueIndex" json:"user_id"`
+	TotalRecycledKg        float64    `gorm:"column:total_recycled_kg;type:decimal(10,2);not null;default:0" json:"total_recycled_kg"`
+	TotalCarbonReductionKg float64    `gorm:"column:total_carbon_reduction_kg;type:decimal(10,2);not null;default:0" json:"total_carbon_reduction_kg"`
+	CyclesCompleted        int        `gorm:"column:cycles_completed;type:int;not null;default:0" json:"cycles_completed"`
+	BadgeLevel             string     `gorm:"column:badge_level;type:varchar(16);not null;default:'BRONZE'" json:"badge_level"`
+	LevelProgress          int        `gorm:"column:level_progress;type:int;not null;default:0" json:"level_progress"`
+	LastActivityAt         *time.Time `gorm:"column:last_activity_at" json:"last_activity_at"`
+	CreatedAt              time.Time  `gorm:"column:created_at;autoCreateTime" json:"created_at"`
+	UpdatedAt              time.Time  `gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`
+}
+
+func (CarbonAccount) TableName() string { return "carbon_accounts" }
+
+// PointsTransaction records every point delta for a user.
+type PointsTransaction struct {
+	ID           uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
+	UserID       uint64    `gorm:"column:user_id;type:bigint unsigned;not null;index" json:"user_id"`
+	Amount       int       `gorm:"column:amount;type:bigint;not null" json:"amount"`
+	BalanceAfter int       `gorm:"column:balance_after;type:bigint;not null" json:"balance_after"`
+	Type         string    `gorm:"column:type;type:varchar(16);not null" json:"type"` // EARN/SPEND/RETURN/ADJUST/VOID
+	SourceType   string    `gorm:"column:source_type;type:varchar(32);not null" json:"source_type"`
+	SourceID     string    `gorm:"column:source_id;type:varchar(64);not null;index" json:"source_id"`
+	Description  string    `gorm:"column:description;type:varchar(255);not null;default:''" json:"description"`
+	Status       string    `gorm:"column:status;type:varchar(16);not null;default:'AWAITING'" json:"status"`
+	CreatedAt    time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at"`
+}
+
+func (PointsTransaction) TableName() string { return "points_transactions" }
+
+// RecyclingOrder is a single recycling submission.
+type RecyclingOrder struct {
+	ID                  uint64     `gorm:"primaryKey;autoIncrement" json:"id"`
+	UserId              uint64     `gorm:"column:user_id;type:bigint unsigned;not null;index" json:"user_id"`
+	RecoveryPointID     uint64     `gorm:"column:recovery_point_id;type:bigint unsigned;not null;index" json:"recovery_point_id"`
+	MaterialType        string     `gorm:"column:material_type;type:varchar(16);not null" json:"material_type"`
+	WeightKg            float64    `gorm:"column:weight_kg;type:decimal(6,2);not null" json:"weight_kg"`
+	CarbonScore         float64    `gorm:"column:carbon_score;type:decimal(10,4);not null;default:0" json:"carbon_score"`
+	InfluencePoints     float64    `gorm:"column:influence_points;type:decimal(10,4);not null;default:0" json:"influence_points"`
+	PollutionLevel      string     `gorm:"column:pollution_level;type:varchar(16);not null;default:'CLEAN'" json:"pollution_level"`
+	AIConfidence        *float64   `gorm:"column:ai_confidence;type:decimal(4,3)" json:"ai_confidence"`
+	CarbonReductionKg   float64    `gorm:"column:carbon_reduction_kg;type:decimal(10,4);not null;default:0" json:"carbon_reduction_kg"`
+	PendingPoints       int        `gorm:"column:pending_points;type:int;not null;default:0" json:"pending_points"`
+	VerifyCode          string     `gorm:"column:verify_code;type:varchar(16);not null" json:"verify_code"`
+	VerifyCodeExpiresAt time.Time  `gorm:"column:verify_code_expires_at;not null" json:"verify_code_expires_at"`
+	Status              string     `gorm:"column:status;type:varchar(16);not null;default:'PENDING_VERIFY'" json:"status"`
+	VerifiedAt          *time.Time `gorm:"column:verified_at" json:"verified_at"`
+	VerifiedBy          *uint64    `gorm:"column:verified_by;type:bigint unsigned" json:"verified_by"`
+	Notes               string     `gorm:"column:notes;type:varchar(255);default:''" json:"notes"`
+	ImageURL            string     `gorm:"column:image_url;type:varchar(255)" json:"image_url"`
+
+	// PointAttribution 记录 RecoveryPointID **是怎么来的**（S8 数据血缘）。
+	//
+	// 加这一列不是为了整洁，而是因为归属方式决定了这个数字能不能上答辩台：
+	// 「客户端声称投在 A 点」和「A 点管理员亲手扫了码」是强度完全不同的两种证据，
+	// 落库后却长得一模一样。区域覆盖矩阵（证据包第六页）整页建立在归属之上，
+	// 评委问"你怎么知道这单在这个点"时，没有血缘就只能答"系统里就是这么记的"。
+	//
+	// 取值（证据强度递减）：
+	//   VERIFIER — 由核销人反推。核销人是 M 端点位管理员，扫码即物理签收，最强；
+	//   DISPATCH — 派单引擎按用户实时坐标选定，次强；
+	//   DECLARED — 客户端声称，服务端已校验该点位存在，最弱；
+	//   ""       — 未归属。如实留空，绝不填一个"看起来合理"的点位。
+	//
+	// 可空 varchar，对存量行与既有 AutoMigrate 向后兼容（沿用 S2 区划字段做法）。
+	PointAttribution string `gorm:"column:point_attribution;type:varchar(16);index" json:"point_attribution"`
+
+	CreatedAt time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at"`
+	UpdatedAt time.Time `gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`
+}
+
+// 归属来源常量（S8）。刻意用显式字符串而非布尔/枚举整数：这几个值会直接出现在
+// 举证数据包与对账表里，答辩现场读到 "VERIFIER" 能立刻懂，读到 2 不能。
+const (
+	// AttributionVerifier — 核销人反推，物理签收，最强证据。
+	AttributionVerifier = "VERIFIER"
+	// AttributionDispatch — 派单引擎按用户实时坐标选定。
+	AttributionDispatch = "DISPATCH"
+	// AttributionDeclared — 客户端声称且经服务端存在性校验。
+	AttributionDeclared = "DECLARED"
+)
+
+func (RecyclingOrder) TableName() string { return "recycling_orders" }
+
+// RecyclingOrderCreateRequest is the payload accepted by the recycling submit
+// endpoint. Only the fields strictly needed to open an order are required;
+// recovery point / pollution defaults are applied server-side.
+//
+// OriginLat / OriginLng (R12 FE-4) carry the user's GPS so the dispatch service
+// can recommend the nearest capacity-available recovery point. They are
+// optional: when omitted the legacy manual recovery_point_id path is used.
+type RecyclingOrderCreateRequest struct {
+	MaterialType    string  `json:"material_type" binding:"required"`
+	WeightKg        float64 `json:"weight_kg" binding:"required,gt=0"`
+	RecoveryPointID uint64  `json:"recovery_point_id"`
+	PollutionLevel  string  `json:"pollution_level"`
+	ImageBase64     string  `json:"image_base64"`
+	OriginLat       float64 `json:"origin_lat"`
+	OriginLng       float64 `json:"origin_lng"`
+}
+
+// InviteRelation links an invitee to the inviter who referred them.
+type InviteRelation struct {
+	ID           uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
+	InviterID    uint64    `gorm:"column:inviter_id;type:bigint unsigned;not null;index" json:"inviter_id"`
+	InviteeID    uint64    `gorm:"column:invitee_id;type:bigint unsigned;not null;uniqueIndex" json:"invitee_id"`
+	Status       string    `gorm:"column:status;type:varchar(16);not null;default:'PENDING'" json:"status"` // PENDING/REWARDED
+	RewardPoints int       `gorm:"column:reward_points;type:int;not null;default:0" json:"reward_points"`
+	InviteCode   string    `gorm:"column:invite_code;type:varchar(32)" json:"invite_code"`
+	CreatedAt    time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at"`
+	UpdatedAt    time.Time `gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`
+}
+
+func (InviteRelation) TableName() string { return "invite_relations" }
+
+// Challenge is a time-bounded recycling goal users can participate in.
+type Challenge struct {
+	ID           uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
+	Title        string    `gorm:"column:title;type:varchar(128);not null" json:"title"`
+	Description  string    `gorm:"column:description;type:varchar(512)" json:"description"`
+	Metric       string    `gorm:"column:metric;type:varchar(16);not null;default:'points'" json:"metric"` // points/carbon
+	Target       float64   `gorm:"column:target;type:decimal(12,2);not null" json:"target"`
+	RewardPoints int       `gorm:"column:reward_points;type:int;not null;default:0" json:"reward_points"`
+	StartAt      time.Time `gorm:"column:start_at;not null" json:"start_at"`
+	EndAt        time.Time `gorm:"column:end_at;not null" json:"end_at"`
+	Status       string    `gorm:"column:status;type:varchar(16);not null;default:'ACTIVE'" json:"status"` // ACTIVE/ENDED
+	CreatedAt    time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at"`
+	UpdatedAt    time.Time `gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`
+}
+
+func (Challenge) TableName() string { return "challenges" }
+
+// RecoveryPoint is a physical collection station.
+type RecoveryPoint struct {
+	ID               uint64  `gorm:"primaryKey;autoIncrement" json:"id"`
+	Name             string  `gorm:"column:name;type:varchar(100);not null" json:"name"`
+	Address          string  `gorm:"column:address;type:varchar(255);not null" json:"address"`
+	Lat              float64 `gorm:"column:lat;type:decimal(10,7);not null" json:"lat"`
+	Lng              float64 `gorm:"column:lng;type:decimal(10,7);not null" json:"lng"`
+	ManagerUserID    uint64  `gorm:"column:manager_user_id;type:bigint unsigned;not null" json:"manager_user_id"`
+	OpeningHours     string  `gorm:"column:opening_hours;type:varchar(50);default:'08:00-20:00'" json:"opening_hours"`
+	Status           string  `gorm:"column:status;type:varchar(16);not null;default:'ACTIVE'" json:"status"`
+	CurrentStockKg   float64 `gorm:"column:current_stock_kg;type:decimal(10,2);not null;default:0" json:"current_stock_kg"`
+	CapacityPerDayKg float64 `gorm:"column:capacity_per_day_kg;type:decimal(6,2);default:100" json:"capacity_per_day_kg"`
+	QRCodeURL        string  `gorm:"column:qr_code_url;type:varchar(255)" json:"qr_code_url"`
+
+	// —— 区域覆盖矩阵维度（S2 红旅·实效性）——
+	// 结构化行政区划是**单一真源**。留空时由 pkg/region 从 Address 兜底解析；
+	// 解析不出即如实计入"未识别"，绝不臆测填充。所有字段可空，保证对存量数据
+	// 与既有 AutoMigrate 完全向后兼容。
+	ProvinceCode string `gorm:"column:province_code;type:varchar(8);index" json:"province_code"`
+	Province     string `gorm:"column:province;type:varchar(32);index" json:"province"`
+	City         string `gorm:"column:city;type:varchar(32);index" json:"city"`
+	SceneType    string `gorm:"column:scene_type;type:varchar(16);index" json:"scene_type"`   // 校园/社区/园区/商圈/其他
+	UrbanRural   string `gorm:"column:urban_rural;type:varchar(16);index" json:"urban_rural"` // 城区/县域/乡镇
+
+	CreatedAt time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at"`
+	UpdatedAt time.Time `gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`
+}
+
+func (RecoveryPoint) TableName() string { return "recovery_points" }
+
+// Product is a finished recycled good with a unique trace code.
+type Product struct {
+	ID                uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
+	UniqueCode        string    `gorm:"column:unique_code;type:varchar(20);not null;uniqueIndex" json:"unique_code"`
+	ProductionBatchID uint64    `gorm:"column:production_batch_id;type:bigint unsigned;not null;index" json:"production_batch_id"`
+	ParentProductID   *uint64   `gorm:"column:parent_product_id;type:bigint unsigned;index" json:"parent_product_id"`
+	MaterialType      string    `gorm:"column:material_type;type:varchar(16);not null" json:"material_type"`
+	ProductName       string    `gorm:"column:product_name;type:varchar(100);not null" json:"product_name"`
+	ProductType       string    `gorm:"column:product_type;type:varchar(50)" json:"product_type"`
+	WeightKg          float64   `gorm:"column:weight_kg;type:decimal(6,2);not null" json:"weight_kg"`
+	CarbonReductionKg float64   `gorm:"column:carbon_reduction_kg;type:decimal(10,4);not null" json:"carbon_reduction_kg"`
+	CyclesCompleted   int       `gorm:"column:cycles_completed;type:int;not null;default:1" json:"cycles_completed"`
+	QRCodeURL         string    `gorm:"column:qr_code_url;type:varchar(255)" json:"qr_code_url"`
+	Status            string    `gorm:"column:status;type:varchar(16);not null;default:'AVAILABLE'" json:"status"`
+	ExchangeOrderID   *uint64   `gorm:"column:exchange_order_id;type:bigint unsigned;index" json:"exchange_order_id"`
+	OwnerUserID       *uint64   `gorm:"column:owner_user_id;type:bigint unsigned;index" json:"owner_user_id"`
+	CreatedAt         time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at"`
+	UpdatedAt         time.Time `gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`
+}
+
+func (Product) TableName() string { return "products" }
+
+// ExchangeItem is a redeemable good in the points mall.
+type ExchangeItem struct {
+	ID             uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
+	SpuID          uint      `gorm:"column:spu_id;type:int unsigned;not null" json:"spu_id"`
+	SkuID          uint      `gorm:"column:sku_id;type:int unsigned;not null" json:"sku_id"`
+	Name           string    `gorm:"column:name;type:varchar(100);not null" json:"name"`
+	Description    string    `gorm:"column:description;type:text;not null" json:"description"`
+	ImageURL       string    `gorm:"column:image_url;type:varchar(255)" json:"image_url"`
+	Material       string    `gorm:"column:material;type:varchar(100);default:'95%回收塑料+5%硅胶'" json:"material"`
+	RequiredPoints int       `gorm:"column:required_points;type:int;not null" json:"required_points"`
+	StockQuantity  int       `gorm:"column:stock_quantity;type:int;not null;default:0" json:"stock_quantity"`
+	MinPoints      *int      `gorm:"column:min_points;type:int" json:"min_points"`
+	MaxPoints      *int      `gorm:"column:max_points;type:int" json:"max_points"`
+	IsActive       bool      `gorm:"column:is_active;type:boolean;default:true" json:"is_active"`
+	SortOrder      int       `gorm:"column:sort_order;type:int;default:0" json:"sort_order"`
+	Category       string    `gorm:"column:category;type:varchar(16);default:'OFFICE'" json:"category"`
+	CategoryL2     string    `gorm:"column:category_l2;type:varchar(32);default:''" json:"category_l2"` // 二级类目（CO-2 文创扩展）
+	CreatedAt      time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at"`
+	UpdatedAt      time.Time `gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`
+}
+
+func (ExchangeItem) TableName() string { return "exchange_items" }
+
+// ExchangeOrder is a points-mall redemption order.
+type ExchangeOrder struct {
+	ID             uint64     `gorm:"primaryKey;autoIncrement" json:"id"`
+	OrderNo        string     `gorm:"column:order_no;type:varchar(32);not null;uniqueIndex" json:"order_no"`
+	UserID         uint64     `gorm:"column:user_id;type:bigint unsigned;not null;index" json:"user_id"`
+	ItemID         uint64     `gorm:"column:item_id;type:bigint unsigned;not null;index" json:"item_id"`
+	Quantity       int        `gorm:"column:quantity;type:int;not null;default:1" json:"quantity"`
+	TotalPoints    int        `gorm:"column:total_points;type:int;not null;default:0" json:"total_points"`
+	PickupPointID  uint64     `gorm:"column:pickup_point_id;type:bigint unsigned;not null;index" json:"pickup_point_id"`
+	Status         string     `gorm:"column:status;type:varchar(16);not null;default:'PENDING'" json:"status"`
+	SelfPickupCode string     `gorm:"column:self_pickup_code;type:varchar(16);not null" json:"self_pickup_code"`
+	PickupExpiryAt *time.Time `gorm:"column:pickup_expiry_at" json:"pickup_expiry_at"`
+	CompletedAt    *time.Time `gorm:"column:completed_at" json:"completed_at"`
+	CreatedAt      time.Time  `gorm:"column:created_at;autoCreateTime" json:"created_at"`
+	UpdatedAt      time.Time  `gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`
+}
+
+func (ExchangeOrder) TableName() string { return "exchange_orders" }
+
+// ReturnOrder records a user returning a product for re-cycling.
+type ReturnOrder struct {
+	ID               uint64     `gorm:"primaryKey;autoIncrement" json:"id"`
+	OrderNo          string     `gorm:"column:order_no;type:varchar(32);not null;uniqueIndex" json:"order_no"`
+	UserID           uint64     `gorm:"column:user_id;type:bigint unsigned;not null;index" json:"user_id"`
+	ProductID        uint64     `gorm:"column:product_id;type:bigint unsigned;not null;index" json:"product_id"`
+	Reason           string     `gorm:"column:reason;type:varchar(255);not null" json:"reason"`
+	ReturnPoints     int        `gorm:"column:return_points;type:int;not null" json:"return_points"`
+	Status           string     `gorm:"column:status;type:varchar(16);not null;default:'APPLIED'" json:"status"`
+	VerificationCode string     `gorm:"column:verification_code;type:varchar(16);not null" json:"verification_code"`
+	VerifiedAt       *time.Time `gorm:"column:verified_at" json:"verified_at"`
+	VerifiedBy       *uint64    `gorm:"column:verified_by;type:bigint unsigned" json:"verified_by"`
+	RejectionReason  string     `gorm:"column:rejection_reason;type:varchar(255);default:''" json:"rejection_reason"`
+	CreatedAt        time.Time  `gorm:"column:created_at;autoCreateTime" json:"created_at"`
+	UpdatedAt        time.Time  `gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`
+}
+
+func (ReturnOrder) TableName() string { return "return_orders" }
+
+// SourceRecord is a single step in a product's provenance chain.
+type SourceRecord struct {
+	ID          uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
+	ProductID   uint64    `gorm:"column:product_id;type:bigint unsigned;not null;index" json:"product_id"`
+	Stage       string    `gorm:"column:stage;type:varchar(32);not null" json:"stage"`
+	StageData   string    `gorm:"column:stage_data;type:json;not null" json:"stage_data"`
+	Operator    string    `gorm:"column:operator;type:varchar(100);default:'SYSTEM'" json:"operator"`
+	ChainTxHash string    `gorm:"column:chain_tx_hash;type:varchar(66)" json:"chain_tx_hash"`
+	Verified    bool      `gorm:"column:verified;type:boolean;default:false" json:"verified"`
+	CreatedAt   time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at"`
+}
+
+func (SourceRecord) TableName() string { return "source_records" }
+
+// SysConfig is a typed key/value setting row.
+type SysConfig struct {
+	ID          uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
+	ConfigKey   string    `gorm:"column:config_key;type:varchar(100);not null;uniqueIndex" json:"config_key"`
+	ConfigValue string    `gorm:"column:config_value;type:text;not null" json:"config_value"`
+	ConfigType  string    `gorm:"column:config_type;type:varchar(16);not null;default:'STRING'" json:"config_type"`
+	Description string    `gorm:"column:description;type:varchar(255);default:''" json:"description"`
+	UpdatedBy   *uint64   `gorm:"column:updated_by;type:bigint unsigned" json:"updated_by"`
+	UpdatedAt   time.Time `gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`
+}
+
+func (SysConfig) TableName() string { return "sys_configs" }
+
+// CarbonCoefficient holds per-material emission/reduction factors.
+type CarbonCoefficient struct {
+	ID                      uint64  `gorm:"primaryKey;autoIncrement" json:"id"`
+	MaterialType            string  `gorm:"column:material_type;type:varchar(16);not null;uniqueIndex" json:"material_type"`
+	RecycleReductionFactor  float64 `gorm:"column:recycle_reduction_factor;type:decimal(6,4);not null;default:2.52" json:"recycle_reduction_factor"`
+	TransportEmissionFactor float64 `gorm:"column:transport_emission_factor;type:decimal(6,4);not null;default:0.1" json:"transport_emission_factor"`
+	ProcessingEnergyFactor  float64 `gorm:"column:processing_energy_factor;type:decimal(6,4);not null;default:0.05" json:"processing_energy_factor"`
+	GridElectricityEmission float64 `gorm:"column:grid_electricity_emission;type:decimal(6,4);not null;default:0.5835" json:"grid_electricity_emission"`
+	// FactorUnit is the human-readable unit for the primary factor (CO-5 disclosure).
+	FactorUnit    string     `gorm:"column:factor_unit;type:varchar(32);not null;default:'kgCO₂e/kg'" json:"factor_unit"`
+	IsActive      bool       `gorm:"column:is_active;type:boolean;default:true" json:"is_active"`
+	EffectiveFrom time.Time  `gorm:"column:effective_from;type:date;not null;default:'2025-01-01'" json:"effective_from"`
+	EffectiveTo   *time.Time `gorm:"column:effective_to;type:date" json:"effective_to"`
+	// Source is the provenance of the factor (BUILTIN / TIANGONG / IPCC / ...).
+	// Existing rows default to BUILTIN; see R12 CO-4.
+	Source string `gorm:"column:source;type:varchar(16);not null;default:'BUILTIN'" json:"source"`
+	// SourceName is a human-readable label for the source (CO-5 disclosure).
+	SourceName      string `gorm:"column:source_name;type:varchar(100);not null;default:''" json:"source_name"`
+	StandardVersion string `gorm:"column:standard_version;type:varchar(32);default:''" json:"standard_version"`
+	SourceURL       string `gorm:"column:source_url;type:varchar(255);default:''" json:"source_url"`
+	// Boundary describes the scope boundaries of this factor (CO-5).
+	Boundary string `gorm:"column:boundary;type:text;not null;default:''" json:"boundary"`
+	// UncertaintyNote is the uncertainty range or confidence statement (CO-5).
+	UncertaintyNote string    `gorm:"column:uncertainty_note;type:varchar(255);not null;default:''" json:"uncertainty_note"`
+	CreatedAt       time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at"`
+	UpdatedAt       time.Time `gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`
+}
+
+func (CarbonCoefficient) TableName() string { return "carbon_coefficients" }
+
+// RefreshToken stores only the SHA-256 hash of an issued refresh token.
+type RefreshToken struct {
+	ID        uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
+	UserID    uint64    `gorm:"column:user_id;type:bigint unsigned;not null;index" json:"user_id"`
+	TokenHash string    `gorm:"column:token_hash;type:varchar(64);not null;uniqueIndex" json:"-"`
+	ExpiresAt time.Time `gorm:"column:expires_at;not null" json:"expires_at"`
+	CreatedAt time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at"`
+}
+
+func (RefreshToken) TableName() string { return "refresh_tokens" }
+
+// RegisterRequest is the unified registration/login payload understood by
+// AuthService.Register (used by both C-end and admin bootstrap paths).
+type RegisterRequest struct {
+	OpenID     string `json:"open_id"`
+	Nickname   string `json:"nickname"`
+	AvatarURL  string `json:"avatar_url"`
+	Password   string `json:"password"`
+	InviteCode string `json:"invite_code"`
+	// Role, when set to "admin", marks the account as an administrator. It is
+	// only honoured on explicit admin bootstrap, never on normal C-end register.
+	Role string `json:"role"`
+}
+
+// CarbonEquivalence is a human-readable equivalence for carbon reduction,
+// used by CO-6 to turn abstract kgCO2e into relatable comparisons.
+type CarbonEquivalence struct {
+	ID         uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
+	Name       string    `gorm:"column:name;type:varchar(100);not null" json:"name"`
+	Unit       string    `gorm:"column:unit;type:varchar(50);not null" json:"unit"`
+	Factor     float64   `gorm:"column:factor;type:decimal(10,4);not null" json:"factor"`
+	SourceName string    `gorm:"column:source_name;type:varchar(100);not null" json:"source_name"`
+	SourceURL  string    `gorm:"column:source_url;type:varchar(255);not null" json:"source_url"`
+	Version    string    `gorm:"column:version;type:varchar(20);not null" json:"version"`
+	CreatedAt  time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at"`
+	UpdatedAt  time.Time `gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`
+}
+
+func (CarbonEquivalence) TableName() string { return "carbon_equivalences" }

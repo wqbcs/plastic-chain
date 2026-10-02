@@ -1,0 +1,83 @@
+# =============================================================================
+# 塑链 · backend 构建上下文裁剪
+# -----------------------------------------------------------------------------
+# 位置: backend/.dockerignore —— 对应 docker-compose.yml 的 build.context: ./backend
+#       .dockerignore 必须位于「构建上下文根目录」，放在仓库根目录对本服务无效。
+#
+# 语义: 语法同 .gitignore；匹配到的路径在上下文打包阶段即被剔除，
+#       对「所有」构建阶段的 COPY/ADD 都不可见，也不会经网络传给 daemon。
+# 作用: ① 阻断密钥进入镜像层  ② 缩小上下文加快构建  ③ 避免宿主机产物污染镜像
+# 参考: https://docs.docker.com/build/concepts/context/#dockerignore-files
+# =============================================================================
+
+# --- 版本控制 (通常是上下文里最大的一坨) ---
+.git
+.gitignore
+.gitattributes
+
+# --- 机密: 绝不可进入镜像层 ---
+# 镜像层是不可变历史，密钥一旦 COPY 进去，后续 RUN rm 也删不掉，
+# 推到 registry 后任何有 pull 权限的人都能取出。
+# 本服务配置全部走环境变量(internal/config/config.go)，运行时注入即可。
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+secrets/
+
+# --- 本地编译产物 ---
+# 尤其是 Windows 下 `go build` 产生的 server.exe: 若被 COPY 进 Linux 镜像，
+# 会与构建阶段产出的二进制同名混淆，属于典型的「本地产物污染」。
+server
+server.exe
+*.exe
+*.dll
+*.so
+*.dylib
+bin/
+dist/
+
+# --- 测试与性能剖析产物 ---
+coverage.out
+coverage.html
+*.test
+*.prof
+*.out
+
+# --- 编辑器 / 操作系统 ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# --- 日志 ---
+*.log
+logs/
+
+# --- 容器与编排文件自身 (对运行时镜像无用) ---
+# Dockerfile 由 client 单独读取，不经 COPY，排除它不影响构建。
+Dockerfile
+Dockerfile.*
+.dockerignore
+docker-compose*.yml
+
+# --- 文档 ---
+*.md
+docs/
+
+# --- 单元测试源码 ---------------------------------------------------------
+# 当前镜像只执行 `go build ./cmd/server/`；测试在 CI 的 go-quality job 中
+# 于宿主机原生执行(.github/workflows/ci.yml)，故测试源码无需进入构建上下文。
+#
+# ⚠️ 可逆开关: 若未来要在 Dockerfile 中新增「镜像内测试阶段」
+#    (如 Docker 官方 Go 指南的 run-test-stage: RUN go test -v ./...)，
+#    必须先注释掉下面 3 行。否则测试文件对所有 stage 不可见，
+#    `go test` 会输出 "no test files" 而 **静默通过**，形成危险的假绿灯。
+**/*_test.go
+**/testdata/
+tests/
+# --------------------------------------------------------------------------

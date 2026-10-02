@@ -1,0 +1,207 @@
+package handler
+
+import (
+	"strings"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/plastic-chain/backend/internal/middleware"
+	"github.com/plastic-chain/backend/internal/model"
+	"github.com/plastic-chain/backend/internal/service"
+	"github.com/plastic-chain/backend/pkg/crypto"
+	"github.com/plastic-chain/backend/pkg/errcode"
+	"github.com/plastic-chain/backend/pkg/jwt"
+	"github.com/plastic-chain/backend/pkg/response"
+)
+
+// AuthHandler handles authentication HTTP endpoints
+type AuthHandler struct {
+	authService  service.AuthService
+	userService  UserService
+	recoveryRepo RecoveryPointService
+}
+
+// UserService is the interface for user operations needed by AuthHandler.
+type UserService interface {
+	GetMe(userID uint64) (*model.User, error)
+}
+
+// RecoveryPointService is the interface for recovery point operations needed by AuthHandler.
+type RecoveryPointService interface {
+	FindByContactPhone(phone string) (*model.RecoveryPoint, error)
+}
+
+// NewAuthHandler builds an AuthHandler. recoveryRepo is used for M-end manager login.
+func NewAuthHandler(authService service.AuthService, userService UserService, recoveryRepo RecoveryPointService) *AuthHandler {
+	return &AuthHandler{authService: authService, userService: userService, recoveryRepo: recoveryRepo}
+}
+
+// RefreshToken rotates a refresh token: validates it, revokes the old refresh,
+// and returns a brand new access + refresh pair (refresh rotation). The refresh
+// token is read from the HttpOnly cookie the browser attaches automatically —
+// it is never accepted from the request body, which would expose it to XSS.
+func (h *AuthHandler) RefreshToken(c *gin.Context) {
+	refresh := middleware.RefreshTokenFromCookie(c)
+	if refresh == "" {
+		response.Unauthorized(c, "missing refresh token")
+		return
+	}
+
+	accessToken, newRefreshToken, err := h.authService.RefreshToken(refresh)
+	if err != nil {
+		response.Unauthorized(c, "invalid or expired refresh token")
+		return
+	}
+
+	// Rotate the cookie: the service has already revoked the old refresh token;
+	// store the new one in a fresh HttpOnly cookie.
+	middleware.SetRefreshCookie(c, newRefreshToken)
+
+	claims, _ := jwt.ParseAccessToken(accessToken)
+	response.Success(c, gin.H{
+		"access_token": accessToken,
+		"user_id":      claims.UserID,
+		"role":         claims.Role,
+	})
+}
+
+// Logout ends every session for the caller and drops the refresh cookie.
+//
+// Logout is deliberately unconditional and idempotent. Earlier it bailed out
+// with 401 when the Authorization header was missing or expired — which, after
+// the move to HttpOnly refresh cookies, is an actual account-takeover hazard:
+// access tokens live ~15 minutes, so a user returning to an idle tab, clicking
+// "sign out" and walking away from a shared machine would get a 401, keep the
+// 7-day refresh cookie, and be silently signed back in on the next page load.
+// Clearing one's own cookie requires no credentials, so we always do it.
+func (h *AuthHandler) Logout(c *gin.Context) {
+	// 1) Always drop the cookie first — this must not depend on token validity.
+	refresh := middleware.RefreshTokenFromCookie(c)
+	middleware.ClearRefreshCookie(c)
+
+	// 2) Revoke the server-side sessions. Prefer the refresh token: it is the
+	//    long-lived credential and is still valid in the common "access token
+	//    already expired" case.
+	revoked := false
+	if refresh != "" {
+		if err := h.authService.LogoutByRefresh(refresh); err == nil {
+			revoked = true
+		}
+	}
+	// 3) Fall back to the access token (e.g. non-browser clients with no cookie).
+	if !revoked {
+		authHeader := c.GetHeader("Authorization")
+		tokenStr := strings.TrimPrefix(authHeader, "Bearer ")
+		if authHeader != "" && tokenStr != authHeader {
+			if err := h.authService.Logout(tokenStr); err == nil {
+				revoked = true
+			}
+		}
+	}
+
+	// 4) Report success even when nothing could be revoked. The client-side
+	//    goal (cookie gone) is met, repeat calls stay safe, and we avoid
+	//    turning this endpoint into a "was that token valid?" oracle.
+	response.Success(c, gin.H{"message": "logged out", "revoked": revoked})
+}
+
+// WechatLogin handles WeChat mini-program code-to-user login and returns a dual-token pair.
+func (h *AuthHandler) WechatLogin(c *gin.Context) {
+	var req struct {
+		Code string `json:"code" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "missing code parameter")
+		return
+	}
+
+	accessToken, refreshToken, err := h.authService.WechatLogin(req.Code)
+	if err != nil {
+		response.InternalError(c, "wechat login failed")
+		return
+	}
+
+	// Split-token: the refresh token goes into an HttpOnly cookie (JS can't read
+	// it, so XSS can't steal the long-lived credential). Only the short-lived
+	// access token is returned to the SPA, where it lives in memory.
+	middleware.SetRefreshCookie(c, refreshToken)
+
+	claims, _ := jwt.ParseAccessToken(accessToken)
+	response.Success(c, gin.H{
+		"user_id":      claims.UserID,
+		"role":         claims.Role,
+		"access_token": accessToken,
+	})
+}
+
+// AdminLogin handles admin dashboard login and issues a dual-token pair.
+func (h *AuthHandler) AdminLogin(c *gin.Context) {
+	var req struct {
+		Username string `json:"username" binding:"required,min=2"`
+		Password string `json:"password" binding:"required,min=6"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "invalid_credentials")
+		return
+	}
+
+	accessToken, refreshToken, err := h.authService.AdminLogin(req.Username, req.Password)
+	if err != nil {
+		response.BadRequest(c, errcode.GetMessage(errcode.InvalidCredentials))
+		return
+	}
+
+	// Split-token: refresh token → HttpOnly cookie; only access token in body.
+	middleware.SetRefreshCookie(c, refreshToken)
+
+	claims, _ := jwt.ParseAccessToken(accessToken)
+	response.Success(c, gin.H{
+		"admin_id":     claims.UserID,
+		"role":         claims.Role,
+		"access_token": accessToken,
+	})
+}
+
+// MLogin handles M-end recovery point manager login and issues a "manager" JWT.
+func (h *AuthHandler) MLogin(c *gin.Context) {
+	var req struct {
+		Phone    string `json:"phone" binding:"required"`
+		Password string `json:"password" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "missing credentials")
+		return
+	}
+
+	// Find the recovery point by contact phone.
+	point, err := h.recoveryRepo.FindByContactPhone(req.Phone)
+	if err != nil {
+		response.Unauthorized(c, "invalid phone or password")
+		return
+	}
+
+	// Load the manager user linked to this recovery point.
+	manager, err := h.userService.GetMe(point.ManagerUserID)
+	if err != nil {
+		response.Unauthorized(c, "manager account not found")
+		return
+	}
+
+	// Validate the password against the stored bcrypt hash.
+	if !crypto.ComparePasswordHash(req.Password, manager.PasswordHash) {
+		response.Unauthorized(c, "invalid phone or password")
+		return
+	}
+
+	token, err := jwt.GenerateAccessToken(manager.ID, "manager")
+	if err != nil {
+		response.InternalError(c, "failed_to_generate_token")
+		return
+	}
+
+	response.Success(c, gin.H{
+		"m_admin_id": manager.ID,
+		"role":       "manager",
+		"token":      token,
+	})
+}
