@@ -1,0 +1,79 @@
+# --- 依赖与构建产物 ---
+node_modules/
+dist/
+dist-ssr/
+.vite/
+build/
+*.log
+build.log
+
+# --- 测试覆盖率产物（R13 部署加固补充）---
+# 此前 frontend-mini-component/coverage/ 是未跟踪脏文件，
+# 会污染 git status 并干扰对真实改动的审阅。
+#
+# R20 补充：此前 *.out（Go 覆盖率 profile）完全未被忽略，导致
+# 根目录堆积 66 个、backend/ 堆积 275 个（合计约 151M）。这些文件
+# 均可通过 `go test -coverprofile=...` 重新生成，属于可再生产物；
+# 它们长期以 "?? untracked" 形式淹没 git status，掩盖真实改动，
+# 也违反本项目「枪查所列 = 真实交付物」的审阅纪律。
+# 已迁移至 .workbuddy/quarantine/ 保留取证（不物理删除），并在此根治。
+*.out
+*.coverprofile
+coverage_out.tmp
+coverage/
+.nyc_output/
+*.lcov
+
+# --- 本地/编辑器 ---
+.DS_Store
+.idea/
+.vscode/
+*.local
+
+# --- 环境变量与密钥（R13 部署加固新增）---
+# 说明: 与新增的 .env.example 配套。此前根 .gitignore 未忽略 .env，
+#       一旦有人 `cp .env.example .env` 并填入真实密钥，git 会直接跟踪它，
+#       密钥就随提交进入版本库历史（不可撤销地泄露）。
+# 采用「根目录锚定」写法（前导 /）而非裸 .env，是为了精确只作用于根目录与
+# backend/，完全不干扰两个前端已在版本库中的 .env / .env.development /
+# .env.production（那些是 Vite 的非机密构建配置，应当继续被跟踪）。
+/.env
+/.env.*
+!/.env.example
+backend/.env
+backend/.env.*
+# 密钥文件（compose secrets 落盘方案预留，见 docs/R13-deployment-hardening.md）
+/secrets/
+*.pem
+*.key
+
+# --- 恢复取证产物（保留于工作区但不入版本库）---
+.r11.patch
+.recovered-r11/
+
+# --- 运行时记忆（项目记忆随工作区保留，不纳入源码基线）---
+.workbuddy/
+
+# --- 误建残留（.workbuddy 的拼写变体，已清理）---
+.workbussy/
+.git.corrupt/
+
+# --- 提交管线中间产物（Defender 锁绕过：外置 index / 临时 lockfile）---
+_alt_index
+_tmp_clean_lock.yaml
+
+# --- 本地构建产物：go test -c 生成的测试二进制 ---
+backend/tmp/
+*.test
+*.test.exe
+
+# --- 覆盖率 / 工具链临时产物（曾误提交 coverage_out.tmp，已从索引移除）---
+*.tmp
+coverage.out
+coverage_out.tmp
+
+# --- 覆盖率原始报告（本地生成，不入基线）---
+*.out
+!**/testdata/**/*.out
+.git/wb-index
+backend/*.out
