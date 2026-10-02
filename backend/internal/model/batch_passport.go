@@ -58,6 +58,13 @@ type BatchPassport struct {
 	// (S25). When present, the passport has a legal-entity-bound seal on top
 	// of the HMAC. Empty means HMAC-only (eIDAS disabled or key not configured).
 	EidasSealHash      string    `gorm:"column:eidas_seal_hash;type:text;default:''" json:"eidas_seal_hash,omitempty"`
+	// EidasSealPayload is the exact byte sequence covered by EidasSealHash —
+	// the canonical JSON of the eidas.SealInput at seal time. Without it the
+	// RSA signature cannot be verified at all (SealInput carries IssuedAt,
+	// which is not persisted anywhere else). Rows sealed before this column
+	// existed keep it empty and must be reported as "indeterminate" rather
+	// than "valid" — see service.VerifyDPP.
+	EidasSealPayload   string    `gorm:"column:eidas_seal_payload;type:text;default:''" json:"eidas_seal_payload,omitempty"`
 	Status             string    `gorm:"column:status;type:varchar(16);not null;default:'PENDING';index" json:"status"`
 	// GB/T 24067-2024 (ISO 14067) compliance fields. All optional; empty
 	// values are skipped by buildEnvelope so the HMAC remains stable across

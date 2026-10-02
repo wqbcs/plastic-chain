@@ -247,24 +247,29 @@ func (h *BatchPassportHandler) ResolveGS1DPP(c *gin.Context) {
 	})
 }
 
-// VerifyEIDASSeal verifies an eIDAS seal.
+// VerifyEIDASSeal reports the eIDAS verdict for one passport.
+//
+// Two deliberate design properties:
+//
+//  1. Everything is read server-side. The client supplies nothing but the
+//     batch number — an earlier revision accepted seal_hash/payload_hash
+//     from the request body, i.e. the caller could choose the exact values
+//     being "verified", which is not verification.
+//  2. The verdict is tri-state (ok / fail / indeterminate / absent). A seal
+//     that cannot be checked is never reported as valid, and content_valid /
+//     conformance_status are taken from the real checks instead of being
+//     hard-coded green.
 func (h *BatchPassportHandler) VerifyEIDASSeal(c *gin.Context) {
 	if h.eidasMgr == nil || !h.eidasMgr.Enabled() {
 		response.Error(c, http.StatusServiceUnavailable, "eIDAS service unavailable")
 		return
 	}
-	// Parse request
-	var req struct {
-		BatchNo     string `json:"batch_no" binding:"required"`
-		SealHash    string `json:"seal_hash" binding:"required"`
-		PayloadHash string `json:"payload_hash" binding:"required"`
-	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "missing required fields")
+	batchNo := c.Param("batch_no")
+	if batchNo == "" {
+		response.BadRequest(c, "batch_no is required")
 		return
 	}
-	// Get the DPP
-	dpp, err := h.svc.Get(req.BatchNo)
+	result, err := h.svc.VerifyDPP(batchNo)
 	if err != nil {
 		if err == errcode.ErrNotFound {
 			response.NotFound(c, "passport not found")
@@ -273,23 +278,20 @@ func (h *BatchPassportHandler) VerifyEIDASSeal(c *gin.Context) {
 		response.InternalError(c, err.Error())
 		return
 	}
-	// Verify the seal
-	valid, err := h.eidasMgr.Verify(eidas.SealInput{
-		BatchNo:     req.BatchNo,
-		SealHash:    req.SealHash,
-		PayloadHash: req.PayloadHash,
-	}, nil)
-	if err != nil {
-		response.InternalError(c, err.Error())
+	if result == nil {
+		response.InternalError(c, "verification produced no result")
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"data": gin.H{
-			"dpp":                  dpp,
-			"seal_valid":           valid,
-			"seal_algo":            h.eidasMgr.Algo(),
-			"content_valid":        true,
-			"conformance_status":   "pass",
+			"dpp":                result.DPP,
+			"seal_valid":         result.SealValid,
+			"seal_algo":          result.SealAlgo,
+			"eidas_valid":        result.EIDASValid,
+			"eidas_status":       result.EIDASStatus,
+			"content_valid":      result.ContentValid,
+			"conformance_status": result.ConformanceStatus,
+			"conformance_errors": result.ConformanceErrors,
 		},
 	})
 }
@@ -304,14 +306,20 @@ func (h *BatchPassportHandler) GetDPPJSONLD(c *gin.Context) {
 }
 
 // VerifyDPP performs combined verification.
+//
+// The verdict comes from service.VerifyDPP, which actually recomputes the
+// HMAC seal, re-verifies the eIDAS signature and runs the UNTP/ESPR
+// conformance rules. An earlier revision returned a hard-coded green
+// ("valid": true for every existing batch), which made the consumer-facing
+// scan page meaningless; that is exactly the failure mode this endpoint now
+// guards against. Never re-introduce literal true/"pass" values here.
 func (h *BatchPassportHandler) VerifyDPP(c *gin.Context) {
 	batchNo := c.Param("batch_no")
 	if batchNo == "" {
 		response.BadRequest(c, "batch_no is required")
 		return
 	}
-	// Get the DPP
-	dpp, err := h.svc.Get(batchNo)
+	result, err := h.svc.VerifyDPP(batchNo)
 	if err != nil {
 		if err == errcode.ErrNotFound {
 			response.NotFound(c, "passport not found")
@@ -320,15 +328,23 @@ func (h *BatchPassportHandler) VerifyDPP(c *gin.Context) {
 		response.InternalError(c, err.Error())
 		return
 	}
-	// Return verification result
+	if result == nil {
+		response.InternalError(c, "verification produced no result")
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"data": gin.H{
-			"dpp":                  dpp,
-			"seal_valid":           true,
-			"seal_algo":            "RS256",
-			"content_valid":        true,
-			"conformance_status":   "pass",
-			"valid":                true,
+			"dpp":                result.DPP,
+			"seal_valid":         result.SealValid,
+			"seal_algo":          result.SealAlgo,
+			"eidas_valid":        result.EIDASValid,
+			"eidas_status":       result.EIDASStatus,
+			"content_valid":      result.ContentValid,
+			"conformance_status": result.ConformanceStatus,
+			"conformance_errors": result.ConformanceErrors,
+			// Derived, never literal: a passport is only "valid" when the
+			// integrity layers actually say so.
+			"valid": result.SealValid && result.ContentValid,
 		},
 	})
 }

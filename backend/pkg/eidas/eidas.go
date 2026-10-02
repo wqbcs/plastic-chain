@@ -44,6 +44,13 @@ type SealInput struct {
 // SealOutput contains the sealing result.
 type SealOutput struct {
 	SealHash         string   `json:"seal_hash"`
+	// SignedPayload is the exact byte sequence that was signed — the canonical
+	// JSON rendering of the SealInput. It must be persisted alongside SealHash:
+	// RSA verification is mathematically impossible without the signed bytes,
+	// and re-deriving them later is unsafe (SealInput carries fields such as
+	// IssuedAt that are not persisted). Storing "what was signed" keeps
+	// verification exact across future changes to SealInput.
+	SignedPayload    string   `json:"signed_payload"`
 	Algo             string   `json:"algo"`
 	CertSubject      string   `json:"cert_subject"`
 	CertIssuer       string   `json:"cert_issuer"`
@@ -284,6 +291,7 @@ func (m *Manager) Seal(input SealInput) (*SealOutput, error) {
 
 	output := &SealOutput{
 		SealHash:         sealHash,
+		SignedPayload:    string(data),
 		Algo:             m.Algo(),
 		CertSubject:      m.certificate.Subject.CommonName,
 		CertIssuer:       m.certificate.Issuer.CommonName,
@@ -356,38 +364,85 @@ func (m *Manager) buildCMSData(msg, signature []byte) ([]byte, error) {
 	return asn1.Marshal(ci)
 }
 
+// rsaPublicKey returns the RSA public key of the sealing certificate.
+func (m *Manager) rsaPublicKey() (*rsa.PublicKey, error) {
+	if m.certificate == nil {
+		return nil, fmt.Errorf("sealing certificate is not loaded")
+	}
+	pub, ok := m.certificate.PublicKey.(*rsa.PublicKey)
+	if !ok {
+		return nil, fmt.Errorf("certificate public key is not RSA")
+	}
+	return pub, nil
+}
+
+// VerifySeal performs the real RSA PKCS#1 v1.5 verification of a seal over
+// the exact bytes that were signed.
+//
+// This is the only verification primitive in this package that carries
+// cryptographic meaning: it checks the mathematical relation between the
+// certificate public key, the signed payload and the signature. Any caller
+// that cannot supply the signed payload cannot verify anything — such a
+// caller must report "indeterminate", never "valid".
+func (m *Manager) VerifySeal(signedPayload []byte, sealHashBase64 string) error {
+	if !m.enabled {
+		return fmt.Errorf("eidas manager is disabled")
+	}
+	if len(signedPayload) == 0 {
+		return fmt.Errorf("signed payload is empty: a signature cannot be verified without the bytes that were signed")
+	}
+	sealBytes, err := base64.StdEncoding.DecodeString(sealHashBase64)
+	if err != nil {
+		return fmt.Errorf("decode seal: %w", err)
+	}
+	pub, err := m.rsaPublicKey()
+	if err != nil {
+		return err
+	}
+	hash := sha256.Sum256(signedPayload)
+	if err := rsa.VerifyPKCS1v15(pub, crypto.SHA256, hash[:], sealBytes); err != nil {
+		return fmt.Errorf("seal signature verification failed: %w", err)
+	}
+	return nil
+}
+
 // Verify checks if the seal is valid for the given input.
+//
+// output.SignedPayload (persisted at seal time) is preferred because it is
+// byte-exact; when absent (legacy rows) the canonical rendering of input is
+// recomputed, which is only equivalent if every SealInput field is
+// reconstructible at verification time.
 func (m *Manager) Verify(input SealInput, output *SealOutput) (bool, error) {
 	if !m.enabled {
 		return false, fmt.Errorf("eidas manager is disabled")
 	}
-
-	data, err := canonicalJSON(input)
-	if err != nil {
-		return false, fmt.Errorf("canonicalJSON: %w", err)
-	}
-	hash := sha256.Sum256(data)
-
-	sealBytes, err := base64.StdEncoding.DecodeString(output.SealHash)
-	if err != nil {
-		return false, fmt.Errorf("decode seal: %w", err)
+	if output == nil {
+		return false, fmt.Errorf("seal output is nil: nothing to verify against")
 	}
 
-	rsaPubKey, ok := m.certificate.PublicKey.(*rsa.PublicKey)
-	if !ok {
-		return false, fmt.Errorf("certificate public key is not RSA")
+	signed := []byte(output.SignedPayload)
+	if len(signed) == 0 {
+		var err error
+		signed, err = canonicalJSON(input)
+		if err != nil {
+			return false, fmt.Errorf("canonicalJSON: %w", err)
+		}
 	}
-	err = rsa.VerifyPKCS1v15(rsaPubKey, crypto.SHA256, hash[:], sealBytes)
-	if err != nil {
+
+	if err := m.VerifySeal(signed, output.SealHash); err != nil {
 		return false, nil
 	}
-
 	return true, nil
 }
 
-// VerifySignatureOnly verifies the CMS signature without checking content.
-// The sealHash is stored as the base64-encoded RSA signature from Seal().
-func (m *Manager) VerifySignatureOnly(sealHashBase64, serialNumber string) error {
+// VerifySignatureOnly verifies a seal against the certificate serial number
+// AND the bytes that were signed.
+//
+// signedPayload is mandatory. A signature is only meaningful relative to the
+// content it covers; checking length or decodability (as an earlier revision
+// did) proves nothing and must never be reported as "valid". Callers that do
+// not have the signed bytes must return "indeterminate" instead.
+func (m *Manager) VerifySignatureOnly(sealHashBase64, serialNumber string, signedPayload []byte) error {
 	if !m.enabled {
 		return fmt.Errorf("eidas manager is disabled")
 	}
@@ -397,27 +452,7 @@ func (m *Manager) VerifySignatureOnly(sealHashBase64, serialNumber string) error
 		return fmt.Errorf("serial number mismatch")
 	}
 
-	sealBytes, err := base64.StdEncoding.DecodeString(sealHashBase64)
-	if err != nil {
-		return fmt.Errorf("decode seal: %w", err)
-	}
-
-	// The stored seal is the raw RSA signature from Seal()
-	// Re-parse the certificate to get the public key
-	rsaPubKey, ok := m.certificate.PublicKey.(*rsa.PublicKey)
-	if !ok {
-		return fmt.Errorf("certificate public key is not RSA")
-	}
-
-	// Verify the signature against a dummy hash to confirm it's a valid signature
-	// (we don't have the original message, so we just check signature structure)
-	// A valid PKCS1v15 signature for SHA-256 should be exactly keySize bytes
-	expectedSigLen := (rsaPubKey.N.BitLen() + 7) / 8
-	if len(sealBytes) != expectedSigLen {
-		return fmt.Errorf("invalid signature length: want %d, got %d", expectedSigLen, len(sealBytes))
-	}
-
-	return nil
+	return m.VerifySeal(signedPayload, sealHashBase64)
 }
 
 // VerifyWithChain verifies CMS with certificate chain.

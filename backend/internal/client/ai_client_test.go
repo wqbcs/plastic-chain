@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -29,8 +30,10 @@ func TestRecognizeSuccess(t *testing.T) {
 			t.Errorf("unexpected path %q", r.URL.Path)
 		}
 		if err := json.NewEncoder(w).Encode(ImageRecognitionResponse{
-			Success: true,
-			Results: []recognitionResult{{MaterialType: "PET", Confidence: 0.93}},
+			Success:      true,
+			Results:      []recognitionResult{{MaterialType: "PET", Confidence: 0.93}},
+			Engine:       EngineRealInference,
+			ModelVersion: "yolov8n@ul8.1.0-sha256:0f3a9c",
 		}); err != nil {
 			t.Fatalf("encode response: %v", err)
 		}
@@ -45,6 +48,77 @@ func TestRecognizeSuccess(t *testing.T) {
 	}
 	if confidence != 0.93 {
 		t.Errorf("expected confidence 0.93, got %f", confidence)
+	}
+}
+
+// Case A2: the provenance-carrying variant must expose engine + model_version.
+func TestRecognizeDetailedReturnsProvenance(t *testing.T) {
+	c := newTestClient(t, 3, func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(ImageRecognitionResponse{
+			Success:      true,
+			Results:      []recognitionResult{{MaterialType: "HDPE", Confidence: 0.88}},
+			Engine:       EngineRealInference,
+			ModelVersion: "yolov8n@ul8.1.0-sha256:0f3a9c",
+		})
+	})
+
+	rec, err := c.RecognizeDetailed(context.Background(), "base64data", 42)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if rec.Engine != EngineRealInference {
+		t.Errorf("expected engine %q, got %q", EngineRealInference, rec.Engine)
+	}
+	if rec.ModelVersion != "yolov8n@ul8.1.0-sha256:0f3a9c" {
+		t.Errorf("unexpected model_version %q", rec.ModelVersion)
+	}
+}
+
+// Case A3 (对抗性): a mock result must be REJECTED, not forwarded.
+// This is the gate that stops placeholder data from reaching the carbon ledger.
+func TestRecognizeRejectsMockEngine(t *testing.T) {
+	c := newTestClient(t, 3, func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(ImageRecognitionResponse{
+			Success:      true,
+			Results:      []recognitionResult{{MaterialType: "PET", Confidence: 0.97}},
+			Engine:       "mock",
+			ModelVersion: "mock@0.0.0-untrained",
+		})
+	})
+
+	_, _, err := c.Recognize(context.Background(), "base64data", 42)
+	if err == nil {
+		t.Fatal("P0: mock result was accepted — placeholder data can reach the carbon ledger")
+	}
+	if !errors.Is(err, ErrNotRealInference) {
+		t.Errorf("expected ErrNotRealInference, got %v", err)
+	}
+}
+
+// Case A4 (对抗性): a response that does not state its engine must be rejected.
+// "Silence about provenance" must never be read as "real".
+func TestRecognizeRejectsMissingProvenance(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		engine  string
+		version string
+	}{
+		{"engine 缺失", "", ""},
+		{"engine 有但 model_version 缺失", EngineRealInference, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newTestClient(t, 3, func(w http.ResponseWriter, r *http.Request) {
+				_ = json.NewEncoder(w).Encode(ImageRecognitionResponse{
+					Success:      true,
+					Results:      []recognitionResult{{MaterialType: "PET", Confidence: 0.9}},
+					Engine:       tc.engine,
+					ModelVersion: tc.version,
+				})
+			})
+			if _, _, err := c.Recognize(context.Background(), "base64data", 42); !errors.Is(err, ErrNoProvenance) {
+				t.Errorf("expected ErrNoProvenance, got %v", err)
+			}
+		})
 	}
 }
 

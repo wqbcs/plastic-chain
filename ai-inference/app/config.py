@@ -20,6 +20,27 @@ class AIConfig:
     device: str = "cuda"
     embedding_dim: int = 768
 
+    # 诚实化开关：真实权重不可用时是否允许返回 mock 结果。
+    # 默认为 False（fail-closed）。开启后所有结果仍必须携带 engine="mock"，
+    # 由调用方（Go 侧）阻断其进入碳账本与积分体系。
+    allow_mock: bool = False
+
+
+def _as_bool(value, default: bool) -> bool:
+    """把 YAML / 环境变量里的各种写法归一化为布尔值。"""
+    if isinstance(value, bool):
+        return value
+    if value is None:
+        return default
+    if isinstance(value, (int, float)):
+        return bool(value)
+    text = str(value).strip().lower()
+    if text in ("true", "1", "yes", "on", "y"):
+        return True
+    if text in ("false", "0", "no", "off", "n"):
+        return False
+    return default
+
 
 @dataclass
 class InfluenceConfig:
@@ -41,11 +62,18 @@ class AuthConfig:
 
 
 @dataclass
+class LoggingConfig:
+    level: str = "INFO"
+    log_file: str = "./logs/inference.log"
+
+
+@dataclass
 class AppConfig:
     ai: AIConfig = field(default_factory=AIConfig)
     influence: InfluenceConfig = field(default_factory=InfluenceConfig)
     database: DatabaseConfig = field(default_factory=DatabaseConfig)
     auth: AuthConfig = field(default_factory=AuthConfig)
+    logging: LoggingConfig = field(default_factory=LoggingConfig)
 
 
 def load_config(config_path: str = "config.yaml") -> AppConfig:
@@ -71,6 +99,7 @@ def load_config(config_path: str = "config.yaml") -> AppConfig:
         config.ai.num_detection_classes = ai_data.get('NUM_DETECTION_CLASSES', config.ai.num_detection_classes)
         config.ai.device = ai_data.get('DEVICE', config.ai.device)
         config.ai.embedding_dim = ai_data.get('EMBEDDING_DIM', config.ai.embedding_dim)
+        config.ai.allow_mock = _as_bool(ai_data.get('AI_ALLOW_MOCK'), config.ai.allow_mock)
 
     if 'INFLUENCE' in data:
         inf_data = data['INFLUENCE']
@@ -88,4 +117,25 @@ def load_config(config_path: str = "config.yaml") -> AppConfig:
         config.auth.jwt_secret_key = auth_data.get('JWT_SECRET_KEY', config.auth.jwt_secret_key)
         config.auth.token_expiration_hours = auth_data.get('TOKEN_EXPIRATION_HOURS', config.auth.token_expiration_hours)
 
+    if 'LOGGING' in data:
+        log_data = data['LOGGING']
+        config.logging.level = log_data.get('LEVEL', config.logging.level)
+        config.logging.log_file = log_data.get('LOG_FILE', config.logging.log_file)
+
     return config
+
+
+def allow_mock_from_env(config: AppConfig) -> bool:
+    """环境变量优先级高于配置文件，便于 CI / 本地调试显式开启。
+
+    仅当环境变量显式给出可解析的布尔值时才覆盖配置文件；未设置或不可解析
+    时保持配置值（默认 False），避免"没配就是开"的静默降级。
+    """
+    raw = os.environ.get('AI_ALLOW_MOCK')
+    if raw is None:
+        return config.ai.allow_mock
+    sentinel = object()
+    parsed = _as_bool(raw, sentinel)  # type: ignore[arg-type]
+    if parsed is sentinel:
+        return config.ai.allow_mock
+    return parsed

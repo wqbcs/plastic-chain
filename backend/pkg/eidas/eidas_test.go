@@ -293,6 +293,11 @@ func TestVerifyCertificateMismatch(t *testing.T) {
 	}
 }
 
+// TestVerifyTamperedSealHash 对抗性用例：封印值被换成无法解码的内容。
+//
+// 契约说明（修复后）：Verify 是"布尔判定"接口，它把验签失败折叠为
+// (false, nil)，因此这里断言 valid == false；而"为什么失败"必须由底层
+// 原语 VerifySeal 显式报错。两条都断言，才能既锁住判定又锁住可诊断性。
 func TestVerifyTamperedSealHash(t *testing.T) {
 	m, err := NewTestManager("vtsh")
 	if err != nil {
@@ -304,17 +309,27 @@ func TestVerifyTamperedSealHash(t *testing.T) {
 		t.Fatalf("Seal: %v", err)
 	}
 	out.SealHash = "garbled-base64"
+
 	valid, err := m.Verify(input, out)
-	if err == nil {
-		t.Fatal("expected error for garbled seal")
+	if err != nil {
+		t.Fatalf("Verify 是布尔判定接口，解码失败应折叠为 (false, nil)，实际返回 err=%v", err)
 	}
 	if valid {
-		t.Fatal("expected invalid seal")
+		t.Fatal("garbled 封印被判为有效 —— 验签未生效")
+	}
+
+	// 可诊断性：底层原语必须说明失败原因，而不是同样静默返回 false。
+	if err := m.VerifySeal([]byte(out.SignedPayload), "garbled-base64"); err == nil {
+		t.Fatal("VerifySeal 对无法解码的封印未报错 —— 失败原因不可诊断")
 	}
 }
 
-func TestVerifyTamperedInput(t *testing.T) {
-	m, err := NewTestManager("vti")
+// TestVerifyTamperedSignedPayload 对抗性用例：被签原文被改过一个字节。
+//
+// 这是修复后最核心的性质：Verify 优先采信持久化的 SignedPayload，因此
+// 篡改被签原文必须被拒绝（长度不变的比特翻转）。
+func TestVerifyTamperedSignedPayload(t *testing.T) {
+	m, err := NewTestManager("vtsp")
 	if err != nil {
 		t.Fatalf("NewTestManager: %v", err)
 	}
@@ -323,13 +338,60 @@ func TestVerifyTamperedInput(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Seal: %v", err)
 	}
+	if len(out.SignedPayload) == 0 {
+		t.Fatal("SealOutput.SignedPayload 为空 —— 被签原文未持久化，属实现回归")
+	}
+	tampered := []byte(out.SignedPayload)
+	tampered[len(tampered)-2] ^= 0x01 // 翻转一个字节，长度不变
+	out.SignedPayload = string(tampered)
+
+	valid, err := m.Verify(input, out)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if valid {
+		t.Fatal("P0: 被签原文被篡改仍判为有效 —— 验签未与内容绑定")
+	}
+}
+
+// TestVerifyLegacyRowWithoutSignedPayload 兼容路径：历史行没有 SignedPayload，
+// 只能回退到 canonicalJSON(input) 重建。此时篡改 input 必须被拒绝，
+// 否则回退路径会成为一个绕过验签的后门。
+func TestVerifyLegacyRowWithoutSignedPayload(t *testing.T) {
+	m, err := NewTestManager("legacy-nopayload")
+	if err != nil {
+		t.Fatalf("NewTestManager: %v", err)
+	}
+	input := SealInput{BatchNo: "B", PayloadHash: "ph", SubjectID: 1, SubjectName: "X", IssuedAt: time.Now().UTC()}
+	out, err := m.Seal(input)
+	if err != nil {
+		t.Fatalf("Seal: %v", err)
+	}
+	out.SignedPayload = "" // 模拟历史行
+
 	input.BatchNo = "CHANGED"
 	valid, err := m.Verify(input, out)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if valid {
-		t.Fatal("expected invalid seal for tampered input")
+		t.Fatal("P0: 回退路径下篡改 input 仍判为有效 —— 存在验签后门")
+	}
+}
+
+// TestVerifyNilOutputDoesNotPanic 红路径：修复前 output == nil 会走到
+// output.SealHash 触发 nil 解引用 panic。现在必须返回 error。
+func TestVerifyNilOutputDoesNotPanic(t *testing.T) {
+	m, err := NewTestManager("nil-out")
+	if err != nil {
+		t.Fatalf("NewTestManager: %v", err)
+	}
+	valid, err := m.Verify(SealInput{}, nil)
+	if err == nil {
+		t.Fatal("output 为 nil 时必须报错，不能返回合法判定")
+	}
+	if valid {
+		t.Fatal("output 为 nil 时不得判定为有效")
 	}
 }
 
@@ -355,9 +417,49 @@ func TestVerifySignatureOnly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Seal: %v", err)
 	}
-	err = m.VerifySignatureOnly(out.SealHash, out.CertSerialNumber)
+	err = m.VerifySignatureOnly(out.SealHash, out.CertSerialNumber, []byte(out.SignedPayload))
 	if err != nil {
 		t.Fatalf("VerifySignatureOnly: %v", err)
+	}
+}
+
+// TestVerifySignatureOnlyTamperedPayload 对抗性用例：签名有效、序列号正确，
+// 但被签内容被改过一个字节 —— 必须拒绝。这条锁住"签名与内容绑定"的性质，
+// 没有它，长度校验类实现可以轻松假绿。
+func TestVerifySignatureOnlyTamperedPayload(t *testing.T) {
+	m, err := NewTestManager("vso-tamper")
+	if err != nil {
+		t.Fatalf("NewTestManager: %v", err)
+	}
+	input := SealInput{BatchNo: "B", PayloadHash: "ph", SubjectID: 1, SubjectName: "X", IssuedAt: time.Now().UTC()}
+	out, err := m.Seal(input)
+	if err != nil {
+		t.Fatalf("Seal: %v", err)
+	}
+	tampered := []byte(out.SignedPayload)
+	if len(tampered) == 0 {
+		t.Fatal("SealOutput.SignedPayload 为空：无法做验签，属实现回归")
+	}
+	tampered[len(tampered)-2] ^= 0x01 // 翻转一个字节，长度不变
+	if err := m.VerifySignatureOnly(out.SealHash, out.CertSerialNumber, tampered); err == nil {
+		t.Fatal("P0: 被签内容被篡改仍判为通过 —— 验签未与内容绑定")
+	}
+}
+
+// TestVerifySignatureOnlyEmptyPayload 对抗性用例：没有被签内容时必须拒绝，
+// 绝不能因为"长度对得上"就放行。
+func TestVerifySignatureOnlyEmptyPayload(t *testing.T) {
+	m, err := NewTestManager("vso-empty")
+	if err != nil {
+		t.Fatalf("NewTestManager: %v", err)
+	}
+	input := SealInput{BatchNo: "B", PayloadHash: "ph", SubjectID: 1, SubjectName: "X", IssuedAt: time.Now().UTC()}
+	out, err := m.Seal(input)
+	if err != nil {
+		t.Fatalf("Seal: %v", err)
+	}
+	if err := m.VerifySignatureOnly(out.SealHash, out.CertSerialNumber, nil); err == nil {
+		t.Fatal("P0: 缺少被签内容仍判为通过 —— 无法实现真验签")
 	}
 }
 
@@ -371,7 +473,7 @@ func TestVerifySignatureOnlyBadSerial(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Seal: %v", err)
 	}
-	err = m.VerifySignatureOnly(out.SealHash, "WRONG-SERIAL")
+	err = m.VerifySignatureOnly(out.SealHash, "WRONG-SERIAL", []byte(out.SignedPayload))
 	if err == nil {
 		t.Fatal("expected error for wrong serial")
 	}
@@ -382,7 +484,7 @@ func TestVerifySignatureOnlyInvalidBase64(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewTestManager: %v", err)
 	}
-	err = m.VerifySignatureOnly("!!!not-base64!!!", "anything")
+	err = m.VerifySignatureOnly("!!!not-base64!!!", "anything", []byte("some signed payload"))
 	if err == nil {
 		t.Fatal("expected error for invalid base64")
 	}
@@ -1007,8 +1109,8 @@ func TestVerifySignatureOnlyNoSigners(t *testing.T) {
 	}
 	noSignerB64 := base64.StdEncoding.EncodeToString(noSignerDER)
 
-	// VerifySignatureOnly should error: no signers.
-	err = m.VerifySignatureOnly(noSignerB64, m.CertSerialNumber())
+	// 无签名者的 CMS 结构被当作原始 RSA 签名传入时，RSA 验签必然失败。
+	err = m.VerifySignatureOnly(noSignerB64, m.CertSerialNumber(), msg)
 	if err == nil {
 		t.Fatal("expected error for CMS with no signers")
 	}

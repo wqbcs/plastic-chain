@@ -27,6 +27,22 @@ class DetectionResult(BaseModel):
     area_percentage: Optional[float] = Field(None, description="塑料区域占图片面积百分比")
 
 
+class RecognitionEngine(str, Enum):
+    """识别结果由哪个引擎产出。
+
+    该字段是"结果可信度"的唯一权威来源，必须随每个响应一起返回：
+
+    - ``yolov8``      真实权重推理，结果可进入碳账本与积分体系；
+    - ``mock``        无真实权重、在显式开关下产出的占位结果，**不得**计入碳/积分；
+    - ``unavailable`` 引擎不可用。正常路径下不会出现在响应里（直接返回 503），
+                      保留该取值是为了让"不可用"也能被结构化表达。
+    """
+
+    YOLOV8 = "yolov8"
+    MOCK = "mock"
+    UNAVAILABLE = "unavailable"
+
+
 class ImageRecognitionRequest(BaseModel):
     """图像识别请求"""
     image_base64: str = Field(..., description="Base64编码的图片数据（不含前缀）")
@@ -36,6 +52,7 @@ class ImageRecognitionRequest(BaseModel):
 
 class ImageRecognitionResponse(BaseModel):
     """图像识别响应"""
+
     success: bool
     results: Optional[List[DetectionResult]] = None
     total_weight_estimate_kg: Optional[float] = None
@@ -43,6 +60,25 @@ class ImageRecognitionResponse(BaseModel):
     influence_points: Optional[float] = None
     message: Optional[str] = None
     error_code: Optional[int] = None
+
+    # ---- 溯源字段（强制）----
+    # engine 决定调用方能否把该结果计入碳账本：非 yolov8 一律不得计入。
+    engine: RecognitionEngine = Field(
+        ..., description="产出该结果的引擎：yolov8 / mock / unavailable"
+    )
+    model_version: Optional[str] = Field(
+        None,
+        description="模型身份指纹，形如 yolov8n@ul8.1.0-sha256:<12hex>；"
+                    "mock 为 mock@0.0.0-untrained；不可用时为 null",
+    )
+
+    @property
+    def ledger_eligible(self) -> bool:
+        """该结果是否有资格进入碳账本 / 积分体系。
+
+        判定只依赖事实字段 engine —— 由引擎自证来源，而不是让调用方猜。
+        """
+        return self.engine == RecognitionEngine.YOLOV8
 
 
 class MultiImageRecognitionRequest(BaseModel):

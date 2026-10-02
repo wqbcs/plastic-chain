@@ -9,6 +9,9 @@ AI:
   NUM_DETECTION_CLASSES: 8                          # 塑料类别数
   DEVICE: "cuda"                                    # cuda/cpu
   EMBEDDING_DIM: 768                                # 图文嵌入维度
+  # 真实权重缺失时是否允许返回 mock 结果。生产必须为 false：
+  # 关闭时模型不可用一律返回 503 + 机器可读错误码，绝不静默编造材质与置信度。
+  AI_ALLOW_MOCK: false
 
 INFLUENCE:
   WEIGHT: 0.6                                       # 影响力系数

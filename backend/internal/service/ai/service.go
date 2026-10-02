@@ -1,8 +1,23 @@
 // Package ai provides AI-powered material recognition and enhancement capabilities.
+//
+// 诚实性契约（2026-10-02 重构）
+// -----------------------------
+// 本包历史上是一个**纯模拟器**：RecognizeMaterial 用 tenantID 做算术得出
+// 「置信度 0.85 + 0.1*(tenantID%10)/10」，与输入图像毫无关系；ModelVersion
+// 在任何模型都未注册时回落为占位串 "v1.0.0"；PreprocessImage 直接返回写死的
+// mock 字节串。这些结果会进入碳账本与积分体系 —— 属事实性虚假陈述。
+//
+// 重构后本包不再自己"算"，而是作为**门面层**：
+//   · 真实识别能力由 Recognizer 接口注入（无注入 = 无能力）；
+//   · 未注册识别器时 RecognizeMaterial 直接返回 error（fail-closed），
+//     绝不回落到任何占位推断；
+//   · 每个结果携带 Engine 与 ModelVersion，ModelVersion 为空即判失败；
+//   · LedgerEligible 是"该结果能否计入碳账/积分"的唯一权威判定。
 package ai
 
 import (
-	"encoding/json"
+	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -12,18 +27,17 @@ import (
 type MaterialCategory string
 
 const (
-	MaterialPE       MaterialCategory = "PE"
-	MaterialPP       MaterialCategory = "PP"
-	MaterialPET      MaterialCategory = "PET"
-	MaterialPS       MaterialCategory = "PS"
-	MaterialPVC      MaterialCategory = "PVC"
-	MaterialABS      MaterialCategory = "ABS"
-	MaterialPC       MaterialCategory = "PC"
-	MaterialPA       MaterialCategory = "PA"
-	MaterialPLA      MaterialCategory = "PLA"
-	MaterialPVD        MaterialCategory = "PVD"
-	MaterialMixed    MaterialCategory = "MIXED"
-	MaterialUnknown  MaterialCategory = "UNKNOWN"
+	MaterialPE      MaterialCategory = "PE"
+	MaterialPP      MaterialCategory = "PP"
+	MaterialPET     MaterialCategory = "PET"
+	MaterialPS      MaterialCategory = "PS"
+	MaterialPVC     MaterialCategory = "PVC"
+	MaterialABS     MaterialCategory = "ABS"
+	MaterialPC      MaterialCategory = "PC"
+	MaterialPA      MaterialCategory = "PA"
+	MaterialPLA     MaterialCategory = "PLA"
+	MaterialMixed   MaterialCategory = "MIXED"
+	MaterialUnknown MaterialCategory = "UNKNOWN"
 )
 
 // MaterialClass represents a broader material class.
@@ -38,22 +52,96 @@ const (
 	ClassOther       MaterialClass = "OTHER"
 )
 
+// Engine identifies what actually produced a recognition result.
+//
+// It is the single authoritative input to the "may this result be booked
+// into the carbon ledger?" decision. Anything other than EngineYOLOv8 must
+// be treated as non-evidence.
+type Engine string
+
+const (
+	// EngineYOLOv8 真实权重推理产出。只有它可进入碳账本。
+	EngineYOLOv8 Engine = "yolov8"
+	// EngineMock 无真实权重、在显式开关下产出的占位结果。
+	EngineMock Engine = "mock"
+	// EngineManual 人工标注/人工复核产出。
+	EngineManual Engine = "manual"
+	// EngineUnavailable 识别能力不可用（正常路径下不应作为结果返回）。
+	EngineUnavailable Engine = "unavailable"
+)
+
+// 诚实性相关哨兵错误。调用方必须能据此区分"能力缺失"与"输入错误"。
+var (
+	// ErrNoRecognizer 未注入真实识别器。此时不产出任何结果。
+	ErrNoRecognizer = errors.New("ai: no recognizer registered; refusing to fabricate a recognition result")
+	// ErrNoModelVersion 识别器未提供可追溯的模型版本。无法溯源即不可入账。
+	ErrNoModelVersion = errors.New("ai: recognizer did not report a model_version; result is not traceable")
+	// ErrPreprocessUnavailable 图像预处理尚未实现。
+	ErrPreprocessUnavailable = errors.New("ai: image preprocessing is not implemented")
+)
+
+// RawRecognition is what a real Recognizer returns for one image.
+// It carries observations only — provenance is supplied separately by the
+// Recognizer itself (Engine / ModelVersion), never by the caller.
+type RawRecognition struct {
+	PrimaryClass    MaterialClass
+	PrimaryCategory MaterialCategory
+	// Confidence must lie in [0, 1]; out-of-range values are rejected.
+	Confidence      float64
+	SubCategories   []SubCategoryResult
+	RecycledContent float64
+	Color           string
+	Texture         string
+	Contaminants    []string
+	ProcessingNotes string
+}
+
+// Recognizer is the minimal abstraction of a *real* recognition capability.
+//
+// Implementations must report their own identity (Engine, ModelVersion).
+// An implementation that cannot produce a real result must return an error —
+// it must never return EngineMock unless the caller explicitly enabled mock
+// mode, and it must never fabricate a confidence value.
+type Recognizer interface {
+	// Engine returns who will produce the result.
+	Engine() Engine
+	// ModelVersion returns a traceable model identity, e.g.
+	// "yolov8n@ul8.1.0-sha256:0f3a9c". Empty string is rejected.
+	ModelVersion() string
+	// Recognize performs the actual recognition. imageRef may be a URL or a
+	// base64 payload, depending on the implementation.
+	Recognize(ctx context.Context, imageRef string, tenantID uint64) (RawRecognition, error)
+}
+
+// EngineStatus reports whether the recognition capability is actually usable.
+// It is the trust gate callers use before booking anything.
+type EngineStatus struct {
+	Name         Engine `json:"name"`
+	ModelVersion string `json:"model_version"`
+	// Loaded 真实能力是否已就绪。false 时任何识别请求都会失败。
+	Loaded bool `json:"loaded"`
+	// Error 能力不可用的原因（可为空）。
+	Error string `json:"error,omitempty"`
+}
+
 // RecognitionResult represents the output of AI material recognition.
 type RecognitionResult struct {
-	ID              uint64          `json:"id"`
-	ImageURL        string          `json:"image_url"`
-	PrimaryClass    MaterialClass   `json:"primary_class"`
-	PrimaryCategory MaterialCategory `json:"primary_category"`
-	Confidence      float64         `json:"confidence"` // 0.0-1.0
+	ID              uint64             `json:"id"`
+	ImageURL        string             `json:"image_url"`
+	PrimaryClass    MaterialClass      `json:"primary_class"`
+	PrimaryCategory MaterialCategory   `json:"primary_category"`
+	Confidence      float64            `json:"confidence"` // 0.0-1.0
 	SubCategories   []SubCategoryResult `json:"sub_categories,omitempty"`
-	RecycledContent float64         `json:"recycled_content_pct,omitempty"`
-	Color           string          `json:"color,omitempty"`
-	Texture         string          `json:"texture,omitempty"`
-	Contaminants    []string        `json:"contaminants,omitempty"`
-	ProcessingNotes string          `json:"processing_notes,omitempty"`
-	ModelVersion    string          `json:"model_version"`
-	ProcessedAt     time.Time       `json:"processed_at"`
-	TenantID        uint64          `json:"tenant_id"`
+	RecycledContent float64            `json:"recycled_content_pct,omitempty"`
+	Color           string             `json:"color,omitempty"`
+	Texture         string             `json:"texture,omitempty"`
+	Contaminants    []string           `json:"contaminants,omitempty"`
+	ProcessingNotes string             `json:"processing_notes,omitempty"`
+	// Engine 结果由谁产出。缺失或非 yolov8 一律不得计入碳账本。
+	Engine       Engine `json:"engine"`
+	ModelVersion string `json:"model_version"`
+	ProcessedAt  time.Time `json:"processed_at"`
+	TenantID     uint64    `json:"tenant_id"`
 }
 
 // SubCategoryResult represents a sub-category recognition.
@@ -65,27 +153,27 @@ type SubCategoryResult struct {
 
 // TrainingSample represents a sample used for model training.
 type TrainingSample struct {
-	ID           uint64          `json:"id"`
-	ImageURL     string          `json:"image_url"`
-	GroundTruth  MaterialClass   `json:"ground_truth"`
-	LabeledBy    string          `json:"labeled_by"`
-	Accuracy     float64         `json:"accuracy"` // human-verified accuracy
-	AddedAt      time.Time       `json:"added_at"`
-	TenantID     uint64          `json:"tenant_id"`
+	ID          uint64        `json:"id"`
+	ImageURL    string        `json:"image_url"`
+	GroundTruth MaterialClass `json:"ground_truth"`
+	LabeledBy   string        `json:"labeled_by"`
+	Accuracy    float64       `json:"accuracy"` // human-verified accuracy
+	AddedAt     time.Time     `json:"added_at"`
+	TenantID    uint64        `json:"tenant_id"`
 }
 
 // ModelPerformance tracks model accuracy metrics.
 type ModelPerformance struct {
-	TenantID          uint64    `json:"tenant_id"`
-	ModelVersion      string    `json:"model_version"`
-	TotalPredictions  int       `json:"total_predictions"`
-	CorrectPredictions int      `json:"correct_predictions"`
-	Accuracy          float64   `json:"accuracy"`
-	F1Score           float64   `json:"f1_score"`
-	Precision         float64   `json:"precision"`
-	Recall            float64   `json:"recall"`
-	ClassMetrics      map[string]ClassMetric `json:"class_metrics"`
-	LastUpdated       time.Time `json:"last_updated"`
+	TenantID           uint64                  `json:"tenant_id"`
+	ModelVersion       string                  `json:"model_version"`
+	TotalPredictions   int                     `json:"total_predictions"`
+	CorrectPredictions int                     `json:"correct_predictions"`
+	Accuracy           float64                 `json:"accuracy"`
+	F1Score            float64                 `json:"f1_score"`
+	Precision          float64                 `json:"precision"`
+	Recall             float64                 `json:"recall"`
+	ClassMetrics       map[string]ClassMetric  `json:"class_metrics"`
+	LastUpdated        time.Time               `json:"last_updated"`
 }
 
 // ClassMetric tracks performance for a single material class.
@@ -98,12 +186,12 @@ type ClassMetric struct {
 
 // ImagePreprocessor handles image preprocessing for AI recognition.
 type ImagePreprocessor struct {
-	Enabled        bool      `json:"enabled"`
-	ResizeWidth    int       `json:"resize_width"`
-	ResizeHeight   int       `json:"resize_height"`
-	Normalize      bool      `json:"normalize"`
-	ContrastLimit  float64   `json:"contrast_limit"`
-	NoiseReduction bool      `json:"noise_reduction"`
+	Enabled        bool    `json:"enabled"`
+	ResizeWidth    int     `json:"resize_width"`
+	ResizeHeight   int     `json:"resize_height"`
+	Normalize      bool    `json:"normalize"`
+	ContrastLimit  float64 `json:"contrast_limit"`
+	NoiseReduction bool    `json:"noise_reduction"`
 }
 
 // Service defines the AI material recognition interface.
@@ -112,6 +200,11 @@ type Service interface {
 	RecognizeMaterial(imageURL string, tenantID uint64) (*RecognitionResult, error)
 	GetRecognition(id uint64) (*RecognitionResult, error)
 	ListRecognitions(tenantID uint64, page, pageSize int) ([]*RecognitionResult, int, error)
+
+	// Capability + trust gate
+	RegisterRecognizer(r Recognizer)
+	EngineStatus() EngineStatus
+	LedgerEligible(r *RecognitionResult) bool
 
 	// Preprocessing
 	SetPreprocessor(pre *ImagePreprocessor)
@@ -136,30 +229,35 @@ type Service interface {
 
 // PredictionRecord records a single prediction for metrics tracking.
 type PredictionRecord struct {
-	PredictedClass MaterialClass   `json:"predicted_class"`
-	ActualClass    MaterialClass   `json:"actual_class"`
-	Confidence     float64         `json:"confidence"`
-	IsCorrect      bool            `json:"is_correct"`
+	PredictedClass MaterialClass `json:"predicted_class"`
+	ActualClass    MaterialClass `json:"actual_class"`
+	Confidence     float64       `json:"confidence"`
+	IsCorrect      bool          `json:"is_correct"`
 }
 
 type service struct {
-	mu              sync.RWMutex
-	recognitions    map[uint64]*RecognitionResult
-	trainings       map[uint64]*TrainingSample
-	nextRecogID     uint64
-	nextTrainID     uint64
+	mu           sync.RWMutex
+	recognitions map[uint64]*RecognitionResult
+	trainings    map[uint64]*TrainingSample
+	nextRecogID  uint64
+	nextTrainID  uint64
 
-	preprocessor    *ImagePreprocessor
-	modelVersions   map[uint64]string          // tenantID -> current version
-	performance     map[uint64]*ModelPerformance // tenantID -> performance
-	confidenceThreshold map[uint64]float64    // tenantID -> threshold
+	recognizer   Recognizer
+	preprocessor *ImagePreprocessor
+	modelVersions       map[uint64]string            // tenantID -> current version
+	performance         map[uint64]*ModelPerformance // tenantID -> performance
+	confidenceThreshold map[uint64]float64           // tenantID -> threshold
 }
 
 // NewService creates a new in-memory AI service.
+//
+// The returned service has **no** recognition capability until
+// RegisterRecognizer is called — that is deliberate: an unregistered service
+// must fail closed rather than invent results.
 func NewService() Service {
 	return &service{
-		recognitions:      make(map[uint64]*RecognitionResult),
-		trainings:         make(map[uint64]*TrainingSample),
+		recognitions: make(map[uint64]*RecognitionResult),
+		trainings:    make(map[uint64]*TrainingSample),
 		preprocessor: &ImagePreprocessor{
 			Enabled:        true,
 			ResizeWidth:    224,
@@ -174,38 +272,115 @@ func NewService() Service {
 	}
 }
 
+// --- Capability + trust gate ---
+
+// RegisterRecognizer injects the real recognition capability. Passing nil
+// disables recognition (fail-closed).
+func (s *service) RegisterRecognizer(r Recognizer) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.recognizer = r
+}
+
+// EngineStatus reports whether recognition is actually usable right now.
+func (s *service) EngineStatus() EngineStatus {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.recognizer == nil {
+		return EngineStatus{
+			Name:   EngineUnavailable,
+			Loaded: false,
+			Error:  "no recognizer registered",
+		}
+	}
+	name := s.recognizer.Engine()
+	return EngineStatus{
+		Name:         name,
+		ModelVersion: s.recognizer.ModelVersion(),
+		Loaded:       name == EngineYOLOv8 && s.recognizer.ModelVersion() != "",
+	}
+}
+
+// LedgerEligible answers "may this result be booked into the carbon ledger /
+// points system?". It is the single place that decision is made.
+//
+// Three independent conditions must all hold:
+//  1. the result came from a real model (Engine == yolov8);
+//  2. the model identity is traceable (ModelVersion non-empty);
+//  3. confidence clears the tenant threshold.
+func (s *service) LedgerEligible(r *RecognitionResult) bool {
+	if r == nil {
+		return false
+	}
+	if r.Engine != EngineYOLOv8 {
+		return false
+	}
+	if r.ModelVersion == "" {
+		return false
+	}
+	return r.Confidence >= s.GetMaterialConfidenceThreshold(r.TenantID)
+}
+
 // --- Recognition ---
 
+// RecognizeMaterial runs the injected recognizer and records the result.
+//
+// It never fabricates: without a registered recognizer it returns
+// ErrNoRecognizer, and a recognizer that cannot state its model identity is
+// rejected with ErrNoModelVersion.
 func (s *service) RecognizeMaterial(imageURL string, tenantID uint64) (*RecognitionResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if s.recognizer == nil {
+		return nil, ErrNoRecognizer
+	}
+
+	raw, err := s.recognizer.Recognize(context.Background(), imageURL, tenantID)
+	if err != nil {
+		return nil, err
+	}
+
+	modelVersion := s.recognizer.ModelVersion()
+	if modelVersion == "" {
+		return nil, ErrNoModelVersion
+	}
+	if raw.Confidence < 0 || raw.Confidence > 1 {
+		return nil, fmt.Errorf("ai: recognizer returned out-of-range confidence %v", raw.Confidence)
+	}
+
 	id := s.nextRecogID + 1
 	s.nextRecogID++
 
-	version := s.modelVersions[tenantID]
-	if version == "" {
-		version = "v1.0.0"
+	primaryClass := raw.PrimaryClass
+	if primaryClass == "" {
+		if c, ok := s.classifyMaterial(raw.PrimaryCategory); ok {
+			primaryClass = c
+		} else {
+			primaryClass = ClassOther
+		}
 	}
 
-	// Simulate AI recognition (in production, this would call the AI service)
 	result := &RecognitionResult{
 		ID:              id,
 		ImageURL:        imageURL,
-		PrimaryClass:    s.simulateClassification(tenantID),
-		PrimaryCategory: s.simulateCategory(tenantID),
-		Confidence:      0.85 + 0.1*float64(tenantID%10)/10.0, // simulate varying confidence
-		SubCategories:   s.generateSubCategories(tenantID),
-		RecycledContent: float64((tenantID * 7) % 80) + 5.0,
-		Color:           "transparent",
-		Texture:         "smooth",
-		ProcessingNotes: "AI模型自动识别，建议人工复核",
-		ModelVersion:    version,
+		PrimaryClass:    primaryClass,
+		PrimaryCategory: raw.PrimaryCategory,
+		Confidence:      raw.Confidence,
+		SubCategories:   raw.SubCategories,
+		RecycledContent: raw.RecycledContent,
+		Color:           raw.Color,
+		Texture:         raw.Texture,
+		Contaminants:    raw.Contaminants,
+		ProcessingNotes: raw.ProcessingNotes,
+		Engine:          s.recognizer.Engine(),
+		ModelVersion:    modelVersion,
 		ProcessedAt:     time.Now().UTC(),
 		TenantID:        tenantID,
 	}
 
 	s.recognitions[id] = result
+	s.modelVersions[tenantID] = modelVersion
 	return result, nil
 }
 
@@ -266,10 +441,11 @@ func (s *service) GetPreprocessor() *ImagePreprocessor {
 	return &cp
 }
 
+// PreprocessImage is not implemented. It returns ErrPreprocessUnavailable
+// instead of the historical hard-coded []byte("mock_preprocessed_image_data")
+// — placeholder bytes must never enter the batch evidence chain.
 func (s *service) PreprocessImage(imageURL string) ([]byte, error) {
-	// In production, this would call an image processing library
-	// For now, return mock data
-	return []byte("mock_preprocessed_image_data"), nil
+	return nil, ErrPreprocessUnavailable
 }
 
 // --- Training Samples ---
@@ -362,10 +538,10 @@ func (s *service) UpdateModelMetrics(tenantID uint64, version string, prediction
 	perf, ok := s.performance[tenantID]
 	if !ok {
 		perf = &ModelPerformance{
-			TenantID:       tenantID,
-			ModelVersion:   version,
-			ClassMetrics:   make(map[string]ClassMetric),
-			LastUpdated:    time.Now().UTC(),
+			TenantID:     tenantID,
+			ModelVersion: version,
+			ClassMetrics: make(map[string]ClassMetric),
+			LastUpdated:  time.Now().UTC(),
 		}
 		s.performance[tenantID] = perf
 	}
@@ -378,7 +554,6 @@ func (s *service) UpdateModelMetrics(tenantID uint64, version string, prediction
 		if pred.IsCorrect {
 			perf.CorrectPredictions++
 		}
-		// Update class metrics
 		key := string(pred.PredictedClass)
 		metric := perf.ClassMetrics[key]
 		if pred.ActualClass == pred.PredictedClass {
@@ -389,7 +564,6 @@ func (s *service) UpdateModelMetrics(tenantID uint64, version string, prediction
 		perf.ClassMetrics[key] = metric
 	}
 
-	// Recalculate metrics
 	if perf.TotalPredictions > 0 {
 		perf.Accuracy = float64(perf.CorrectPredictions) / float64(perf.TotalPredictions)
 	}
@@ -399,6 +573,10 @@ func (s *service) UpdateModelMetrics(tenantID uint64, version string, prediction
 // --- Utility ---
 
 func (s *service) ClassifyMaterial(category MaterialCategory) (MaterialClass, bool) {
+	return s.classifyMaterial(category)
+}
+
+func (s *service) classifyMaterial(category MaterialCategory) (MaterialClass, bool) {
 	switch category {
 	case MaterialPE, MaterialPP:
 		return ClassPolyolefin, true
@@ -430,79 +608,4 @@ func (s *service) GetMaterialConfidenceThreshold(tenantID uint64) float64 {
 		return threshold
 	}
 	return 0.75 // default threshold
-}
-
-// --- Internal Simulation Methods ---
-
-func (s *service) simulateClassification(tenantID uint64) MaterialClass {
-	switch tenantID % 5 {
-	case 0:
-		return ClassPolyolefin
-	case 1:
-		return ClassPET
-	case 2:
-		return ClassPS
-	case 3:
-		return ClassEngineering
-	default:
-		return ClassBiopolymer
-	}
-}
-
-func (s *service) simulateCategory(tenantID uint64) MaterialCategory {
-	switch tenantID % 6 {
-	case 0:
-		return MaterialPE
-	case 1:
-		return MaterialPP
-	case 2:
-		return MaterialPET
-	case 3:
-		return MaterialPS
-	case 4:
-		return MaterialABS
-	default:
-		return MaterialPC
-	}
-}
-
-func (s *service) generateSubCategories(tenantID uint64) []SubCategoryResult {
-	// Generate mock sub-categories based on tenant
-	var result []SubCategoryResult
-	switch tenantID % 4 {
-	case 0:
-		result = []SubCategoryResult{
-			{Category: MaterialPE, Percentage: 60, Confidence: 0.92},
-			{Category: MaterialPP, Percentage: 25, Confidence: 0.85},
-			{Category: MaterialPET, Percentage: 15, Confidence: 0.78},
-		}
-	case 1:
-		result = []SubCategoryResult{
-			{Category: MaterialPET, Percentage: 80, Confidence: 0.95},
-			{Category: MaterialPE, Percentage: 15, Confidence: 0.82},
-			{Category: MaterialPS, Percentage: 5, Confidence: 0.65},
-		}
-	case 2:
-		result = []SubCategoryResult{
-			{Category: MaterialPS, Percentage: 70, Confidence: 0.88},
-			{Category: MaterialPE, Percentage: 20, Confidence: 0.75},
-			{Category: MaterialPVC, Percentage: 10, Confidence: 0.60},
-		}
-	default:
-		result = []SubCategoryResult{
-			{Category: MaterialABS, Percentage: 55, Confidence: 0.90},
-			{Category: MaterialPC, Percentage: 30, Confidence: 0.85},
-			{Category: MaterialPA, Percentage: 15, Confidence: 0.72},
-		}
-	}
-	return result
-}
-
-// Helper to marshal/unmarshal
-func marshalJSON(v interface{}) ([]byte, error) {
-	return json.Marshal(v)
-}
-
-func unmarshalJSON(data []byte, v interface{}) error {
-	return json.Unmarshal(data, v)
 }

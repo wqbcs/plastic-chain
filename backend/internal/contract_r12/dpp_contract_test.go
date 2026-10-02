@@ -741,9 +741,9 @@ func TestDPPVerifyEIDASSealUnconfigured(t *testing.T) {
 	batchNo := createOut.Data.BatchNo
 
 	// Try to verify eIDAS seal (should be 503 since eIDAS not configured).
-	body := `{"batch_no":"` + batchNo + `","seal_hash":"test","payload_hash":"abc"}`
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/open/cert/chain/dpp/"+batchNo+"/verify-eidas", bytes.NewBufferString(body))
-	req.Header.Set("Content-Type", "application/json")
+	// 方法已由 POST 改为 GET：校验所需数据全部服务端自取，请求体不再携带
+	// seal_hash / payload_hash（由被校验方自带待校验内容是伪校验）。
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/open/cert/chain/dpp/"+batchNo+"/verify-eidas", nil)
 	req.Header.Set("X-Api-Key", "r12-secret-key")
 	w = httptest.NewRecorder()
 	r.ServeHTTP(w, req)

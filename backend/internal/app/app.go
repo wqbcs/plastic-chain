@@ -743,6 +743,11 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 			// EN 18222:2026 §5.7 PostNewDPPToRegistry — 写操作，保留在 APIKey 鉴权组
 			// （注册是企业/系统集成行为，非消费者验证行为，需密钥防滥用）。
 			open.POST("/cert/chain/dpp/register/:batch_no", batchPassportHandler.RegisterDPP)
+			// D-01 逐件级 QR 生成 — 写操作，必须带 X-Api-Key。
+			// 迁移说明：此路由原先挂在免密钥的消费者组（dppPublic）下，任何匿名
+			// 请求都能触发逐件二维码生成。ESPR 只要求「读」免费开放，不要求
+			// 「写」匿名；故迁回本组。URL 保持不变，仅增加密钥要求。
+			open.POST("/cert/chain/dpp/:batch_no/qr/item", qrHandler.GenerateItemQR)
 		}
 
 		// S-04: Consumer carbon endpoint with share token auth (JWT-based).
@@ -785,12 +790,17 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 			dppPublic.GET("/cert/chain/dpp/gs1", batchPassportHandler.ResolveGS1DPP)
 			// audit#2：通用 GS1 Digital Link 解析器（路径参数，兼容紧凑 QR 段与完整 URI）。
 			dppPublic.GET("/cert/chain/dpp/resolve/*uri", dppResolverHandler.Resolve)
-			dppPublic.POST("/cert/chain/dpp/:batch_no/verify-eidas", batchPassportHandler.VerifyEIDASSeal) // S25 eIDAS seal verification
+			// S25 eIDAS seal verification — 改为 GET：
+			// (1) 本组是免密钥消费者组，只允许读方法，写方法一律迁走；
+			// (2) 校验所需数据全部由服务端按 batch_no 读取，不再由请求体提供
+			//     （原实现让调用方自带 seal_hash/payload_hash，等于让被校验方
+			//     自己选择被校验的内容）。迁移成本：调用方由 POST 改 GET。
+			dppPublic.GET("/cert/chain/dpp/:batch_no/verify-eidas", batchPassportHandler.VerifyEIDASSeal)
 			dppPublic.GET("/cert/chain/dpp/:batch_no/jsonld", batchPassportHandler.GetDPPJSONLD)            // S26 JSON-LD serialization
 			dppPublic.GET("/cert/chain/dpp/:batch_no/verify", batchPassportHandler.VerifyDPP)               // S29 combined verification
 			// D-01: QR code generation for batch GS1 Digital Link URI.
 			dppPublic.GET("/cert/chain/dpp/:batch_no/qr", qrHandler.GenerateBatchQR)
-			dppPublic.POST("/cert/chain/dpp/:batch_no/qr/item", qrHandler.GenerateItemQR)
+			// 逐件级 QR（写操作）已迁至上方 APIKey 鉴权组 open，见该处注释。
 		}
 
 		m := v1.Group("/m")

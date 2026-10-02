@@ -22,6 +22,8 @@ type mockBatchPassportService struct {
 	complianceErr error
 	productID     *service.BatchPassportView
 	productIDErr  error
+	verifyResult  *service.DPPVerifyResult
+	verifyErr     error
 }
 
 func (m *mockBatchPassportService) OnBatchCreated(_ *model.ProductionBatch) error { return nil }
@@ -44,6 +46,12 @@ func (m *mockBatchPassportService) SearchDPPs(_, _ uint64, _ int) ([]service.Bat
 }
 func (m *mockBatchPassportService) RegisterDPP(_ string) (string, error) { return "test-reg-id", nil }
 func (m *mockBatchPassportService) VerifyDPP(_ string) (*service.DPPVerifyResult, error) {
+	if m.verifyErr != nil {
+		return nil, m.verifyErr
+	}
+	if m.verifyResult != nil {
+		return m.verifyResult, nil
+	}
 	return &service.DPPVerifyResult{DPP: m.getResult, SealValid: true, ContentValid: true}, nil
 }
 
@@ -406,6 +414,16 @@ func TestBatchPassportHandler_VerifyDPP_Success(t *testing.T) {
 			Status:    "DONE",
 			SealHash:  "abc123",
 		},
+		// 绿路径：服务层明确给出全部为真的判定，handler 只是如实透传。
+		verifyResult: &service.DPPVerifyResult{
+			DPP:               &service.BatchPassportView{BatchNo: "BATCH-001"},
+			SealValid:         true,
+			SealAlgo:          "HMAC-SHA256-CHAIN-V1/k1",
+			EIDASValid:        true,
+			EIDASStatus:       service.EIDASStatusOK,
+			ContentValid:      true,
+			ConformanceStatus: "pass",
+		},
 	}
 	h := newBatchPassportHandlerWithService(svc)
 	w := httptest.NewRecorder()
@@ -420,13 +438,50 @@ func TestBatchPassportHandler_VerifyDPP_Success(t *testing.T) {
 	data := resp["data"].(map[string]interface{})
 	assert.Equal(t, true, data["seal_valid"])
 	assert.Equal(t, true, data["content_valid"])
+	assert.Equal(t, true, data["valid"])
 	assert.Equal(t, "pass", data["conformance_status"])
+	assert.Equal(t, service.EIDASStatusOK, data["eidas_status"])
+}
+
+// TestBatchPassportHandler_VerifyDPP_DoesNotHardcodeGreen 是对抗性回归用例：
+// 服务层判定为"封印失效/内容不一致"时，handler 必须如实返回非绿。
+// 缺陷史：本 handler 曾对任意存在的批次返回写死的
+// seal_valid=true / content_valid=true / conformance_status="pass"，
+// 使消费者扫码页完全失去意义。此用例即该缺陷的永久把守者。
+func TestBatchPassportHandler_VerifyDPP_DoesNotHardcodeGreen(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := &mockBatchPassportService{
+		getResult: &service.BatchPassportView{BatchNo: "BATCH-TAMPERED", Status: "DONE"},
+		verifyResult: &service.DPPVerifyResult{
+			DPP:               &service.BatchPassportView{BatchNo: "BATCH-TAMPERED"},
+			SealValid:         false,
+			ContentValid:      false,
+			ConformanceStatus: "fail",
+			EIDASStatus:       service.EIDASStatusFail,
+		},
+	}
+	h := newBatchPassportHandlerWithService(svc)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/batch-passports/BATCH-TAMPERED/verify", nil)
+	c.Params = []gin.Param{{Key: "batch_no", Value: "BATCH-TAMPERED"}}
+	h.VerifyDPP(c)
+	assert.Equal(t, http.StatusOK, w.Code)
+
+	var resp map[string]interface{}
+	json.Unmarshal(w.Body.Bytes(), &resp)
+	data := resp["data"].(map[string]interface{})
+	assert.Equal(t, false, data["seal_valid"], "被篡改的批次不得返回 seal_valid=true")
+	assert.Equal(t, false, data["content_valid"], "被篡改的批次不得返回 content_valid=true")
+	assert.Equal(t, false, data["valid"], "被篡改的批次不得返回 valid=true")
+	assert.Equal(t, "fail", data["conformance_status"], "一致性判定不得写死为 pass")
 }
 
 func TestBatchPassportHandler_VerifyDPP_NotFound(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	svc := &mockBatchPassportService{
-		getErr: errcode.ErrNotFound,
+		getErr:    errcode.ErrNotFound,
+		verifyErr: errcode.ErrNotFound,
 	}
 	h := newBatchPassportHandlerWithService(svc)
 	w := httptest.NewRecorder()
@@ -440,7 +495,8 @@ func TestBatchPassportHandler_VerifyDPP_NotFound(t *testing.T) {
 func TestBatchPassportHandler_VerifyDPP_InternalError(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	svc := &mockBatchPassportService{
-		getErr: assert.AnError,
+		getErr:    assert.AnError,
+		verifyErr: assert.AnError,
 	}
 	h := newBatchPassportHandlerWithService(svc)
 	w := httptest.NewRecorder()

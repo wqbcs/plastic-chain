@@ -1,18 +1,47 @@
 """
 AI推理服务 - 模型训练路由
+
+诚实性修复（2026-10-02）
+------------------------
+原实现把"尚未建设的能力"伪装成已建成：
+
+  · ``/evaluate``  返回写死的 precision=0.92 / recall=0.89 / mAP_50=0.95 ——
+    这些数字与任何一次真实评测无关，是**编造的模型指标**；
+  · ``/status``    恒返回 pending（无论传入什么 training_id）；
+  · ``/start`` ``/retrain`` 返回 training_id 但后台没有任何任务，状态永远不变；
+  · ``/export``    返回一个并不存在的 download_url。
+
+本项目红线是"不存在的能力不许对外声称"。因此这些接口一律返回
+**HTTP 501 Not Implemented + 机器可读错误码**，保留路径与签名以便将来真实现，
+但在真实现之前绝不给调用方任何看起来真实的数据。
 """
 
 import logging
-import uuid
 from typing import List, Optional
 
-from fastapi import APIRouter, HTTPException
-
-from app.response import success_response, error_response
+from fastapi import APIRouter
+from fastapi.responses import JSONResponse
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/train", tags=["模型训练"])
+
+# 统一的"未实现"错误码段：51xx
+ERR_NOT_IMPLEMENTED = 5100
+
+
+def not_implemented(capability: str, reason: str) -> JSONResponse:
+    """返回 501，并说明缺什么。绝不返回占位数值。"""
+    logger.info("未实现能力被调用: %s", capability)
+    return JSONResponse(
+        status_code=501,
+        content={
+            "code": ERR_NOT_IMPLEMENTED,
+            "message": f"{capability} 尚未实现",
+            "detail": reason,
+            "capability": capability,
+        },
+    )
 
 
 @router.post("/start", summary="启动模型训练")
@@ -23,98 +52,46 @@ async def start_training(
     batch_size: int = 16,
 ):
     """
-    上传标注好的训练数据，启动 YOLOv8 模型微调。
-
-    - **train_images_base64**: Base64 编码的训练图片列表
-    - **train_labels**: 每张图片对应的标签列表（类别名）
-    - **epochs**: 训练轮次（默认50）
-    - **batch_size**: 批次大小（默认16）
-
-    > 注意：实际生产环境中，训练应通过异步任务队列（如 Celery）执行，
-    > 此处为简化直接同步返回训练ID。
+    启动 YOLOv8 微调。**当前未实现**（缺少训练任务队列与数据集管理）。
     """
-    if not train_images_base64 or len(train_images_base64) == 0:
-        raise HTTPException(status_code=400, detail="至少需要1张训练图片")
-
-    if len(train_images_base64) != len(train_labels):
-        raise HTTPException(status_code=400, detail="图片数量与标签数量不匹配")
-
-    training_id = str(uuid.uuid4())[:8]
-
-    logger.info(f"Training started: {training_id}, images={len(train_images_base64)}, epochs={epochs}")
-
-    return success_response(
-        data={
-            "training_id": training_id,
-            "status": "queued",
-            "images_count": len(train_images_base64),
-            "epochs": epochs,
-            "batch_size": batch_size,
-        },
-        message="训练任务已创建"
+    return not_implemented(
+        "model.training.start",
+        "训练任务队列（Celery/RQ）与标注数据集管理尚未建设；"
+        "在真实现之前返回 501，而不是返回永远不会推进的 training_id。",
     )
 
 
 @router.get("/status/{training_id}", summary="查询训练状态")
 async def get_training_status(training_id: str):
-    """
-    查询指定训练任务的当前状态。
-
-    可能的状态：pending / running / completed / failed
-    """
-    # 模拟：从数据库/Redis 读取训练状态
-    # 实际应从数据库中查询
-    return success_response(
-        data={
-            "training_id": training_id,
-            "status": "pending",
-            "message": "训练尚未开始",
-        },
-        message="查询成功"
+    """查询训练任务状态。**当前未实现**（没有任务存储，无法回答任何 id 的状态）。"""
+    return not_implemented(
+        "model.training.status",
+        "不存在训练任务存储，无法回答任意 training_id 的真实状态；"
+        "恒返回 pending 会让调用方误以为任务在排队。",
     )
 
 
 @router.post("/evaluate", summary="模型评估")
 async def evaluate_model(training_id: Optional[str] = None):
     """
-    评估当前模型的精度、召回率、mAP 等指标。
+    模型精度评估。**当前未实现**。
 
-    使用预留的验证集进行评估。
+    历史实现返回写死的 precision/recall/mAP —— 那是编造的指标，已移除。
+    真实指标必须来自一次可复现的评测运行（验证集 + 权重指纹 + 评测时间戳）。
     """
-    # 模拟评估结果
-    return success_response(
-        data={
-            "precision": 0.92,
-            "recall": 0.89,
-            "mAP_50": 0.95,
-            "mAP_50_95": 0.78,
-            "f1_score": 0.905,
-        },
-        message="模型评估完成"
+    return not_implemented(
+        "model.evaluation",
+        "评估流水线（验证集管理 + 评测运行记录）尚未建设。"
+        "历史版本返回硬编码的 precision/recall/mAP，属编造指标，已移除。",
     )
 
 
 @router.post("/export", summary="导出模型")
 async def export_model(format: str = "onnx"):
-    """
-    将训练好的模型导出为指定格式。
-
-    - **format**: 导出格式 (onnx/tensorrt/torchscript)
-    """
-    valid_formats = ["onnx", "tensorrt", "torchscript"]
-    if format not in valid_formats:
-        raise HTTPException(
-            status_code=400,
-            detail=f"不支持的导出格式: {format}，支持格式: {valid_formats}"
-        )
-
-    return success_response(
-        data={
-            "format": format,
-            "download_url": f"/models/exported/model.{format}",
-            "message": f"模型已导出为 {format.upper()} 格式"
-        },
-        message="导出成功"
+    """导出模型权重。**当前未实现**（没有训练产物可导出）。"""
+    return not_implemented(
+        "model.export",
+        "尚无训练产物可导出；历史版本返回了并不存在的 download_url，已移除。",
     )
 
 
@@ -124,19 +101,8 @@ async def retrain_model(
     new_train_labels: List[List[str]],
     epochs: int = 50,
 ):
-    """
-    使用新的标注数据重新训练并覆盖已有模型。
-
-    适用于持续迭代改进识别精度的场景。
-    """
-    training_id = str(uuid.uuid4())[:8]
-    logger.info(f"Retraining started: {training_id}, new_images={len(new_train_images_base64)}")
-
-    return success_response(
-        data={
-            "training_id": training_id,
-            "status": "starting",
-            "message": "重新训练已启动，将覆盖当前模型"
-        },
-        message="重新训练任务已创建"
+    """重新训练并覆盖模型。**当前未实现**。"""
+    return not_implemented(
+        "model.training.retrain",
+        "依赖 model.training.start，尚未建设。",
     )

@@ -1,0 +1,20 @@
+{
+  "_comment": [
+    "能力缺口豁免登记册（machine-readable）。",
+    "规则：本登记册只用于『事实性缺口』，不用于掩盖缺陷。",
+    "每条必须含 reason / owner / expires / compensating_control 四项，",
+    "缺任一项或已过期，门禁一律判负 —— 豁免到期即自动重新变红，",
+    "不允许出现『永久豁免』这种等价于 continue-on-error 的写法。"
+  ],
+  "gaps": [
+    {
+      "id": "AI-GAP-01",
+      "capability": "plastic-material-classification",
+      "reason": "仓库内不存在针对 8 类塑料材质训练/微调的权重文件（.pt/.onnx/.engine）。现成的 COCO 预训练 yolov8n 不含 PET/HDPE/... 类别，无法用于本任务——直接套用会把 COCO 类别（person/bicycle/...）映射成塑料材质，属错误标注而非能力。",
+      "owner": "算法负责人（待指派）",
+      "expires": "2026-12-31",
+      "compensating_control": "1) 权重缺失时 /api/v1/inference/recognize 返回 503 + error_code=5031，绝不返回占位结果；2) /health 与 /ready 如实返回 degraded/503；3) 响应强制携带 engine 与 model_version，调用方可据此阻断 mock 入账；4) 引擎启动时校验权重类别名与 PLASTIC_MATERIAL_MAP 一致，不一致即判不可用。",
+      "exit_criteria": "提供可复现的训练产物（权重文件 + 训练数据集指纹 + 评测报告），并使 /ready 返回 200。"
+    }
+  ]
+}

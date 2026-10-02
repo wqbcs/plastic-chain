@@ -21,6 +21,12 @@ build.log
 *.coverprofile
 coverage_out.tmp
 coverage/
+# 覆盖率/审计临时产物的 HTML 变体（go tool cover -html 输出）。
+# 不可写裸 *.html —— two frontend projects index.html are legitimate sources.
+# Patterns are kept narrow on purpose (cover_*.html / *_cover.html) so that real
+# pages such as frontend-mini-program/index.html are never accidentally ignored.
+cover_*.html
+*_cover.html
 .nyc_output/
 *.lcov
 
@@ -77,3 +83,8 @@ coverage_out.tmp
 !**/testdata/**/*.out
 .git/wb-index
 backend/*.out
+
+# --- 变异测试台临时备份（可再生产物）---
+# mutation_harness.py 注入变异体前会先把原文件备份到这里，
+# 跑完即还原，目录内容无保留价值。
+ai-inference/tests/.mutation_backups/

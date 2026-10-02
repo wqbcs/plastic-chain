@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -54,7 +55,33 @@ type ImageRecognitionResponse struct {
 	Success bool                `json:"success"`
 	Message string              `json:"message"`
 	Results []recognitionResult `json:"results"`
+	// Engine 与 ModelVersion 是结果的溯源字段（ai-inference 1.1.0 起强制返回）。
+	// 缺失或 Engine != yolov8 的结果一律不得被使用 —— 见 RecognizeDetailed。
+	Engine       string `json:"engine"`
+	ModelVersion string `json:"model_version"`
 }
+
+// EngineRealInference is the only engine value we accept as real evidence.
+// Anything else (mock / unavailable / empty) means the upstream had no real
+// model, so the result must be rejected rather than forwarded.
+const EngineRealInference = "yolov8"
+
+// Recognition is the provenance-carrying result of a recognition call.
+type Recognition struct {
+	Material     string
+	Confidence   float64
+	Engine       string
+	ModelVersion string
+}
+
+// ErrNoProvenance is returned when the upstream response does not state which
+// engine produced it. Without provenance the caller cannot distinguish a real
+// inference from a placeholder, so the result must be discarded.
+var ErrNoProvenance = errors.New("ai service response does not state its engine: result has no provenance")
+
+// ErrNotRealInference is returned when the upstream explicitly reports that the
+// result did not come from a real model (e.g. engine=mock).
+var ErrNotRealInference = errors.New("ai service result was not produced by a real model")
 
 // errorResponse is the failure envelope returned by the inference service.
 type errorResponse struct {
@@ -68,12 +95,25 @@ type errorResponse struct {
 //
 // It NEVER returns a fabricated result: in a recycling app a fake classification
 // would mislead users about the material they are handling. If the service is
-// unreachable, returns a non-2xx status, reports success=false, or yields no
-// results, an error is returned so the caller can surface the failure instead
-// of guessing.
+// unreachable, returns a non-2xx status, reports success=false, yields no
+// results, or — critically — reports that the result did not come from a real
+// model (engine != yolov8), an error is returned so the caller can surface the
+// failure instead of guessing.
 func (c *Client) Recognize(ctx context.Context, imageBase64 string, userID uint64) (string, float64, error) {
+	rec, err := c.RecognizeDetailed(ctx, imageBase64, userID)
+	if err != nil {
+		return "", 0, err
+	}
+	return rec.Material, rec.Confidence, nil
+}
+
+// RecognizeDetailed is Recognize with provenance: it returns the engine and
+// model version that produced the result, and refuses non-real results
+// (fail-closed). Callers that need to record provenance (batch evidence,
+// carbon ledger) must use this method.
+func (c *Client) RecognizeDetailed(ctx context.Context, imageBase64 string, userID uint64) (*Recognition, error) {
 	if c == nil || c.BaseURL == "" {
-		return "", 0, fmt.Errorf("ai service base url is not configured")
+		return nil, fmt.Errorf("ai service base url is not configured")
 	}
 
 	payload, err := json.Marshal(recognitionRequest{
@@ -82,42 +122,61 @@ func (c *Client) Recognize(ctx context.Context, imageBase64 string, userID uint6
 		ImageFormat: "jpg",
 	})
 	if err != nil {
-		return "", 0, fmt.Errorf("marshal recognition request: %w", err)
+		return nil, fmt.Errorf("marshal recognition request: %w", err)
 	}
 
 	endpoint := c.BaseURL + "/api/v1/inference/recognize"
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
 	if err != nil {
-		return "", 0, fmt.Errorf("build recognition request: %w", err)
+		return nil, fmt.Errorf("build recognition request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 
 	httpClient := &http.Client{Timeout: c.Timeout}
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return "", 0, fmt.Errorf("ai service request failed: %w", err)
+		return nil, fmt.Errorf("ai service request failed: %w", err)
 	}
 	defer resp.Body.Close()
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return "", 0, fmt.Errorf("read ai service response: %w", err)
+		return nil, fmt.Errorf("read ai service response: %w", err)
 	}
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		var er errorResponse
 		if jsonErr := json.Unmarshal(body, &er); jsonErr == nil && er.Message != "" {
-			return "", 0, fmt.Errorf("ai service: %s (code %v)", er.Message, er.ErrorCode)
+			return nil, fmt.Errorf("ai service: %s (code %v)", er.Message, er.ErrorCode)
 		}
-		return "", 0, fmt.Errorf("ai service returned status %d", resp.StatusCode)
+		return nil, fmt.Errorf("ai service returned status %d", resp.StatusCode)
 	}
 
 	var out ImageRecognitionResponse
 	if err := json.Unmarshal(body, &out); err != nil {
-		return "", 0, fmt.Errorf("decode ai service response: %w", err)
+		return nil, fmt.Errorf("decode ai service response: %w", err)
 	}
 	if !out.Success || len(out.Results) == 0 {
-		return "", 0, fmt.Errorf("ai service returned no result")
+		return nil, fmt.Errorf("ai service returned no result")
 	}
-	return out.Results[0].MaterialType, out.Results[0].Confidence, nil
+
+	// ---- 溯源闸门（fail-closed）----
+	// 上游若不说清是谁算的，就无法区分真实推理与占位数据 —— 一律拒绝。
+	if out.Engine == "" {
+		return nil, ErrNoProvenance
+	}
+	if out.Engine != EngineRealInference {
+		return nil, fmt.Errorf("%w: engine=%q model_version=%q",
+			ErrNotRealInference, out.Engine, out.ModelVersion)
+	}
+	if out.ModelVersion == "" {
+		return nil, fmt.Errorf("%w: engine=%q reported no model_version", ErrNoProvenance, out.Engine)
+	}
+
+	return &Recognition{
+		Material:     out.Results[0].MaterialType,
+		Confidence:   out.Results[0].Confidence,
+		Engine:       out.Engine,
+		ModelVersion: out.ModelVersion,
+	}, nil
 }

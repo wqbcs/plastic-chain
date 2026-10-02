@@ -250,6 +250,9 @@ func (s *batchPassportService) OnBatchDone(batch *model.ProductionBatch, outputK
 			// Store eIDAS seal hash as a secondary integrity layer.
 			// We append "_eidas" to the algo field to distinguish from HMAC.
 			p.EidasSealHash = eidasOut.SealHash
+			// Persist what was signed. Without it the RSA signature is
+			// unverifiable later (SealInput.IssuedAt is not stored anywhere).
+			p.EidasSealPayload = eidasOut.SignedPayload
 			p.Algo = s.sealer.Algo() + "+" + eidasOut.Algo
 		}
 		// eIDAS seal failure is non-fatal: fall back to HMAC-only seal.
@@ -272,6 +275,7 @@ func (s *batchPassportService) OnBatchDone(batch *model.ProductionBatch, outputK
 	}
 	if p.EidasSealHash != "" {
 		updates["eidas_seal_hash"] = p.EidasSealHash
+		updates["eidas_seal_payload"] = p.EidasSealPayload
 	}
 	return s.repo.Update(batch.BatchNo, updates)
 }
@@ -567,12 +571,26 @@ func (s *batchPassportService) CheckRetention() []string {
 	return notifications
 }
 
+// eIDAS verification is tri-state by design: "a seal we could not check" is
+// not the same thing as "a seal that passed". Any consumer that maps
+// "indeterminate" to a green tick is re-introducing the defect this fixes.
+const (
+	EIDASStatusOK            = "ok"            // RSA signature verified against the sealing certificate
+	EIDASStatusFail          = "fail"          // signature present but does not verify
+	EIDASStatusIndeterminate = "indeterminate" // cannot be checked (manager off, or signed bytes not persisted)
+	EIDASStatusAbsent        = "absent"        // no eIDAS seal on this passport
+)
+
 // DPPVerifyResult holds the complete verification output for a DPP.
 type DPPVerifyResult struct {
 	DPP              *BatchPassportView  `json:"dpp"`
 	SealValid        bool                `json:"seal_valid"`
 	SealAlgo         string              `json:"seal_algo"`
 	EIDASValid       bool                `json:"eidas_valid,omitempty"`
+	// EIDASStatus is the authoritative eIDAS verdict: ok / fail /
+	// indeterminate / absent. EIDASValid is kept for wire compatibility and
+	// is true only when EIDASStatus == "ok".
+	EIDASStatus      string              `json:"eidas_status,omitempty"`
 	ContentValid     bool                `json:"content_valid"`
 	// ConformanceStatus reports whether the DPP document satisfies the
 	// UNTP/ESPR baseline rules (pkg/dppval default rule set).
@@ -627,20 +645,24 @@ func (s *batchPassportService) VerifyDPP(batchNo string) (*DPPVerifyResult, erro
 		result.ContentValid = true
 	}
 
-	// Verify eIDAS seal if present.
-	// Note: full verification requires SubjectName and IssuedAt which are not
-	// persisted on BatchPassport. We only verify when both are available
-	// (e.g. from a separate eidas_seals table in future). For now, we skip
-	// the hash check and only verify the CMS signature against the cert.
+	// Verify the eIDAS seal. Real RSA verification needs the exact bytes that
+	// were signed (EidasSealPayload, persisted at seal time). Everything else
+	// is unverifiable and must degrade to "indeterminate" — reporting "valid"
+	// for an unchecked seal is how a trust product loses its trust.
 	// The HMAC seal (result.SealValid) remains the primary trust anchor.
-	if p.EidasSealHash != "" && s.eidasMgr != nil && s.eidasMgr.Enabled() {
-		certSerial := s.eidasMgr.CertSerialNumber()
-		// Construct a minimal SealInput for signature-only verification.
-		// SubjectName and IssuedAt are empty, so canonicalJSON will omit
-		// them (omitempty). This matches the Seal path which also stores
-		// these fields separately.
-		verErr := s.eidasMgr.VerifySignatureOnly(p.EidasSealHash, certSerial)
-		if verErr == nil {
+	switch {
+	case p.EidasSealHash == "":
+		result.EIDASStatus = EIDASStatusAbsent
+	case s.eidasMgr == nil || !s.eidasMgr.Enabled():
+		result.EIDASStatus = EIDASStatusIndeterminate
+	case p.EidasSealPayload == "":
+		// Sealed by an older build that did not persist the signed payload.
+		result.EIDASStatus = EIDASStatusIndeterminate
+	default:
+		if err := s.eidasMgr.VerifySeal([]byte(p.EidasSealPayload), p.EidasSealHash); err != nil {
+			result.EIDASStatus = EIDASStatusFail
+		} else {
+			result.EIDASStatus = EIDASStatusOK
 			result.EIDASValid = true
 		}
 	}
