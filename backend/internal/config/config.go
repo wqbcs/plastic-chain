@@ -16,6 +16,7 @@ type Config struct {
 	Observability ObservabilityConfig
 	CertSeal      CertSealConfig
 	Eidas         EidasConfig
+	Sharing       SharingConfig
 }
 
 // CertSealConfig holds the server-side key that makes certificate
@@ -68,6 +69,13 @@ type EidasConfig struct {
 	CertPath string
 	// KeyPath is the path to the PEM-encoded private key.
 	KeyPath string
+}
+
+// SharingConfig holds public-facing URLs used to build consumer share artifacts
+// (traceability poster QR, etc.). TraceBaseURL is operator-configured via
+// TRACE_BASE_URL and must point at the host serving the public trace page.
+type SharingConfig struct {
+	TraceBaseURL string
 }
 
 type ServerConfig struct {
@@ -179,6 +187,9 @@ func Load() (*Config, error) {
 			ActiveKeyID: getEnv("CERT_SEAL_ACTIVE_KEY_ID", ""),
 		},
 		Eidas: eidasConfig,
+		Sharing: SharingConfig{
+			TraceBaseURL: getEnv("TRACE_BASE_URL", "https://trace.sulian.app"),
+		},
 	}, nil
 }
 

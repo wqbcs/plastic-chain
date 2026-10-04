@@ -246,7 +246,7 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 	authHandler := handler.NewAuthHandler(authService, userService, recoveryRepo)
 	userHandler := handler.NewUserHandler(userService)
 	recyclingHandler := handler.NewRecyclingHandler(recyclingService)
-	sourceHandler := handler.NewSourceHandler(productRepo, sourceProductSvc)
+	sourceHandler := handler.NewSourceHandler(productRepo, sourceProductSvc, cfg.Sharing.TraceBaseURL)
 	mallHandler := handler.NewMallHandler(itemRepo, orderRepo)
 	adminHandler := handler.NewAdminHandler(recyclingRepo, itemRepo, orderRepo, recoveryRepo, sysConfigRepo, dashboardService)
 	teamHandler := handler.NewTeamHandler(teamService)
@@ -375,11 +375,19 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 		return "ip:" + c.ClientIP()
 	})
 
+	// AUTHZ-2: /api/v1/csp-report 限流。该端点按 CSP report-uri 协议必须匿名
+	// （浏览器上报不携带凭据），因此不能用鉴权中间件收敛；补偿控制是按 IP 限流
+	// + 日志净化（见 middleware.sanitizeForLog）。否则任意匿名客户端可用 64KB
+	// 请求体持续灌日志，构成低成本日志洪水与磁盘放大面。
+	cspReportLimiter := middleware.RateLimit(30.0/60.0, 10, func(c *gin.Context) string {
+		return "ip:" + c.ClientIP()
+	})
+
 	v1 := r.Group("/api/v1")
 	{
 		// CSP violation collector (OWASP A03:2021). Public + unauthenticated by
 		// design: browsers POST violation reports here from any page origin.
-		v1.POST("/csp-report", middleware.CSPReportHandler())
+		v1.POST("/csp-report", cspReportLimiter, middleware.CSPReportHandler())
 
 		auth := v1.Group("/auth")
 		{
@@ -411,7 +419,7 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 			c.GET("/recycling-orders", recyclingHandler.ListOrders)
 			c.GET("/carbon-accounts/me", recyclingHandler.GetCarbonAccount)
 			c.POST("/return-orders", recyclingHandler.SubmitReturn)
-			c.POST("/source/:id/share-poster", sourceHandler.GeneratePoster)
+			c.POST("/source/:code/share-poster", sourceHandler.GeneratePoster)
 
 			// P2 社交传播 + 排行榜 + 挑战 + 徽章
 			c.POST("/invite/bind", inviteHandler.BindInvite)
