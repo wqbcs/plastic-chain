@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/plastic-chain/backend/internal/client"
+	"github.com/plastic-chain/backend/internal/domain/carbon"
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/repository"
 	"github.com/plastic-chain/backend/pkg/errcode"
@@ -706,33 +707,18 @@ func (s *recyclingService) updateUserStats(userID uint64, weightKg float64, carb
 
 // getCarbonFactor resolves the carbon-reduction factor for a material. CO-4:
 // prefer the operator-managed CarbonCoefficient row (active only); fall back to
-// the built-in hardcoded table so the `carbon_score = weightKg × factor` chain
-// is NEVER broken when no coefficient is configured.
+// the BUILTIN reduction-factor table (carbon.BuiltinReductionFactor) so the
+// `carbon_score = weightKg × factor` chain is NEVER broken when no coefficient
+// is configured. The single source of truth for BUILTIN factors lives in the
+// domain/carbon package (LCA-methodology documented, unit-tested), keeping this
+// service free of hardcoded magic numbers.
 func (s *recyclingService) getCarbonFactor(materialType string) float64 {
 	if coeff, err := s.carbonRepo.GetCoefficientByMaterial(materialType); err == nil && coeff != nil {
 		if coeff.RecycleReductionFactor > 0 {
 			return coeff.RecycleReductionFactor
 		}
 	}
-	return hardcodedCarbonFactor(materialType)
-}
-
-// hardcodedCarbonFactor is the fallback LCA factor table used when no active
-// CarbonCoefficient row exists. Values mirror the BUILTIN defaults.
-func hardcodedCarbonFactor(materialType string) float64 {
-	factors := map[string]float64{
-		"PET":   3.06,
-		"HDPE":  2.67,
-		"PVC":   2.71,
-		"LDPE":  2.43,
-		"PP":    2.29,
-		"PS":    2.80,
-		"OTHER": 2.50,
-	}
-	if v, ok := factors[materialType]; ok {
-		return v
-	}
-	return 2.50
+	return carbon.BuiltinReductionFactor(materialType)
 }
 
 func calcInfluencePoints(weightKg, carbonScore float64) float64 {
