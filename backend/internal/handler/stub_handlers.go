@@ -38,12 +38,12 @@ func NewBatchPassportHandler(svc service.BatchPassportService, eidasMgr *eidas.M
 
 // ListByOrg returns all passports for an organization.
 func (h *BatchPassportHandler) ListByOrg(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"data": []interface{}{}})
+	response.NotImplemented(c, "BatchPassportHandler.ListByOrg")
 }
 
 // Get returns a single passport by batch number.
 func (h *BatchPassportHandler) Get(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}})
+	response.NotImplemented(c, "BatchPassportHandler.Get")
 }
 
 // UpdateCompliance updates compliance metadata.
@@ -71,7 +71,7 @@ func (h *BatchPassportHandler) UpdateCompliance(c *gin.Context) {
 
 // RegisterDPP registers a passport to the EU DPP registry.
 func (h *BatchPassportHandler) RegisterDPP(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	response.NotImplemented(c, "BatchPassportHandler.RegisterDPP")
 }
 
 // GetDPP returns the DPP data for a batch.
@@ -190,12 +190,12 @@ func (h *BatchPassportHandler) redactView(v *service.BatchPassportView, view str
 
 // ReadDPPByProductID returns DPP by product ID.
 func (h *BatchPassportHandler) ReadDPPByProductID(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}})
+	response.NotImplemented(c, "BatchPassportHandler.ReadDPPByProductID")
 }
 
 // SearchDPPs returns paginated DPP search results.
 func (h *BatchPassportHandler) SearchDPPs(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"data": []interface{}{}, "total": 0})
+	response.NotImplemented(c, "BatchPassportHandler.SearchDPPs")
 }
 
 // ResolveGS1DPP resolves a GS1 Digital Link URI.
@@ -240,8 +240,8 @@ func (h *BatchPassportHandler) ResolveGS1DPP(c *gin.Context) {
 	batchNo := dpp.BatchNo
 	c.JSON(http.StatusOK, gin.H{
 		"data": gin.H{
-			"dpp":     dpp,
-			"gtin":    gtin,
+			"dpp":      dpp,
+			"gtin":     gtin,
 			"batch_no": batchNo,
 		},
 	})
@@ -299,10 +299,7 @@ func (h *BatchPassportHandler) VerifyEIDASSeal(c *gin.Context) {
 // GetDPPJSONLD returns the DPP in JSON-LD format.
 func (h *BatchPassportHandler) GetDPPJSONLD(c *gin.Context) {
 	c.Header("Content-Type", "application/ld+json; charset=utf-8")
-	c.JSON(http.StatusOK, gin.H{
-		"@context": "https://www.w3.org/2018/credentials/v1",
-		"@type":    "dpp:DigitalProductPassport",
-	})
+	response.NotImplemented(c, "BatchPassportHandler.GetDPPJSONLD")
 }
 
 // VerifyDPP performs combined verification.
@@ -361,7 +358,7 @@ func NewDPPResolverHandler(svc service.BatchPassportService) *DPPResolverHandler
 
 // Resolve resolves a DPP URI.
 func (h *DPPResolverHandler) Resolve(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}})
+	response.NotImplemented(c, "DPPResolverHandler.Resolve")
 }
 
 // QRHandler generates QR codes for DPPs.
@@ -411,7 +408,7 @@ func (h *QRHandler) GenerateBatchQR(c *gin.Context) {
 
 // GenerateItemQR generates a QR code for an item.
 func (h *QRHandler) GenerateItemQR(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"qr": "data:image/png;base64,iVBORw0KGgo="})
+	response.NotImplemented(c, "QRHandler.GenerateItemQR")
 }
 
 // ShareTokenHandler manages share tokens.
@@ -427,24 +424,24 @@ func NewShareTokenHandler(svc *service.ShareTokenService, carbonSvc service.Carb
 
 // UserCarbon returns carbon data for a share token.
 func (h *ShareTokenHandler) UserCarbon(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}})
+	response.NotImplemented(c, "ShareTokenHandler.UserCarbon")
 }
 
 // Create creates a new share token.
 func (h *ShareTokenHandler) Create(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"token": "test-token"})
+	response.NotImplemented(c, "ShareTokenHandler.Create")
 }
 
 // Revoke revokes a share token.
 func (h *ShareTokenHandler) Revoke(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"status": "ok"})
+	response.NotImplemented(c, "ShareTokenHandler.Revoke")
 }
 
 // SubscriptionHandler manages SaaS subscriptions.
 type SubscriptionHandler struct {
-	planService      service.PlanService
-	subscriptionSvc  service.SubscriptionService
-	billingService   service.BillingService
+	planService        service.PlanService
+	subscriptionSvc    service.SubscriptionService
+	billingService     service.BillingService
 	partnershipService service.PartnershipService
 }
 
@@ -860,8 +857,12 @@ func NewCarbonHubHandler(svc carbonhub.CarbonHubService) *CarbonHubHandler {
 	return &CarbonHubHandler{svc: svc}
 }
 
-func (h *CarbonHubHandler) ListPlatforms(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *CarbonHubHandler) GetMethodology(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}}) }
+func (h *CarbonHubHandler) ListPlatforms(c *gin.Context) {
+	response.NotImplemented(c, "CarbonHubHandler.ListPlatforms")
+}
+func (h *CarbonHubHandler) GetMethodology(c *gin.Context) {
+	response.NotImplemented(c, "CarbonHubHandler.GetMethodology")
+}
 
 // PlanetHandler manages gamification planets.
 type PlanetHandler struct {
@@ -873,9 +874,15 @@ func NewPlanetHandler(svc gamification.PlanetService) *PlanetHandler {
 	return &PlanetHandler{svc: svc}
 }
 
-func (h *PlanetHandler) ListPlanets(c *gin.Context)    { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *PlanetHandler) GetNextPlanet(c *gin.Context)  { c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}}) }
-func (h *PlanetHandler) CalculateProgress(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"progress": 0.5}) }
+func (h *PlanetHandler) ListPlanets(c *gin.Context) {
+	response.NotImplemented(c, "PlanetHandler.ListPlanets")
+}
+func (h *PlanetHandler) GetNextPlanet(c *gin.Context) {
+	response.NotImplemented(c, "PlanetHandler.GetNextPlanet")
+}
+func (h *PlanetHandler) CalculateProgress(c *gin.Context) {
+	response.NotImplemented(c, "PlanetHandler.CalculateProgress")
+}
 
 // TaskHandler manages gamification tasks.
 type TaskHandler struct {
@@ -887,12 +894,24 @@ func NewTaskHandler(svc gamification.TaskService) *TaskHandler {
 	return &TaskHandler{svc: svc}
 }
 
-func (h *TaskHandler) ListActive(c *gin.Context)      { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *TaskHandler) GetDailyTasks(c *gin.Context)   { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *TaskHandler) GetWeeklyTasks(c *gin.Context)  { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *TaskHandler) GetTaskProgress(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"progress": 0}) }
-func (h *TaskHandler) UpdateTaskProgress(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
-func (h *TaskHandler) ClaimReward(c *gin.Context)     { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
+func (h *TaskHandler) ListActive(c *gin.Context) {
+	response.NotImplemented(c, "TaskHandler.ListActive")
+}
+func (h *TaskHandler) GetDailyTasks(c *gin.Context) {
+	response.NotImplemented(c, "TaskHandler.GetDailyTasks")
+}
+func (h *TaskHandler) GetWeeklyTasks(c *gin.Context) {
+	response.NotImplemented(c, "TaskHandler.GetWeeklyTasks")
+}
+func (h *TaskHandler) GetTaskProgress(c *gin.Context) {
+	response.NotImplemented(c, "TaskHandler.GetTaskProgress")
+}
+func (h *TaskHandler) UpdateTaskProgress(c *gin.Context) {
+	response.NotImplemented(c, "TaskHandler.UpdateTaskProgress")
+}
+func (h *TaskHandler) ClaimReward(c *gin.Context) {
+	response.NotImplemented(c, "TaskHandler.ClaimReward")
+}
 
 // ScenarioHandler manages gamification scenarios.
 type ScenarioHandler struct {
@@ -904,11 +923,21 @@ func NewScenarioHandler(svc scenario.ScenarioService) *ScenarioHandler {
 	return &ScenarioHandler{svc: svc}
 }
 
-func (h *ScenarioHandler) ListScenarios(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *ScenarioHandler) GetActivities(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *ScenarioHandler) RecordActivity(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
-func (h *ScenarioHandler) GetProgress(c *gin.Context)   { c.JSON(http.StatusOK, gin.H{"progress": 0}) }
-func (h *ScenarioHandler) GetLeaderboard(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
+func (h *ScenarioHandler) ListScenarios(c *gin.Context) {
+	response.NotImplemented(c, "ScenarioHandler.ListScenarios")
+}
+func (h *ScenarioHandler) GetActivities(c *gin.Context) {
+	response.NotImplemented(c, "ScenarioHandler.GetActivities")
+}
+func (h *ScenarioHandler) RecordActivity(c *gin.Context) {
+	response.NotImplemented(c, "ScenarioHandler.RecordActivity")
+}
+func (h *ScenarioHandler) GetProgress(c *gin.Context) {
+	response.NotImplemented(c, "ScenarioHandler.GetProgress")
+}
+func (h *ScenarioHandler) GetLeaderboard(c *gin.Context) {
+	response.NotImplemented(c, "ScenarioHandler.GetLeaderboard")
+}
 
 // CarbonAssetHandler manages carbon asset credits.
 type CarbonAssetHandler struct {
@@ -920,15 +949,33 @@ func NewCarbonAssetHandler(svc carbon_asset.CarbonAssetService) *CarbonAssetHand
 	return &CarbonAssetHandler{svc: svc}
 }
 
-func (h *CarbonAssetHandler) ListCredits(c *gin.Context)                    { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *CarbonAssetHandler) CreateCredit(c *gin.Context)                   { c.JSON(http.StatusOK, gin.H{"id": 1}) }
-func (h *CarbonAssetHandler) AllocateQuota(c *gin.Context)                  { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
-func (h *CarbonAssetHandler) UseQuota(c *gin.Context)                       { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
-func (h *CarbonAssetHandler) ListTransactions(c *gin.Context)               { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *CarbonAssetHandler) GenerateReport(c *gin.Context)                 { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
-func (h *CarbonAssetHandler) ListReports(c *gin.Context)                    { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *CarbonAssetHandler) GetStats(c *gin.Context)                       { c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}}) }
-func (h *CarbonAssetHandler) GetAccount(c *gin.Context)                     { c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}}) }
+func (h *CarbonAssetHandler) ListCredits(c *gin.Context) {
+	response.NotImplemented(c, "CarbonAssetHandler.ListCredits")
+}
+func (h *CarbonAssetHandler) CreateCredit(c *gin.Context) {
+	response.NotImplemented(c, "CarbonAssetHandler.CreateCredit")
+}
+func (h *CarbonAssetHandler) AllocateQuota(c *gin.Context) {
+	response.NotImplemented(c, "CarbonAssetHandler.AllocateQuota")
+}
+func (h *CarbonAssetHandler) UseQuota(c *gin.Context) {
+	response.NotImplemented(c, "CarbonAssetHandler.UseQuota")
+}
+func (h *CarbonAssetHandler) ListTransactions(c *gin.Context) {
+	response.NotImplemented(c, "CarbonAssetHandler.ListTransactions")
+}
+func (h *CarbonAssetHandler) GenerateReport(c *gin.Context) {
+	response.NotImplemented(c, "CarbonAssetHandler.GenerateReport")
+}
+func (h *CarbonAssetHandler) ListReports(c *gin.Context) {
+	response.NotImplemented(c, "CarbonAssetHandler.ListReports")
+}
+func (h *CarbonAssetHandler) GetStats(c *gin.Context) {
+	response.NotImplemented(c, "CarbonAssetHandler.GetStats")
+}
+func (h *CarbonAssetHandler) GetAccount(c *gin.Context) {
+	response.NotImplemented(c, "CarbonAssetHandler.GetAccount")
+}
 
 // MarketplaceHandler manages marketplace tokens.
 type MarketplaceHandler struct {
@@ -940,20 +987,48 @@ func NewMarketplaceHandler(svc marketplace.MarketService) *MarketplaceHandler {
 	return &MarketplaceHandler{svc: svc}
 }
 
-func (h *MarketplaceHandler) ListTokens(c *gin.Context)    { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *MarketplaceHandler) GetToken(c *gin.Context)      { c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}}) }
-func (h *MarketplaceHandler) MintToken(c *gin.Context)     { c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}}) }
-func (h *MarketplaceHandler) ListOrders(c *gin.Context)    { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *MarketplaceHandler) GetOrder(c *gin.Context)      { c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}}) }
-func (h *MarketplaceHandler) CreateOrder(c *gin.Context)   { c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}}) }
-func (h *MarketplaceHandler) ModifyOrder(c *gin.Context)   { c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}}) }
-func (h *MarketplaceHandler) CancelOrder(c *gin.Context)   { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
-func (h *MarketplaceHandler) FillOrder(c *gin.Context)     { c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}}) }
-func (h *MarketplaceHandler) ListTrades(c *gin.Context)    { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *MarketplaceHandler) GetPriceDiscovery(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}}) }
-func (h *MarketplaceHandler) GetPriceHistory(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *MarketplaceHandler) GetFeeStructure(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}}) }
-func (h *MarketplaceHandler) GetAuditLogs(c *gin.Context)  { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
+func (h *MarketplaceHandler) ListTokens(c *gin.Context) {
+	response.NotImplemented(c, "MarketplaceHandler.ListTokens")
+}
+func (h *MarketplaceHandler) GetToken(c *gin.Context) {
+	response.NotImplemented(c, "MarketplaceHandler.GetToken")
+}
+func (h *MarketplaceHandler) MintToken(c *gin.Context) {
+	response.NotImplemented(c, "MarketplaceHandler.MintToken")
+}
+func (h *MarketplaceHandler) ListOrders(c *gin.Context) {
+	response.NotImplemented(c, "MarketplaceHandler.ListOrders")
+}
+func (h *MarketplaceHandler) GetOrder(c *gin.Context) {
+	response.NotImplemented(c, "MarketplaceHandler.GetOrder")
+}
+func (h *MarketplaceHandler) CreateOrder(c *gin.Context) {
+	response.NotImplemented(c, "MarketplaceHandler.CreateOrder")
+}
+func (h *MarketplaceHandler) ModifyOrder(c *gin.Context) {
+	response.NotImplemented(c, "MarketplaceHandler.ModifyOrder")
+}
+func (h *MarketplaceHandler) CancelOrder(c *gin.Context) {
+	response.NotImplemented(c, "MarketplaceHandler.CancelOrder")
+}
+func (h *MarketplaceHandler) FillOrder(c *gin.Context) {
+	response.NotImplemented(c, "MarketplaceHandler.FillOrder")
+}
+func (h *MarketplaceHandler) ListTrades(c *gin.Context) {
+	response.NotImplemented(c, "MarketplaceHandler.ListTrades")
+}
+func (h *MarketplaceHandler) GetPriceDiscovery(c *gin.Context) {
+	response.NotImplemented(c, "MarketplaceHandler.GetPriceDiscovery")
+}
+func (h *MarketplaceHandler) GetPriceHistory(c *gin.Context) {
+	response.NotImplemented(c, "MarketplaceHandler.GetPriceHistory")
+}
+func (h *MarketplaceHandler) GetFeeStructure(c *gin.Context) {
+	response.NotImplemented(c, "MarketplaceHandler.GetFeeStructure")
+}
+func (h *MarketplaceHandler) GetAuditLogs(c *gin.Context) {
+	response.NotImplemented(c, "MarketplaceHandler.GetAuditLogs")
+}
 
 // SaaSHandler manages SaaS functionality.
 type SaaSHandler struct {
@@ -965,23 +1040,55 @@ func NewSaaSHandler(svc saas.SaaSService) *SaaSHandler {
 	return &SaaSHandler{svc: svc}
 }
 
-func (h *SaaSHandler) CreateTenant(c *gin.Context)   { c.JSON(http.StatusOK, gin.H{"id": 1}) }
-func (h *SaaSHandler) ListTenants(c *gin.Context)    { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *SaaSHandler) GetTenant(c *gin.Context)      { c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}}) }
-func (h *SaaSHandler) UpdateTenant(c *gin.Context)   { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
-func (h *SaaSHandler) SuspendTenant(c *gin.Context)  { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
-func (h *SaaSHandler) ReactivateTenant(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
-func (h *SaaSHandler) GetDashboard(c *gin.Context)   { c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}}) }
-func (h *SaaSHandler) ListWidgets(c *gin.Context)    { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *SaaSHandler) CreateAPIKey(c *gin.Context)   { c.JSON(http.StatusOK, gin.H{"id": 1}) }
-func (h *SaaSHandler) ListAPIKeys(c *gin.Context)    { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *SaaSHandler) RevokeAPIKey(c *gin.Context)   { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
-func (h *SaaSHandler) GetUsageQuota(c *gin.Context)  { c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}}) }
-func (h *SaaSHandler) GenerateComplianceReport(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"id": 1}) }
-func (h *SaaSHandler) ListComplianceReports(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *SaaSHandler) PublishReport(c *gin.Context)  { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
-func (h *SaaSHandler) GetTenantAnalytics(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}}) }
-func (h *SaaSHandler) ValidateAPIKey(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}}) }
+func (h *SaaSHandler) CreateTenant(c *gin.Context) {
+	response.NotImplemented(c, "SaaSHandler.CreateTenant")
+}
+func (h *SaaSHandler) ListTenants(c *gin.Context) {
+	response.NotImplemented(c, "SaaSHandler.ListTenants")
+}
+func (h *SaaSHandler) GetTenant(c *gin.Context) { response.NotImplemented(c, "SaaSHandler.GetTenant") }
+func (h *SaaSHandler) UpdateTenant(c *gin.Context) {
+	response.NotImplemented(c, "SaaSHandler.UpdateTenant")
+}
+func (h *SaaSHandler) SuspendTenant(c *gin.Context) {
+	response.NotImplemented(c, "SaaSHandler.SuspendTenant")
+}
+func (h *SaaSHandler) ReactivateTenant(c *gin.Context) {
+	response.NotImplemented(c, "SaaSHandler.ReactivateTenant")
+}
+func (h *SaaSHandler) GetDashboard(c *gin.Context) {
+	response.NotImplemented(c, "SaaSHandler.GetDashboard")
+}
+func (h *SaaSHandler) ListWidgets(c *gin.Context) {
+	response.NotImplemented(c, "SaaSHandler.ListWidgets")
+}
+func (h *SaaSHandler) CreateAPIKey(c *gin.Context) {
+	response.NotImplemented(c, "SaaSHandler.CreateAPIKey")
+}
+func (h *SaaSHandler) ListAPIKeys(c *gin.Context) {
+	response.NotImplemented(c, "SaaSHandler.ListAPIKeys")
+}
+func (h *SaaSHandler) RevokeAPIKey(c *gin.Context) {
+	response.NotImplemented(c, "SaaSHandler.RevokeAPIKey")
+}
+func (h *SaaSHandler) GetUsageQuota(c *gin.Context) {
+	response.NotImplemented(c, "SaaSHandler.GetUsageQuota")
+}
+func (h *SaaSHandler) GenerateComplianceReport(c *gin.Context) {
+	response.NotImplemented(c, "SaaSHandler.GenerateComplianceReport")
+}
+func (h *SaaSHandler) ListComplianceReports(c *gin.Context) {
+	response.NotImplemented(c, "SaaSHandler.ListComplianceReports")
+}
+func (h *SaaSHandler) PublishReport(c *gin.Context) {
+	response.NotImplemented(c, "SaaSHandler.PublishReport")
+}
+func (h *SaaSHandler) GetTenantAnalytics(c *gin.Context) {
+	response.NotImplemented(c, "SaaSHandler.GetTenantAnalytics")
+}
+func (h *SaaSHandler) ValidateAPIKey(c *gin.Context) {
+	response.NotImplemented(c, "SaaSHandler.ValidateAPIKey")
+}
 
 // TreeProjectHandler manages tree planting projects.
 type TreeProjectHandler struct {
@@ -993,13 +1100,27 @@ func NewTreeProjectHandler(svc treeproject.Service) *TreeProjectHandler {
 	return &TreeProjectHandler{svc: svc}
 }
 
-func (h *TreeProjectHandler) ListProjects(c *gin.Context)              { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *TreeProjectHandler) GetProject(c *gin.Context)                { c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}}) }
-func (h *TreeProjectHandler) PlantTree(c *gin.Context)                 { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
-func (h *TreeProjectHandler) GetUserPlantings(c *gin.Context)          { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *TreeProjectHandler) GetUserImpactStats(c *gin.Context)        { c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}}) }
-func (h *TreeProjectHandler) RecordCreditTransaction(c *gin.Context)   { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
-func (h *TreeProjectHandler) GetUserCreditTransactions(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
+func (h *TreeProjectHandler) ListProjects(c *gin.Context) {
+	response.NotImplemented(c, "TreeProjectHandler.ListProjects")
+}
+func (h *TreeProjectHandler) GetProject(c *gin.Context) {
+	response.NotImplemented(c, "TreeProjectHandler.GetProject")
+}
+func (h *TreeProjectHandler) PlantTree(c *gin.Context) {
+	response.NotImplemented(c, "TreeProjectHandler.PlantTree")
+}
+func (h *TreeProjectHandler) GetUserPlantings(c *gin.Context) {
+	response.NotImplemented(c, "TreeProjectHandler.GetUserPlantings")
+}
+func (h *TreeProjectHandler) GetUserImpactStats(c *gin.Context) {
+	response.NotImplemented(c, "TreeProjectHandler.GetUserImpactStats")
+}
+func (h *TreeProjectHandler) RecordCreditTransaction(c *gin.Context) {
+	response.NotImplemented(c, "TreeProjectHandler.RecordCreditTransaction")
+}
+func (h *TreeProjectHandler) GetUserCreditTransactions(c *gin.Context) {
+	response.NotImplemented(c, "TreeProjectHandler.GetUserCreditTransactions")
+}
 
 // SupplierHandler manages suppliers.
 type SupplierHandler struct {
@@ -1011,27 +1132,69 @@ func NewSupplierHandler(svc supplier.Service) *SupplierHandler {
 	return &SupplierHandler{svc: svc}
 }
 
-func (h *SupplierHandler) ListSuppliers(c *gin.Context)             { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *SupplierHandler) GetSupplier(c *gin.Context)               { c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}}) }
-func (h *SupplierHandler) CreateSupplier(c *gin.Context)            { c.JSON(http.StatusOK, gin.H{"id": 1}) }
-func (h *SupplierHandler) UpdateSupplier(c *gin.Context)            { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
-func (h *SupplierHandler) DeleteSupplier(c *gin.Context)            { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
-func (h *SupplierHandler) GetSupplierDataQualityScore(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"score": 0}) }
-func (h *SupplierHandler) CreateTemplate(c *gin.Context)            { c.JSON(http.StatusOK, gin.H{"id": 1}) }
-func (h *SupplierHandler) ListTemplates(c *gin.Context)             { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *SupplierHandler) SetDefaultTemplate(c *gin.Context)        { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
-func (h *SupplierHandler) CreateDataRequest(c *gin.Context)         { c.JSON(http.StatusOK, gin.H{"id": 1}) }
-func (h *SupplierHandler) ListDataRequests(c *gin.Context)          { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *SupplierHandler) GetDataRequest(c *gin.Context)            { c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}}) }
-func (h *SupplierHandler) ExpireOldDataRequests(c *gin.Context)     { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
-func (h *SupplierHandler) SubmitData(c *gin.Context)                { c.JSON(http.StatusOK, gin.H{"id": 1}) }
-func (h *SupplierHandler) ListSubmissions(c *gin.Context)           { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *SupplierHandler) GetSubmission(c *gin.Context)             { c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}}) }
-func (h *SupplierHandler) ValidateSubmission(c *gin.Context)        { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
-func (h *SupplierHandler) RejectSubmission(c *gin.Context)          { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
-func (h *SupplierHandler) CreateValidationRule(c *gin.Context)      { c.JSON(http.StatusOK, gin.H{"id": 1}) }
-func (h *SupplierHandler) ListValidationRules(c *gin.Context)       { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *SupplierHandler) GetSubmissionStats(c *gin.Context)        { c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}}) }
+func (h *SupplierHandler) ListSuppliers(c *gin.Context) {
+	response.NotImplemented(c, "SupplierHandler.ListSuppliers")
+}
+func (h *SupplierHandler) GetSupplier(c *gin.Context) {
+	response.NotImplemented(c, "SupplierHandler.GetSupplier")
+}
+func (h *SupplierHandler) CreateSupplier(c *gin.Context) {
+	response.NotImplemented(c, "SupplierHandler.CreateSupplier")
+}
+func (h *SupplierHandler) UpdateSupplier(c *gin.Context) {
+	response.NotImplemented(c, "SupplierHandler.UpdateSupplier")
+}
+func (h *SupplierHandler) DeleteSupplier(c *gin.Context) {
+	response.NotImplemented(c, "SupplierHandler.DeleteSupplier")
+}
+func (h *SupplierHandler) GetSupplierDataQualityScore(c *gin.Context) {
+	response.NotImplemented(c, "SupplierHandler.GetSupplierDataQualityScore")
+}
+func (h *SupplierHandler) CreateTemplate(c *gin.Context) {
+	response.NotImplemented(c, "SupplierHandler.CreateTemplate")
+}
+func (h *SupplierHandler) ListTemplates(c *gin.Context) {
+	response.NotImplemented(c, "SupplierHandler.ListTemplates")
+}
+func (h *SupplierHandler) SetDefaultTemplate(c *gin.Context) {
+	response.NotImplemented(c, "SupplierHandler.SetDefaultTemplate")
+}
+func (h *SupplierHandler) CreateDataRequest(c *gin.Context) {
+	response.NotImplemented(c, "SupplierHandler.CreateDataRequest")
+}
+func (h *SupplierHandler) ListDataRequests(c *gin.Context) {
+	response.NotImplemented(c, "SupplierHandler.ListDataRequests")
+}
+func (h *SupplierHandler) GetDataRequest(c *gin.Context) {
+	response.NotImplemented(c, "SupplierHandler.GetDataRequest")
+}
+func (h *SupplierHandler) ExpireOldDataRequests(c *gin.Context) {
+	response.NotImplemented(c, "SupplierHandler.ExpireOldDataRequests")
+}
+func (h *SupplierHandler) SubmitData(c *gin.Context) {
+	response.NotImplemented(c, "SupplierHandler.SubmitData")
+}
+func (h *SupplierHandler) ListSubmissions(c *gin.Context) {
+	response.NotImplemented(c, "SupplierHandler.ListSubmissions")
+}
+func (h *SupplierHandler) GetSubmission(c *gin.Context) {
+	response.NotImplemented(c, "SupplierHandler.GetSubmission")
+}
+func (h *SupplierHandler) ValidateSubmission(c *gin.Context) {
+	response.NotImplemented(c, "SupplierHandler.ValidateSubmission")
+}
+func (h *SupplierHandler) RejectSubmission(c *gin.Context) {
+	response.NotImplemented(c, "SupplierHandler.RejectSubmission")
+}
+func (h *SupplierHandler) CreateValidationRule(c *gin.Context) {
+	response.NotImplemented(c, "SupplierHandler.CreateValidationRule")
+}
+func (h *SupplierHandler) ListValidationRules(c *gin.Context) {
+	response.NotImplemented(c, "SupplierHandler.ListValidationRules")
+}
+func (h *SupplierHandler) GetSubmissionStats(c *gin.Context) {
+	response.NotImplemented(c, "SupplierHandler.GetSubmissionStats")
+}
 
 // BOMHandler manages BOM parsing and composition.
 type BOMHandler struct {
@@ -1043,15 +1206,23 @@ func NewBOMHandler(svc bom.Service) *BOMHandler {
 	return &BOMHandler{svc: svc}
 }
 
-func (h *BOMHandler) ParseCSV(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *BOMHandler) ParseJSON(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *BOMHandler) ValidateAndSaveBOM(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"id": 1}) }
-func (h *BOMHandler) ValidateBOMItems(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
-func (h *BOMHandler) ListBOMs(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *BOMHandler) GetBOM(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}}) }
-func (h *BOMHandler) DeleteBOM(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
-func (h *BOMHandler) ComputeComposition(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}}) }
-func (h *BOMHandler) ListCompositions(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
+func (h *BOMHandler) ParseCSV(c *gin.Context)  { response.NotImplemented(c, "BOMHandler.ParseCSV") }
+func (h *BOMHandler) ParseJSON(c *gin.Context) { response.NotImplemented(c, "BOMHandler.ParseJSON") }
+func (h *BOMHandler) ValidateAndSaveBOM(c *gin.Context) {
+	response.NotImplemented(c, "BOMHandler.ValidateAndSaveBOM")
+}
+func (h *BOMHandler) ValidateBOMItems(c *gin.Context) {
+	response.NotImplemented(c, "BOMHandler.ValidateBOMItems")
+}
+func (h *BOMHandler) ListBOMs(c *gin.Context)  { response.NotImplemented(c, "BOMHandler.ListBOMs") }
+func (h *BOMHandler) GetBOM(c *gin.Context)    { response.NotImplemented(c, "BOMHandler.GetBOM") }
+func (h *BOMHandler) DeleteBOM(c *gin.Context) { response.NotImplemented(c, "BOMHandler.DeleteBOM") }
+func (h *BOMHandler) ComputeComposition(c *gin.Context) {
+	response.NotImplemented(c, "BOMHandler.ComputeComposition")
+}
+func (h *BOMHandler) ListCompositions(c *gin.Context) {
+	response.NotImplemented(c, "BOMHandler.ListCompositions")
+}
 
 // ERPHandler manages ERP integrations.
 type ERPHandler struct {
@@ -1063,17 +1234,41 @@ func NewERPHandler(svc erp.Service) *ERPHandler {
 	return &ERPHandler{svc: svc}
 }
 
-func (h *ERPHandler) CreateConfig(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"id": 1}) }
-func (h *ERPHandler) ListConfigs(c *gin.Context)  { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *ERPHandler) GetConfig(c *gin.Context)    { c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}}) }
-func (h *ERPHandler) UpdateConfig(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
-func (h *ERPHandler) DeleteConfig(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
-func (h *ERPHandler) TestConnection(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
-func (h *ERPHandler) SyncSuppliers(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
-func (h *ERPHandler) SyncBOMs(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
-func (h *ERPHandler) SyncCertifications(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) }
-func (h *ERPHandler) ListSyncResults(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *ERPHandler) GetSyncResult(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"data": map[string]interface{}{}}) }
-func (h *ERPHandler) GetSyncHistory(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *ERPHandler) FetchSuppliersFromERP(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
-func (h *ERPHandler) FetchBOMsFromERP(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"data": []interface{}{}}) }
+func (h *ERPHandler) CreateConfig(c *gin.Context) {
+	response.NotImplemented(c, "ERPHandler.CreateConfig")
+}
+func (h *ERPHandler) ListConfigs(c *gin.Context) {
+	response.NotImplemented(c, "ERPHandler.ListConfigs")
+}
+func (h *ERPHandler) GetConfig(c *gin.Context) { response.NotImplemented(c, "ERPHandler.GetConfig") }
+func (h *ERPHandler) UpdateConfig(c *gin.Context) {
+	response.NotImplemented(c, "ERPHandler.UpdateConfig")
+}
+func (h *ERPHandler) DeleteConfig(c *gin.Context) {
+	response.NotImplemented(c, "ERPHandler.DeleteConfig")
+}
+func (h *ERPHandler) TestConnection(c *gin.Context) {
+	response.NotImplemented(c, "ERPHandler.TestConnection")
+}
+func (h *ERPHandler) SyncSuppliers(c *gin.Context) {
+	response.NotImplemented(c, "ERPHandler.SyncSuppliers")
+}
+func (h *ERPHandler) SyncBOMs(c *gin.Context) { response.NotImplemented(c, "ERPHandler.SyncBOMs") }
+func (h *ERPHandler) SyncCertifications(c *gin.Context) {
+	response.NotImplemented(c, "ERPHandler.SyncCertifications")
+}
+func (h *ERPHandler) ListSyncResults(c *gin.Context) {
+	response.NotImplemented(c, "ERPHandler.ListSyncResults")
+}
+func (h *ERPHandler) GetSyncResult(c *gin.Context) {
+	response.NotImplemented(c, "ERPHandler.GetSyncResult")
+}
+func (h *ERPHandler) GetSyncHistory(c *gin.Context) {
+	response.NotImplemented(c, "ERPHandler.GetSyncHistory")
+}
+func (h *ERPHandler) FetchSuppliersFromERP(c *gin.Context) {
+	response.NotImplemented(c, "ERPHandler.FetchSuppliersFromERP")
+}
+func (h *ERPHandler) FetchBOMsFromERP(c *gin.Context) {
+	response.NotImplemented(c, "ERPHandler.FetchBOMsFromERP")
+}

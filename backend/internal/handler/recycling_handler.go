@@ -305,15 +305,15 @@ func (h *RecyclingHandler) PreviewOrder(c *gin.Context) {
 		h.recyclingService.PreviewOrder(req.MaterialType, req.InputKg)
 
 	response.Success(c, gin.H{
-		"estimated_points":           estimatedPoints,
-		"estimated_carbon_kg":        estimatedCarbonKg,
-		"factor_value":               factorValue,
-		"factor_unit":                factorUnit,
-		"factor_version":             factorVersion,
-		"formula_text":               formulaText,
-		"review_rule":                reviewRule,
-		"possible_reject_reasons":    possibleRejectReasons,
-		"estimated_weight_kg":        req.InputKg,
-		"material_type":              req.MaterialType,
+		"estimated_points":        estimatedPoints,
+		"estimated_carbon_kg":     estimatedCarbonKg,
+		"factor_value":            factorValue,
+		"factor_unit":             factorUnit,
+		"factor_version":          factorVersion,
+		"formula_text":            formulaText,
+		"review_rule":             reviewRule,
+		"possible_reject_reasons": possibleRejectReasons,
+		"estimated_weight_kg":     req.InputKg,
+		"material_type":           req.MaterialType,
 	})
 }

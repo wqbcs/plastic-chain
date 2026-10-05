@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/plastic-chain/backend/internal/dto"
 	"github.com/plastic-chain/backend/internal/handler"
 	"github.com/plastic-chain/backend/internal/model"
-	"github.com/plastic-chain/backend/internal/dto"
 	"github.com/plastic-chain/backend/internal/service"
 	"github.com/stretchr/testify/require"
 )

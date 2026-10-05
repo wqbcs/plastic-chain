@@ -13,9 +13,9 @@ import (
 )
 
 type mockOrgCertService struct {
-	VerifyOrgCertFn       func(orgID uint64) (*service.OrgCertVerifyResp, error)
-	VerifyOrgChainFn      func() (*service.ProducerChainVerifyResult, error)
-	ProducerCheckpointFn  func() (*service.ProducerCheckpointResult, error)
+	VerifyOrgCertFn      func(orgID uint64) (*service.OrgCertVerifyResp, error)
+	VerifyOrgChainFn     func() (*service.ProducerChainVerifyResult, error)
+	ProducerCheckpointFn func() (*service.ProducerCheckpointResult, error)
 }
 
 func (m *mockOrgCertService) UpdateCert(orgID, operatorID uint64, fields service.OrgCertUpdateFields) error {

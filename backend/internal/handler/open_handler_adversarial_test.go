@@ -408,15 +408,15 @@ func TestOpenCarbonAliasFieldParity(t *testing.T) {
 	r, _ := setupOpen(t)
 
 	type view struct {
-		TotalCarbonReductionKg float64  `json:"total_carbon_reduction_kg"`
-		TotalRecycledKg        float64  `json:"total_recycled_kg"`
-		CyclesCompleted        int      `json:"cycles_completed"`
-		CertNo                 string   `json:"cert_no"`
-		Level                  string   `json:"level"`
-		BadgeLevel             string   `json:"badge_level"`
-		LevelProgress          int      `json:"level_progress"`
-		LastActivityAt         *string  `json:"last_activity_at"`
-		Points                 int      `json:"points"`
+		TotalCarbonReductionKg float64 `json:"total_carbon_reduction_kg"`
+		TotalRecycledKg        float64 `json:"total_recycled_kg"`
+		CyclesCompleted        int     `json:"cycles_completed"`
+		CertNo                 string  `json:"cert_no"`
+		Level                  string  `json:"level"`
+		BadgeLevel             string  `json:"badge_level"`
+		LevelProgress          int     `json:"level_progress"`
+		LastActivityAt         *string `json:"last_activity_at"`
+		Points                 int     `json:"points"`
 	}
 
 	var openView, legacyView view

@@ -51,12 +51,13 @@ func BenchmarkVerifyInclusion(b *testing.B) {
 	if err != nil {
 		b.Fatalf("InclusionProof: %v", err)
 	}
+	// 层按"距根的距离"编号，故根在 LevelHashes[0]。
 	root := ""
 	if len(tree.LevelHashes) > 0 {
-		root = tree.LevelHashes[len(tree.LevelHashes)-1][0]
+		root = tree.LevelHashes[0][0]
 	}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_, _ = VerifyInclusion(leafHashes[7], root, proof, 16)
+		_, _ = VerifyInclusion(leafHashes[7], root, proof, 7, 16)
 	}
 }

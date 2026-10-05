@@ -17,23 +17,23 @@ import (
 // ---- minimal mock: only handler-called interface methods ----
 
 type mockTeamService struct {
-	leaderboard   []service.TeamLeaderboardEntry
+	leaderboard    []service.TeamLeaderboardEntry
 	leaderboardErr error
-	myTeam        *service.MyTeamResponse
-	myTeamErr     error
-	members       *service.TeamMemberList
-	membersErr    error
-	joinTeam      *model.Team
-	joinTeamErr   error
-	createTeam    *model.Team
-	createTeamErr error
-	updateTeamErr error
-	getTeam       *model.Team
-	getTeamErr    error
-	deactivateErr error
-	listTeams     []service.TeamAdminRow
+	myTeam         *service.MyTeamResponse
+	myTeamErr      error
+	members        *service.TeamMemberList
+	membersErr     error
+	joinTeam       *model.Team
+	joinTeamErr    error
+	createTeam     *model.Team
+	createTeamErr  error
+	updateTeamErr  error
+	getTeam        *model.Team
+	getTeamErr     error
+	deactivateErr  error
+	listTeams      []service.TeamAdminRow
 	listTeamsTotal int64
-	listTeamsErr  error
+	listTeamsErr   error
 }
 
 func (m *mockTeamService) GetTeamLeaderboard(_, _ string, _ int, _ bool) ([]service.TeamLeaderboardEntry, error) {
@@ -63,13 +63,13 @@ func (m *mockTeamService) ListAdminTeams(_ dto.ListQuery) ([]service.TeamAdminRo
 func (m *mockTeamService) GetTeam(_ uint64) (*model.Team, error) {
 	return m.getTeam, m.getTeamErr
 }
-func (m *mockTeamService) SetCaptain(_, _ uint64) error            { return nil }
-func (m *mockTeamService) RemoveMember(_, _ uint64) error          { return nil }
-func (m *mockTeamService) TierOf(_, _ int) string                  { return "S" }
+func (m *mockTeamService) SetCaptain(_, _ uint64) error   { return nil }
+func (m *mockTeamService) RemoveMember(_, _ uint64) error { return nil }
+func (m *mockTeamService) TierOf(_, _ int) string         { return "S" }
 func (m *mockTeamService) GetLeagueLeaderboard(_ *uint64, _, _ string, _ int, _ bool) (*service.LeagueResult, error) {
 	return nil, nil
 }
-func (m *mockTeamService) InvalidateLeaderboards()                 {}
+func (m *mockTeamService) InvalidateLeaderboards() {}
 
 func newTeamHandler(m *mockTeamService) *TeamHandler {
 	return &TeamHandler{teamService: m}

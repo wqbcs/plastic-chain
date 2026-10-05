@@ -704,17 +704,33 @@ func (s *certService) Checkpoint() (*ChainCheckpoint, error) {
 
 // MerkleRoot returns the SHA-256 Merkle root of the certificate chain (S11-③).
 //
-// The tree is built from leaf hashes H_leaf = sha256(seal || cert_no) for each
-// certificate in chain_seq order. The root is what gets published for external
-// anchoring. Verification of a specific certificate's inclusion requires the
-// leaf hash, the proof path, and the root — no need to download the full chain.
+// The tree follows RFC 6962 (§2.1): each leaf is
+//
+//	H_leaf = sha256(0x00 || u64be(len(seal)) || seal || u64be(len(cert_no)) || cert_no)
+//
+// and each internal node is
+//
+//	H_node = sha256(0x01 || u64be(len(L)) || L || u64be(len(R)) || R)
+//
+// with the tree split at the largest power of two strictly less than n (the
+// last leaf is NOT duplicated). Leaves are ordered by chain_seq. The root is
+// what gets published for external anchoring. Verification of a specific
+// certificate's inclusion requires the leaf hash, its index, the tree size,
+// the proof path and the root — no need to download the full chain.
+//
+// 失败即关闭（fail-closed）：仓库返回的 seal 与 cert_no 数量不一致属于数据
+// 不一致，此时**不返回根**，而是返回错误。静默地丢弃多出来的那一段会让公示
+// 出去的根与实际链不一致，而这个根正是外部审计的唯一凭据。
 func (s *certService) MerkleRoot() (*MerkleRootResult, error) {
 	seals, nos, err := s.certRepo.ChainSealsAndNos()
 	if err != nil {
 		return nil, err
 	}
 
-	leafHashes := certseal.BuildLeafHashes(seals, nos)
+	leafHashes, err := certseal.BuildLeafHashes(seals, nos)
+	if err != nil {
+		return nil, fmt.Errorf("构建 Merkle 叶子失败（数据不一致，拒绝产出可公示的根）: %w", err)
+	}
 	tree := certseal.Build(leafHashes)
 
 	result := &MerkleRootResult{

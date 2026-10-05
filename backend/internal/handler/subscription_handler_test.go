@@ -211,7 +211,7 @@ func (f *fakeBillingService) GenerateSnapshot(customerID uint64) (*model.Billing
 		return f.genF(customerID)
 	}
 	snap := &model.BillingSnapshot{
-		CustomerID:   customerID,
+		CustomerID:     customerID,
 		SubscriptionID: 1,
 	}
 	f.snapshots[customerID] = append(f.snapshots[customerID], *snap)
@@ -305,7 +305,7 @@ func setupSubscriptionApp(t *testing.T) (*gin.Engine, *handler.SubscriptionHandl
 	gin.SetMode(gin.TestMode)
 
 	planSvc := &fakePlanService{
-		plans: make(map[uint64]*model.Plan),
+		plans:  make(map[uint64]*model.Plan),
 		byCode: make(map[string]*model.Plan),
 	}
 	// Seed a plan
@@ -370,7 +370,7 @@ func setupSubscriptionAppNoAuth(t *testing.T) (*gin.Engine, *handler.Subscriptio
 	gin.SetMode(gin.TestMode)
 
 	planSvc := &fakePlanService{
-		plans: make(map[uint64]*model.Plan),
+		plans:  make(map[uint64]*model.Plan),
 		byCode: make(map[string]*model.Plan),
 	}
 	planSvc.plans[1] = &model.Plan{ID: 1, Name: "Basic", Code: "basic", Status: model.PlanStatusActive}
@@ -436,7 +436,7 @@ func TestListPlans_Success(t *testing.T) {
 func TestListPlans_ServiceError(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	planSvc := &fakePlanService{
-		plans: make(map[uint64]*model.Plan),
+		plans:  make(map[uint64]*model.Plan),
 		byCode: make(map[string]*model.Plan),
 	}
 	subSvc := &fakeSubscriptionService{
@@ -526,7 +526,7 @@ func TestUpdatePlan_InvalidJSON(t *testing.T) {
 func TestUpdatePlan_NotFound(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	planSvc := &fakePlanService{
-		plans: make(map[uint64]*model.Plan),
+		plans:  make(map[uint64]*model.Plan),
 		byCode: make(map[string]*model.Plan),
 	}
 	subSvc := &fakeSubscriptionService{subscriptions: make(map[uint64]*model.Subscription)}
@@ -641,7 +641,7 @@ func TestCancelSubscription_ServiceError(t *testing.T) {
 	planSvc := &fakePlanService{plans: make(map[uint64]*model.Plan), byCode: make(map[string]*model.Plan)}
 	subSvc := &fakeSubscriptionService{
 		subscriptions: make(map[uint64]*model.Subscription),
-		cancelF: func(uint64) error { return errors.New("subscription already cancelled") },
+		cancelF:       func(uint64) error { return errors.New("subscription already cancelled") },
 	}
 	h := handler.NewSubscriptionHandler(planSvc, subSvc, &fakeBillingService{}, &fakePartnershipService{})
 	r := gin.New()
@@ -1188,7 +1188,7 @@ func TestGetSubscription_EnrichedWithPlan(t *testing.T) {
 func TestGetSubscription_FallbackPlanFetch(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	planSvc := &fakePlanService{
-		plans: make(map[uint64]*model.Plan),
+		plans:  make(map[uint64]*model.Plan),
 		byCode: make(map[string]*model.Plan),
 	}
 	subSvc := &fakeSubscriptionService{
@@ -1370,7 +1370,7 @@ func TestListPlans_Empty(t *testing.T) {
 func TestCreatePlan_ServiceError(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	planSvc := &fakePlanService{
-		plans: make(map[uint64]*model.Plan),
+		plans:  make(map[uint64]*model.Plan),
 		byCode: make(map[string]*model.Plan),
 		createF: func(service.CreatePlanReq) (*model.Plan, error) {
 			return nil, errors.New("plan code already exists")

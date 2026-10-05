@@ -85,7 +85,9 @@ func setupOpen(t *testing.T) (*gin.Engine, *gorm.DB) {
 	require.NoError(t, db.Create(&model.TeamMember{TeamID: team.ID, UserID: 2, Role: "captain"}).Error)
 	require.NoError(t, db.Create(&model.TeamMember{TeamID: team.ID, UserID: 3, Role: "member"}).Error)
 
-	if err := jwt.Init("test-secret-key-for-jwt-signing-at-least-32-chars!!"); err != nil { t.Fatalf("jwt.Init failed: %v", err) }
+	if err := jwt.Init("test-secret-key-for-jwt-signing-at-least-32-chars!!"); err != nil {
+		t.Fatalf("jwt.Init failed: %v", err)
+	}
 	return app.BuildApp(db), db
 }
 

@@ -88,3 +88,8 @@ backend/*.out
 # mutation_harness.py 注入变异体前会先把原文件备份到这里，
 # 跑完即还原，目录内容无保留价值。
 ai-inference/tests/.mutation_backups/
+
+# --- Go 变异测试台（scripts/mutation_go.py）的临时备份 ---
+# 注入变异体前把原文件另存为 <file>.mutation_backup，跑完即还原。
+# 若中途异常中断，该文件是唯一恢复凭据 —— 但它是可再生产物，不入版本库。
+**/*.mutation_backup

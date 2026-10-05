@@ -138,10 +138,10 @@ func TestDispatchHandler_CarbonSummary(t *testing.T) {
 
 type mockDispatchServiceWithError struct {
 	mockDispatchService
-	boardErr        error
-	listTasksErr    error
-	reassignErr     error
-	sumCarbonErr    error
+	boardErr     error
+	listTasksErr error
+	reassignErr  error
+	sumCarbonErr error
 }
 
 func (m *mockDispatchServiceWithError) Board(date string) ([]service.PointLoad, error) {

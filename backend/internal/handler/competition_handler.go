@@ -13,14 +13,14 @@ import (
 
 // CompetitionHandler serves competition submission artifacts.
 type CompetitionHandler struct {
-	svc             *service.EvidenceService
-	coverageSvc     *service.CoverageService
-	applicationSvc  *service.ApplicationService
-	talentSvc       *service.TalentService
-	ipSvc           *service.IPService
-	evSvc           *service.ExternalEvidenceService
-	pitchSvc        *service.PitchService
-	reconSvc        *service.ReconciliationService
+	svc            *service.EvidenceService
+	coverageSvc    *service.CoverageService
+	applicationSvc *service.ApplicationService
+	talentSvc      *service.TalentService
+	ipSvc          *service.IPService
+	evSvc          *service.ExternalEvidenceService
+	pitchSvc       *service.PitchService
+	reconSvc       *service.ReconciliationService
 }
 
 // NewCompetitionHandler builds a CompetitionHandler.

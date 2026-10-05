@@ -18,7 +18,7 @@ import (
 // accepts the CO-3 producer-certification fields and delegates them to
 // OrganizationCertService.
 type OrganizationHandler struct {
-	orgRepo   *repository.OrganizationRepository
+	orgRepo    *repository.OrganizationRepository
 	orgCertSvc service.OrganizationCertService
 }
 
@@ -92,13 +92,13 @@ func (h *OrganizationHandler) Update(c *gin.Context) {
 		Type   string `json:"type"`
 		Status string `json:"status"`
 		// CO-3 producer-certification fields (delegated to OrganizationCertService).
-		Certified      *bool     `json:"certified"`
-		CertType       string    `json:"cert_type"`
-		CertNo         string    `json:"cert_no"`
+		Certified      *bool      `json:"certified"`
+		CertType       string     `json:"cert_type"`
+		CertNo         string     `json:"cert_no"`
 		CertIssuedAt   *time.Time `json:"cert_issued_at"`
 		CertExpiresAt  *time.Time `json:"cert_expires_at"`
-		CertLogoURL    string    `json:"cert_logo_url"`
-		FactoryTourURL string    `json:"factory_tour_url"`
+		CertLogoURL    string     `json:"cert_logo_url"`
+		FactoryTourURL string     `json:"factory_tour_url"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "invalid body")

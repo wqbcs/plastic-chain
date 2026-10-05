@@ -11,9 +11,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 
+	"github.com/plastic-chain/backend/internal/dto"
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/service"
-	"github.com/plastic-chain/backend/internal/dto"
 	"strings"
 )
 

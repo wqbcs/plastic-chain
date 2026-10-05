@@ -252,7 +252,7 @@ func TestCompetitionDateSwap(t *testing.T) {
 
 func TestCompetitionEvidenceLedger_ServiceError(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	
+
 	// Create a real service stack but simulate error through invalid data
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
@@ -268,7 +268,7 @@ func TestCompetitionEvidenceLedger_ServiceError(t *testing.T) {
 		&model.AuditLog{},
 		&model.ExternalEvidence{},
 	)
-	
+
 	// Create handlers with real services
 	recyclingRepo := repository.NewRecyclingOrderRepository(db)
 	certRepo := repository.NewCertRecordRepository(db)
@@ -280,7 +280,7 @@ func TestCompetitionEvidenceLedger_ServiceError(t *testing.T) {
 	memberRepo := repository.NewProjectMemberRepository(db)
 	auditRepo := repository.NewAuditLogRepository(db)
 	evRepo := repository.NewExternalEvidenceRepository(db)
-	
+
 	coverageSvc := service.NewCoverageService(recoveryRepo)
 	appSvc := service.NewApplicationService(recyclingRepo, userRepo, pointsRepo, certRepo, recoveryRepo, coverageSvc)
 	talentSvc := service.NewTalentService(memberRepo, auditRepo, recyclingRepo, userRepo)
@@ -288,7 +288,7 @@ func TestCompetitionEvidenceLedger_ServiceError(t *testing.T) {
 	evSvc := service.NewExternalEvidenceService(evRepo, coverageSvc, recyclingRepo)
 	pitchSvc := service.NewPitchService(appSvc)
 	reconSvc := service.NewReconciliationService(coverageSvc, recyclingRepo, recoveryRepo)
-	
+
 	h := handler.NewCompetitionHandler(
 		service.NewEvidenceService(recyclingRepo, certRepo, pointsRepo, recoveryRepo, userRepo, carbonRepo),
 		coverageSvc,
@@ -299,14 +299,14 @@ func TestCompetitionEvidenceLedger_ServiceError(t *testing.T) {
 		pitchSvc,
 		reconSvc,
 	)
-	
+
 	app := gin.New()
 	app.GET("/api/v1/admin/competition/evidence-ledger", h.EvidenceLedger)
-	
+
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest("GET", "/api/v1/admin/competition/evidence-ledger", nil)
 	app.ServeHTTP(w, req)
-	
+
 	// Should return 200 with empty ledger or 500 if service fails
 	if w.Code != http.StatusOK && w.Code != http.StatusInternalServerError {
 		t.Errorf("unexpected status: %d", w.Code)

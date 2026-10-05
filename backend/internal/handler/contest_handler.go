@@ -75,15 +75,15 @@ func (h *ContestHandler) Update(c *gin.Context) {
 		return
 	}
 	var req struct {
-		Name           string `json:"name"`
-		Scene          string `json:"scene"`
-		Metric         string `json:"metric"`
-		SeasonStart    string `json:"season_start"`
-		SeasonEnd      string `json:"season_end"`
-		RewardPoints   int    `json:"reward_points"`
-		RewardType     string `json:"reward_type"`
-		CertificateRef string `json:"certificate_ref"`
-		Status         string `json:"status"`
+		Name           string   `json:"name"`
+		Scene          string   `json:"scene"`
+		Metric         string   `json:"metric"`
+		SeasonStart    string   `json:"season_start"`
+		SeasonEnd      string   `json:"season_end"`
+		RewardPoints   int      `json:"reward_points"`
+		RewardType     string   `json:"reward_type"`
+		CertificateRef string   `json:"certificate_ref"`
+		Status         string   `json:"status"`
 		OrgIDs         []uint64 `json:"organization_ids"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {

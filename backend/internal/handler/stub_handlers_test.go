@@ -603,6 +603,7 @@ func TestMarketplaceHandler_GetAuditLogs(t *testing.T) {
 	h.GetAuditLogs(c)
 	assert.Equal(t, http.StatusOK, w.Code)
 }
+
 // ---- SaaSHandler tests ----
 
 func TestSaaSHandler_CreateTenant(t *testing.T) {

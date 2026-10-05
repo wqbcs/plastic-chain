@@ -20,11 +20,13 @@ import (
 func TestCarbonMethodologyEndpoint(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	os.Setenv("JWT_SECRET", "test-secret-key-for-jwt-signing-at-least-32-chars!!")
-	if err := jwt.Init(os.Getenv("JWT_SECRET")); err != nil { t.Fatalf("jwt.Init failed: %v", err) }
-	
+	if err := jwt.Init(os.Getenv("JWT_SECRET")); err != nil {
+		t.Fatalf("jwt.Init failed: %v", err)
+	}
+
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
-	
+
 	err = db.AutoMigrate(
 		&model.User{},
 		&model.CarbonAccount{},
@@ -37,7 +39,7 @@ func TestCarbonMethodologyEndpoint(t *testing.T) {
 		&model.Challenge{},
 	)
 	require.NoError(t, err)
-	
+
 	// Seed a coefficient with CO-5 fields
 	err = db.Create(&model.CarbonCoefficient{
 		MaterialType:           "PET",
@@ -51,40 +53,40 @@ func TestCarbonMethodologyEndpoint(t *testing.T) {
 		IsActive:               true,
 	}).Error
 	require.NoError(t, err)
-	
+
 	// Seed API key for carbon endpoint
 	err = db.Create(&model.SysConfig{
 		ConfigKey:   "carbon.wellbeing.api_key",
 		ConfigValue: "test-open-key",
 	}).Error
 	require.NoError(t, err)
-	
+
 	r := app.BuildApp(db)
-	
+
 	// Test /api/v1/carbon/methodology with API key
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/carbon/methodology", nil)
 	req.Header.Set("X-Api-Key", "test-open-key")
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
-	
+
 	require.Equal(t, http.StatusOK, w.Code)
-	
+
 	var resp map[string]interface{}
 	err = json.Unmarshal(w.Body.Bytes(), &resp)
 	require.NoError(t, err)
-	
+
 	// response.Success wraps in {code:0, message:"success", data:{...}}
 	data, ok := resp["data"].(map[string]interface{})
 	require.True(t, ok, "response should have data field")
-	
+
 	// Check methodology wrapper
 	require.Equal(t, "简化排放因子法", data["methodology"])
 	require.Contains(t, data["disclaimer"], "LCA")
-	
+
 	coeffs, ok := data["coefficients"].([]interface{})
 	require.True(t, ok)
 	require.Len(t, coeffs, 1)
-	
+
 	first := coeffs[0].(map[string]interface{})
 	require.Equal(t, "PET", first["material_type"])
 	require.Equal(t, "IPCC 2021", first["source_name"])
@@ -98,11 +100,11 @@ func TestCarbonMethodologyEndpoint_NoKey(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	db, r := setupMinimalDB(t)
 	_ = db
-	
+
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/carbon/methodology", nil)
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
-	
+
 	require.Equal(t, http.StatusUnauthorized, w.Code)
 }
 
@@ -111,7 +113,7 @@ func setupMinimalDB(t *testing.T) (*gorm.DB, *gin.Engine) {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
-	
+
 	err = db.AutoMigrate(
 		&model.User{},
 		&model.CarbonAccount{},
@@ -124,7 +126,7 @@ func setupMinimalDB(t *testing.T) (*gorm.DB, *gin.Engine) {
 		&model.Challenge{},
 	)
 	require.NoError(t, err)
-	
+
 	r := app.BuildApp(db)
 	return db, r
 }

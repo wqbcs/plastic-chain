@@ -15,20 +15,20 @@ import (
 )
 
 type mockRecyclingService struct {
-	recognizeFunc       func(userID uint64, imageBase64 string) (string, float64, error)
-	submitOrderFunc     func(userID uint64, req model.RecyclingOrderCreateRequest) (*model.RecyclingOrder, error)
-	getDispatchFunc     func(orderID uint64) (*model.DispatchTask, []service.CandidatePoint, error)
-	listOrdersFunc      func(userID uint64, page, pageSize int) ([]*model.RecyclingOrder, int64, error)
+	recognizeFunc        func(userID uint64, imageBase64 string) (string, float64, error)
+	submitOrderFunc      func(userID uint64, req model.RecyclingOrderCreateRequest) (*model.RecyclingOrder, error)
+	getDispatchFunc      func(orderID uint64) (*model.DispatchTask, []service.CandidatePoint, error)
+	listOrdersFunc       func(userID uint64, page, pageSize int) ([]*model.RecyclingOrder, int64, error)
 	getCarbonAccountFunc func(userID uint64) (*model.CarbonAccount, error)
-	submitReturnFunc    func(userID uint64, orderID uint64) error
-	verifyOrderFunc     func(code string, verifierID uint64) (*service.VerifyResult, error)
-	rejectOrderFunc     func(code, reason string) error
-	incrementStockFunc  func(pointID uint64, weightKg float64) error
-	reportIssueFunc     func(pointID, adminID uint64, desc string) error
-	countPendingFunc    func() (int64, error)
-	listByStatusFunc    func(status string, page, pageSize int) ([]model.RecyclingOrder, int64, error)
-	previewOrderFunc    func(materialType string, inputKg float64) (float64, float64, float64, string, string, string, string, []string)
-	getOrderByCodeFunc  func(code string) (*model.RecyclingOrder, error)
+	submitReturnFunc     func(userID uint64, orderID uint64) error
+	verifyOrderFunc      func(code string, verifierID uint64) (*service.VerifyResult, error)
+	rejectOrderFunc      func(code, reason string) error
+	incrementStockFunc   func(pointID uint64, weightKg float64) error
+	reportIssueFunc      func(pointID, adminID uint64, desc string) error
+	countPendingFunc     func() (int64, error)
+	listByStatusFunc     func(status string, page, pageSize int) ([]model.RecyclingOrder, int64, error)
+	previewOrderFunc     func(materialType string, inputKg float64) (float64, float64, float64, string, string, string, string, []string)
+	getOrderByCodeFunc   func(code string) (*model.RecyclingOrder, error)
 }
 
 func (m *mockRecyclingService) Recognize(userID uint64, imageBase64 string) (string, float64, error) {

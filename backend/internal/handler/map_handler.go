@@ -40,8 +40,8 @@ func (h *MapHandler) GetNearby(c *gin.Context) {
 		return
 	}
 	response.Success(c, gin.H{
-		"origin":  gin.H{"lat": lat, "lng": lng},
-		"points":  points,
-		"count":   len(points),
+		"origin": gin.H{"lat": lat, "lng": lng},
+		"points": points,
+		"count":  len(points),
 	})
 }

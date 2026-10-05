@@ -97,3 +97,32 @@ func PaginatedResponse(c *gin.Context, items interface{}, total int, page, pageS
 func Paginated(c *gin.Context, items interface{}, total int64, page, pageSize int) {
 	PaginatedResponse(c, items, int(total), page, pageSize)
 }
+
+// CodeNotImplemented 是「路由已挂载、实现尚缺」的机器可读码。
+// 与 ai-inference 侧 501 + 5100 的约定保持一致，便于跨端统一处理。
+const CodeNotImplemented = 5100
+
+// NotImplemented 返回 501 Not Implemented。
+//
+// 用于「路由已挂载但实现尚未完成」的端点。此前这类端点返回 200 + 空列表或
+// 编造值（{"status":"ok"} / {"id":1} / {"token":"test-token"} / {"progress":0.5} …），
+// 这是**对外撒谎**：调用方无从区分「还没实现」与「查过了确实没有数据」，
+// 前端只会渲染出一个空壳页面，而路由层完全无法识别哪些端点是假的。
+//
+// 501 让「未实现」成为一个可判定、可观测、可盘点的状态：
+//
+//   - 前端可据此显示「功能建设中」，而不是把空列表当成「暂无数据」；
+//   - 监控可按 code=5100 统计未实现端点的真实访问量，据以排实现优先级；
+//   - 门禁可静态枚举全部 NotImplemented 调用做存量盘点（见 internal/qagate）。
+//
+// endpoint 必须是稳定的端点标识（如 "BatchPassportHandler.ListByOrg"），
+// qagate 门禁会校验它与所在函数一致 —— 否则盘点清单会与代码脱节，
+// 沦为又一处「声称与实现分离」。
+func NotImplemented(c *gin.Context, endpoint string) {
+	c.JSON(http.StatusNotImplemented, map[string]interface{}{
+		"code":     CodeNotImplemented,
+		"message":  "endpoint not implemented",
+		"data":     nil,
+		"endpoint": endpoint,
+	})
+}

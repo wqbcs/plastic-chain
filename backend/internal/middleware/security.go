@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -69,12 +70,52 @@ func cspPolicy() string {
 	}, "; ")
 }
 
+// maxCSPLogLen caps how much of a violation report is ever written to the log.
+// The endpoint is unauthenticated, so the body is fully attacker-controlled.
+const maxCSPLogLen = 512
+
+// sanitizeForLog makes attacker-controlled bytes safe to write to a single log
+// line. Without this, a report body containing "\n" can forge additional log
+// lines (log injection / log forging), which corrupts every downstream log
+// consumer — from grep to a SIEM correlation rule.
+func sanitizeForLog(s string) string {
+	// 控制字符（含 \r \n \t）与 DEL 一律替换为可见占位符
+	cleaned := make([]rune, 0, len(s))
+	for _, r := range s {
+		switch {
+		case r == '\n':
+			cleaned = append(cleaned, []rune("\\n")...)
+		case r == '\r':
+			cleaned = append(cleaned, []rune("\\r")...)
+		case r == '\t':
+			cleaned = append(cleaned, []rune("\\t")...)
+		case r < 0x20 || r == 0x7f:
+			cleaned = append(cleaned, '?')
+		default:
+			cleaned = append(cleaned, r)
+		}
+	}
+	out := string(cleaned)
+	if len(out) > maxCSPLogLen {
+		out = out[:maxCSPLogLen] + "...(truncated)"
+	}
+	return out
+}
+
 // CSPReportHandler receives CSP violation reports. Browsers POST them with
 // Content-Type "application/csp-report" and a JSON body shaped either as
 // {"csp-report": {...}} (the classic report-uri envelope) or the bare report
 // object. The handler normalizes both shapes into a single log line and always
 // responds 204 so the browser is never left hanging. It is fire-and-forget: a
 // malformed or missing body must never break the request flow.
+//
+// This endpoint is unauthenticated by protocol necessity (browsers send
+// violation reports without credentials), so the body is entirely
+// attacker-controlled. Two controls make that acceptable:
+//  1. the body is sanitized and truncated before it ever reaches the log
+//     (see sanitizeForLog) — otherwise a report can forge log lines;
+//  2. the route must be rate-limited at registration (see app.go) — otherwise
+//     an anonymous client can flood the log with 64 KB bodies.
 func CSPReportHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		body, err := io.ReadAll(io.LimitReader(c.Request.Body, 64*1024))
@@ -85,12 +126,12 @@ func CSPReportHandler() gin.HandlerFunc {
 		var raw map[string]any
 		if jsonErr := json.Unmarshal(body, &raw); jsonErr == nil {
 			if report, ok := raw["csp-report"].(map[string]any); ok {
-				log.Printf("[csp-violation] %v", report)
+				log.Printf("[csp-violation] %s", sanitizeForLog(fmt.Sprintf("%v", report)))
 			} else {
-				log.Printf("[csp-violation] %s", string(body))
+				log.Printf("[csp-violation] %s", sanitizeForLog(string(body)))
 			}
 		} else {
-			log.Printf("[csp-violation] unparseable report: %s", string(body))
+			log.Printf("[csp-violation] unparseable report: %s", sanitizeForLog(string(body)))
 		}
 		c.Status(http.StatusNoContent)
 	}

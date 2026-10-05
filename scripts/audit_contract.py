@@ -250,8 +250,29 @@ AUTH_MW = ('AuthRequired', 'AdminAuth', 'MAdminAuth', 'APIKeyAuth')
 RX_CREDENTIAL = re.compile(r'/(login|register|refresh|wechat-login)$')
 
 # 合法的无鉴权写操作。除凭据端点外，任何 POST/PUT/DELETE 都必须有鉴权。
-PUBLIC_WRITE_ALLOW = {
-    '/api/v1/auth/logout',   # 登出为幂等清理，无鉴权可接受
+# 无鉴权的公开写操作：必须是**结构化豁免**，不是裸路径集合。
+#
+# 历史教训：这里原本是一个裸 set（{'/api/v1/auth/logout'}），没有任何理由、
+# 没有任何责任人、没有到期日。那等于给"永久忽略"发了一张通行证 —— 与本脚本
+# 在契约缺口侧强制执行的 reason/owner/expires 纪律自相矛盾：同一份脚本里，
+# 契约缺口要求"无主无期的豁免非法"，而安全豁免却可以无声存在。
+# 现改为与 FE_WAIVERS / BE_WAIVERS 完全相同的结构，并纳入 validate_waivers()。
+PUBLIC_WRITE_ALLOW: dict[str, dict[str, str]] = {
+    '/api/v1/auth/logout': {
+        'reason': ('登出为幂等清理：即使无 token 也只能清掉一个已失效会话，'
+                   '不构成任何状态变更或数据写入，无鉴权可接受'),
+        'owner': '后端负责人 / internal/handler 鉴权与会话 owner',
+        'expires': '2027-06-30',
+    },
+    '/api/v1/csp-report': {
+        'reason': ('CSP report-uri 协议要求：浏览器上报违规时**不携带任何凭据**，'
+                   '加鉴权中间件会让上报永远失败、可观测性直接失明。'
+                   '补偿控制：① app.go 按 IP 限流 30/min（防 64KB 请求体日志洪水）；'
+                   '② middleware.sanitizeForLog 净化并截断日志（防 log forging）。'
+                   '豁免的是"鉴权"，不是"防护"'),
+        'owner': '安全负责人 / CSP 与可观测性 owner',
+        'expires': '2027-06-30',
+    },
 }
 
 
@@ -326,6 +347,31 @@ def check_authz(chains: dict[str, list[str]]) -> list[str]:
                 and not RX_CREDENTIAL.search(key)
                 and key not in PUBLIC_WRITE_ALLOW):
             bad.append('%s  写操作端点无鉴权中间件' % sig)
+    return bad
+
+
+def validate_public_write_allow() -> list[str]:
+    """无鉴权公开写操作的豁免，必须与契约缺口豁免同等纪律。
+
+    没有 reason/owner/expires 的安全豁免 = 永久忽略 = 门禁形同虚设。
+    """
+    bad: list[str] = []
+    for path, meta in PUBLIC_WRITE_ALLOW.items():
+        if not isinstance(meta, dict):
+            bad.append('公开写豁免 %s 是裸路径（无 reason/owner/expires）—— 等于永久忽略' % path)
+            continue
+        for field in WAIVER_FIELDS:
+            if not str(meta.get(field, '')).strip():
+                bad.append('公开写豁免 %s 缺 %s（无理由/无主/无期的豁免等于永久忽略）' % (path, field))
+        owner = str(meta.get('owner', '')).strip().lower()
+        if owner in GENERIC_OWNERS:
+            bad.append('公开写豁免 %s 的 owner 是无主体词 %r，必须写具体角色/责任人'
+                       % (path, meta.get('owner')))
+        expires = str(meta.get('expires', '')).strip()
+        if not RX_ISO_DATE.match(expires):
+            bad.append('公开写豁免 %s 的 expires %r 不是 YYYY-MM-DD' % (path, expires))
+        elif expires < datetime.date.today().isoformat():
+            bad.append('公开写豁免 %s 已于 %s 过期（续期或删除该豁免）' % (path, expires))
     return bad
 
 
@@ -636,7 +682,7 @@ def _run_isolated(root: str, **eval_kwargs) -> tuple[int, str]:
     buf = io.StringIO()
     rep = analyze(root)
     print_report(rep, quiet=True, out=buf)
-    waiver_bad = validate_waivers()
+    waiver_bad = validate_waivers() + validate_public_write_allow()
     print_gate_summary(rep, eval_kwargs.get('strict', True),
                        eval_kwargs.get('max_contract_fail'), waiver_bad, out=buf)
     code = evaluate(rep, eval_kwargs.get('strict', True),
@@ -724,6 +770,35 @@ func RegisterOpen(r *gin.Engine) {
         finally:
             FE_WAIVERS.clear()
             FE_WAIVERS.update(saved)
+
+        # --- 控制 6：安全豁免（无鉴权公开写）必须同样受 reason/owner/expires 纪律 ---
+        # 背景：PUBLIC_WRITE_ALLOW 曾是一个裸 set，任何路径加进去就永久豁免，
+        # 且不受 validate_waivers 覆盖 —— 同一份脚本里对契约缺口严格、对安全
+        # 豁免放水。本控制锁住"安全豁免不得比契约豁免更松"。
+        saved_pub = dict(PUBLIC_WRITE_ALLOW)
+        try:
+            PUBLIC_WRITE_ALLOW.clear()
+            PUBLIC_WRITE_ALLOW['/api/v1/ghost-public-write'] = {
+                'reason': '自检占位', 'owner': '团队',
+            }
+            bad_pub = validate_public_write_allow()
+            ok_pub = (any('缺 expires' in b for b in bad_pub)
+                      and any('无主体词' in b for b in bad_pub))
+            results.append(('安全豁免控制：裸/无主/无期的安全豁免必须判负',
+                            ok_pub, 'bad=%d' % len(bad_pub)))
+
+            # 合格的安全豁免不得被判负（反例：不能矫枉过正把正常豁免也打掉）
+            PUBLIC_WRITE_ALLOW.clear()
+            PUBLIC_WRITE_ALLOW['/api/v1/ok-public-write'] = {
+                'reason': '自检：理由充分',
+                'owner': '安全负责人 / 自检 owner',
+                'expires': '2099-12-31',
+            }
+            results.append(('安全豁免反例：字段齐全的安全豁免不得误判',
+                            validate_public_write_allow() == [], 'bad=0 期望'))
+        finally:
+            PUBLIC_WRITE_ALLOW.clear()
+            PUBLIC_WRITE_ALLOW.update(saved_pub)
     finally:
         # 自检造的临时文件必须自己清理干净
         shutil.rmtree(tmp, ignore_errors=True)
@@ -779,7 +854,8 @@ def main() -> int:
               file=sys.stderr)
 
     # 白名单元数据先校验：非法的白名单会污染后续所有计数口径
-    waiver_bad = validate_waivers()
+    # 安全豁免（无鉴权公开写）与契约豁免同等纪律，一并校验
+    waiver_bad = validate_waivers() + validate_public_write_allow()
 
     rep = analyze(ROOT)
     print_report(rep, quiet=args.quiet)
