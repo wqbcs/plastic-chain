@@ -35,6 +35,7 @@ func newOrgCertDB(t *testing.T) *gorm.DB {
 		&model.Product{},
 		&model.ProductionBatch{},
 		&model.SourceRecord{},
+		&model.ProductBOM{},
 	))
 	return db
 }
@@ -84,6 +85,7 @@ func newSourceProductSvc(db *gorm.DB, orgCertSvc OrganizationCertService) *Sourc
 		repository.NewSourceRecordRepository(db),
 		orgCertSvc,
 		repository.NewCarbonRepository(db),
+		repository.NewProductBOMRepository(db),
 	)
 }
 

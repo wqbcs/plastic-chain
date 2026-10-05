@@ -1,6 +1,7 @@
 package handler_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/repository"
 	"github.com/plastic-chain/backend/internal/service"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
@@ -26,15 +28,16 @@ func setupSourceApp(t *testing.T) *gin.Engine {
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)
-	require.NoError(t, db.AutoMigrate(&model.Product{}, &model.SourceRecord{}, &model.CarbonEquivalence{}))
+	require.NoError(t, db.AutoMigrate(&model.Product{}, &model.SourceRecord{}, &model.CarbonEquivalence{}, &model.ProductBOM{}))
 
 	productRepo := repository.NewProductRepository(db)
 	batchRepo := repository.NewProductionBatchRepository(db)
 	orgRepo := repository.NewOrganizationRepository(db)
 	sourceRepo := repository.NewSourceRecordRepository(db)
 	carbonRepo := repository.NewCarbonRepository(db)
+	bomRepo := repository.NewProductBOMRepository(db)
 	orgCertSvc := &mockOrgCertService{}
-	sourceSvc := service.NewSourceProductService(productRepo, batchRepo, orgRepo, sourceRepo, orgCertSvc, carbonRepo)
+	sourceSvc := service.NewSourceProductService(productRepo, batchRepo, orgRepo, sourceRepo, orgCertSvc, carbonRepo, bomRepo)
 
 	// Seed a real product so trace/poster resolve (not 404).
 	require.NoError(t, db.Create(&model.Product{
@@ -43,6 +46,13 @@ func setupSourceApp(t *testing.T) *gin.Engine {
 		ProductName:  "循环单元板",
 		Status:       "AVAILABLE",
 	}).Error)
+
+	// Seed a BOM so the poster's material_truth block has something to render.
+	bom := &model.ProductBOM{ProductCode: "123", ProductName: "循环单元板"}
+	require.NoError(t, bom.SetItems([]model.BOMItemRow{
+		{MaterialClass: "PP", MaterialName: "再生聚丙烯", MassGrams: 100, RecycledContentPct: 100, Recyclability: "A", Origin: "RECYCLED"},
+	}))
+	require.NoError(t, db.Create(bom).Error)
 
 	h := handler.NewSourceHandler(productRepo, sourceSvc, "https://trace.example.com")
 	app := gin.New()
@@ -96,6 +106,32 @@ func TestSourceGeneratePoster_Success(t *testing.T) {
 	req := httptest.NewRequest("POST", "/api/v1/source/123/poster", nil)
 	app.ServeHTTP(w, req)
 	require.Equal(t, http.StatusOK, w.Code)
+}
+
+func TestSourceGeneratePoster_MaterialTruth(t *testing.T) {
+	app := setupSourceApp(t)
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest("POST", "/api/v1/source/123/poster", nil)
+	app.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	// response.Success wraps the payload in a `data` envelope; the poster's
+	// material_truth block lives under data.material_truth.
+	var body struct {
+		Data struct {
+			MaterialTruth *service.SourceMaterialView `json:"material_truth"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	require.NotNil(t, body.Data.MaterialTruth, "poster must carry the verifiable material-truth block")
+	assert.True(t, body.Data.MaterialTruth.Available)
+	assert.Equal(t, "循环单元板", body.Data.MaterialTruth.ProductName)
+	// 100g PP, 100% recycled, grade A → recyclable under the ESPR bar.
+	assert.Equal(t, 100.0, body.Data.MaterialTruth.TotalMassGrams)
+	assert.Equal(t, "A", body.Data.MaterialTruth.WorstRecyclability)
+	assert.True(t, body.Data.MaterialTruth.IsRecyclable)
+	assert.Empty(t, body.Data.MaterialTruth.Substances)
+	assert.InDelta(t, 100.0, body.Data.MaterialTruth.RecycledContentPct, 1e-9)
 }
 
 func TestSourceGeneratePoster_ZeroID(t *testing.T) {

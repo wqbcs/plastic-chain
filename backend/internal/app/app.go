@@ -215,7 +215,8 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 	// R12 CO-3 溯源生产者认证：认证服务 + 溯源聚合服务（依赖认证服务做 producer 推导）。
 	// 声明置于 handler 装配之前，供 organizationHandler / sourceHandler 引用。
 	orgCertSvc := service.NewOrganizationCertService(orgRepo, orgCertAuditLogRepo, certRepo, certSealer)
-	sourceProductSvc := service.NewSourceProductService(productRepo, batchRepo, orgRepo, sourceRecordRepo, orgCertSvc, carbonRepo)
+	bomRepo := repository.NewProductBOMRepository(db)
+	sourceProductSvc := service.NewSourceProductService(productRepo, batchRepo, orgRepo, sourceRecordRepo, orgCertSvc, carbonRepo, bomRepo)
 	organizationHandler := handler.NewOrganizationHandler(orgRepo, orgCertSvc)
 
 	// R12 FE-4 智能派单服务（复用既有 locationService / carbonRepo / repos）。

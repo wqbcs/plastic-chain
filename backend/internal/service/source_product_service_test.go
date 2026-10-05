@@ -38,7 +38,7 @@ func newSourceServiceTestDB(t *testing.T) (*gorm.DB, *repository.ProductReposito
 	sqlDB, err := db.DB()
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)
-	require.NoError(t, db.AutoMigrate(&model.Product{}, &model.SourceRecord{}, &model.CarbonEquivalence{}))
+	require.NoError(t, db.AutoMigrate(&model.Product{}, &model.SourceRecord{}, &model.CarbonEquivalence{}, &model.ProductBOM{}))
 	return db, repository.NewProductRepository(db), repository.NewSourceRecordRepository(db), repository.NewCarbonRepository(db)
 }
 
@@ -70,7 +70,7 @@ func TestSourceProduct_GetSourceProduct_Summary(t *testing.T) {
 	require.NoError(t, db.Create(&model.SourceRecord{ProductID: product.ID, Stage: "PRODUCTION", StageData: `{}`, Operator: "SYSTEM"}).Error)
 	require.NoError(t, db.Create(&model.SourceRecord{ProductID: product.ID, Stage: "RECYCLING", StageData: `{}`, Operator: "USER1"}).Error)
 
-	svc := NewSourceProductService(productRepo, repository.NewProductionBatchRepository(db), repository.NewOrganizationRepository(db), sourceRepo, &mockOrgCertForSource{}, carbonRepo)
+	svc := NewSourceProductService(productRepo, repository.NewProductionBatchRepository(db), repository.NewOrganizationRepository(db), sourceRepo, &mockOrgCertForSource{}, carbonRepo, repository.NewProductBOMRepository(db))
 
 	view, err := svc.GetSourceProduct("TRACE-XYZ")
 	require.NoError(t, err)
@@ -101,7 +101,7 @@ func TestSourceProduct_GetSourceProduct_Summary(t *testing.T) {
 // a real error (never a fake 200 with empty data).
 func TestSourceProduct_GetSourceProduct_NotFound(t *testing.T) {
 	db, productRepo, sourceRepo, carbonRepo := newSourceServiceTestDB(t)
-	svc := NewSourceProductService(productRepo, repository.NewProductionBatchRepository(db), repository.NewOrganizationRepository(db), sourceRepo, &mockOrgCertForSource{}, carbonRepo)
+	svc := NewSourceProductService(productRepo, repository.NewProductionBatchRepository(db), repository.NewOrganizationRepository(db), sourceRepo, &mockOrgCertForSource{}, carbonRepo, repository.NewProductBOMRepository(db))
 	_, err := svc.GetSourceProduct("MISSING")
 	assert.Error(t, err)
 }

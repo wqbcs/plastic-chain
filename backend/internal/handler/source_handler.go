@@ -101,13 +101,18 @@ func (h *SourceHandler) GeneratePoster(c *gin.Context) {
 		return
 	}
 
+	// Surface the verifiable material-truth block on the share poster too —
+	// the same BOM the trace view renders. This keeps the 履历可分享 flywheel
+	// defensible against greenwashing: a shared poster that claims recycled
+	// content must also show the auditable composition behind it.
 	response.Success(c, gin.H{
-		"code":         code,
-		"trace_url":    traceURL,
-		"qr_data_url":  qrDataURL,
-		"upi":          upi.Value,
-		"upi_scheme":   string(upi.Scheme),
-		"upi_strict":   upi.IsStrictGS1DigitalLink(),
-		"upi_linkset":  upiLinkset,
+		"code":           code,
+		"trace_url":      traceURL,
+		"qr_data_url":    qrDataURL,
+		"upi":            upi.Value,
+		"upi_scheme":     string(upi.Scheme),
+		"upi_strict":     upi.IsStrictGS1DigitalLink(),
+		"upi_linkset":    upiLinkset,
+		"material_truth": h.sourceSvc.GetMaterialForProduct(code),
 	})
 }

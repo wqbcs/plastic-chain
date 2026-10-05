@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/plastic-chain/backend/internal/domain/dpp"
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/repository"
 )
@@ -29,6 +30,43 @@ type SourceProductView struct {
 	// count (badge), the verifiable carbon reduction, and relatable equivalences
 	// that make the abstract kgCO2e concrete and auditable.
 	Summary *SourceSummary `json:"summary"`
+	// Material is the verifiable material-truth block: the structured BOM
+	// surfaced as a DPP consumer page would — material composition breakdown
+	// with percentages, recycled content, worst-case recyclability, and
+	// regulated-substance declarations. nil means no BOM has been declared for
+	// this product yet (履历 still renders without it).
+	Material *SourceMaterialView `json:"material,omitempty"`
+}
+
+// SourceMaterialView is the verifiable material-truth block on a product's 履历.
+// Every number is derived from the product's own BOM — never invented — which is
+// the whole anti-greenwashing lever. Industry precedent (Fluid Topics, Sustalium,
+// SolveDPP, SmartDPP DPP consumer-page guides) confirms material composition
+// breakdown with percentages, recycled content, hazardous-substance disclosure
+// and recyclability are the core consumer-facing DPP elements.
+type SourceMaterialView struct {
+	Available          bool                `json:"available"`
+	ProductName        string              `json:"product_name"`
+	TotalMassGrams     float64             `json:"total_mass_grams"`
+	MaterialPcts       map[string]float64  `json:"material_pcts"`       // material class -> mass %
+	RecycledContentPct float64             `json:"recycled_content_pct"` // mass-weighted
+	WorstRecyclability string              `json:"worst_recyclability"`  // binding constraint (A–E)
+	IsRecyclable       bool                `json:"is_recyclable"`        // ESPR minimum bar (A/B/C)
+	Substances         []string            `json:"substances"`           // union, deduped
+	Items              []SourceBOMItemView `json:"items"`
+	ValidationIssues   []string            `json:"validation_issues"` // EN 18219 / ESPR baseline
+}
+
+// SourceBOMItemView is one line of the BOM breakdown rendered under the
+// composition summary.
+type SourceBOMItemView struct {
+	MaterialClass      string   `json:"material_class"`
+	MaterialName       string   `json:"material_name"`
+	MassGrams          float64  `json:"mass_grams"`
+	RecycledContentPct float64  `json:"recycled_content_pct"`
+	Recyclability      string   `json:"recyclability"`
+	Substances         []string `json:"substances"`
+	Origin             string   `json:"origin"`
 }
 
 // SourceSummary is the verifiable impact block for a single product's 履历. It
@@ -76,12 +114,14 @@ type SourceProductService struct {
 	sourceRepo  *repository.SourceRecordRepository
 	orgCertSvc  OrganizationCertService
 	carbonRepo  *repository.CarbonRepository
+	bomRepo     *repository.ProductBOMRepository
 }
 
 // NewSourceProductService builds the source-product aggregation service.
 // carbonRepo supplies the global carbon-equivalence reference data used to turn
 // a product's abstract kgCO2e into relatable, auditable equivalences (the
-// anti-greenwashing lever, plan §2.6).
+// anti-greenwashing lever, plan §2.6). bomRepo surfaces the structured BOM as
+// the verifiable material-truth block on the 履历 page (F6).
 func NewSourceProductService(
 	productRepo *repository.ProductRepository,
 	batchRepo *repository.ProductionBatchRepository,
@@ -89,6 +129,7 @@ func NewSourceProductService(
 	sourceRepo *repository.SourceRecordRepository,
 	orgCertSvc OrganizationCertService,
 	carbonRepo *repository.CarbonRepository,
+	bomRepo *repository.ProductBOMRepository,
 ) *SourceProductService {
 	return &SourceProductService{
 		productRepo: productRepo,
@@ -97,6 +138,7 @@ func NewSourceProductService(
 		sourceRepo:  sourceRepo,
 		orgCertSvc:  orgCertSvc,
 		carbonRepo:  carbonRepo,
+		bomRepo:     bomRepo,
 	}
 }
 
@@ -132,7 +174,89 @@ func (s *SourceProductService) GetSourceProduct(code string) (*SourceProductView
 		Timeline: timeline,
 		Producer: producer,
 		Summary:  s.buildSummary(product),
+		Material: s.buildMaterial(code),
 	}, nil
+}
+
+// buildMaterial resolves the product's structured BOM and derives the
+// verifiable material-truth block for the 履历 page. It returns nil when no BOM
+// repository is wired (nil-safe so tests without BOM infra still build a view)
+// or when no BOM has been declared for the product — the 履历 page then simply
+// omits the material block rather than erroring.
+//
+// A declared-but-invalid BOM (e.g. zero total mass) still surfaces as Available
+// with its ValidationIssues populated and items shown, so a data-entry mistake
+// is visible rather than silently dropped.
+func (s *SourceProductService) buildMaterial(code string) *SourceMaterialView {
+	if s.bomRepo == nil {
+		return nil
+	}
+	bom, err := s.bomRepo.GetForProduct(code)
+	if err != nil || bom == nil {
+		return nil
+	}
+	view := &SourceMaterialView{
+		Available:   true,
+		ProductName: bom.ProductName,
+		Items:       itemsView(bom.Items),
+	}
+
+	comp, cerr := bom.ComputeComposition()
+	if cerr != nil {
+		// Invalid BOM: surface availability + the concrete reason, without a
+		// fabricated composition.
+		view.ValidationIssues = append(view.ValidationIssues, cerr.Error())
+		return view
+	}
+
+	pcts := make(map[string]float64, len(comp.MaterialPcts))
+	for k, v := range comp.MaterialPcts {
+		pcts[string(k)] = v
+	}
+	subs := make([]string, 0, len(comp.Substances))
+	for _, sub := range comp.Substances {
+		subs = append(subs, string(sub))
+	}
+
+	view.TotalMassGrams = comp.TotalMassGrams
+	view.MaterialPcts = pcts
+	view.RecycledContentPct = comp.RecycledContentPct
+	view.WorstRecyclability = string(comp.WorstRecyclability)
+	view.IsRecyclable = comp.IsRecyclable()
+	view.Substances = subs
+	view.ValidationIssues = bom.Validate()
+	return view
+}
+
+// itemsView maps domain BOM items into the consumer-facing breakdown view.
+func itemsView(items []dpp.BOMItem) []SourceBOMItemView {
+	out := make([]SourceBOMItemView, 0, len(items))
+	for _, it := range items {
+		subs := make([]string, 0, len(it.Substances))
+		for _, s := range it.Substances {
+			subs = append(subs, string(s))
+		}
+		out = append(out, SourceBOMItemView{
+			MaterialClass:      string(it.MaterialClass),
+			MaterialName:       it.MaterialName,
+			MassGrams:          it.MassGrams,
+			RecycledContentPct: it.RecycledContentPct,
+			Recyclability:      string(it.Recyclability),
+			Substances:         subs,
+			Origin:             it.Origin,
+		})
+	}
+	return out
+}
+
+// GetMaterialForProduct returns the verifiable material-truth block for a
+// product's 履历 / share poster, or nil when no BOM has been declared. It is
+// the handler-facing twin of buildMaterial: the share poster surfaces the same
+// material declaration as the trace view so the 履历可分享 flywheel is
+// defensible against greenwashing, without the handler reaching into the BOM
+// repository directly.
+func (s *SourceProductService) GetMaterialForProduct(code string) *SourceMaterialView {
+	return s.buildMaterial(code)
 }
 
 // buildSummary derives the flywheel impact block from the product's own fields
