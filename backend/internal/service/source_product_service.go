@@ -2,6 +2,7 @@ package service
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/plastic-chain/backend/internal/model"
@@ -18,11 +19,39 @@ import (
 
 // SourceProductView is the aggregated traceability payload returned by
 // GET /api/v1/source/:code. It satisfies the PRD contract {product, timeline,
-// producer} consumed by the C-end Trace.vue.
+// producer} consumed by the C-end Trace.vue, plus a verifiable impact Summary
+// (plan P1-1 / §2.6).
 type SourceProductView struct {
 	Product  *model.Product       `json:"product"`
 	Timeline []SourceTimelineItem `json:"timeline"`
 	Producer *ProducerView        `json:"producer"`
+	// Summary is the flywheel impact block rendered on the 履历 page: the cycle
+	// count (badge), the verifiable carbon reduction, and relatable equivalences
+	// that make the abstract kgCO2e concrete and auditable.
+	Summary *SourceSummary `json:"summary"`
+}
+
+// SourceSummary is the verifiable impact block for a single product's 履历. It
+// exists to fight the greenwashing trust deficit: every number here is derived
+// from real data (product.CarbonReductionKg + the global equivalence table),
+// never invented for morale.
+type SourceSummary struct {
+	CyclesCompleted   int                     `json:"cycles_completed"`
+	CarbonReductionKg float64                 `json:"carbon_reduction_kg"`
+	Equivalences      []SourceEquivalenceView `json:"equivalences"`
+}
+
+// SourceEquivalenceView is one relatable equivalence for the product's reduction
+// (e.g. "equivalent to N trees planted"). Amount = CarbonReductionKg / Factor.
+// SourceName/SourceURL/Version are forwarded so the C-end can cite the source —
+// transparency is the whole point of the anti-greenwashing lever.
+type SourceEquivalenceView struct {
+	Name       string  `json:"name"`
+	Unit       string  `json:"unit"`
+	Amount     float64 `json:"amount"`
+	SourceName string  `json:"source_name"`
+	SourceURL  string  `json:"source_url"`
+	Version    string  `json:"version"`
 }
 
 // SourceTimelineItem is one node of the product lifecycle timeline. It carries
@@ -30,6 +59,7 @@ type SourceProductView struct {
 // stage + timestamp, and transparently forwards any StageData keys.
 type SourceTimelineItem struct {
 	Stage         string `json:"stage"`
+	Kind          string `json:"kind"` // EPCIS-aligned lifecycle phase: RAW_MATERIAL/MANUFACTURED/RECYCLED/OTHER
 	Timestamp     string `json:"timestamp"` // RFC3339 UTC+8
 	SourceStation string `json:"source_station"`
 	MaterialType  string `json:"material_type"`
@@ -45,15 +75,20 @@ type SourceProductService struct {
 	orgRepo     *repository.OrganizationRepository
 	sourceRepo  *repository.SourceRecordRepository
 	orgCertSvc  OrganizationCertService
+	carbonRepo  *repository.CarbonRepository
 }
 
 // NewSourceProductService builds the source-product aggregation service.
+// carbonRepo supplies the global carbon-equivalence reference data used to turn
+// a product's abstract kgCO2e into relatable, auditable equivalences (the
+// anti-greenwashing lever, plan §2.6).
 func NewSourceProductService(
 	productRepo *repository.ProductRepository,
 	batchRepo *repository.ProductionBatchRepository,
 	orgRepo *repository.OrganizationRepository,
 	sourceRepo *repository.SourceRecordRepository,
 	orgCertSvc OrganizationCertService,
+	carbonRepo *repository.CarbonRepository,
 ) *SourceProductService {
 	return &SourceProductService{
 		productRepo: productRepo,
@@ -61,6 +96,7 @@ func NewSourceProductService(
 		orgRepo:     orgRepo,
 		sourceRepo:  sourceRepo,
 		orgCertSvc:  orgCertSvc,
+		carbonRepo:  carbonRepo,
 	}
 }
 
@@ -95,7 +131,56 @@ func (s *SourceProductService) GetSourceProduct(code string) (*SourceProductView
 		Product:  product,
 		Timeline: timeline,
 		Producer: producer,
+		Summary:  s.buildSummary(product),
 	}, nil
+}
+
+// buildSummary derives the flywheel impact block from the product's own fields
+// plus the global carbon-equivalence reference table. It never invents impact:
+// if carbonRepo is nil or the equivalences query fails, Equivalences is simply
+// empty (the C-end still shows the raw reduction kg).
+func (s *SourceProductService) buildSummary(product *model.Product) *SourceSummary {
+	summary := &SourceSummary{
+		CyclesCompleted:   product.CyclesCompleted,
+		CarbonReductionKg: product.CarbonReductionKg,
+	}
+	if s.carbonRepo == nil {
+		return summary
+	}
+	eqs, err := s.carbonRepo.ListEquivalences()
+	if err != nil {
+		return summary
+	}
+	for _, eq := range eqs {
+		if eq.Factor <= 0 {
+			continue
+		}
+		summary.Equivalences = append(summary.Equivalences, SourceEquivalenceView{
+			Name:       eq.Name,
+			Unit:       eq.Unit,
+			Amount:     product.CarbonReductionKg / eq.Factor,
+			SourceName: eq.SourceName,
+			SourceURL:  eq.SourceURL,
+			Version:    eq.Version,
+		})
+	}
+	return summary
+}
+
+// lifecycleKind classifies a free-form SourceRecord.Stage into an EPCIS-aligned
+// lifecycle phase (plan §2.5). Unknown stages fall back to "OTHER" rather than
+// guessing — the C-end renders "OTHER" as a neutral node.
+func lifecycleKind(stage string) string {
+	switch strings.ToUpper(strings.TrimSpace(stage)) {
+	case "RAW":
+		return "RAW_MATERIAL"
+	case "PRODUCTION", "PRODUCED":
+		return "MANUFACTURED"
+	case "RECYCLING", "RECYCLED", "REPROCESS":
+		return "RECYCLED"
+	default:
+		return "OTHER"
+	}
 }
 
 // buildTimeline converts SourceRecords into the C-end timeline items, copying
@@ -106,6 +191,7 @@ func buildTimeline(records []model.SourceRecord) []SourceTimelineItem {
 	for _, r := range records {
 		item := SourceTimelineItem{
 			Stage:     r.Stage,
+			Kind:      lifecycleKind(r.Stage),
 			Timestamp: r.CreatedAt.In(utc8).Format(time.RFC3339),
 		}
 		var data map[string]interface{}

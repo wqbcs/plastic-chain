@@ -83,6 +83,7 @@ func newSourceProductSvc(db *gorm.DB, orgCertSvc OrganizationCertService) *Sourc
 		repository.NewOrganizationRepository(db),
 		repository.NewSourceRecordRepository(db),
 		orgCertSvc,
+		repository.NewCarbonRepository(db),
 	)
 }
 
