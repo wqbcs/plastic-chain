@@ -336,7 +336,12 @@ type CarbonCoefficient struct {
 	GridElectricityEmission float64 `gorm:"column:grid_electricity_emission;type:decimal(6,4);not null;default:0.5835" json:"grid_electricity_emission"`
 	// FactorUnit is the human-readable unit for the primary factor (CO-5 disclosure).
 	FactorUnit    string     `gorm:"column:factor_unit;type:varchar(32);not null;default:'kgCO₂e/kg'" json:"factor_unit"`
-	IsActive      bool       `gorm:"column:is_active;type:boolean;default:true" json:"is_active"`
+	// IsActive gates whether a coefficient participates in the public methodology
+	// endpoint. Declared WITHOUT a `default` tag on purpose: GORM skips zero-value
+	// fields that carry a default, which silently coerced is_active=false back to
+	// true on insert — making deactivation impossible. Callers must set it
+	// explicitly (the codebase always does: active=true, inactive=false).
+	IsActive      bool       `gorm:"column:is_active;type:boolean" json:"is_active"`
 	EffectiveFrom time.Time  `gorm:"column:effective_from;type:date;not null;default:'2025-01-01'" json:"effective_from"`
 	EffectiveTo   *time.Time `gorm:"column:effective_to;type:date" json:"effective_to"`
 	// Source is the provenance of the factor (BUILTIN / TIANGONG / IPCC / ...).

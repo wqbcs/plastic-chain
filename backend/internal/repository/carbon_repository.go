@@ -150,6 +150,30 @@ func (r *CarbonRepository) UpsertCoefficient(coeff *model.CarbonCoefficient) err
 		coeff.CreatedAt = time.Now()
 	}
 	coeff.UpdatedAt = time.Now()
+	// Explicitly select every business field (by struct field name) so GORM does
+	// not silently drop zero-value fields that carry a `default` tag (e.g.
+	// is_active=false on a deactivated coefficient). Without this, ListMethodology
+	// could never exclude a row the caller meant to deactivate — a silent
+	// data-integrity bug. GORM's Select needs field names, not column names.
+	upsertFields := []string{
+		"MaterialType",
+		"RecycleReductionFactor",
+		"TransportEmissionFactor",
+		"ProcessingEnergyFactor",
+		"GridElectricityEmission",
+		"FactorUnit",
+		"IsActive",
+		"EffectiveFrom",
+		"EffectiveTo",
+		"Source",
+		"SourceName",
+		"StandardVersion",
+		"SourceURL",
+		"Boundary",
+		"UncertaintyNote",
+		"CreatedAt",
+		"UpdatedAt",
+	}
 	return r.db.Clauses(clause.OnConflict{
 		Columns: []clause.Column{{Name: "material_type"}},
 		DoUpdates: clause.AssignmentColumns([]string{
@@ -169,7 +193,7 @@ func (r *CarbonRepository) UpsertCoefficient(coeff *model.CarbonCoefficient) err
 			"uncertainty_note",
 			"updated_at",
 		}),
-	}).Create(coeff).Error
+	}).Select(upsertFields).Create(coeff).Error
 }
 
 // ImportCoefficients upserts every row in order and returns the count applied.
