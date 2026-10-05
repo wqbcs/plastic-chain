@@ -222,7 +222,8 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 	// R12 FE-4 智能派单服务（复用既有 locationService / carbonRepo / repos）。
 	dispatchSvc := service.NewDispatchService(locationService, carbonRepo, dispatchRepo, recoveryRepo, recyclingRepo)
 
-	recyclingService := service.NewRecyclingService(recyclingRepo, userRepo, carbonRepo, recoveryRepo, pointsRepo, notificationService, teamService, inviteService, gamificationService, aiClient, dispatchSvc, verifyEffectRepo, db) // P0-B: thread db for VerifyOrder atomic transaction
+	credentialRepo := repository.NewCredentialEventRepository(db)
+	recyclingService := service.NewRecyclingService(recyclingRepo, userRepo, carbonRepo, recoveryRepo, pointsRepo, notificationService, teamService, inviteService, gamificationService, aiClient, dispatchSvc, verifyEffectRepo, credentialRepo, db) // P0-B: thread db for VerifyOrder atomic transaction
 
 	dashboardService := service.NewDashboardService(recyclingRepo, recoveryRepo, userRepo, pointsRepo)
 	dashboardWSHandler := handler.NewDashboardWSHandler(dashboardService)

@@ -57,7 +57,7 @@ func newAttributionFixture(t *testing.T, wireRecoveryRepo bool) *attributionFixt
 
 	svc := NewRecyclingService(
 		recyclingRepo, userRepo, carbonRepo, wired, pointsRepo,
-		nil, nil, nil, nil, nil, nil, nil, db,
+		nil, nil, nil, nil, nil, nil, nil, nil, db,
 	)
 	return &attributionFixture{
 		db:            db,

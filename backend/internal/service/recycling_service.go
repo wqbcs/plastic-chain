@@ -12,6 +12,7 @@ import (
 
 	"github.com/plastic-chain/backend/internal/client"
 	"github.com/plastic-chain/backend/internal/domain/carbon"
+	"github.com/plastic-chain/backend/internal/domain/credential"
 	"github.com/plastic-chain/backend/internal/domain/engagement"
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/repository"
@@ -65,6 +66,7 @@ type recyclingService struct {
 	recoveryRepo    *repository.RecoveryPointRepository
 	pointsRepo      *repository.PointsTransactionRepository
 	verifyEffectRepo *repository.VerifyEffectRepository
+	credentialRepo  *repository.CredentialEventRepository
 	notificationSvc NotificationService
 	teamService     TeamService
 	inviteService   InviteService
@@ -100,6 +102,7 @@ func NewRecyclingService(
 	aiClient *client.Client,
 	dispatchSvc DispatchService,
 	verifyEffectRepo *repository.VerifyEffectRepository,
+	credentialRepo *repository.CredentialEventRepository,
 	db *gorm.DB,
 ) RecyclingService {
 	return &recyclingService{
@@ -109,6 +112,7 @@ func NewRecyclingService(
 		recoveryRepo:     recoveryRepo,
 		pointsRepo:       pointsRepo,
 		verifyEffectRepo: verifyEffectRepo,
+		credentialRepo:   credentialRepo,
 		notificationSvc:  notificationSvc,
 		teamService:      teamService,
 		inviteService:    inviteService,
@@ -673,7 +677,74 @@ func (s *recyclingService) VerifyOrder(code string, verifierID uint64) (*VerifyR
 		s.teamService.InvalidateLeaderboards()
 	}
 
+	// F3 履历可信底座：把这次核销写成一个 Proof-of-Action 凭证事件，落到
+	// credential_events（履历时间轴）。核销这一刻，操作管理员扫码 = 一条
+	// 独立的「OPERATOR」见证，叠加客户端自带的「AI」见证，构成至少两路独立
+	// 证据；由纯函数 domain/credential 决策 VERIFIED/PENDING_REVIEW/REJECTED
+	// 并披露 WHY（反漂绿），积分发放仍受 F1 反作弊约束。凭证写失败绝不影响
+	// 已提交的核销——它是观测性账本，不是资金不变量。
+	if s.credentialRepo != nil {
+		ev := &model.CredentialEvent{
+			OrderID:          order.ID,
+			UserID:           order.UserId,
+			Action:           "recycle_verify",
+			ClaimedMaterial:  order.MaterialType,
+			ObservedMaterial: order.MaterialType,
+		}
+		_ = ev.SetEvidence(nil)
+		report := credential.EvidenceReport{
+			OrderID:         order.ID,
+			UserID:          order.UserId,
+			Action:          "recycle_verify",
+			At:              now,
+			ClaimedMaterial: order.MaterialType,
+			RequestedXP:     points,
+			// Two independent witness kinds at the moment of verification:
+			//   AI  — the client's material recognition (provenance-gated upstream)
+			//   OPERATOR — the M-end operator scanned the code (physical receipt).
+			// When no AI read was captured the operator scan alone is a
+			// single-witness PENDING_REVIEW (recorded, not silently verified).
+			Evidence: s.credentialWitnesses(order),
+		}
+		res := credential.Evaluate(report, nil)
+		ev.Decision = string(res.Decision)
+		ev.ReleasedXP = res.ReleasedXP
+		ev.Reason = res.Reason
+		if cerr := s.credentialRepo.Create(ev); cerr != nil {
+			log.Printf("[recycling] credential event persist failed order=%d err=%v", order.ID, cerr)
+		}
+	}
+
 	return &VerifyResult{Order: order, PointsAwarded: points}, nil
+}
+
+// credentialWitnesses assembles the independent proof-of-action witnesses for a
+// verified order. It is deliberately conservative and fact-based:
+//   - an OPERATOR scan always counts (the M-end physically received the load).
+//   - an AI witness counts only when the order actually carries a recorded AI
+//     confidence (order.AIConfidence != nil), otherwise the client provided no
+//     recognition evidence and we do NOT fabricate one.
+//
+// When only the operator scan exists, the pure credential.Evaluate will
+// downgrade to PENDING_REVIEW — that is the honest, anti-greenwashing result.
+func (s *recyclingService) credentialWitnesses(order *model.RecyclingOrder) []credential.Evidence {
+	out := []credential.Evidence{{
+		Kind:             credential.EvidenceOperator,
+		OK:               true,
+		Weight:           1.0,
+		ObservedMaterial: order.MaterialType,
+		Note:             "M-end operator scan (physical receipt)",
+	}}
+	if order.AIConfidence != nil {
+		out = append(out, credential.Evidence{
+			Kind:             credential.EvidenceAI,
+			OK:               true,
+			Weight:           1.0,
+			ObservedMaterial: order.MaterialType,
+			Note:             "AI material recognition (fail-closed provenance)",
+		})
+	}
+	return out
 }
 
 // RejectOrder flips an order to REJECTED with an operator reason (FE-1 reject).

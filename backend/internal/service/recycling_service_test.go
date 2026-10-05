@@ -21,7 +21,7 @@ func TestSubmitOrder(t *testing.T) {
 		t.Fatalf("create user: %v", err)
 	}
 
-	svc := NewRecyclingService(recyclingRepo, userRepo, carbonRepo, nil, nil, nil, nil, inviteSvc, nil, nil, nil, nil, db)
+	svc := NewRecyclingService(recyclingRepo, userRepo, carbonRepo, nil, nil, nil, nil, inviteSvc, nil, nil, nil, nil, nil, db)
 
 	order, err := svc.SubmitOrder(user.ID, model.RecyclingOrderCreateRequest{
 		MaterialType: "PET",
@@ -84,7 +84,7 @@ func TestGetUserOrdersEmpty(t *testing.T) {
 	if err := userRepo.Create(user); err != nil {
 		t.Fatalf("create user: %v", err)
 	}
-	svc := NewRecyclingService(recyclingRepo, userRepo, carbonRepo, nil, nil, nil, nil, nil, nil, nil, nil, nil, db)
+	svc := NewRecyclingService(recyclingRepo, userRepo, carbonRepo, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, db)
 
 	orders, total, err := svc.GetUserOrders(user.ID, 1, 10)
 	if err != nil {

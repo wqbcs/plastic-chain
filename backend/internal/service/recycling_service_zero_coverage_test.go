@@ -22,7 +22,7 @@ func newRecyclingServiceForTests(t *testing.T) (*recyclingService, *gorm.DB) {
 	verifyEffectRepo := repository.NewVerifyEffectRepository(db)
 	svc := NewRecyclingService(
 		recyclingRepo, userRepo, carbonRepo, recoveryRepo,
-		pointsRepo, nil, nil, nil, nil, nil, nil, verifyEffectRepo, db,
+		pointsRepo, nil, nil, nil, nil, nil, nil, verifyEffectRepo, nil, db,
 	).(*recyclingService)
 	return svc, db
 }

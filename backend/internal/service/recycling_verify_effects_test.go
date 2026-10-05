@@ -27,6 +27,7 @@ func TestVerifyEffectsLedger(t *testing.T) {
 	svc := NewRecyclingService(
 		recyclingRepo, userRepo, carbonRepo, nil, pointsRepo,
 		nil, nil, nil, nil, nil, nil, verifyEffectRepo,
+		nil,
 		db,
 	)
 
@@ -85,6 +86,7 @@ func TestVerifyEffectsIdempotentReplay(t *testing.T) {
 	svc := NewRecyclingService(
 		recyclingRepo, userRepo, carbonRepo, nil, pointsRepo,
 		nil, nil, nil, nil, nil, nil, verifyEffectRepo,
+		nil,
 		db,
 	)
 
@@ -128,6 +130,7 @@ func TestVerifyEffectsFailureRecording(t *testing.T) {
 	svc := NewRecyclingService(
 		recyclingRepo, userRepo, carbonRepo, nil, pointsRepo,
 		nil, nil, nil, nil, nil, nil, nil,
+		nil,
 		db,
 	)
 

@@ -79,7 +79,7 @@ func TestQAVerifyStateMachine(t *testing.T) {
 	notiRepo := repository.NewNotificationRepository(db)
 	notiSvc := service.NewNotificationService(notiRepo, hub)
 
-	svc := service.NewRecyclingService(recyclingRepo, userRepo, carbonRepo, recoveryRepo, pointsRepo, notiSvc, nil, nil, nil, nil, nil, nil, db)
+	svc := service.NewRecyclingService(recyclingRepo, userRepo, carbonRepo, recoveryRepo, pointsRepo, notiSvc, nil, nil, nil, nil, nil, nil, nil, db)
 
 	// pending order with valid (future) expiry
 	order := &model.RecyclingOrder{

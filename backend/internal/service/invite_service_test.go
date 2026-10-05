@@ -112,7 +112,7 @@ func TestRewardInviterFirstOrderOnly(t *testing.T) {
 	recyclingRepo := repository.NewRecyclingOrderRepository(db)
 	inviteRepo := repository.NewInviteRelationRepository(db)
 	inviteSvc := NewInviteService(inviteRepo, userRepo, pointsRepo)
-	recyclingSvc := NewRecyclingService(recyclingRepo, userRepo, carbonRepo, nil, nil, nil, nil, inviteSvc, nil, nil, nil, nil, db)
+	recyclingSvc := NewRecyclingService(recyclingRepo, userRepo, carbonRepo, nil, nil, nil, nil, inviteSvc, nil, nil, nil, nil, nil, db)
 
 	inviter := &model.User{OpenID: "rw_inviter", Nickname: "I", Status: "ACTIVE", PointsBalance: 100}
 	if err := userRepo.Create(inviter); err != nil {
@@ -186,7 +186,7 @@ func TestGetInviteStats(t *testing.T) {
 	recyclingRepo := repository.NewRecyclingOrderRepository(db)
 	inviteRepo := repository.NewInviteRelationRepository(db)
 	inviteSvc := NewInviteService(inviteRepo, userRepo, pointsRepo)
-	recyclingSvc := NewRecyclingService(recyclingRepo, userRepo, carbonRepo, nil, nil, nil, nil, inviteSvc, nil, nil, nil, nil, db)
+	recyclingSvc := NewRecyclingService(recyclingRepo, userRepo, carbonRepo, nil, nil, nil, nil, inviteSvc, nil, nil, nil, nil, nil, db)
 
 	inviter := &model.User{OpenID: "st_inviter", Nickname: "I", Status: "ACTIVE", PointsBalance: 100}
 	if err := userRepo.Create(inviter); err != nil {

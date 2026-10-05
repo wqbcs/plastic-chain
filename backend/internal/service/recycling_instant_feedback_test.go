@@ -3,6 +3,7 @@ package service
 import (
 	"testing"
 
+	"github.com/plastic-chain/backend/internal/domain/credential"
 	"github.com/plastic-chain/backend/internal/domain/engagement"
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/repository"
@@ -19,7 +20,7 @@ func newF2RecyclingService(t *testing.T, db *gorm.DB) RecyclingService {
 	recyclingRepo := repository.NewRecyclingOrderRepository(db)
 	inviteRepo := repository.NewInviteRelationRepository(db)
 	inviteSvc := NewInviteService(inviteRepo, userRepo, repository.NewPointsTransactionRepository(db))
-	return NewRecyclingService(recyclingRepo, userRepo, carbonRepo, nil, nil, nil, nil, inviteSvc, nil, nil, nil, nil, db)
+	return NewRecyclingService(recyclingRepo, userRepo, carbonRepo, nil, nil, nil, nil, inviteSvc, nil, nil, nil, nil, nil, db)
 }
 
 // TestBuildInstantFeedback_PendingAtDeposit verifies the F2 optimistic ack:
@@ -32,7 +33,7 @@ func TestBuildInstantFeedback_PendingAtDeposit(t *testing.T) {
 	recyclingRepo := repository.NewRecyclingOrderRepository(db)
 	inviteRepo := repository.NewInviteRelationRepository(db)
 	inviteSvc := NewInviteService(inviteRepo, userRepo, repository.NewPointsTransactionRepository(db))
-	svc := NewRecyclingService(recyclingRepo, userRepo, carbonRepo, nil, nil, nil, nil, inviteSvc, nil, nil, nil, nil, db)
+	svc := NewRecyclingService(recyclingRepo, userRepo, carbonRepo, nil, nil, nil, nil, inviteSvc, nil, nil, nil, nil, nil, db)
 
 	user := &model.User{OpenID: "f2_user", Nickname: "F2", Status: "ACTIVE"}
 	if err := userRepo.Create(user); err != nil {
@@ -82,7 +83,7 @@ func TestBuildInstantFeedback_VerifiedDisclosesDelta(t *testing.T) {
 	recyclingRepo := repository.NewRecyclingOrderRepository(db)
 	inviteRepo := repository.NewInviteRelationRepository(db)
 	inviteSvc := NewInviteService(inviteRepo, userRepo, repository.NewPointsTransactionRepository(db))
-	svc := NewRecyclingService(recyclingRepo, userRepo, carbonRepo, nil, nil, nil, nil, inviteSvc, nil, nil, nil, nil, db)
+	svc := NewRecyclingService(recyclingRepo, userRepo, carbonRepo, nil, nil, nil, nil, inviteSvc, nil, nil, nil, nil, nil, db)
 
 	user := &model.User{OpenID: "f2_v", Nickname: "F2V", Status: "ACTIVE"}
 	if err := userRepo.Create(user); err != nil {
@@ -121,3 +122,46 @@ func TestBuildInstantFeedback_NilOrderMustError(t *testing.T) {
 		t.Fatal("expected an error for a nil order, got nil")
 	}
 }
+
+// TestRecyclingService_CredentialWitnesses guards the F3 witness assembly: a
+// verified order ALWAYS yields an OPERATOR witness; an AI witness is added
+// only when the order actually recorded an AI confidence (no fabricated
+// evidence). This is the anti-trust-collapse core of F3.
+func TestRecyclingService_CredentialWitnesses(t *testing.T) {
+	db := setupTestDB(t)
+	svc := newF2RecyclingConcrete(t, db)
+
+	// With AI confidence present: two independent witness kinds.
+	withAI := &model.RecyclingOrder{ID: 1, MaterialType: "PET", AIConfidence: ptrFloat64(0.9)}
+	ws := svc.credentialWitnesses(withAI)
+	if len(ws) != 2 {
+		t.Fatalf("expected 2 witnesses (operator + AI), got %d", len(ws))
+	}
+
+	// Without AI confidence: operator only — a single-witness PENDING_REVIEW,
+	// which the pure credential.Evaluate will produce. We must NOT fabricate
+	// an AI witness.
+	noAI := &model.RecyclingOrder{ID: 2, MaterialType: "PET"}
+	ws2 := svc.credentialWitnesses(noAI)
+	if len(ws2) != 1 {
+		t.Fatalf("operator-only order must yield exactly 1 witness (no fabricated AI), got %d", len(ws2))
+	}
+	if ws2[0].Kind != credential.EvidenceOperator {
+		t.Fatalf("expected OPERATOR witness, got %s", ws2[0].Kind)
+	}
+}
+
+// newF2RecyclingConcrete returns the concrete *recyclingService (not the
+// interface) so unexported helpers like credentialWitnesses are reachable.
+func newF2RecyclingConcrete(t *testing.T, db *gorm.DB) *recyclingService {
+	t.Helper()
+	userRepo := repository.NewUserRepository(db)
+	carbonRepo := repository.NewCarbonRepository(db)
+	recyclingRepo := repository.NewRecyclingOrderRepository(db)
+	inviteRepo := repository.NewInviteRelationRepository(db)
+	inviteSvc := NewInviteService(inviteRepo, userRepo, repository.NewPointsTransactionRepository(db))
+	credRepo := repository.NewCredentialEventRepository(db)
+	return NewRecyclingService(recyclingRepo, userRepo, carbonRepo, nil, nil, nil, nil, inviteSvc, nil, nil, nil, nil, credRepo, db).(*recyclingService)
+}
+
+func ptrFloat64(v float64) *float64 { return &v }
