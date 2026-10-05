@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/plastic-chain/backend/internal/domain/dpp"
 	"github.com/plastic-chain/backend/internal/domain/share"
 	"github.com/plastic-chain/backend/internal/repository"
 	"github.com/plastic-chain/backend/internal/service"
@@ -80,6 +81,20 @@ func (h *SourceHandler) GeneratePoster(c *gin.Context) {
 		base = defaultTraceBaseURL
 	}
 	traceURL := strings.TrimRight(base, "/") + "/trace/" + code
+
+	// Encode the trace URL as a typed EN 18219 UPI (GS1 Digital Link scheme,
+	// self-hosted resolver link). This makes the 履历 share code resolver-ready
+	// — the same QR can later serve a regulator DPP link via the linkset, with
+	// no second code. Self-issued identifiers are explicitly permitted by EN
+	// 18219, so 塑链 mints its own UPI and stays registry-free (v3 plan §3 P2-1).
+	upi, upiErr := dpp.NewUPI(dpp.SchemeGS1DigitalLink, traceURL, dpp.LevelItem)
+	upiLinkset := ""
+	if upiErr == nil {
+		if ls, lsErr := upi.LinksetJSON(base); lsErr == nil {
+			upiLinkset = ls
+		}
+	}
+
 	qrDataURL, err := share.TraceQRDataURL(traceURL, 512)
 	if err != nil {
 		response.InternalError(c, "failed to generate QR")
@@ -87,8 +102,12 @@ func (h *SourceHandler) GeneratePoster(c *gin.Context) {
 	}
 
 	response.Success(c, gin.H{
-		"code":        code,
-		"trace_url":   traceURL,
-		"qr_data_url": qrDataURL,
+		"code":         code,
+		"trace_url":    traceURL,
+		"qr_data_url":  qrDataURL,
+		"upi":          upi.Value,
+		"upi_scheme":   string(upi.Scheme),
+		"upi_strict":   upi.IsStrictGS1DigitalLink(),
+		"upi_linkset":  upiLinkset,
 	})
 }
