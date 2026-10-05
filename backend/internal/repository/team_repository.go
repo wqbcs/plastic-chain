@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/plastic-chain/backend/internal/dto"
+	"github.com/plastic-chain/backend/internal/domain/engagement"
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/pkg/errcode"
 
@@ -309,6 +310,87 @@ func (r *TeamRepository) ListByOrganization(orgID uint64) ([]model.Team, error) 
 	return teams, err
 }
 
+// MemberContributionRow is one team member's verified-recycling fact for a goal
+// window (F4). It is the read-side aggregation the team service hands to the
+// pure engagement.EvaluateTeamGoal: RecycledKg is the SUM of the member's
+// verified recycling-order weights, VerifiedCount is the number of their
+// verified recycles, and Active is the participation flag (verified count > 0).
+// All three 口径 come from a single source — recycling_orders WHERE status =
+// VERIFIED within [start, end] — so the team goal and the team leaderboard
+// never diverge (same Q5 single-source-of-truth invariant).
+type MemberContributionRow struct {
+	UserID        uint64  `json:"user_id"`
+	RecycledKg    float64 `json:"recycled_kg"`
+	VerifiedCount int64   `json:"verified_count"`
+	Active        bool    `json:"active"`
+}
+
+// TeamMemberContributions returns every member of the team (including dormant
+// members who recorded zero verified recycles, so the participation
+// denominator is the full headcount) plus their verified-recycling aggregates
+// for the window. start.IsZero() && end.IsZero() means "no window" (all-time),
+// matching the rest of the team aggregation 口径.
+func (r *TeamRepository) TeamMemberContributions(teamID uint64, start, end time.Time) ([]MemberContributionRow, error) {
+	members, err := r.ListMembers(teamID)
+	if err != nil {
+		return nil, err
+	}
+	// One pass per team (teams are small), keyed by user. LEFT-JOIN verified
+	// recycling orders for the window, grouped to (user, SUM(weight), COUNT).
+	userIDs := make([]uint64, 0, len(members))
+	memberSet := make(map[uint64]bool, len(members))
+	for _, m := range members {
+		userIDs = append(userIDs, m.UserID)
+		memberSet[m.UserID] = true
+	}
+
+	// A single pass: aggregate each member's verified recycling for the window,
+	// grouped to (user, SUM(weight), COUNT). Members with no verified recycles
+	// are dormant — still returned with zero values so the participation
+	// denominator is the full headcount.
+	kgBy := map[uint64]float64{}
+	cntBy := map[uint64]int64{}
+	if len(userIDs) > 0 {
+		var recs []struct {
+			UserID      uint64
+			RecycledKg  float64
+			VerifiedCnt int64
+		}
+		q := r.db.Table("recycling_orders ro").
+			Where("ro.status = ?", "VERIFIED").
+			Where("ro.user_id IN ?", userIDs)
+		if !(start.IsZero() && end.IsZero()) {
+			q = q.Where("ro.verified_at >= ? AND ro.verified_at <= ?", start, end)
+		}
+		err := q.Select("ro.user_id, COALESCE(SUM(ro.weight_kg),0) AS recycled_kg, COUNT(*) AS verified_cnt").
+			Group("ro.user_id").
+			Scan(&recs).Error
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range recs {
+			if memberSet[row.UserID] {
+				kgBy[row.UserID] = row.RecycledKg
+				cntBy[row.UserID] = row.VerifiedCnt
+			}
+		}
+	}
+
+	out := make([]MemberContributionRow, 0, len(members))
+	for _, m := range members {
+		active := kgBy[m.UserID] > 0 || cntBy[m.UserID] > 0
+		out = append(out, MemberContributionRow{
+			UserID:        m.UserID,
+			RecycledKg:    kgBy[m.UserID],
+			VerifiedCount: cntBy[m.UserID],
+			Active:        active,
+		})
+	}
+	// No members: out is empty — the pure evaluator treats this as empty
+	// progress, not an error (the team page must never hard-fail).
+	return out, nil
+}
+
 // seasonKey is the SysConfig key holding the current team season JSON (Q4).
 const seasonKey = "team:season"
 
@@ -348,4 +430,33 @@ func (r *TeamRepository) SetSeason(s *model.TeamSeason) error {
 		ConfigType:  "JSON",
 		Description: "当前生效团队赛季",
 	}).Error
+}
+
+// goalKey is the SysConfig key holding the current operator-set team goal JSON
+// (F4). Like the season it is a single operator-configured record, not a
+// high-churn table.
+const goalKey = "team:goal"
+
+// GetTeamGoalSpec reads the current operator-set team goal spec. Returns
+// (nil, nil) when unset — the team goal must never block the team page.
+func (r *TeamRepository) GetTeamGoalSpec() (*engagement.TeamGoalSpec, error) {
+	var cfg model.SysConfig
+	err := r.db.Where("config_key = ?", goalKey).First(&cfg).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var spec engagement.TeamGoalSpec
+	if err := json.Unmarshal([]byte(cfg.ConfigValue), &spec); err != nil {
+		return nil, err
+	}
+	// Reject a malformed spec at the boundary so an invalid goal never reaches
+	// the pure evaluator (fail-closed, mirrors NewTeamGoal's construction guard).
+	validated, verr := engagement.NewTeamGoal(spec)
+	if verr != nil {
+		return nil, verr
+	}
+	return &validated, nil
 }

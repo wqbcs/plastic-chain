@@ -436,6 +436,8 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 			c.GET("/teams/mine", teamHandler.MyTeam)
 			c.POST("/teams/join", teamHandler.JoinTeam)
 			c.GET("/teams/:id/members", teamHandler.TeamMembers)
+			// F4 团队集体目标（协作成就 / 里程碑解锁）
+			c.GET("/teams/:id/goal", teamHandler.TeamGoal)
 
 			// R12 第二波 C 端：FE-8 游戏化中心 / SP-3 联赛 / CO-1 就近 / SP-5 活跃赛事
 			c.GET("/gamification/center", gamificationHandler.GetCenter)

@@ -62,6 +62,7 @@ func main() {
 			&model.ExternalEvidence{},     // S4 外部佐证核对（材料数字 vs 平台重算）
 			&model.ShareToken{},           // S-04 消费者碳端点共享令牌
 			&model.ProductBOM{},           // F6 履历页结构化 BOM（可验证材料真相）
+			&model.TeamGoalRecord{},       // F4 团队集体目标（协作成就 / 里程碑解锁）
 			&model.CredentialEvent{},      // F3 履历页 Proof-of-Action 凭证事件（信任底座）
 			&model.Plan{},                 // B-01 SaaS 订阅计划
 			&model.Subscription{},         // B-01 客户订阅

@@ -53,6 +53,9 @@ func (m *mockOpenTeamService) GetLeagueLeaderboard(_ *uint64, _, _ string, _ int
 	return nil, nil
 }
 func (m *mockOpenTeamService) InvalidateLeaderboards() {}
+func (m *mockOpenTeamService) GetTeamGoalView(_ uint64) (*service.TeamGoalView, error) {
+	return &service.TeamGoalView{Configured: false}, nil
+}
 
 // mockOpenCertService is a cert-service mock for direct handler tests.
 type mockOpenCertService struct {

@@ -161,6 +161,24 @@ func (h *TeamHandler) TeamMembers(c *gin.Context) {
 	response.Success(c, list)
 }
 
+// TeamGoal returns the team's operator-set collective goal and its progress
+// decision (F4). Nil-safe: when no goal is configured the payload carries
+// configured=false with no progress (the team page stays up).
+//
+//	GET /api/v1/teams/:id/goal
+func (h *TeamHandler) TeamGoal(c *gin.Context) {
+	teamID, ok := parseID(c, "id")
+	if !ok {
+		return
+	}
+	view, err := h.teamService.GetTeamGoalView(teamID)
+	if err != nil {
+		handleTeamError(c, err)
+		return
+	}
+	response.Success(c, view)
+}
+
 // ===== Admin endpoints =====
 
 // ListTeams returns the (paginated) admin team-management list (§3.5).

@@ -34,6 +34,8 @@ type mockTeamService struct {
 	listTeams      []service.TeamAdminRow
 	listTeamsTotal int64
 	listTeamsErr   error
+	goalView       *service.TeamGoalView
+	goalViewErr    error
 }
 
 func (m *mockTeamService) GetTeamLeaderboard(_, _ string, _ int, _ bool) ([]service.TeamLeaderboardEntry, error) {
@@ -70,6 +72,15 @@ func (m *mockTeamService) GetLeagueLeaderboard(_ *uint64, _, _ string, _ int, _ 
 	return nil, nil
 }
 func (m *mockTeamService) InvalidateLeaderboards() {}
+func (m *mockTeamService) GetTeamGoalView(_ uint64) (*service.TeamGoalView, error) {
+	if m.goalViewErr != nil {
+		return nil, m.goalViewErr
+	}
+	if m.goalView != nil {
+		return m.goalView, nil
+	}
+	return &service.TeamGoalView{Configured: false}, nil
+}
 
 func newTeamHandler(m *mockTeamService) *TeamHandler {
 	return &TeamHandler{teamService: m}
@@ -261,6 +272,33 @@ func TestTeamMembers_BadID(t *testing.T) {
 	c.Params = gin.Params{{Key: "id", Value: "abc"}}
 	setCtx(c, 1, "user")
 	h.TeamMembers(c)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+func TestTeamGoal_Success(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	view := &service.TeamGoalView{TeamID: 1, Configured: true}
+	m := &mockTeamService{goalView: view}
+	h := newTeamHandler(m)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/teams/1/goal", nil)
+	c.Params = gin.Params{{Key: "id", Value: "1"}}
+	setCtx(c, 1, "user")
+	h.TeamGoal(c)
+	assert.Equal(t, http.StatusOK, w.Code)
+}
+
+func TestTeamGoal_BadID(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	m := &mockTeamService{}
+	h := newTeamHandler(m)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/teams/abc/goal", nil)
+	c.Params = gin.Params{{Key: "id", Value: "abc"}}
+	setCtx(c, 1, "user")
+	h.TeamGoal(c)
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 }
 

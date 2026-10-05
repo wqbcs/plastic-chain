@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/plastic-chain/backend/internal/dto"
+	"github.com/plastic-chain/backend/internal/domain/engagement"
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/repository"
 	"github.com/plastic-chain/backend/pkg/errcode"
@@ -70,6 +71,18 @@ type TeamAdminRow struct {
 	Tier                   string  `json:"tier"`
 	SeasonScore            float64 `json:"season_score"`
 	Status                 string  `json:"status"`
+}
+
+// TeamGoalView is the payload for GET /teams/:id/goal (F4). It is the pure
+// team-goal decision (engagement.TeamGoalProgress) decorated with the team
+// context the 履历 team page renders. Configured=false marks the nil-safe
+// "no operator goal set" state so the page stays available (the team goal
+// must never hard-fail the team page).
+type TeamGoalView struct {
+	TeamID      uint64               `json:"team_id"`
+	Configured  bool                 `json:"configured"`
+	Goal        *engagement.TeamGoalSpec `json:"goal,omitempty"`
+	Progress    *engagement.TeamGoalProgress `json:"progress,omitempty"`
 }
 
 // ===== Process-internal cache (Q5, no external dependency) =====
@@ -167,6 +180,10 @@ type TeamService interface {
 	// InvalidateLeaderboards drops the cached rankings so the next read
 	// recomputes; called after a recycling verification (FE-1).
 	InvalidateLeaderboards()
+	// GetTeamGoalView returns the team's current operator-set collective goal
+	// and its progress decision (F4). Nil-safe: when no goal is configured it
+	// returns Configured=false with a nil progress (the team page stays up).
+	GetTeamGoalView(teamID uint64) (*TeamGoalView, error)
 }
 
 type teamService struct {
@@ -770,4 +787,46 @@ func (s *teamService) invalidateAll() {
 // re-serves the memoized frame and the public ranking stays put.
 func (s *teamService) InvalidateLeaderboards() {
 	s.invalidateAll()
+}
+
+// GetTeamGoalView returns the team's operator-set collective goal (F4) plus the
+// pure progress decision. The single source of truth for each member's
+// contribution is the team repo's verified-recycling aggregation (same 口径 as
+// the leaderboard); the DECISION (tier / pct / milestone) is the pure
+// engagement.EvaluateTeamGoal. No goal configured -> Configured=false, nil
+// progress (nil-safe: the team page must never hard-fail).
+func (s *teamService) GetTeamGoalView(teamID uint64) (*TeamGoalView, error) {
+	if _, err := s.teamRepo.FindByID(teamID); err != nil {
+		return nil, err
+	}
+	spec, err := s.teamRepo.GetTeamGoalSpec()
+	if err != nil {
+		return nil, err
+	}
+	if spec == nil {
+		return &TeamGoalView{TeamID: teamID, Configured: false}, nil
+	}
+
+	// Resolve the window from the goal spec (a team goal always has a window).
+	contribs, err := s.teamRepo.TeamMemberContributions(teamID, spec.StartAt, spec.EndAt)
+	if err != nil {
+		return nil, err
+	}
+	members := make([]engagement.MemberContribution, 0, len(contribs))
+	for _, c := range contribs {
+		switch spec.Metric {
+		case engagement.MetricRecycledKg:
+			members = append(members, engagement.MemberContribution{MemberUserID: c.UserID, Value: c.RecycledKg})
+		case engagement.MetricVerifiedRecycles:
+			members = append(members, engagement.MemberContribution{MemberUserID: c.UserID, Value: float64(c.VerifiedCount)})
+		case engagement.MetricParticipationPct:
+			var v float64
+			if c.Active {
+				v = 1
+			}
+			members = append(members, engagement.MemberContribution{MemberUserID: c.UserID, Value: v})
+		}
+	}
+	progress := engagement.EvaluateTeamGoal(*spec, members, nil)
+	return &TeamGoalView{TeamID: teamID, Configured: true, Goal: spec, Progress: &progress}, nil
 }

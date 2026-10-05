@@ -59,6 +59,9 @@ func (m *mockTeamService) GetLeagueLeaderboard(orgID *uint64, scope, metric stri
 	return m.leagueResult, m.leagueErr
 }
 func (m *mockTeamService) InvalidateLeaderboards() {}
+func (m *mockTeamService) GetTeamGoalView(_ uint64) (*service.TeamGoalView, error) {
+	return &service.TeamGoalView{Configured: false}, nil
+}
 
 func TestLeagueGetLeague_Success(t *testing.T) {
 	gin.SetMode(gin.TestMode)
