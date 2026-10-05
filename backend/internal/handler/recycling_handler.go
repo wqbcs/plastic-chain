@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/plastic-chain/backend/internal/domain/engagement"
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/service"
 	"github.com/plastic-chain/backend/pkg/errcode"
@@ -99,13 +100,23 @@ func (h *RecyclingHandler) SubmitOrder(c *gin.Context) {
 		dispatch["candidates"] = cands
 	}
 
-	response.Created(c, gin.H{
+	// F2 / P1-4: the <1.2s positive-feedback ack. At the deposit moment the C-end
+	// shows the optimistic estimate (estimate_points + carbon_reduction_kg)
+	// instead of a blank "awaiting verification" spinner — the single biggest
+	// churn cause per the recycling-engagement literature. The calibrated
+	// verified number + disclosed delta lands on the verify_pass response.
+	body := gin.H{
 		"order_id":          order.ID,
 		"verification_code": order.VerifyCode,
 		"carbon_score":      order.CarbonScore,
 		"status":            order.Status,
 		"dispatch":          dispatch,
-	})
+	}
+	if fb, ferr := h.recyclingService.BuildInstantFeedback(engagement.StatusPending, order, 0); ferr == nil {
+		body["instant_feedback"] = fb
+	}
+
+	response.Created(c, body)
 }
 
 // ListOrders retrieves user's recycling orders with pagination
@@ -176,11 +187,18 @@ func (h *RecyclingHandler) VerifyDelivery(c *gin.Context) {
 		h.handleVerifyError(c, err)
 		return
 	}
-	response.Success(c, gin.H{
+	// F2 / P1-4 second beat: the verified, calibrated ack. points_awarded is
+	// the actual credit; the delta from the optimistic estimate is disclosed
+	// (anti-greenwashing) so "promised N, delivered M" is explicit.
+	verifyBody := gin.H{
 		"status":   result.Order.Status,
 		"points":   result.PointsAwarded,
 		"order_id": result.Order.ID,
-	})
+	}
+	if fb, ferr := h.recyclingService.BuildInstantFeedback(engagement.StatusVerified, result.Order, result.PointsAwarded); ferr == nil {
+		verifyBody["instant_feedback"] = fb
+	}
+	response.Success(c, verifyBody)
 }
 
 // RejectOrder flips a pending order to REJECTED with an operator reason (FE-1).

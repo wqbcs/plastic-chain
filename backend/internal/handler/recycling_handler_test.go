@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -9,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 
+	"github.com/plastic-chain/backend/internal/domain/engagement"
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/service"
 	"github.com/plastic-chain/backend/pkg/errcode"
@@ -29,6 +32,7 @@ type mockRecyclingService struct {
 	listByStatusFunc     func(status string, page, pageSize int) ([]model.RecyclingOrder, int64, error)
 	previewOrderFunc     func(materialType string, inputKg float64) (float64, float64, float64, string, string, string, string, []string)
 	getOrderByCodeFunc   func(code string) (*model.RecyclingOrder, error)
+	buildInstantFeedbackFunc func(status engagement.FeedbackStatus, order *model.RecyclingOrder, verifiedPoints int) (*engagement.InstantFeedback, error)
 }
 
 func (m *mockRecyclingService) Recognize(userID uint64, imageBase64 string) (string, float64, error) {
@@ -127,6 +131,32 @@ func (m *mockRecyclingService) GetOrderByCode(code string) (*model.RecyclingOrde
 		return m.getOrderByCodeFunc(code)
 	}
 	return nil, errcode.ErrNotFound
+}
+
+// BuildInstantFeedback implements service.RecyclingService (F2). The mock
+// delegates when a test installs a func; otherwise it builds a faithful ack
+// from the order so handlers that embed instant_feedback in their responses
+// exercise the real code path under test.
+func (m *mockRecyclingService) BuildInstantFeedback(status engagement.FeedbackStatus, order *model.RecyclingOrder, verifiedPoints int) (*engagement.InstantFeedback, error) {
+	if m.buildInstantFeedbackFunc != nil {
+		return m.buildInstantFeedbackFunc(status, order, verifiedPoints)
+	}
+	if order == nil {
+		return nil, fmt.Errorf("nil order")
+	}
+	estimate := order.PendingPoints
+	if estimate == 0 {
+		estimate = int(order.InfluencePoints)
+	}
+	carbonKg := order.CarbonReductionKg
+	if carbonKg == 0 {
+		carbonKg = order.CarbonScore
+	}
+	fb, err := engagement.InstantFeedbackFor(status, order.ID, estimate, verifiedPoints, carbonKg, 0, "feedback.recycle_"+string(status))
+	if err != nil {
+		return nil, err
+	}
+	return &fb, nil
 }
 
 func TestRecyclingHandler_Recognize(t *testing.T) {
@@ -554,4 +584,96 @@ func TestRecyclingHandler_HandleVerifyError_Expired(t *testing.T) {
 
 	handler.VerifyDelivery(c)
 	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+// TestRecyclingHandler_SubmitOrder_InstantFeedback verifies the F2/P1-4 C-end
+// contract: the deposit response carries an instant_feedback block whose
+// optimistic estimate is present (the <1.2s positive signal), so the client
+// renders a number at the moment of action instead of a blank spinner.
+func TestRecyclingHandler_SubmitOrder_InstantFeedback(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	mockSvc := &mockRecyclingService{
+		submitOrderFunc: func(userID uint64, req model.RecyclingOrderCreateRequest) (*model.RecyclingOrder, error) {
+			return &model.RecyclingOrder{
+				ID:            42,
+				Status:        "PENDING_VERIFY",
+				VerifyCode:    "ABC123",
+				CarbonScore:   0.8,
+				PendingPoints: 10,
+			}, nil
+		},
+	}
+	handler := NewRecyclingHandler(mockSvc)
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	body := `{"material_type":"PET","est_weight_kg":2.0}`
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/recycling-orders", strings.NewReader(body))
+	c.Set("user_id", uint64(1))
+
+	handler.SubmitOrder(c)
+	assert.Equal(t, http.StatusCreated, w.Code)
+
+	// The submit response is wrapped in the response.Created `data` envelope.
+	var resp struct {
+		Data struct {
+			InstantFeedback *engagement.InstantFeedback `json:"instant_feedback"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("unmarshal submit response: %v\nbody=%s", err, w.Body.String())
+	}
+	if resp.Data.InstantFeedback == nil {
+		t.Fatalf("F2: submit response must carry instant_feedback, got none\nbody=%s", w.Body.String())
+	}
+	if resp.Data.InstantFeedback.Event != "recycle_submitted" {
+		t.Fatalf("expected event recycle_submitted, got %q", resp.Data.InstantFeedback.Event)
+	}
+	if resp.Data.InstantFeedback.EstimatePoints != 10 {
+		t.Fatalf("expected optimistic estimate_points 10, got %d", resp.Data.InstantFeedback.EstimatePoints)
+	}
+}
+
+// TestRecyclingHandler_VerifyDelivery_InstantFeedback verifies the F2 second
+// beat: the verify response carries a calibrated instant_feedback whose
+// verified number + disclosed delta reconcile the optimistic estimate.
+func TestRecyclingHandler_VerifyDelivery_InstantFeedback(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	mockSvc := &mockRecyclingService{
+		verifyOrderFunc: func(code string, verifierID uint64) (*service.VerifyResult, error) {
+			return &service.VerifyResult{
+				Order: &model.RecyclingOrder{ID: 42, Status: "VERIFIED", PendingPoints: 10, CarbonScore: 0.8},
+				PointsAwarded: 12,
+			}, nil
+		},
+	}
+	handler := NewRecyclingHandler(mockSvc)
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	body := `{"verification_code":"ABC123"}`
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/m/verify-delivery", strings.NewReader(body))
+	c.Set("m_admin_id", uint64(999))
+
+	handler.VerifyDelivery(c)
+	assert.Equal(t, http.StatusOK, w.Code)
+
+	// The verify response is wrapped in the response.Success `data` envelope.
+	var resp struct {
+		Data struct {
+			InstantFeedback *engagement.InstantFeedback `json:"instant_feedback"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("unmarshal verify response: %v\nbody=%s", err, w.Body.String())
+	}
+	if resp.Data.InstantFeedback == nil {
+		t.Fatalf("F2: verify response must carry instant_feedback, got none\nbody=%s", w.Body.String())
+	}
+	if resp.Data.InstantFeedback.Event != "recycle_verified" {
+		t.Fatalf("expected event recycle_verified, got %q", resp.Data.InstantFeedback.Event)
+	}
+	if resp.Data.InstantFeedback.VerifiedPoints != 12 {
+		t.Fatalf("expected verified_points 12, got %d", resp.Data.InstantFeedback.VerifiedPoints)
+	}
 }

@@ -12,6 +12,7 @@ import (
 
 	"github.com/plastic-chain/backend/internal/client"
 	"github.com/plastic-chain/backend/internal/domain/carbon"
+	"github.com/plastic-chain/backend/internal/domain/engagement"
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/repository"
 	"github.com/plastic-chain/backend/pkg/errcode"
@@ -43,6 +44,12 @@ type RecyclingService interface {
 	// PreviewOrder estimates points and carbon reduction for a given material
 	// and weight without persisting an order. Used by the UX-8 preview card.
 	PreviewOrder(materialType string, weightKg float64) (estimatedPoints float64, estimatedCarbonKg float64, factorValue float64, factorUnit string, factorVersion string, formulaText string, reviewRule string, possibleRejectReasons []string)
+	// BuildInstantFeedback produces the F2/P1-4 <1.2s positive-feedback ack the
+	// C-end renders at the moment of a deposit (optimistic estimate) or at
+	// verification (calibrated, with the disclosed estimate-vs-actual delta).
+	// order is the freshly-created (pending) or just-verified order;
+	// verifiedPoints is the actual credit (0 at the pending moment).
+	BuildInstantFeedback(status engagement.FeedbackStatus, order *model.RecyclingOrder, verifiedPoints int) (*engagement.InstantFeedback, error)
 }
 
 // VerifyResult is the outcome of a successful verification (FE-1).
@@ -162,8 +169,15 @@ func (s *recyclingService) SubmitOrder(userID uint64, req model.RecyclingOrderCr
 		Status:              "PENDING_VERIFY",
 		CarbonScore:         carbonScore,
 		InfluencePoints:     calcInfluencePoints(req.WeightKg, carbonScore),
-		CreatedAt:           time.Now(),
-		UpdatedAt:           time.Now(),
+	// F2 / P1-4: the optimistic points the C-end shows during PENDING_VERIFY
+	// is persisted so a client that reloads mid-wait still sees the same
+	// estimate (never a blank spinner). The value mirrors the InfluencePoints
+	// estimate (weight + carbon score) — the same basis VerifyOrder will
+	// credit against — and is calibrated to the actual credit when VerifyOrder
+	// lands (the anti-greenwashing delta, disclosed not hidden).
+	PendingPoints:       int(math.Round(calcInfluencePoints(req.WeightKg, carbonScore))),
+	CreatedAt:           time.Now(),
+	UpdatedAt:           time.Now(),
 	}
 
 	// ===== R12 FE-4 智能派单（仅当提供了 origin 且 dispatchSvc 已接线）=====
@@ -278,6 +292,41 @@ func (s *recyclingService) GetUserOrders(userID uint64, page, pageSize int) ([]*
 // GetCarbonAccount returns or creates the user's carbon account.
 func (s *recyclingService) GetCarbonAccount(userID uint64) (*model.CarbonAccount, error) {
 	return s.carbonRepo.GetOrCreate(userID)
+}
+
+// BuildInstantFeedback implements RecyclingService.BuildInstantFeedback.
+//
+// It is deliberately the ONE place where the optimistic estimate is derived,
+// so the pending moment and the verified moment can never drift apart: the
+// estimate the user saw at deposit is the exact same number that gets
+// calibrated on verify, by construction. Cycles read live from the carbon
+// account when it is wired (degrades to 0 rather than failing — the ack must
+// never block the deposit).
+func (s *recyclingService) BuildInstantFeedback(status engagement.FeedbackStatus, order *model.RecyclingOrder, verifiedPoints int) (*engagement.InstantFeedback, error) {
+	if order == nil {
+		return nil, fmt.Errorf("recycling: nil order")
+	}
+	estimate := order.PendingPoints
+	if estimate == 0 {
+		// Pre-F2 rows never filled PendingPoints; fall back to the live
+		// estimate so the UI still gets a real number.
+		estimate = int(math.Round(order.InfluencePoints))
+	}
+	var cycles int
+	if s.carbonRepo != nil {
+		if acct, err := s.carbonRepo.GetOrCreate(order.UserId); err == nil {
+			cycles = acct.CyclesCompleted
+		}
+	}
+	carbonKg := order.CarbonReductionKg
+	if carbonKg == 0 {
+		carbonKg = order.CarbonScore
+	}
+	fb, err := engagement.InstantFeedbackFor(status, order.ID, estimate, verifiedPoints, carbonKg, cycles, "feedback.recycle_"+string(status))
+	if err != nil {
+		return nil, err
+	}
+	return &fb, nil
 }
 
 // SubmitReturn marks a recycling order as returned after verifying ownership.
