@@ -29,7 +29,7 @@ func setupSourceApp(t *testing.T) *gin.Engine {
 	orgCertSvc := &mockOrgCertService{}
 	sourceSvc := service.NewSourceProductService(productRepo, batchRepo, orgRepo, sourceRepo, orgCertSvc)
 
-	h := handler.NewSourceHandler(productRepo, sourceSvc)
+	h := handler.NewSourceHandler(productRepo, sourceSvc, "https://trace.example.com")
 	app := gin.New()
 	app.GET("/api/v1/source/:code", h.GetSource)
 	app.POST("/api/v1/source/:id/poster", h.GeneratePoster)

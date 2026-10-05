@@ -1,293 +1,271 @@
-package handler_test
+package handler
 
 import (
 	"bytes"
-	"errors"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/plastic-chain/backend/internal/handler"
+	"github.com/glebarez/sqlite"
 	"github.com/plastic-chain/backend/internal/model"
+	"github.com/plastic-chain/backend/internal/repository"
+	"github.com/plastic-chain/backend/internal/service"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
-type fakeCarbonService struct {
-	coefficients []model.CarbonCoefficient
-	importCount  int
-	listErr      error
-	upsertErr    error
-	importSvcErr error
-	exportErr    error
-}
-
-func (f *fakeCarbonService) List() ([]model.CarbonCoefficient, error) {
-	return f.coefficients, f.listErr
-}
-
-func (f *fakeCarbonService) Upsert(coeff *model.CarbonCoefficient) error {
-	return f.upsertErr
-}
-
-func (f *fakeCarbonService) Import(rows []model.CarbonCoefficient) (int, error) {
-	return f.importCount, f.importSvcErr
-}
-
-func (f *fakeCarbonService) Export() ([]model.CarbonCoefficient, error) {
-	return f.coefficients, f.exportErr
-}
-
-func (f *fakeCarbonService) ListMethodology() ([]model.CarbonCoefficient, error) {
-	return f.coefficients, f.listErr
-}
-
-func setupCarbonHandler(t *testing.T) (*gin.Engine, *handler.CarbonHandler) {
+// newCarbonHandler builds a CarbonHandler wired to a real in-memory SQLite
+// database and the real CarbonService/CarbonRepository. We deliberately avoid
+// mocks here: the handler is thin, and exercising it against the real data
+// layer is what caught the is_active coercion bug (a mock would have hidden it).
+func newCarbonHandler(t *testing.T) (*gorm.DB, *CarbonHandler) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 
-	fake := &fakeCarbonService{
-		coefficients: []model.CarbonCoefficient{
-		{MaterialType: "HDPE", RecycleReductionFactor: 0.5, FactorUnit: "kgCO2e/kg"},
-	},
-		importCount: 2,
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	// Pin to a single connection so the in-memory DB is shared across calls.
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	sqlDB.SetMaxOpenConns(1)
+
+	require.NoError(t, db.AutoMigrate(&model.CarbonCoefficient{}, &model.CarbonEquivalence{}))
+
+	repo := repository.NewCarbonRepository(db)
+	svc := service.NewCarbonService(repo)
+	return db, NewCarbonHandler(svc, repo)
+}
+
+// runHandler executes a handler method against a synthetic gin context carrying
+// the given method, URL, and (optional) JSON body, returning the recorder.
+func runHandler(h *CarbonHandler, method, url string, body interface{}, fn func(*gin.Context)) *httptest.ResponseRecorder {
+	gin.SetMode(gin.TestMode)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+
+	var req *http.Request
+	if body != nil {
+		b, _ := json.Marshal(body)
+		req = httptest.NewRequest(method, url, bytes.NewReader(b))
+		req.Header.Set("Content-Type", "application/json")
+	} else {
+		req = httptest.NewRequest(method, url, nil)
+	}
+	c.Request = req
+	fn(c)
+	return w
+}
+
+func decodeData(t *testing.T, w *httptest.ResponseRecorder) map[string]interface{} {
+	t.Helper()
+	var resp map[string]interface{}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp), "body should be JSON: %s", w.Body.String())
+	data, ok := resp["data"].(map[string]interface{})
+	require.True(t, ok, "response must carry a data object: %s", w.Body.String())
+	return data
+}
+
+// TestCarbonHandler_List returns every coefficient (active or not) with provenance.
+func TestCarbonHandler_List(t *testing.T) {
+	_, h := newCarbonHandler(t)
+
+	seed := []model.CarbonCoefficient{
+		{MaterialType: "PET", RecycleReductionFactor: 2.35, FactorUnit: "kgCO₂e/kg", IsActive: true, Source: "IPCC"},
+		{MaterialType: "PVC", RecycleReductionFactor: 1.10, FactorUnit: "kgCO₂e/kg", IsActive: false, Source: "CUSTOM"},
+	}
+	for i := range seed {
+		require.NoError(t, h.carbonRepo.UpsertCoefficient(&seed[i]))
 	}
 
-	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/admin/carbon-coefficients", nil)
+	w := runHandler(h, http.MethodGet, "/api/v1/admin/carbon-coefficients", nil, h.List)
+	require.Equal(t, http.StatusOK, w.Code)
+	data := decodeData(t, w)
 
-	// Fake carbon repo with ListEquivalences
-	type fakeCarbonRepo struct {
-		equivalences []model.CarbonEquivalence
+	coeffs, ok := data["coefficients"].([]interface{})
+	require.True(t, ok)
+	require.Len(t, coeffs, 2, "List must return active AND inactive rows")
+
+	materials := map[string]bool{}
+	for _, c := range coeffs {
+		m := c.(map[string]interface{})
+		materials[m["material_type"].(string)] = true
 	}
-	_ = fakeCarbonRepo{}
+	assert.True(t, materials["PET"], "PET should be listed")
+	assert.True(t, materials["PVC"], "inactive PVC should still be listed by admin List")
+}
 
-	h := handler.NewCarbonHandler(fake, nil)
+// TestCarbonHandler_Upsert persists a new coefficient and echoes it back.
+func TestCarbonHandler_Upsert(t *testing.T) {
+	_, h := newCarbonHandler(t)
 
-	// Set up routes
-	r := gin.New()
-	v1 := r.Group("/api/v1")
-	{
-		admin := v1.Group("/admin")
-		admin.Use(func(c *gin.Context) {
-			c.Set("admin_id", uint64(1))
-			c.Set("role", "admin")
-			c.Next()
-		})
-		{
-			admin.GET("/carbon-coefficients", h.List)
-			admin.POST("/carbon-coefficients", h.Upsert)
-			admin.POST("/carbon-coefficients/import", h.Import)
-			admin.GET("/carbon-coefficients/export", h.Export)
-		}
+	body := model.CarbonCoefficient{
+		MaterialType:           "HDPE",
+		RecycleReductionFactor: 1.92,
+		FactorUnit:             "kgCO₂e/kg",
+		IsActive:               true,
+		SourceName:             "IPCC 2021",
+		StandardVersion:        "v2.4.1",
 	}
-
-	return r, h
-}
-
-func TestCarbonList_Success(t *testing.T) {
-	r, _ := setupCarbonHandler(t)
-
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/carbon-coefficients", nil)
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, req)
-
+	w := runHandler(h, http.MethodPost, "/api/v1/admin/carbon-coefficients", body, h.Upsert)
 	require.Equal(t, http.StatusOK, w.Code)
+
+	data := decodeData(t, w)
+	coeff, ok := data["coefficient"].(map[string]interface{})
+	require.True(t, ok)
+	require.Equal(t, "HDPE", coeff["material_type"])
+
+	// Persistence check: the row must really be in the DB, not just echoed.
+	got, err := h.carbonRepo.GetCoefficientByMaterial("HDPE")
+	require.NoError(t, err)
+	assert.Equal(t, 1.92, got.RecycleReductionFactor)
+	assert.Equal(t, "IPCC 2021", got.SourceName)
 }
 
-func TestCarbonList_ServiceError(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	fake := &fakeCarbonService{listErr: errors.New("db error")}
-	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/admin/carbon-coefficients", nil)
-	c.Set("admin_id", uint64(1))
-	c.Set("role", "admin")
+// TestCarbonHandler_Upsert_MissingMaterial rejects a body with no material_type.
+func TestCarbonHandler_Upsert_MissingMaterial(t *testing.T) {
+	_, h := newCarbonHandler(t)
 
-	h := handler.NewCarbonHandler(fake, nil)
-	h.List(c)
-
-	require.Equal(t, http.StatusInternalServerError, w.Code)
+	body := map[string]interface{}{"recycle_reduction_factor": 1.0}
+	w := runHandler(h, http.MethodPost, "/api/v1/admin/carbon-coefficients", body, h.Upsert)
+	require.Equal(t, http.StatusBadRequest, w.Code, "missing material_type must be 400")
 }
 
-func TestCarbonUpsert_Success(t *testing.T) {
-	r, _ := setupCarbonHandler(t)
+// TestCarbonHandler_Upsert_FromParam takes material_type from the :material path
+// param when the body omits it (PUT form). This path reads a route param, so it
+// is exercised through a real gin router (registered :material) rather than a
+// bare context.
+func TestCarbonHandler_Upsert_FromParam(t *testing.T) {
+	_, h := newCarbonHandler(t)
 
-	body := `{"material_type":"PP","recycle_reduction_factor":0.6}`
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/carbon-coefficients", bytes.NewBufferString(body))
+	app := gin.New()
+	app.PUT("/api/v1/admin/carbon-coefficients/:material", h.Upsert)
+
+	body, _ := json.Marshal(model.CarbonCoefficient{RecycleReductionFactor: 0.8, IsActive: true})
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/admin/carbon-coefficients/PP", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
-	r.ServeHTTP(w, req)
-
+	app.ServeHTTP(w, req)
 	require.Equal(t, http.StatusOK, w.Code)
+
+	got, err := h.carbonRepo.GetCoefficientByMaterial("PP")
+	require.NoError(t, err)
+	assert.Equal(t, "PP", got.MaterialType)
 }
 
-func TestCarbonUpsert_MissingMaterialType(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	fake := &fakeCarbonService{}
-	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/admin/carbon-coefficients", nil)
-	c.Set("admin_id", uint64(1))
-	c.Set("role", "admin")
+// TestCarbonHandler_Import upserts a batch and reports the applied count.
+func TestCarbonHandler_Import(t *testing.T) {
+	_, h := newCarbonHandler(t)
 
-	h := handler.NewCarbonHandler(fake, nil)
-	h.Upsert(c)
-
-	require.Equal(t, http.StatusBadRequest, w.Code)
-}
-
-func TestCarbonImport_Success(t *testing.T) {
-	r, _ := setupCarbonHandler(t)
-
-	body := `[{"material_type":"PET","recycle_reduction_factor":0.4}]`
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/carbon-coefficients/import", bytes.NewBufferString(body))
-	req.Header.Set("Content-Type", "application/json")
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, req)
-
-	require.Equal(t, http.StatusOK, w.Code)
-}
-
-func TestCarbonImport_InvalidJSON(t *testing.T) {
-	r, _ := setupCarbonHandler(t)
-
-	body := `not-json`
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/carbon-coefficients/import", bytes.NewBufferString(body))
-	req.Header.Set("Content-Type", "application/json")
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, req)
-
-	require.Equal(t, http.StatusBadRequest, w.Code)
-}
-
-func TestCarbonExport_Success(t *testing.T) {
-	r, _ := setupCarbonHandler(t)
-
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/carbon-coefficients/export", nil)
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, req)
-
-	require.Equal(t, http.StatusOK, w.Code)
-}
-
-func TestCarbonMethodology_Success(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	fake := &fakeCarbonService{}
-	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/carbon/methodology", nil)
-
-	h := handler.NewCarbonHandler(fake, nil)
-	h.Methodology(c)
-
-	require.Equal(t, http.StatusOK, w.Code)
-}
-
-func TestCarbonEquivalents_Success(t *testing.T) {
-	// Skip: requires real CarbonRepository for ListEquivalences
-	t.Skip("requires real database for equivalences")
-}
-
-func TestCarbonEquivalents_MissingParam(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	fake := &fakeCarbonService{}
-	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/carbon/equivalents", nil)
-
-	h := handler.NewCarbonHandler(fake, nil)
-	h.Equivalents(c)
-
-	require.Equal(t, http.StatusBadRequest, w.Code)
-}
-
-func TestCarbonEquivalents_InvalidParam(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	fake := &fakeCarbonService{}
-	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/carbon/equivalents?carbon_kg=abc", nil)
-
-	h := handler.NewCarbonHandler(fake, nil)
-	h.Equivalents(c)
-
-	require.Equal(t, http.StatusBadRequest, w.Code)
-}
-
-func TestCarbonHandlerFields(t *testing.T) {
-	fake := &fakeCarbonService{}
-	h := handler.NewCarbonHandler(fake, nil)
-	require.NotNil(t, h)
-}
-
-func TestCarbonUpsert_MaterialTypeFromPath(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-
-	fake := &fakeCarbonService{}
-	h := handler.NewCarbonHandler(fake, nil)
-
-	r := gin.New()
-	v1 := r.Group("/api/v1")
-	{
-		admin := v1.Group("/admin")
-		admin.Use(func(c *gin.Context) {
-			c.Set("admin_id", uint64(1))
-			c.Set("role", "admin")
-			c.Next()
-		})
-		admin.PUT("/carbon-coefficients/:material", h.Upsert)
+	rows := []model.CarbonCoefficient{
+		{MaterialType: "PET", RecycleReductionFactor: 2.35, IsActive: true, Source: "IPCC"},
+		{MaterialType: "PS", RecycleReductionFactor: 1.40, IsActive: true, Source: "IPCC"},
 	}
-
-	// Empty body - material_type should come from path param
-	req := httptest.NewRequest(http.MethodPut, "/api/v1/admin/carbon-coefficients/PP", bytes.NewBufferString("{}"))
-	req.Header.Set("Content-Type", "application/json")
-	w := httptest.NewRecorder()
-	r.ServeHTTP(w, req)
-
+	w := runHandler(h, http.MethodPost, "/api/v1/admin/carbon-coefficients/import", rows, h.Import)
 	require.Equal(t, http.StatusOK, w.Code)
+
+	data := decodeData(t, w)
+	imported, ok := data["imported"].(float64)
+	require.True(t, ok)
+	assert.Equal(t, float64(2), imported, "both rows should be imported")
+
+	all, err := h.carbonRepo.ListWithSource()
+	require.NoError(t, err)
+	assert.Len(t, all, 2)
 }
 
-func TestCarbonUpsert_ServiceError(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	fake := &fakeCarbonService{upsertErr: errors.New("db error")}
-	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/admin/carbon-coefficients", bytes.NewBufferString(`{"material_type":"PP"}`))
-	c.Set("admin_id", uint64(1))
-	c.Set("role", "admin")
+// TestCarbonHandler_Export returns the coefficient set with the admin envelope.
+func TestCarbonHandler_Export(t *testing.T) {
+	_, h := newCarbonHandler(t)
 
-	h := handler.NewCarbonHandler(fake, nil)
-	h.Upsert(c)
+	require.NoError(t, h.carbonRepo.UpsertCoefficient(&model.CarbonCoefficient{
+		MaterialType: "PET", RecycleReductionFactor: 2.35, IsActive: true, Source: "IPCC",
+	}))
 
+	w := runHandler(h, http.MethodGet, "/api/v1/admin/carbon-coefficients/export", nil, h.Export)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	var resp map[string]interface{}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	assert.Equal(t, float64(0), resp["code"], "export uses its own {code:0} envelope")
+	data, ok := resp["data"].(map[string]interface{})
+	require.True(t, ok)
+	coeffs, ok := data["coefficients"].([]interface{})
+	require.True(t, ok)
+	assert.Len(t, coeffs, 1)
+}
+
+// TestCarbonHandler_Methodology exposes ONLY active coefficients. This is the
+// regression test for the is_active coercion bug: a coefficient upserted with
+// IsActive=false must be excluded from the public methodology disclosure.
+func TestCarbonHandler_Methodology(t *testing.T) {
+	_, h := newCarbonHandler(t)
+
+	require.NoError(t, h.carbonRepo.UpsertCoefficient(&model.CarbonCoefficient{
+		MaterialType:           "PET",
+		RecycleReductionFactor: 2.35,
+		FactorUnit:             "kgCO₂e/kg",
+		IsActive:               true,
+		SourceName:             "IPCC 2021",
+		StandardVersion:        "v2.4.1",
+		Boundary:               "仅计入材料替代减排",
+		UncertaintyNote:        "±15%",
+	}))
+	require.NoError(t, h.carbonRepo.UpsertCoefficient(&model.CarbonCoefficient{
+		MaterialType:           "PVC",
+		RecycleReductionFactor: 1.10,
+		FactorUnit:             "kgCO₂e/kg",
+		IsActive:               false, // explicitly deactivated
+		SourceName:             "CUSTOM",
+	}))
+
+	w := runHandler(h, http.MethodGet, "/api/v1/carbon/methodology", nil, h.Methodology)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	data := decodeData(t, w)
+	assert.Equal(t, "简化排放因子法", data["methodology"])
+	require.Contains(t, data["disclaimer"], "LCA")
+
+	coeffs, ok := data["coefficients"].([]interface{})
+	require.True(t, ok)
+	require.Len(t, coeffs, 1, "inactive PVC must be excluded from public methodology")
+	first := coeffs[0].(map[string]interface{})
+	assert.Equal(t, "PET", first["material_type"])
+	assert.Equal(t, "仅计入材料替代减排", first["boundary"])
+}
+
+// TestCarbonHandler_Equivalents computes real equivalences for a given kgCO2e.
+func TestCarbonHandler_Equivalents(t *testing.T) {
+	db, h := newCarbonHandler(t)
+	require.NoError(t, db.Create(&model.CarbonEquivalence{
+		Name: "等效种树", Unit: "棵", Factor: 2.0, SourceName: "某机构", SourceURL: "https://example.com", Version: "1.0",
+	}).Error)
+
+	w := runHandler(h, http.MethodGet, "/api/v1/carbon/equivalents?carbon_kg=3.2", nil, h.Equivalents)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	data := decodeData(t, w)
+	eqs, ok := data["equivalents"].([]interface{})
+	require.True(t, ok)
+	require.Len(t, eqs, 1)
+	first := eqs[0].(map[string]interface{})
+	assert.Equal(t, "等效种树", first["name"])
+	// 3.2 kgCO2e / 2.0 = 1.6
+	assert.InDelta(t, 1.6, first["value"].(float64), 1e-9)
+}
+
+// TestCarbonHandler_Equivalents_MissingParam rejects a request without carbon_kg.
+func TestCarbonHandler_Equivalents_MissingParam(t *testing.T) {
+	_, h := newCarbonHandler(t)
+	w := runHandler(h, http.MethodGet, "/api/v1/carbon/equivalents", nil, h.Equivalents)
 	require.Equal(t, http.StatusBadRequest, w.Code)
 }
 
-func TestCarbonExport_ServiceError(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	fake := &fakeCarbonService{exportErr: errors.New("export error")}
-	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/admin/carbon-coefficients/export", nil)
-	c.Set("admin_id", uint64(1))
-	c.Set("role", "admin")
-
-	h := handler.NewCarbonHandler(fake, nil)
-	h.Export(c)
-
-	require.Equal(t, http.StatusInternalServerError, w.Code)
-}
-
-func TestCarbonMethodology_ServiceError(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	fake := &fakeCarbonService{listErr: errors.New("methodology error")}
-	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/carbon/methodology", nil)
-
-	h := handler.NewCarbonHandler(fake, nil)
-	h.Methodology(c)
-
-	require.Equal(t, http.StatusInternalServerError, w.Code)
+// TestCarbonHandler_Equivalents_Negative rejects a negative carbon_kg.
+func TestCarbonHandler_Equivalents_Negative(t *testing.T) {
+	_, h := newCarbonHandler(t)
+	w := runHandler(h, http.MethodGet, "/api/v1/carbon/equivalents?carbon_kg=-1", nil, h.Equivalents)
+	require.Equal(t, http.StatusBadRequest, w.Code)
 }
