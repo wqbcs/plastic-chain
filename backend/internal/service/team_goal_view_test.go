@@ -149,6 +149,67 @@ func TestGetTeamGoalView_ParticipationPct(t *testing.T) {
 	assert.Equal(t, 4, view.Progress.TotalMembers)
 }
 
+// TestGetTeamGoalView_MilestoneIdempotent verifies the F4 "first crossing"
+// invariant is DURABLE across reads: the milestone fires exactly ONCE. The
+// first read unlocks BRONZE (and persists the ledger); a second read of the
+// same team goal does NOT re-fire the milestone (the team has already won it).
+// This is the mutation-critical test — if GetTeamGoalView still passed a nil
+// / empty ledger, the second read would re-report "BRONZE" and this test goes
+// red.
+func TestGetTeamGoalView_MilestoneIdempotent(t *testing.T) {
+	db, svc := newTeamServiceDB(t)
+
+	team := &model.Team{Name: "MileTeam", Type: "CLASS", Status: "ACTIVE", InviteCode: "M1-TINV"}
+	require.NoError(t, db.Create(team).Error)
+
+	alice := &model.User{OpenID: "mile-alice", Nickname: "Alice", InviteCode: "M1A", Status: "ACTIVE"}
+	require.NoError(t, db.Create(alice).Error)
+	require.NoError(t, db.Create(&model.TeamMember{TeamID: team.ID, UserID: alice.ID, Role: "captain"}).Error)
+
+	start := time.Date(2024, 3, 1, 0, 0, 0, 0, time.UTC)
+	end := time.Date(2024, 6, 30, 23, 59, 59, 0, time.UTC)
+	now := time.Date(2024, 5, 1, 12, 0, 0, 0, time.UTC)
+	verifiedAt := time.Date(2024, 4, 10, 0, 0, 0, 0, time.UTC)
+	// alice contributes 12 kg -> clears BRONZE(10).
+	require.NoError(t, db.Create(&model.RecyclingOrder{
+		UserId: alice.ID, RecoveryPointID: 1, MaterialType: "PLASTIC", WeightKg: 12,
+		Status: "VERIFIED", VerifyCode: "M1", VerifiedAt: &verifiedAt,
+		CreatedAt: now, UpdatedAt: now, VerifyCodeExpiresAt: time.Date(2024, 4, 20, 0, 0, 0, 0, time.UTC),
+	}).Error)
+
+	spec := engagement.TeamGoalSpec{
+		ID:      "goal-mile",
+		Title:   "Milestone team",
+		Metric:  engagement.MetricRecycledKg,
+		StartAt: start,
+		EndAt:   end,
+		Tiers:   []engagement.GoalTier{{Name: "BRONZE", Threshold: 10}, {Name: "SILVER", Threshold: 30}},
+	}
+	b, _ := json.Marshal(spec)
+	require.NoError(t, db.Create(&model.SysConfig{ConfigKey: "team:goal", ConfigValue: string(b), ConfigType: "JSON"}).Error)
+
+	// First read: BRONZE is newly cleared -> milestone fires, ledger persists.
+	first, err := svc.GetTeamGoalView(team.ID)
+	require.NoError(t, err)
+	require.True(t, first.Configured)
+	assert.Equal(t, "BRONZE", first.Progress.TierName)
+	assert.Equal(t, "BRONZE", first.Progress.MilestoneUnlocked, "first crossing fires the milestone")
+
+	// Second read (same goal, same contributions): the tier is already in the
+	// ledger, so the milestone must NOT re-fire.
+	second, err := svc.GetTeamGoalView(team.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "BRONZE", second.Progress.TierName, "tier still BRONZE (no new crossing)")
+	assert.Empty(t, second.Progress.MilestoneUnlocked, "milestone must NOT re-fire on the second read")
+
+	// The ledger is durably recorded for this goal id.
+	var rec model.TeamGoalRecord
+	require.NoError(t, db.Where("goal_id = ?", "goal-mile").First(&rec).Error)
+	tiers, uerr := rec.UnlockedTiers()
+	require.NoError(t, uerr)
+	assert.Equal(t, []string{"BRONZE"}, tiers, "ledger recorded exactly the newly-cleared tier")
+}
+
 // TestGetTeamGoalView_BelowFirstTier verifies the "fill forward" rule: a value
 // below the first tier threshold uses that threshold as the progress
 // denominator (the bar fills toward 100% of the way to tier 1, not +inf).

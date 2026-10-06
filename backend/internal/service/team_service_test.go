@@ -35,6 +35,7 @@ func newTeamServiceDB(t *testing.T) (*gorm.DB, TeamService) {
 		&model.RecyclingOrder{},
 		&model.PointsTransaction{},
 		&model.SysConfig{},
+		&model.TeamGoalRecord{},
 	); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}

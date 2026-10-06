@@ -460,3 +460,45 @@ func (r *TeamRepository) GetTeamGoalSpec() (*engagement.TeamGoalSpec, error) {
 	}
 	return &validated, nil
 }
+
+// ReadUnlockedTiers returns the set of tier names the team has already cleared
+// for the goal, as a set (tier -> true) so the pure EvaluateTeamGoal can report
+// a MILESTONE only on the FIRST crossing. Returns an empty (non-nil) set when
+// no ledger row exists yet — a fresh goal has nothing unlocked. A read failure
+// degrades to the empty set (the team goal must never block the team page);
+// the caller still checks the returned error to distinguish "no ledger" from
+// "could not read" (facts over claims).
+func (r *TeamRepository) ReadUnlockedTiers(goalID string) (map[string]bool, error) {
+	set := map[string]bool{}
+	var rec model.TeamGoalRecord
+	err := r.db.Where("goal_id = ?", goalID).First(&rec).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return set, nil
+		}
+		return set, err
+	}
+	tiers, uerr := rec.UnlockedTiers()
+	if uerr != nil {
+		// Malformed ledger: degrade to empty (no re-fire), report the parse
+		// error so a monitoring path can flag it without crashing the page.
+		return set, uerr
+	}
+	for _, t := range tiers {
+		set[t] = true
+	}
+	return set, nil
+}
+
+// RecordUnlockedTiers upserts the goal's unlocked-tier ledger to the given
+// set. Used after a first-crossing milestone fires so the next read does not
+// re-fire the same milestone (the "first crossing" rule, made idempotent by
+// this durable ledger). Empty set is valid (clears the ledger, e.g. when a
+// goal is replaced).
+func (r *TeamRepository) RecordUnlockedTiers(goalID string, tiers []string) error {
+	rec := model.TeamGoalRecord{GoalID: goalID}
+	if err := rec.SetUnlockedTiers(tiers); err != nil {
+		return err
+	}
+	return r.db.Save(&rec).Error
+}

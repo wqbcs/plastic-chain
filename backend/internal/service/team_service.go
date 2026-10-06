@@ -827,6 +827,33 @@ func (s *teamService) GetTeamGoalView(teamID uint64) (*TeamGoalView, error) {
 			members = append(members, engagement.MemberContribution{MemberUserID: c.UserID, Value: v})
 		}
 	}
-	progress := engagement.EvaluateTeamGoal(*spec, members, nil)
+	// Resolve the durable ledger of tiers already cleared, so a milestone is
+	// reported ONLY on the first crossing (the pure layer's "first crossing"
+	// rule — passing nil here would re-fire the same milestone on every read,
+	// a contribution-safety hole that lets a team re-claim an already-won
+	// reward). A ledger read failure degrades to "nothing unlocked" (the
+	// page stays up; the next read retries).
+	unlocked, rerr := s.teamRepo.ReadUnlockedTiers(spec.ID)
+	if rerr != nil {
+		unlocked = map[string]bool{}
+	}
+	progress := engagement.EvaluateTeamGoal(*spec, members, unlocked)
+
+	// Persist the newly-unlocked tier so subsequent reads do not re-fire it.
+	// Only write when a milestone actually fired (a no-op read costs no
+	// ledger mutation, avoiding gratuitous DB churn on every team-page load).
+	if progress.MilestoneUnlocked != "" {
+		newSet := make([]string, 0, len(unlocked)+1)
+		for k := range unlocked {
+			newSet = append(newSet, k)
+		}
+		newSet = append(newSet, progress.MilestoneUnlocked)
+		if perr := s.teamRepo.RecordUnlockedTiers(spec.ID, newSet); perr != nil {
+			// The decision is already correct for THIS read (the caller sees
+			// the milestone); the next read re-fires it. Surface the write
+			// failure rather than silently dropping it.
+			return nil, perr
+		}
+	}
 	return &TeamGoalView{TeamID: teamID, Configured: true, Goal: spec, Progress: &progress}, nil
 }
