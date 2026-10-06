@@ -17,6 +17,16 @@
             :title="metricLabel(recommendation.challenge.metric)"
             :value="`${recommendation.challenge.reward_points || 0} ${t('challenge.points_unit')}`"
           />
+          <!-- 推荐卡内嵌进度：把"推荐 → 我做到哪了"在卡内自洽闭环，不必下滚找列表 -->
+          <van-progress
+            :percentage="progressOf(recommendation.challenge.id).percent || 0"
+            :show-pivot="false"
+            class="recommend-progress"
+          />
+          <van-cell
+            :title="t('challenge.progress')"
+            :value="`${t('challenge.progress_hint')} ${progressOf(recommendation.challenge.id).current} / ${recommendation.challenge.target}`"
+          />
           <van-button size="small" type="primary" @click="focusRecommendation">
             {{ t('challenge.recommend_go') }}
           </van-button>
@@ -142,4 +152,6 @@ onMounted(load)
 .recommend-header { display: flex; align-items: center; gap: 8px; }
 .recommend-tag { font-size: 12px; }
 .recommend-reason { font-size: 12px; opacity: 0.75; }
+/* 推荐卡内嵌进度：把"推荐 → 我做到哪了"在卡内自洽闭环，不必下滚找列表。 */
+.recommend-progress { margin: 4px 0; }
 </style>
