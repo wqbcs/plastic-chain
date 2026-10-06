@@ -520,6 +520,28 @@ const translations = {
       refresh_success: '已刷新',
     },
 
+    // 回收挑战（F3 archetype 自适应推荐卡）
+    challenge: {
+      title: '回收挑战',
+      recommended: '今日推荐',
+      recommended_reason: {
+        preferred_metric: '匹配你的活跃习惯',
+        fallback: '为你精选一项进行中',
+      },
+      recommend_go: '去挑战',
+      metric: {
+        carbon: '减碳量',
+        points: '积分',
+        orders: '投放次数',
+      },
+      points_unit: '积分',
+      progress: '进度',
+      view_progress: '查看我的进度',
+      progress_load_failed: '进度加载失败',
+      empty: '暂无进行中的挑战',
+      load_failed: '挑战列表加载失败',
+    },
+
     // 团队集体目标（F4）
     teamGoal: {
       title: '团队目标',
@@ -1205,6 +1227,28 @@ const translations = {
       refresh_success: 'Refreshed',
     },
 
+    // Recycling challenges (F3 archetype adaptive recommend card)
+    challenge: {
+      title: 'Challenges',
+      recommended: 'Recommended',
+      recommended_reason: {
+        preferred_metric: 'Fits how you recycle',
+        fallback: 'Picked for you, in progress',
+      },
+      recommend_go: 'Take it on',
+      metric: {
+        carbon: 'Carbon cut',
+        points: 'Points',
+        orders: 'Drops',
+      },
+      points_unit: 'pts',
+      progress: 'Progress',
+      view_progress: 'View my progress',
+      progress_load_failed: 'Failed to load progress',
+      empty: 'No active challenges',
+      load_failed: 'Failed to load challenges',
+    },
+
     // Team collective goal (F4)
     teamGoal: {
       title: 'Team Goal',
@@ -1777,6 +1821,28 @@ const translations = {
       refresh_success: '更新完了',
     },
 
+    // 回収チャレンジ（F3 行動原型・自适应推薦カード）
+    challenge: {
+      title: 'リサイクルチャレンジ',
+      recommended: '今日のピックアップ',
+      recommended_reason: {
+        preferred_metric: 'あなたのアクティブなスタイルに合わせて',
+        fallback: '進行中のおすすめを1つ選びました',
+      },
+      recommend_go: '挑戦する',
+      metric: {
+        carbon: 'カーボン削減量',
+        points: 'ポイント',
+        orders: '回収回数',
+      },
+      points_unit: 'pt',
+      progress: '進捗',
+      view_progress: 'マイ進捗を表示',
+      progress_load_failed: '進捗の読み込みに失敗',
+      empty: '進行中のチャレンジはありません',
+      load_failed: 'チャレンジ一覧の読み込みに失敗',
+    },
+
     // チーム共通目標（F4）
     teamGoal: {
       title: 'チーム目標',
@@ -2347,6 +2413,28 @@ const translations = {
       next_level: '다음 레벨까지',
       max_level: '최대 레벨 🏆',
       refresh_success: '새로고침 완료',
+    },
+
+    // 재활용 챌린지 (F3 행동 원형 · 자기적응 추천 카드)
+    challenge: {
+      title: '리사이클링 챌린지',
+      recommended: '오늘의 추천',
+      recommended_reason: {
+        preferred_metric: '당신의 활동 스타일에 맞춰',
+        fallback: '진행 중인 것 중 하나를 골라 드렸습니다',
+      },
+      recommend_go: '도전하기',
+      metric: {
+        carbon: '탄소 절감량',
+        points: '포인트',
+        orders: '투입 횟수',
+      },
+      points_unit: 'pt',
+      progress: '진행률',
+      view_progress: '내 진행률 보기',
+      progress_load_failed: '진행률 로드 실패',
+      empty: '진행 중인 챌린지가 없습니다',
+      load_failed: '챌린지 목록 로드 실패',
     },
 
     // 팀 집단 목표 (F4)

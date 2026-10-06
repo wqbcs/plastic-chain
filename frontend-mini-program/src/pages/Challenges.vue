@@ -1,47 +1,94 @@
 <template>
-  <van-nav-bar title="回收挑战" left-text="返回" left-arrow @click-left="goBack" :border="false" fixed />
+  <van-nav-bar :title="t('challenge.title')" left-text="返回" left-arrow @click-left="goBack" :border="false" fixed />
 
   <view class="challenges-page">
     <ErrorBoundary :error="error" @retry="load">
       <SkeletonLoader :loading="loading" :row="4">
+        <!-- 自适应「今日推荐」卡：按行为原型置顶最匹配挑战（推荐逻辑为纯函数，可单测） -->
+        <van-cell-group v-if="recommendation" inset class="recommend-card">
+          <template #title>
+            <view class="recommend-header">
+              <van-tag type="primary" class="recommend-tag">{{ t('challenge.recommended') }}</van-tag>
+              <text class="recommend-reason">{{ reasonText(recommendation.reason) }}</text>
+            </view>
+          </template>
+          <van-cell :title="recommendation.challenge.title" :label="recommendation.challenge.description" />
+          <van-cell
+            :title="metricLabel(recommendation.challenge.metric)"
+            :value="`${recommendation.challenge.reward_points || 0} ${t('challenge.points_unit')}`"
+          />
+          <van-button size="small" type="primary" @click="focusRecommendation">
+            {{ t('challenge.recommend_go') }}
+          </van-button>
+        </van-cell-group>
+
         <van-cell-group v-for="c in challenges" :key="c.id" inset class="challenge-card">
           <van-cell :title="c.title" :label="c.description" />
           <van-progress :percentage="progressOf(c.id).percent || 0" :show-pivot="false" />
           <van-cell
-            :title="`进度 ${progressOf(c.id).current} / ${c.target}（${progressOf(c.id).percent || 0}%）`"
-            :value="(c.reward_points || 0) + ' 积分'"
+            :title="`${t('challenge.progress')} ${progressOf(c.id).current} / ${c.target}`"
+            :value="`${progressOf(c.id).percent || 0}%`"
           />
-          <van-button size="small" type="primary" @click="loadProgress(c.id)">查看我的进度</van-button>
+          <van-button size="small" type="primary" @click="loadProgress(c.id)">{{ t('challenge.view_progress') }}</van-button>
         </van-cell-group>
-        <van-empty v-if="!loading && !challenges.length" description="暂无进行中的挑战" />
+        <van-empty v-if="!loading && !challenges.length" :description="t('challenge.empty')" />
       </SkeletonLoader>
     </ErrorBoundary>
   </view>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Toast } from 'vant'
 import api from '@/api'
+import { getCenter } from '@/api/gamification'
+import { useI18nStore } from '@/locale/i18n'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
+import {
+  signalsFromCenter,
+  classifyArchetype,
+  recommendChallenge,
+} from '@/utils/archetype'
 
 const router = useRouter()
+const i18nStore = useI18nStore()
+const t = (key, params) => i18nStore.t(key, params)
 const challenges = ref([])
 const progresses = reactive({})
+const center = ref(null)
 const loading = ref(true)
 const error = ref(null)
+
+/** 合并 challenge 行与其 user progress，供推荐纯函数判定 completed（未拉取则乐观视为未完成）。 */
+function enrichedChallenges() {
+  return (challenges.value || []).map((c) => ({ ...c, ...progressOf(c.id) }))
+}
+
+/** 行为原型 → 推荐挑战：纯函数链（signals → classify → recommend），无副作用。 */
+const recommendation = computed(() => {
+  if (!center.value) return null
+  const signals = signalsFromCenter(center.value)
+  const arc = classifyArchetype(signals)
+  return recommendChallenge(arc, enrichedChallenges())
+})
 
 async function load() {
   loading.value = true
   error.value = null
+  // 列表与 center 两路独立降级：center 失败不阻断列表（推荐卡缺数据则优雅隐藏），
+  // 列表失败才进 ErrorBoundary。奥卡姆剃刀：单趟并行，不二次拉取。
   try {
-    const data = await api.getChallenges()
+    const [data, centerData] = await Promise.all([
+      api.getChallenges(),
+      getCenter().catch(() => null),
+    ])
     challenges.value = (data && data.challenges) || []
+    center.value = centerData || null
   } catch (err) {
     error.value = err
-    Toast('挑战列表加载失败')
+    Toast(t('challenge.load_failed'))
   } finally {
     loading.value = false
   }
@@ -52,12 +99,33 @@ async function loadProgress(id) {
     const data = await api.getChallengeProgress(id)
     if (data && data.progress) progresses[id] = data.progress
   } catch (err) {
-    Toast('进度加载失败')
+    Toast(t('challenge.progress_load_failed'))
   }
 }
 
 function progressOf(id) {
   return progresses[id] || { current: 0, target: 0, percent: 0, completed: false }
+}
+
+function reasonText(reason) {
+  // 诚实区分：preferred_metric = 命中该原型偏好度量；fallback = 无匹配，回退首个未完成。
+  return t(`challenge.recommended_reason.${reason}`)
+}
+
+function metricLabel(metric) {
+  // 按度量类型 i18n（避免硬编码文案）；t() 缺失键时回退 key 本身，未知度量显示原始值。
+  const key = `challenge.metric.${metric}`
+  const val = t(key)
+  return val === key ? metric : val
+}
+
+function focusRecommendation() {
+  // 把推荐挑战置顶并加载其进度，强化"可感知"——把抽象原型落到具体行动。
+  if (!recommendation.value) return
+  loadProgress(recommendation.value.challenge.id)
+  if (typeof uni !== 'undefined' && uni.pageScrollTo) {
+    uni.pageScrollTo({ scrollTop: 0, duration: 0 })
+  }
 }
 
 function goBack() {
@@ -70,4 +138,8 @@ onMounted(load)
 <style scoped>
 .challenges-page { padding-top: 48px; padding-bottom: 20px; }
 .challenge-card { margin-bottom: 12px; }
+.recommend-card { margin-bottom: 16px; }
+.recommend-header { display: flex; align-items: center; gap: 8px; }
+.recommend-tag { font-size: 12px; }
+.recommend-reason { font-size: 12px; opacity: 0.75; }
 </style>
