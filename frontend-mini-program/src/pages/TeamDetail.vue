@@ -35,9 +35,9 @@
           <van-button size="small" plain type="default" @click="onShareTeam">{{ t('teamGoal.share_team') }}</van-button>
         </view>
 
-        <!-- F7 团队分享海报：复用 SharePoster（团队维度：累计碳减排 + 成员数 + 排名） -->
+        <!-- F7 团队分享海报：复用 SharePoster（variant=team：团队名 + 成员数 + 排名 + 徽章） -->
         <view v-if="sharePosterData" class="team-share-section">
-          <SharePoster ref="posterRef" :data="sharePosterData" />
+          <SharePoster ref="posterRef" variant="team" :data="sharePosterData" />
           <van-button
             size="small"
             round

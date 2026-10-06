@@ -19,7 +19,8 @@ const props = defineProps({
   data: {
     type: Object,
     required: true,
-    // { nickname, carbon_kg, date, level }
+    // personal: { nickname, carbon_kg, date, level }
+    // team:     { nickname(团队名), carbon_kg, members, rank, tier, date }
   },
   width: {
     type: Number,
@@ -28,6 +29,13 @@ const props = defineProps({
   height: {
     type: Number,
     default: 667,
+  },
+  // variant: 海报版式。'personal'（默认，"我的减碳贡献"卡）/ 'team'（团队卡：
+  // 团队名 + 成员数 + 排名 + 徽章）。同一 canvas 引擎按 variant 切换标题与
+  // 统计行，老调用方（Trace/MyImpact）不传 → 保持个人版式，零回归。
+  variant: {
+    type: String,
+    default: 'personal',
   },
 })
 
@@ -55,41 +63,65 @@ async function draw() {
 
 function renderPoster() {
   if (!ctx) return
-  
+
   // Background gradient
   const gradient = ctx.createLinearGradient(0, 0, 0, props.height)
   gradient.addColorStop(0, '#10b981')
   gradient.addColorStop(1, '#059669')
   ctx.fillStyle = gradient
   ctx.fillRect(0, 0, props.width, props.height)
-  
-  // Content
+
+  const d = props.data || {}
+  const isTeam = props.variant === 'team'
+
   ctx.fillStyle = '#fff'
   ctx.textAlign = 'center'
-  
-  // Title
+
+  // Title (variant-aware: 团队卡 vs 个人卡)
   ctx.font = 'bold 28px sans-serif'
-  ctx.fillText('我的减碳贡献', props.width / 2, 80)
-  
-  // Carbon value
+  const title = isTeam ? '团队减碳贡献' : '我的减碳贡献'
+  ctx.fillText(title, props.width / 2, 80)
+
+  // Carbon value (shared: 团队/个人的核心数字)
   ctx.font = 'bold 64px sans-serif'
-  ctx.fillText(`${props.data.carbon_kg.toFixed(1)}`, props.width / 2, 160)
+  ctx.fillText(`${Number(d.carbon_kg || 0).toFixed(1)}`, props.width / 2, 160)
   ctx.font = '18px sans-serif'
   ctx.fillText('kg CO₂', props.width / 2, 190)
-  
-  // User info
+
+  // Identity line (团队名 vs 昵称)
   ctx.font = '20px sans-serif'
-  ctx.fillText(props.data.nickname || '塑链用户', props.width / 2, 240)
-  
-  // Stats
+  const identity = d.nickname || (isTeam ? '塑链团队' : '塑链用户')
+  ctx.fillText(identity, props.width / 2, 240)
+
+  // Stats — variant-aware：团队卡展示 成员/排名/徽章；个人卡展示 投放/积分
   ctx.font = '14px sans-serif'
-  ctx.fillText(`累计投放 ${props.data.recycles || 0} 次`, props.width / 2, 280)
-  ctx.fillText(`获得 ${props.data.points || 0} 积分`, props.width / 2, 310)
-  
+  if (isTeam) {
+    // 成员数（缺失省略，不编造）
+    if (d.members) {
+      ctx.fillText(`成员 ${d.members} 人`, props.width / 2, 280)
+    }
+    // 排名（缺失省略）
+    if (d.rank) {
+      ctx.fillText(`当前排名 #${d.rank}`, props.width / 2, 305)
+    }
+    // 徽章（缺失省略）
+    if (d.tier) {
+      ctx.fillText(`团队徽章 ${d.tier}`, props.width / 2, 330)
+    }
+  } else {
+    // 个人卡：累计投放 + 积分（缺失省略，不编造 0）
+    if (d.recycles) {
+      ctx.fillText(`累计投放 ${d.recycles} 次`, props.width / 2, 280)
+    }
+    if (d.points) {
+      ctx.fillText(`获得 ${d.points} 积分`, props.width / 2, 310)
+    }
+  }
+
   // Date
   ctx.font = '12px sans-serif'
   ctx.fillStyle = 'rgba(255,255,255,0.7)'
-  ctx.fillText(`生成时间: ${props.data.date || new Date().toLocaleDateString()}`, props.width / 2, props.height - 100)
+  ctx.fillText(`生成时间: ${d.date || new Date().toLocaleDateString()}`, props.width / 2, props.height - 100)
 
   // Logo
   ctx.font = 'bold 16px sans-serif'
