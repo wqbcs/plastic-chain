@@ -153,6 +153,17 @@
             <van-button full-round color="#4CAF50" @click="generateSharePoster">{{ t('trace.share') }}</van-button>
             <van-button full-round type="default" color="#f5f5f5" @click="resetTrace">{{ t('trace.reset') }}</van-button>
           </view>
+
+          <!-- F7 分享海报：服务端持有可扫描真 QR（EN 18219 UPI + 材料真相块），
+               客户端把 poster 载荷合成到 canvas type=2d（平台最优分工）。
+               jsdom 下 toDataURL 为安全 no-op，导出失败仅 Toast，不阻断查询流。 -->
+          <view v-if="sharePosterPayload" class="share-poster-section">
+            <view class="section-title">分享足迹</view>
+            <SharePoster
+              :data="posterData"
+              ref="posterRef"
+            />
+          </view>
         </view>
         <van-empty v-else-if="!traceLoading" :description="t('trace.enter_code')" />
       </SkeletonLoader>
@@ -161,12 +172,13 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { Toast } from 'vant'
 import api from '@/api'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
+import SharePoster from '@/components/SharePoster/SharePoster.vue'
 import { getCache, setCache } from '@/utils/cache'
 import { captureError } from '@/utils/errorBoundary'
 import { useI18nStore } from '@/locale/i18n'
@@ -184,6 +196,8 @@ const showCertDetail = ref(false)
 
 // F7 分享海报载荷（服务端可扫描 QR + UPI + 材料真相块），持久化供分享卡渲染
 const sharePosterPayload = ref(null)
+const posterRef = ref(null)
+const posterBusy = ref(false)
 
 // 溯源响应中的生产者认证视图（可能为空对象，统一兜底）
 const producer = ref(null)
@@ -232,6 +246,21 @@ function retryLast() {
     traceError.value = null
   }
 }
+
+// F7 分享海报：服务端持有可扫描真 QR（EN 18219 UPI + 材料真相块），客户端把
+// poster 载荷映射到 SharePoster 组件。该 computed 在 traceResult 缺失时返回空
+// 对象（组件内部对 undefined 字段有默认值兜底），不会因 traceResult 未初始化而崩溃。
+const posterData = computed(() => {
+  const p = sharePosterPayload.value || {}
+  const prod = traceResult.value && traceResult.value.product ? traceResult.value.product : {}
+  return {
+    nickname: p.nickname || '塑链用户',
+    carbon_kg: Number(p.carbon_reduction_kg || prod.carbon_reduction_kg || 0),
+    recycles: Number(p.cycles_completed || prod.cycles_completed || 0),
+    points: Number(p.points || 0),
+    date: p.date || new Date().toLocaleDateString('zh-CN'),
+  }
+})
 
 async function generateSharePoster() {
   if (!traceResult.value?.product.id) {
@@ -313,6 +342,23 @@ function formatDate(dateString) {
 </script>
 
 <style scoped>.page-container { min-height: 100vh; background: #f5f5f5; padding-top: 48px; padding-bottom: 80px; }.scanner-section { position: sticky; top: 48px; z-index: 100; background: white; padding: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }.trace-result { padding: 10px; }.product-info-card { background: white; border-radius: 12px; padding: 20px; margin: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); .product-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; .product-name { font-size: 18px; font-weight: bold; color: #212121; line-height: 1.4; }.product-badge { padding: 6px 16px; border-radius: 20px; font-size: 13px; font-weight: 500; color: white; }.badge-level-bronze { background: #9E7D6A; }.badge-level-silver { background: #C0C0C0; color: #333; }.badge-level-gold { background: #FFD700; color: #333; } } } .timeline-section { background: white; border-radius: 12px; padding: 15px; margin: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); .section-title { font-size: 16px; font-weight: bold; color: #212121; margin: 15px 10px 10px; padding-left: 10px; border-left: 4px solid #4CAF50; } }
+
+/* ===== F7 分享海报 ===== */
+.share-poster-section {
+  background: #fff;
+  border-radius: 12px;
+  padding: 15px;
+  margin: 10px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+}
+.share-poster-section .section-title {
+  font-size: 16px;
+  font-weight: bold;
+  color: #212121;
+  margin: 0 0 10px;
+  padding-left: 10px;
+  border-left: 4px solid #4CAF50;
+}
 
 /* ===== CO-3 生产者认证区 ===== */
 .producer-cert-section { margin: 10px; }

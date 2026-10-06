@@ -116,8 +116,8 @@ const cards = [
   { name: 'ai', title: 'AI 回收', desc: '拍照识别材质', icon: 'photograph-o', path: '/ai' },
   { name: 'points', title: '积分商城', desc: '用积分兑换好物', icon: 'gift-o', path: '/mall' },
   { name: 'trace', title: '溯源查询', desc: '扫码查循环履历', icon: 'scan', path: '/trace' },
+  { name: 'impact', title: '我的影响', desc: '个人碳足迹与分享', icon: 'chart-line', path: '/my-impact' },
   { name: 'carbon', title: '碳普惠', desc: '多平台碳账户', icon: 'balance-list', path: '/carbon-hub' },
-  { name: 'enterprise', title: '企业碳资产', desc: '配额与信用管理', icon: 'orders-o', path: '/enterprise-carbon' },
   { name: 'planet', title: '星球解锁', desc: '按减碳解锁星球', icon: 'like-o', path: '/gamification' },
 ]
 

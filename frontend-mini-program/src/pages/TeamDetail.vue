@@ -54,16 +54,81 @@
           </van-cell>
           <van-empty v-if="!loading && !members.length" description="暂无成员" />
         </van-cell-group>
+
+        <!-- F4 团队集体目标：进度条 + 阶梯解锁 + 参与广度 -->
+        <van-cell-group title="团队目标">
+          <!-- 未配置占位 -->
+          <view v-if="goalView && !goalView.configured" class="goal-empty">
+            {{ goalEmptyText }}
+          </view>
+
+          <!-- 已配置：进度条 + 阶梯 + 里程碑 -->
+          <view v-else-if="goalView && goalView.configured" class="goal-card">
+            <view class="goal-header">
+              <view class="goal-title">{{ goalView.goal && goalView.goal.title }}</view>
+              <view class="goal-window" v-if="goalView.goal && goalView.goal.start_at">
+                {{ goalWindowText }}
+              </view>
+            </view>
+
+            <!-- 进度条 -->
+            <view class="goal-progress">
+              <van-progress
+                :percentage="goalView.progress ? Math.round(goalView.progress.pct) : 0"
+                :show-pivot="false"
+                color="#1989fa"
+                track-color="#f0f0f0"
+              />
+              <view class="goal-progress-meta">
+                <span>{{ goalView.progress ? (goalView.progress.value || 0) : 0 }}</span>
+                <span v-if="goalView.progress && goalView.progress.tier_name">
+                  / {{ goalView.progress.tier_name }}
+                </span>
+              </view>
+            </view>
+
+            <!-- 阶梯解锁状态 -->
+            <view v-if="goalView.goal && goalView.goal.tiers && goalView.goal.tiers.length" class="goal-tiers">
+              <view
+                v-for="(t, idx) in goalView.goal.tiers"
+                :key="idx"
+                class="goal-tier"
+                :class="{ 'tier-reached': isTierReached(t) }"
+              >
+                <van-icon :name="isTierReached(t) ? 'success' : 'clock-o'" />
+                <span>{{ t.name }}</span>
+                <span class="goal-tier-threshold">{{ t.threshold }}</span>
+              </view>
+            </view>
+
+            <!-- 参与广度 + 里程碑 -->
+            <view class="goal-stats">
+              <view class="goal-stat">
+                <span class="goal-stat-val">{{ goalView.progress ? goalView.progress.members_contributed : 0 }}</span>
+                <span class="goal-stat-label">参与成员</span>
+              </view>
+              <view class="goal-stat">
+                <span class="goal-stat-val">{{ goalView.progress ? goalView.progress.total_members : 0 }}</span>
+                <span class="goal-stat-label">总成员</span>
+              </view>
+              <view v-if="goalView.progress && goalView.progress.milestone_unlocked" class="goal-stat goal-stat-milestone">
+                <van-icon name="trophy" />
+                <span>新解锁：{{ goalView.progress.milestone_unlocked }}</span>
+              </view>
+            </view>
+          </view>
+        </van-cell-group>
       </SkeletonLoader>
     </ErrorBoundary>
   </view>
 </template>
 
 <script setup>
-import { ref, onMounted, h } from 'vue'
+import { ref, computed, onMounted, h } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Toast } from 'vant'
 import teamApi from '@/api/team'
+import type { TeamGoalView } from '@/api/team'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 
@@ -82,6 +147,8 @@ const members = ref([])
 const memberCount = ref(0)
 const loading = ref(true)
 const error = ref(null)
+// F4 团队集体目标（nil-safe：未配置时配置占位，不硬失败团队页）
+const goalView = ref<TeamGoalView | null>(null)
 
 function avatarColor(id) {
   const hue = (Number(id) * 47) % 360
@@ -107,15 +174,17 @@ async function load() {
   loading.value = true
   error.value = null
   try {
-    const [carbonData, pointsData, memberData] = await Promise.all([
+    const [carbonData, pointsData, memberData, goal] = await Promise.all([
       teamApi.getTeamLeaderboard('all', 'carbon', 1000, false),
       teamApi.getTeamLeaderboard('all', 'points', 1000, false),
       teamApi.getTeamMembers(teamId),
+      teamApi.getTeamGoal(teamId).catch(() => null),
     ])
     applyEntry('carbon', carbonData)
     applyEntry('points', pointsData)
     members.value = (memberData && memberData.members) || []
     memberCount.value = members.value.length
+    goalView.value = goal || null
   } catch (err) {
     error.value = err
     Toast('团队详情加载失败')
@@ -129,6 +198,33 @@ function soon(name) {
 }
 function goBack() {
   router.back()
+}
+
+// ===== F4 团队目标辅助 =====
+
+/** 目标窗口文本（start_at ~ end_at），无窗口则空。 */
+const goalWindowText = computed(() => {
+  const g = goalView.value && goalView.value.goal
+  if (!g || !g.start_at) return ''
+  const fmt = (d) => {
+    const t = new Date(d)
+    if (isNaN(t.getTime())) return ''
+    return `${t.getMonth() + 1}/${t.getDate()}`
+  }
+  return `${fmt(g.start_at)} - ${fmt(g.end_at)}`
+})
+
+/** 未配置目标占位文案。 */
+const goalEmptyText = computed(() => {
+  const g = goalView.value
+  if (!g || g.configured) return ''
+  return '暂未配置团队目标'
+})
+
+/** 判断某阶梯是否已达到（基于 progress.value）。 */
+function isTierReached(tier) {
+  const p = goalView.value && goalView.value.progress
+  return !!p && p.value >= tier.threshold
 }
 
 onMounted(load)
@@ -181,5 +277,99 @@ onMounted(load)
   font-size: 12px;
   text-align: center;
   font-weight: 600;
+}
+
+/* ===== F4 团队目标 ===== */
+.goal-empty {
+  padding: 16px;
+  color: #999;
+  font-size: 13px;
+  text-align: center;
+}
+.goal-card {
+  padding: 12px 14px;
+}
+.goal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.goal-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #212121;
+}
+.goal-window {
+  font-size: 12px;
+  color: #999;
+}
+.goal-progress {
+  margin-bottom: 12px;
+}
+.goal-progress-meta {
+  display: flex;
+  gap: 6px;
+  font-size: 12px;
+  color: #666;
+  margin-top: 4px;
+}
+.goal-tiers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.goal-tier {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #f5f5f5;
+  color: #999;
+  font-size: 12px;
+}
+.goal-tier.tier-reached {
+  background: #e8f5e9;
+  color: #2e7d32;
+}
+.goal-tier-threshold {
+  font-size: 11px;
+  opacity: 0.7;
+}
+.goal-stats {
+  display: flex;
+  gap: 12px;
+}
+.goal-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 14px;
+  background: #f7f8fa;
+  border-radius: 10px;
+  flex: 1;
+}
+.goal-stat-val {
+  font-size: 18px;
+  font-weight: 700;
+  color: #1989fa;
+}
+.goal-stat-label {
+  font-size: 11px;
+  color: #999;
+  margin-top: 2px;
+}
+.goal-stat-milestone {
+  background: #fff3e0;
+}
+.goal-stat-milestone span {
+  font-size: 12px;
+  color: #f57c00;
+  font-weight: 500;
+}
+.goal-stat-milestone :deep(.van-icon) {
+  color: #f57c00;
 }
 </style>

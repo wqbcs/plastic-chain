@@ -77,6 +77,45 @@ export interface TeamMemberList {
   members: TeamMemberEntry[]
 }
 
+// ===== F4 团队集体目标（backend service.TeamGoalView + domain/engagement） =====
+
+/** 目标阶梯（阈值单调递增）。 */
+export interface TeamGoalTier {
+  name: string
+  threshold: number
+}
+
+/** 团队目标规范（backend engagement.TeamGoalSpec，operator 设定后不可变）。 */
+export interface TeamGoalSpec {
+  id: string
+  title: string
+  /** RECYCLED_KG | VERIFIED_RECYCLES | PARTICIPATION_PCT */
+  metric: string
+  start_at: string
+  end_at: string
+  tiers: TeamGoalTier[]
+}
+
+/** 团队目标进度决策（backend engagement.TeamGoalProgress，JSON 稳定）。 */
+export interface TeamGoalProgress {
+  goal_id: string
+  value: number
+  tier_name?: string
+  pct: number
+  members_contributed: number
+  total_members: number
+  milestone_unlocked?: string
+}
+
+/** 团队目标视图（backend service.TeamGoalView）。 */
+export interface TeamGoalView {
+  team_id: number
+  /** false 表示 operator 尚未配置目标（nil-safe：团队页不硬失败）。 */
+  configured: boolean
+  goal?: TeamGoalSpec | null
+  progress?: TeamGoalProgress | null
+}
+
 /**
  * 团队排行榜 - GET /api/v1/leaderboard/team
  * @param scope  all | week | month | season
@@ -130,9 +169,20 @@ export async function getTeamMembers(teamId: number | string): Promise<TeamMembe
   return res.data
 }
 
+/**
+ * 团队集体目标 - GET /api/v1/teams/:id/goal (F4)
+ * 返回 { team_id, configured, goal?, progress? }。
+ * configured=false 时 goal/progress 省略（nil-safe），调用方据此渲染"未配置"占位。
+ */
+export async function getTeamGoal(teamId: number | string): Promise<TeamGoalView> {
+  const res = await api.request<TeamGoalView>({ url: `/teams/${teamId}/goal` })
+  return res.data
+}
+
 export default {
   getTeamLeaderboard,
   getMyTeam,
   joinTeam,
   getTeamMembers,
+  getTeamGoal,
 }

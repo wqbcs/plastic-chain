@@ -520,6 +520,42 @@ const translations = {
       refresh_success: '已刷新',
     },
 
+    // 团队集体目标（F4）
+    teamGoal: {
+      title: '团队目标',
+      not_configured: '暂未配置团队目标',
+      progress_label: '目标进度',
+      tier_reached: '已达档位',
+      next_tier: '下一档',
+      members_contributed: '参与成员',
+      total_members: '总成员',
+      window: '统计窗口',
+      milestone_unlocked: '新解锁里程碑',
+      metric_recycled_kg: '团队回收量',
+      metric_verified_recycles: '核销次数',
+      metric_participation_pct: '参与率',
+      no_progress: '尚无进展',
+    },
+
+    // 个人影响面板（F5）
+    myImpact: {
+      title: '我的影响',
+      headline: '我减碳了',
+      kg_co2e: 'kg CO₂e',
+      total_recycled: '累计回收',
+      cycles: '循环次数',
+      streak: '连续天数',
+      badge: '徽章等级',
+      equivalences: '等量折算',
+      share_tagline: '分享',
+      share_headline: '我减碳了 {n} kg CO₂e，已完成 {c} 次循环',
+      share_trees: '约等于种下 {n} 棵树',
+      share_btn: '生成分享卡',
+      source_hint: '数据来源：{source}',
+      no_data: '暂无已核销的回收记录',
+      load_failed: '影响数据加载失败',
+    },
+
     // 错误信息
     errors: {
       network_error: '网络连接失败，请检查网络',
@@ -1160,6 +1196,42 @@ const translations = {
       max_level: 'Max Level 🏆',
       refresh_success: 'Refreshed',
     },
+
+    // Team collective goal (F4)
+    teamGoal: {
+      title: 'Team Goal',
+      not_configured: 'No team goal configured',
+      progress_label: 'Goal Progress',
+      tier_reached: 'Tier Reached',
+      next_tier: 'Next Tier',
+      members_contributed: 'Contributed',
+      total_members: 'Members',
+      window: 'Window',
+      milestone_unlocked: 'Milestone Unlocked',
+      metric_recycled_kg: 'Team Recycled',
+      metric_verified_recycles: 'Verified Recycles',
+      metric_participation_pct: 'Participation',
+      no_progress: 'No progress yet',
+    },
+
+    // Personal impact panel (F5)
+    myImpact: {
+      title: 'My Impact',
+      headline: 'I have reduced',
+      kg_co2e: 'kg CO₂e',
+      total_recycled: 'Recycled',
+      cycles: 'Cycles',
+      streak: 'Streak',
+      badge: 'Badge',
+      equivalences: 'Equivalences',
+      share_tagline: 'Share',
+      share_headline: 'I have reduced {n} kg CO₂e and completed {c} cycles',
+      share_trees: '≈ {n} trees planted',
+      share_btn: 'Generate Share Card',
+      source_hint: 'Source: {source}',
+      no_data: 'No verified recycling yet',
+      load_failed: 'Impact data failed to load',
+    },
   },
 
   'ja-JP': {
@@ -1687,6 +1759,42 @@ const translations = {
       next_level: '次回レベルまで',
       max_level: '最大レベル 🏆',
       refresh_success: '更新完了',
+    },
+
+    // チーム共通目標（F4）
+    teamGoal: {
+      title: 'チーム目標',
+      not_configured: 'チーム目標が未設定',
+      progress_label: '目標進捗',
+      tier_reached: '到達ティア',
+      next_tier: '次のティア',
+      members_contributed: '参加者',
+      total_members: '全メンバー',
+      window: '集計期間',
+      milestone_unlocked: '新解锁マイルストーン',
+      metric_recycled_kg: 'チーム回収量',
+      metric_verified_recycles: '核銷回数',
+      metric_participation_pct: '参加率',
+      no_progress: '進捗なし',
+    },
+
+    // 個人インパクトパネル（F5）
+    myImpact: {
+      title: 'マイインパクト',
+      headline: '削減した炭素',
+      kg_co2e: 'kg CO₂e',
+      total_recycled: '累計回収',
+      cycles: '循環回数',
+      streak: '連続日数',
+      badge: 'バッジ',
+      equivalences: '等量換算',
+      share_tagline: '共有',
+      share_headline: '{n} kg CO₂e 削減し、{c} 回の循環を完了',
+      share_trees: '約 {n} 本の樹木に相当',
+      share_btn: '共有カード生成',
+      source_hint: '出典：{source}',
+      no_data: '検証済み回収記録なし',
+      load_failed: 'インパクトデータ読み込み失敗',
     },
   },
 
@@ -2216,6 +2324,42 @@ const translations = {
       max_level: '최대 레벨 🏆',
       refresh_success: '새로고침 완료',
     },
+
+    // 팀 집단 목표 (F4)
+    teamGoal: {
+      title: '팀 목표',
+      not_configured: '팀 목표 미설정',
+      progress_label: '목표 진행',
+      tier_reached: '도달 등급',
+      next_tier: '다음 등급',
+      members_contributed: '참가 멤버',
+      total_members: '전체 멤버',
+      window: '집계 기간',
+      milestone_unlocked: '새로 해금',
+      metric_recycled_kg: '팀 회수량',
+      metric_verified_recycles: '핵정 횟수',
+      metric_participation_pct: '참가율',
+      no_progress: '진행 없음',
+    },
+
+    // 개인 임팩트 패널 (F5)
+    myImpact: {
+      title: '내 임팩트',
+      headline: '감소한 탄소',
+      kg_co2e: 'kg CO₂e',
+      total_recycled: '누적 회수',
+      cycles: '순환 횟수',
+      streak: '연속 일수',
+      badge: '배지',
+      equivalences: '등가 환산',
+      share_tagline: '공유',
+      share_headline: '{n} kg CO₂e 감소, {c}회 순환 완료',
+      share_trees: '약 {n}그루 나무 식재와 동일',
+      share_btn: '공유 카드 생성',
+      source_hint: '출처: {source}',
+      no_data: '검증된 회수 기록 없음',
+      load_failed: '임팩트 데이터 로드 실패',
+    },
   },
 }
 
@@ -2229,7 +2373,7 @@ export const useI18nStore = defineStore('i18n', () => {
   // 当前语言（优先从本地缓存读取）
   const locale = ref(getCache(STORAGE_KEY, DEFAULT_LOCALE))
   if (!SUPPORTED_LOCALES.includes(locale.value)) {
-    locale.value = DEFAULT_LOCALES
+    locale.value = DEFAULT_LOCALE
   }
 
   // 可用语言列表

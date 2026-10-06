@@ -12,11 +12,16 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { useI18nStore, LOCALES, DEFAULT_LOCALE, SUPPORTED_LOCALES } from './i18n'
 
-// 模拟 Pinia
+// ESM 环境下无法在 describe 内动态 require（setup.js 已全局 mock @/utils/cache），
+// 改为静态导入以引用同一 mock 实例。
+import { setCache } from '@/utils/cache'
+
+// 模拟 Pinia：defineStore 返回的必须是「工厂函数」，调用时才执行 setup。
+// （真实 Pinia 的 defineStore(id, setup) 返回 () => setup()；若在 mock 注册期
+//  立即 setup()，会与 setup.js 的 beforeEach clearAllMocks 时序冲突。）
 vi.mock('pinia', () => ({
   defineStore: vi.fn((id, setup) => {
-    const store = setup()
-    return store
+    return () => setup()
   }),
 }))
 
@@ -112,7 +117,6 @@ describe('i18n Module', () => {
     })
 
     it('should persist locale to cache', () => {
-      const { setCache } = require('@/utils/cache')
       store.setLocale('en-US')
       expect(setCache).toHaveBeenCalledWith('i18n:locale', 'en-US')
     })

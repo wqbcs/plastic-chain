@@ -37,6 +37,7 @@ const CarbonHubView = () => import('@/pages/CarbonHub/CarbonHub.vue')
 const EnterpriseCarbonView = () => import('@/pages/EnterpriseCarbon/EnterpriseCarbon.vue')
 const SaaSDashboardView = () => import('@/pages/SaaSDashboard/SaaSDashboard.vue')
 const SubscriptionView = () => import('@/pages/Subscription/Subscription.vue')
+const MyImpactView = () => import('@/pages/MyImpact.vue')
 
 const routes = [
   {
@@ -197,6 +198,13 @@ const routes = [
     component: SubscriptionView,
     meta: { title: '订阅管理', subpackage: 'saas', requiresAuth: true },
   },
+  {
+    // F5 个人影响面板（用户级可分享/可审计影响）。
+    path: '/my-impact',
+    name: 'my-impact',
+    component: MyImpactView,
+    meta: { title: '我的影响', subpackage: 'social', requiresAuth: true },
+  },
   // 兜底：未知路径回到首页
   { path: '/:pathMatch(.*)*', redirect: '/' },
 ]
@@ -266,6 +274,7 @@ const AUTH_REQUIRED = [
   '/carbon-hub',
   '/enterprise-carbon',
   '/saas',
+  '/my-impact',
 ]
 
 /**
