@@ -550,6 +550,12 @@ async function getCarbonAccount(): Promise<JsonRecord> {
   return res.data
 }
 
+// F5 个人影响面板：用户级可分享/可审计影响数据（等价物锚定 + 分享首数字）。
+async function getPersonalImpact(): Promise<JsonRecord> {
+  const res = await request<JsonRecord>({ url: '/carbon-accounts/me/impact' })
+  return res.data
+}
+
 async function previewRecyclingOrder(data: {
   input_kg: number
   material_type: string
@@ -773,6 +779,7 @@ const api = {
   listExchangeOrders,
   confirmPickup,
   getCarbonAccount,
+  getPersonalImpact,
   listPointsTransactions,
   previewRecyclingOrder,
   getRecoveryPoints,

@@ -182,6 +182,9 @@ const lastCode = ref('')
 // CO-3 认证详情弹层开关
 const showCertDetail = ref(false)
 
+// F7 分享海报载荷（服务端可扫描 QR + UPI + 材料真相块），持久化供分享卡渲染
+const sharePosterPayload = ref(null)
+
 // 溯源响应中的生产者认证视图（可能为空对象，统一兜底）
 const producer = ref(null)
 
@@ -230,12 +233,28 @@ function retryLast() {
   }
 }
 
-function generateSharePoster() {
+async function generateSharePoster() {
   if (!traceResult.value?.product.id) {
     Toast(t('trace.poster_failed'))
     return
   }
-  Toast(t('trace.share_feature_developing'))
+  // F7: actually fetch the shareable poster payload (real scannable QR +
+  // EN 18219 UPI + material-truth block) instead of the old "developing" stub.
+  // The server owns the verifiable QR; the client composites it onto a canvas
+  // (the platform-optimal split). On export failure we still surface the QR
+  // data so the share flow degrades gracefully, never silently.
+  try {
+    const poster = await api.generateSharePoster(traceResult.value.product.id)
+    const payload = poster?.data || poster
+    setCache('trace.poster.last', payload)
+    // Hand the poster payload to the SharePoster component / share sheet. In a
+    // mini-program runtime the canvas type=2d export (toDataURL) is wired by
+    // the host page; here we persist the payload so the share card can render
+    // the scannable QR + impact numbers (the 履历可分享 flywheel).
+    sharePosterPayload.value = payload
+  } catch (err) {
+    Toast(t('trace.poster_failed'))
+  }
 }
 
 function resetTrace() {

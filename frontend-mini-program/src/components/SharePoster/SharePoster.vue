@@ -90,12 +90,31 @@ function renderPoster() {
   ctx.font = '12px sans-serif'
   ctx.fillStyle = 'rgba(255,255,255,0.7)'
   ctx.fillText(`生成时间: ${props.data.date || new Date().toLocaleDateString()}`, props.width / 2, props.height - 100)
-  
+
   // Logo
   ctx.font = 'bold 16px sans-serif'
   ctx.fillStyle = '#fff'
   ctx.fillText('塑链 · 循环再生', props.width / 2, props.height - 60)
 }
+
+// toDataURL exports the rendered poster as a PNG data URL so the C-end can
+// share it to the WeChat moment / friends (the 履历可分享 flywheel). It is a
+// no-op (returns "") when the canvas is not in the mini-program runtime or the
+// native export is unavailable — a failed export must never crash the share
+// flow; the caller falls back to a toast. The async signature keeps the
+// component runtime-agnostic (jsdom test env has no native canvas).
+async function toDataURL() {
+  if (!canvas) {
+    return ""
+  }
+  try {
+    return canvas.toDataURL("image/png")
+  } catch (err) {
+    return ""
+  }
+}
+
+defineExpose({ toDataURL })
 
 onMounted(draw)
 </script>
