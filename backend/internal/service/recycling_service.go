@@ -369,6 +369,12 @@ func (s *recyclingService) GetPersonalImpact(userID uint64) (*engagement.Persona
 		acct = &model.CarbonAccount{}
 	}
 
+	// `now` anchors both the streak lookback window and the streak decision
+	// layer's "is it still alive" grace check. A single capture keeps the two
+	// consistent (the layer must judge liveness against the same clock the
+	// service looked activity back from).
+	now := time.Now()
+
 	// The operator-cited equivalence reference table (the relatable anchors).
 	var eqs []engagement.UserEquivalenceRow
 	if s.carbonRepo != nil {
@@ -390,12 +396,34 @@ func (s *recyclingService) GetPersonalImpact(userID uint64) (*engagement.Persona
 		// still shows the raw reduction kg) — never blocks the page.
 	}
 
+	// Streak: the F1 resilience-first "keep the loop alive" number. Pull the
+	// user's recent activity days (reused repo method, no new query surface),
+	// feed the pure streak decision layer. A missing recyclingRepo or a failed
+	// activity read degrades to StreakDays=0 (an honest zero, never a lie) —
+	// the panel still renders the other real numbers.
+	streakDays := 0
+	if s.recyclingRepo != nil {
+		// Look back 60 days: enough to recover from the default 36h grace +
+		// 2 freezes (EffectiveGrace max ≈ 84h ≈ 3.5 days), well inside 60d.
+		lookback := now.AddDate(0, 0, -60)
+		rows, err := s.recyclingRepo.ActivityByUsers([]uint64{userID}, lookback, now)
+		if err == nil && len(rows) > 0 {
+			days := make([]time.Time, 0, len(rows))
+			for _, r := range rows {
+				days = append(days, r.CreatedAt)
+			}
+			state := engagement.ComputeStreak(days, now, engagement.DefaultStreakConfig())
+			streakDays = state.Current
+		}
+	}
+
 	view, err := engagement.BuildPersonalImpact(engagement.PersonalImpactInput{
 		UserCarbonReductionKg: acct.TotalCarbonReductionKg,
 		TotalRecycledKg:       acct.TotalRecycledKg,
 		CyclesCompleted:       acct.CyclesCompleted,
 		BadgeLevel:            acct.BadgeLevel,
 		Equivalences:          eqs,
+		StreakDays:            streakDays,
 	})
 	if err != nil {
 		return nil, err

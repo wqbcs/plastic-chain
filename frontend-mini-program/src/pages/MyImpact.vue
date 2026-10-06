@@ -9,11 +9,16 @@
 
         <!-- F5 个人影响面板 -->
         <template v-if="impact">
-          <!-- 主数字卡：碳减排 + 等价物锚定 -->
+            <!-- 主数字卡：碳减排 + 等价物锚定 -->
           <view class="impact-hero">
             <view class="impact-hero-label">{{ t('myImpact.headline') }}</view>
             <view class="impact-hero-number">
               {{ impact.carbon_reduction_kg.toFixed(1) }}<span class="unit">{{ t('myImpact.kg_co2e') }}</span>
+            </view>
+
+            <!-- F5 深化：累计回收量（最可感知的物理事实，后端 PersonalImpactView.total_recycled_kg 已就绪） -->
+            <view v-if="impact.total_recycled_kg > 0" class="impact-recycled">
+              {{ t('myImpact.total_recycled') }} {{ formatAmount(impact.total_recycled_kg) }} kg
             </view>
 
             <!-- 等价物锚定：最直观的可比数字（≈ N 棵树） -->
@@ -254,6 +259,17 @@ onMounted(load)
   font-size: 14px;
   font-weight: 400;
   margin-left: 4px;
+}
+/* F5 深化：累计回收量行（最可感知的物理事实，缺失/0 时省略，不渲染 "0 kg"） */
+.impact-recycled {
+  margin-top: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.15);
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 12px;
 }
 .impact-trees {
   margin-top: 10px;

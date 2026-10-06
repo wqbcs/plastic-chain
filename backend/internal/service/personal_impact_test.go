@@ -2,6 +2,7 @@ package service
 
 import (
 	"testing"
+	"time"
 
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/repository"
@@ -80,4 +81,100 @@ func TestGetPersonalImpact_WithVerifiedCarbon(t *testing.T) {
 	assert.Equal(t, "https://example.com/tree", view.Equivalences[0].SourceURL)
 	// The relatable share-tree line.
 	assert.InDelta(t, 0.7, view.ShareTagline.TreesPlanted, 0.05)
+}
+
+// TestGetPersonalImpact_StreakInjected guards the F5 深化 wiring: GetPersonalImpact
+// must feed the user's real activity days into the pure streak decision layer, so
+// the panel's "连续天数" number is NOT the constant 0 the field used to be. This is
+// the mutation-capture test: if the service ever regresses to omitting
+// PersonalImpactInput.StreakDays, StreakDays reads 0 and this assertion fails.
+func TestGetPersonalImpact_StreakInjected(t *testing.T) {
+	db := setupTestDB(t)
+	svc := newF2RecyclingService(t, db)
+	recyclingRepo := repository.NewRecyclingOrderRepository(db)
+
+	u := &model.User{OpenID: "f5-streak", Nickname: "F5S", InviteCode: "F5S", Status: "ACTIVE"}
+	require.NoError(t, db.Create(u).Error)
+
+	// Seed a carbon account so the panel is non-empty (independent of streak).
+	require.NoError(t, db.Create(&model.CarbonAccount{
+		UserID:                 u.ID,
+		TotalRecycledKg:        30,
+		TotalCarbonReductionKg: 18,
+		CyclesCompleted:        3,
+		BadgeLevel:             "GOLD",
+	}).Error)
+
+	// Three consecutive days of verified activity (today + yesterday + day-before)
+	// => a current streak of 3 days under the default 36h grace.
+	now := time.Now()
+	days := []time.Time{
+		now.AddDate(0, 0, -2),
+		now.AddDate(0, 0, -1),
+		now,
+	}
+	for _, d := range days {
+		// Minimal valid order (RecoveryPointID 0 is the accepted test fixture
+		// convention; see recycling_repository_test.go). The created_at is forced
+		// to the intended activity day so the three rows form a 3-day run
+		// (AutoCreateTime would otherwise stamp "now" for all, collapsing it to 1).
+		require.NoError(t, db.Create(&model.RecyclingOrder{
+			UserId:          u.ID,
+			RecoveryPointID: 0,
+			MaterialType:    "PET",
+			WeightKg:        1.0,
+			Status:          "VERIFIED",
+		}).Error)
+		// Find the just-inserted row and stamp its created_at to the activity day.
+		var last model.RecyclingOrder
+		require.NoError(t, db.Order("id desc").Where("user_id = ?", u.ID).First(&last).Error)
+		require.NoError(t, db.Model(&last).Update("created_at", d).Error)
+	}
+
+	// Sanity: the reused repo method returns the three activity days.
+	rows, err := recyclingRepo.ActivityByUsers([]uint64{u.ID}, now.AddDate(0, 0, -60), now)
+	require.NoError(t, err)
+	require.Len(t, rows, 3)
+
+	view, err := svc.GetPersonalImpact(u.ID)
+	require.NoError(t, err)
+	require.NotNil(t, view)
+
+	// The streak is real, not the constant 0 the field used to be: three
+	// consecutive active days end today => Current=3.
+	assert.Equal(t, 3, view.StreakDays, "F5 must inject the user's real streak, not a hard-coded 0")
+	// The other panel numbers still carry through (streak wiring did not disturb them).
+	assert.Equal(t, 18.0, view.CarbonReductionKg)
+	assert.Equal(t, 3, view.CyclesCompleted)
+}
+
+// TestGetPersonalImpact_StreakBrokenIsZero guards the fail-honest side: when the
+// user's last activity falls beyond the effective grace window, ComputeStreak
+// reports a broken streak => 0. This proves the wiring surfaces the REAL state
+// (a broken streak honestly zeroes) rather than a stale positive.
+func TestGetPersonalImpact_StreakBrokenIsZero(t *testing.T) {
+	db := setupTestDB(t)
+	svc := newF2RecyclingService(t, db)
+
+	u := &model.User{OpenID: "f5-streakbroken", Nickname: "F5SB", InviteCode: "F5SB", Status: "ACTIVE"}
+	require.NoError(t, db.Create(u).Error)
+
+	// A single activity 20 days ago: far outside the 36h grace + 2 freezes (max
+	// ~3.5d effective), so the streak is broken => Current 0.
+	require.NoError(t, db.Create(&model.RecyclingOrder{
+		UserId:          u.ID,
+		RecoveryPointID: 0,
+		MaterialType:    "PET",
+		WeightKg:        1.0,
+		Status:          "VERIFIED",
+	}).Error)
+	// Stamp the order's created_at back to 20 days ago (a lapsed run).
+	old := time.Now().AddDate(0, 0, -20)
+	require.NoError(t, db.Model(&model.RecyclingOrder{}).Where("user_id = ?", u.ID).Update("created_at", old).Error)
+
+	view, err := svc.GetPersonalImpact(u.ID)
+	require.NoError(t, err)
+	require.NotNil(t, view)
+	// Broken streak => honest zero, not a stale positive number.
+	assert.Equal(t, 0, view.StreakDays)
 }
