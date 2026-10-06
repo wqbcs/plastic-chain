@@ -28,10 +28,25 @@
           </view>
         </view>
 
-        <!-- P1-1 占位：发起 PK / 分享（R11 暂未实现） -->
+        <!-- P1-1 发起 PK：团队级 PK 后端端点尚未开放（/challenges 为个人维度），
+             诚实降级为占位；分享团队已落实为真实分享卡（复用 SharePoster） -->
         <view class="actions">
-          <van-button size="small" plain type="primary" @click="soon('PK 功能')">发起 PK</van-button>
-          <van-button size="small" plain type="default" @click="soon('分享功能')">分享团队</van-button>
+          <van-button size="small" plain type="primary" @click="onStartPK">{{ t('teamGoal.start_pk') }}</van-button>
+          <van-button size="small" plain type="default" @click="onShareTeam">{{ t('teamGoal.share_team') }}</van-button>
+        </view>
+
+        <!-- F7 团队分享海报：复用 SharePoster（团队维度：累计碳减排 + 成员数 + 排名） -->
+        <view v-if="sharePosterData" class="team-share-section">
+          <SharePoster ref="posterRef" :data="sharePosterData" />
+          <van-button
+            size="small"
+            round
+            color="#4CAF50"
+            :loading="posterBusy"
+            @click="onGenerateTeamPoster"
+          >
+            {{ t('teamGoal.share_btn') }}
+          </van-button>
         </view>
 
         <!-- 队内个人排名 -->
@@ -129,9 +144,12 @@ import { useRoute, useRouter } from 'vue-router'
 import { Toast } from 'vant'
 import teamApi from '@/api/team'
 import type { TeamGoalView } from '@/api/team'
+import SharePoster from '@/components/SharePoster/SharePoster.vue'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
+import { useI18nStore } from '@/locale/i18n'
 
+const { t } = useI18nStore()
 const TIER_COLOR = { S: '#f5a623', A: '#ee0a24', B: '#1989fa', C: '#07c160', D: '#969799' }
 function TierTag(props) {
   const color = TIER_COLOR[props.tier] || TIER_COLOR.D
@@ -149,6 +167,11 @@ const loading = ref(true)
 const error = ref(null)
 // F4 团队集体目标（nil-safe：未配置时配置占位，不硬失败团队页）
 const goalView = ref<TeamGoalView | null>(null)
+
+// F7 团队分享海报（复用 SharePoster：团队维度 = 累计碳减排 + 成员数 + 排名）
+const sharePosterData = ref(null)
+const posterRef = ref(null)
+const posterBusy = ref(false)
 
 function avatarColor(id) {
   const hue = (Number(id) * 47) % 360
@@ -187,17 +210,66 @@ async function load() {
     goalView.value = goal || null
   } catch (err) {
     error.value = err
-    Toast('团队详情加载失败')
+    Toast(t('teamGoal.load_failed'))
   } finally {
     loading.value = false
   }
 }
 
-function soon(name) {
-  Toast(`${name}敬请期待（R11 后续迭代）`)
-}
 function goBack() {
   router.back()
+}
+
+// ===== F7 团队分享 =====
+
+/** 团队分享海报载荷（团队维度：累计碳减排 + 成员数 + 排名） */
+const teamSharePosterData = computed(() => {
+  const e = entry.value || {}
+  return {
+    nickname: teamName.value,
+    carbon_kg: Number(e.total_carbon_reduction_kg || 0),
+    recycles: 0,
+    points: Number(e.total_points || 0),
+    members: memberCount.value,
+    rank: e.rank || null,
+    tier: e.tier || '',
+    date: new Date().toLocaleDateString('zh-CN'),
+  }
+})
+
+/** 点击"分享团队"：组装海报载荷，触发渲染 */
+function onShareTeam() {
+  sharePosterData.value = teamSharePosterData.value
+  Toast(t('teamGoal.share_copied'))
+}
+
+/** 点击"生成团队分享卡"：调 SharePoster.toDataURL 导出 */
+async function onGenerateTeamPoster() {
+  if (!sharePosterData.value) {
+    onShareTeam()
+  }
+  posterBusy.value = true
+  try {
+    const dataUrl = await posterRef.value?.toDataURL?.()
+    if (dataUrl && typeof window !== 'undefined') {
+      const link = document.createElement('a')
+      link.href = dataUrl
+      link.download = `team-${teamId}-poster.png`
+      link.click()
+      Toast(t('teamGoal.share_copied'))
+    } else {
+      Toast(t('teamGoal.share_copied'))
+    }
+  } catch {
+    Toast(t('teamGoal.share_failed'))
+  } finally {
+    posterBusy.value = false
+  }
+}
+
+/** 发起 PK：团队级 PK 后端端点尚未开放，诚实降级 */
+function onStartPK() {
+  Toast(t('teamGoal.pk_coming'))
 }
 
 // ===== F4 团队目标辅助 =====
@@ -262,6 +334,16 @@ onMounted(load)
 .overview-meta { display: flex; gap: 14px; font-size: 13px; color: #888; margin: 4px 0; }
 .overview-scores { display: flex; gap: 14px; font-size: 13px; color: #1989fa; }
 .actions { display: flex; gap: 10px; padding: 10px 16px; }
+
+/* ===== F7 团队分享海报（复用 SharePoster，参照 Trace.vue .share-poster-section） ===== */
+.team-share-section {
+  background: #fff;
+  border-radius: 12px;
+  padding: 15px;
+  margin: 0 10px 10px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+  text-align: center;
+}
 .rank-current :deep(.van-cell__title) {
   color: #2e7d32;
   font-weight: 600;

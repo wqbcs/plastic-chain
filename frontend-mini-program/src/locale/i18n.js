@@ -535,6 +535,14 @@ const translations = {
       metric_verified_recycles: '核销次数',
       metric_participation_pct: '参与率',
       no_progress: '尚无进展',
+      share_team: '分享团队',
+      start_pk: '发起 PK',
+      pk_coming: '团队 PK 功能即将上线',
+      share_headline: '{team} 减碳 {n} kg CO₂e，{m} 人参与',
+      share_btn: '生成分享卡',
+      share_failed: '分享卡生成失败',
+      share_copied: '已生成分享卡',
+      load_failed: '团队详情加载失败',
     },
 
     // 个人影响面板（F5）
@@ -1212,6 +1220,14 @@ const translations = {
       metric_verified_recycles: 'Verified Recycles',
       metric_participation_pct: 'Participation',
       no_progress: 'No progress yet',
+      share_team: 'Share Team',
+      start_pk: 'Start PK',
+      pk_coming: 'Team PK coming soon',
+      share_headline: '{team} reduced {n} kg CO₂e with {m} members',
+      share_btn: 'Generate Share Card',
+      share_failed: 'Failed to generate share card',
+      share_copied: 'Share card generated',
+      load_failed: 'Failed to load team details',
     },
 
     // Personal impact panel (F5)
@@ -1776,6 +1792,14 @@ const translations = {
       metric_verified_recycles: '核銷回数',
       metric_participation_pct: '参加率',
       no_progress: '進捗なし',
+      share_team: 'チームを共有',
+      start_pk: 'PK 開始',
+      pk_coming: 'チーム PK 機能は近日公開',
+      share_headline: '{team} が {n} kg CO₂e 削減、{m} 名が参加',
+      share_btn: '共有カード生成',
+      share_failed: '共有カード生成に失敗',
+      share_copied: '共有カードを生成しました',
+      load_failed: 'チーム詳細の読み込みに失敗',
     },
 
     // 個人インパクトパネル（F5）
@@ -2340,6 +2364,14 @@ const translations = {
       metric_verified_recycles: '핵정 횟수',
       metric_participation_pct: '참가율',
       no_progress: '진행 없음',
+      share_team: '팀 공유',
+      start_pk: 'PK 시작',
+      pk_coming: '팀 PK 기능 곧 출시',
+      share_headline: '{team}가 {n} kg CO₂e 감축, {m}명 참여',
+      share_btn: '공유 카드 생성',
+      share_failed: '공유 카드 생성 실패',
+      share_copied: '공유 카드 생성됨',
+      load_failed: '팀 세부 정보 불러오기 실패',
     },
 
     // 개인 임팩트 패널 (F5)
