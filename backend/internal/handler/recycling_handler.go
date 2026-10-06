@@ -148,6 +148,27 @@ func (h *RecyclingHandler) GetCarbonAccount(c *gin.Context) {
 	response.Success(c, gin.H{"account": account})
 }
 
+// PersonalImpact returns the caller's F5 personal-impact panel: the user's own
+// carbon account + verified recycling as a relatable, shareable impact picture
+// (equivalences + streak + share tagline). Nil-safe — an empty account or a
+// missing equivalence table still returns a valid, honest panel.
+//
+//	GET /api/v1/carbon-accounts/me/impact
+func (h *RecyclingHandler) PersonalImpact(c *gin.Context) {
+	userID, _ := c.Get("user_id")
+	uid, ok := userID.(uint64)
+	if !ok || uid == 0 {
+		response.Unauthorized(c, "unauthorized")
+		return
+	}
+	view, err := h.recyclingService.GetPersonalImpact(uid)
+	if err != nil {
+		response.InternalError(c, "impact panel unavailable")
+		return
+	}
+	response.Success(c, view)
+}
+
 // SubmitReturn handles product return submission
 func (h *RecyclingHandler) SubmitReturn(c *gin.Context) {
 	userID, _ := c.Get("user_id")

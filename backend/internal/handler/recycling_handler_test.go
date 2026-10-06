@@ -33,6 +33,7 @@ type mockRecyclingService struct {
 	previewOrderFunc     func(materialType string, inputKg float64) (float64, float64, float64, string, string, string, string, []string)
 	getOrderByCodeFunc   func(code string) (*model.RecyclingOrder, error)
 	buildInstantFeedbackFunc func(status engagement.FeedbackStatus, order *model.RecyclingOrder, verifiedPoints int) (*engagement.InstantFeedback, error)
+	getPersonalImpactFunc    func() (*engagement.PersonalImpactView, error)
 }
 
 func (m *mockRecyclingService) Recognize(userID uint64, imageBase64 string) (string, float64, error) {
@@ -157,6 +158,13 @@ func (m *mockRecyclingService) BuildInstantFeedback(status engagement.FeedbackSt
 		return nil, err
 	}
 	return &fb, nil
+}
+
+func (m *mockRecyclingService) GetPersonalImpact(_ uint64) (*engagement.PersonalImpactView, error) {
+	if m.getPersonalImpactFunc != nil {
+		return m.getPersonalImpactFunc()
+	}
+	return &engagement.PersonalImpactView{}, nil
 }
 
 func TestRecyclingHandler_Recognize(t *testing.T) {

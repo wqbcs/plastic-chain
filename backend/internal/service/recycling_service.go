@@ -51,6 +51,13 @@ type RecyclingService interface {
 	// order is the freshly-created (pending) or just-verified order;
 	// verifiedPoints is the actual credit (0 at the pending moment).
 	BuildInstantFeedback(status engagement.FeedbackStatus, order *model.RecyclingOrder, verifiedPoints int) (*engagement.InstantFeedback, error)
+	// GetPersonalImpact returns the F5 user-level personal-impact panel: the
+	// user's own carbon account + verified recycling turned into a relatable,
+	// shareable impact picture (equivalences + streak + share tagline). Every
+	// number is derived from the user's real data (never invented); nil-safe —
+	// a missing account or equivalence table degrades to an empty panel rather
+	// than erroring (the panel must never block the 履历 / my-impact page).
+	GetPersonalImpact(userID uint64) (*engagement.PersonalImpactView, error)
 }
 
 // VerifyResult is the outcome of a successful verification (FE-1).
@@ -331,6 +338,69 @@ func (s *recyclingService) BuildInstantFeedback(status engagement.FeedbackStatus
 		return nil, err
 	}
 	return &fb, nil
+}
+
+// GetPersonalImpact builds the F5 user-level personal-impact panel. It is the
+// user-level twin of the product-level SourceSummary (plan P1-1 / §2.6): the
+// user's own carbon account + verified recycling turned into a relatable,
+// shareable impact picture. Every number comes from real data — the account's
+// TotalCarbonReductionKg / TotalRecycledKg / CyclesCompleted and the operator-
+// cited equivalence reference table — never invented (anti-greenwashing lever,
+// shared with P1-1 / F6).
+//
+// Nil-safe: a missing carbon account, a missing equivalence table, or a missing
+// carbonRepo all degrade to an empty-equivalences panel (still a valid,
+// honest view) rather than an error — the my-impact / 履历 panel must never
+// hard-fail because of a misconfigured or empty reference table.
+func (s *recyclingService) GetPersonalImpact(userID uint64) (*engagement.PersonalImpactView, error) {
+	// A missing carbon account still yields a zero-but-valid panel (the user
+	// simply has no verified recycling yet). GetOrCreate is the read path.
+	var acct *model.CarbonAccount
+	if s.carbonRepo != nil {
+		a, err := s.carbonRepo.GetOrCreate(userID)
+		if err != nil {
+			// A real DB error (not "no row yet") is surfaced — the panel
+			// can't be built from a half-fetched account.
+			return nil, err
+		}
+		acct = a
+	}
+	if acct == nil {
+		acct = &model.CarbonAccount{}
+	}
+
+	// The operator-cited equivalence reference table (the relatable anchors).
+	var eqs []engagement.UserEquivalenceRow
+	if s.carbonRepo != nil {
+		rows, err := s.carbonRepo.ListEquivalences()
+		if err == nil {
+			eqs = make([]engagement.UserEquivalenceRow, 0, len(rows))
+			for _, r := range rows {
+				eqs = append(eqs, engagement.UserEquivalenceRow{
+					Name:       r.Name,
+					Unit:       r.Unit,
+					Factor:     r.Factor,
+					SourceName: r.SourceName,
+					SourceURL:  r.SourceURL,
+					Version:    r.Version,
+				})
+			}
+		}
+		// A failed equivalence query degrades to empty anchors (the panel
+		// still shows the raw reduction kg) — never blocks the page.
+	}
+
+	view, err := engagement.BuildPersonalImpact(engagement.PersonalImpactInput{
+		UserCarbonReductionKg: acct.TotalCarbonReductionKg,
+		TotalRecycledKg:       acct.TotalRecycledKg,
+		CyclesCompleted:       acct.CyclesCompleted,
+		BadgeLevel:            acct.BadgeLevel,
+		Equivalences:          eqs,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &view, nil
 }
 
 // SubmitReturn marks a recycling order as returned after verifying ownership.
