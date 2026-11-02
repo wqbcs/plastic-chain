@@ -191,10 +191,14 @@ func callsServiceMethod(fn *ast.FuncDecl) bool {
 	return found
 }
 
-// scanStubHandlers 扫描 stub_handlers.go，返回每个桩函数及其写死响应。
+// stubFile 是「声明式未开放端点」的存放文件（原 stub_handlers.go 按域拆分后，
+// 501 桩统一迁往 pending_handlers.go；扫描口径随之迁移，语义不变）。
+const stubFile = "backend/internal/handler/pending_handlers.go"
+
+// scanStubHandlers 扫描 stubFile，返回每个桩函数及其写死响应。
 func scanStubHandlers(t *testing.T) map[string][]hardcodedResp {
 	t.Helper()
-	f, fset := parseGoFile(t, "backend/internal/handler/stub_handlers.go")
+	f, fset := parseGoFile(t, stubFile)
 	out := map[string][]hardcodedResp{}
 	for _, decl := range f.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
@@ -300,8 +304,8 @@ func TestStubConstructorsRegisteredInApp_RED(t *testing.T) {
 	}
 	appSrc := readRepoFile(t, "backend/internal/app/app.go")
 
-	// 抽取 stub_handlers.go 中所有 NewXxx 构造器名
-	f, _ := parseGoFile(t, "backend/internal/handler/stub_handlers.go")
+	// 抽取 stubFile 中所有 NewXxx 构造器名
+	f, _ := parseGoFile(t, stubFile)
 	var ctors []string
 	for _, decl := range f.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
