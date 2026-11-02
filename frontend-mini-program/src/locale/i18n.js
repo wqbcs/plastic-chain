@@ -326,7 +326,6 @@ const translations = {
       load_success: '的溯源信息',
       query_failed: '溯源查询失败',
       poster_failed: '无法生成海报',
-      share_feature_developing: '分享功能开发中',
     },
 
     // DPP 数字产品护照（补齐：原仅 en/ja/ko 有，zh-CN 缺失整个命名空间——
@@ -427,7 +426,6 @@ const translations = {
       cancel_failed: '取消失败',
       billing_history: '账单历史',
       warning: '接近上限',
-      manage_subscription: '管理订阅',
     },
 
     // 企业碳资产
@@ -500,18 +498,6 @@ const translations = {
       title: '积分流水',
       balance_label: '当前积分',
       empty: '暂无流水记录',
-      no_more: '没有更多了',
-      type_all: '全部',
-      type_recycle: '投放',
-      type_verify: '核验',
-      type_exchange: '兑换',
-      type_admin: '管理员调整',
-      type_invite: '邀请',
-      type_challenge: '挑战',
-      balance_after: '余额',
-      detail_version: '版本',
-      detail_factor: '因子',
-      detail_formula: '计算公式',
     },
 
     // 实时看板
@@ -743,7 +729,6 @@ const translations = {
       load_success: '的溯源信息',
       query_failed: '溯源查询失败',
       poster_failed: '无法生成海报',
-      share_feature_developing: '分享功能开发中',
     },
   },
 
@@ -1066,6 +1051,9 @@ const translations = {
       audit_revoke: 'Revoke',
       audit_update: 'Update',
       valid_permanent: 'Permanent',
+      load_success: 'traceability info',
+      query_failed: 'Trace query failed',
+      poster_failed: 'Could not generate poster',
     },
 
     saas: {
@@ -1179,6 +1167,13 @@ const translations = {
       kg: 'kg',
       tons: 'tons',
       percent: '%',
+    },
+
+    // Points Ledger
+    points_ledger: {
+      title: 'Points History',
+      balance_label: 'Current Points',
+      empty: 'No transactions yet',
     },
 
     errors: {
@@ -1661,6 +1656,9 @@ const translations = {
       audit_revoke: '取消',
       audit_update: '更新',
       valid_permanent: '永久有効',
+      load_success: 'のトレーサビリティ情報',
+      query_failed: 'トレーサビリティ検索に失敗しました',
+      poster_failed: 'ポスターを生成できません',
     },
 
     saas: {
@@ -1774,6 +1772,13 @@ const translations = {
       kg: 'kg',
       tons: 'トン',
       percent: '%',
+    },
+
+    // ポイント履歴
+    points_ledger: {
+      title: 'ポイント履歴',
+      balance_label: '現在のポイント',
+      empty: '履歴がありません',
     },
 
     errors: {
@@ -2256,6 +2261,9 @@ const translations = {
       audit_revoke: '취소',
       audit_update: '업데이트',
       valid_permanent: '영구 유효',
+      load_success: '의 추적 정보',
+      query_failed: '추적 조회에 실패했습니다',
+      poster_failed: '포스터를 생성할 수 없습니다',
     },
 
     saas: {
@@ -2369,6 +2377,13 @@ const translations = {
       kg: 'kg',
       tons: '톤',
       percent: '%',
+    },
+
+    // 포인트 내역
+    points_ledger: {
+      title: '포인트 내역',
+      balance_label: '현재 포인트',
+      empty: '내역이 없습니다',
     },
 
     errors: {
