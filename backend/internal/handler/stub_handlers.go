@@ -2,6 +2,7 @@ package handler
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -683,28 +684,88 @@ func (h *QRHandler) GenerateItemQR(c *gin.Context) {
 
 // ShareTokenHandler manages share tokens.
 type ShareTokenHandler struct {
-	svc       *service.ShareTokenService
-	carbonSvc service.CarbonService
+	svc      *service.ShareTokenService
+	carbonOf func(userID uint64) (float64, error)
 }
 
 // NewShareTokenHandler creates a new ShareTokenHandler.
-func NewShareTokenHandler(svc *service.ShareTokenService, carbonSvc service.CarbonService) *ShareTokenHandler {
-	return &ShareTokenHandler{svc: svc, carbonSvc: carbonSvc}
+// carbonOf 与 PlanetHandler 同款：用户累计减碳量的诚实数据源
+// （生产接 repository.CarbonRepository.CarbonForUser）。ADR-025 批次三。
+func NewShareTokenHandler(svc *service.ShareTokenService, carbonOf func(userID uint64) (float64, error)) *ShareTokenHandler {
+	return &ShareTokenHandler{svc: svc, carbonOf: carbonOf}
 }
 
 // UserCarbon returns carbon data for a share token.
+// 公开分享视图：令牌有效才返回数据，且只返回碳量与范围，不暴露用户标识之外的任何信息。
 func (h *ShareTokenHandler) UserCarbon(c *gin.Context) {
-	response.NotImplemented(c, "ShareTokenHandler.UserCarbon")
+	token := c.Param("token")
+	if token == "" {
+		response.BadRequest(c, "token is required")
+		return
+	}
+	if h.svc == nil || h.carbonOf == nil {
+		response.InternalError(c, "share token service unavailable")
+		return
+	}
+	uid, err := h.svc.Verify(token)
+	if err != nil {
+		response.NotFound(c, "invalid or expired token")
+		return
+	}
+	kg, err := h.carbonOf(uid)
+	if err != nil {
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.Success(c, gin.H{"carbon_kg": kg})
 }
 
 // Create creates a new share token.
 func (h *ShareTokenHandler) Create(c *gin.Context) {
-	response.NotImplemented(c, "ShareTokenHandler.Create")
+	uid, ok := mustUserID(c)
+	if !ok {
+		return
+	}
+	var req struct {
+		Scope      string `json:"scope" binding:"required"`
+		TTLSeconds int    `json:"ttl_seconds"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "invalid request body: scope is required")
+		return
+	}
+	if h.svc == nil {
+		response.InternalError(c, "share token service unavailable")
+		return
+	}
+	token, err := h.svc.Generate(uid, req.Scope, req.TTLSeconds)
+	if err != nil {
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.Success(c, gin.H{
+		"token":       token.Token,
+		"scope":       token.Scope,
+		"ttl_seconds": token.TTLSeconds,
+	})
 }
 
 // Revoke revokes a share token.
 func (h *ShareTokenHandler) Revoke(c *gin.Context) {
-	response.NotImplemented(c, "ShareTokenHandler.Revoke")
+	token := c.Param("token")
+	if token == "" {
+		response.BadRequest(c, "token is required")
+		return
+	}
+	if h.svc == nil {
+		response.InternalError(c, "share token service unavailable")
+		return
+	}
+	if err := h.svc.Revoke(token); err != nil {
+		response.NotFound(c, "token not found")
+		return
+	}
+	response.Success(c, gin.H{"revoked": true})
 }
 
 // SubscriptionHandler manages SaaS subscriptions.
@@ -1514,22 +1575,177 @@ func NewBOMHandler(svc bom.Service) *BOMHandler {
 	return &BOMHandler{svc: svc}
 }
 
-func (h *BOMHandler) ParseCSV(c *gin.Context)  { response.NotImplemented(c, "BOMHandler.ParseCSV") }
-func (h *BOMHandler) ParseJSON(c *gin.Context) { response.NotImplemented(c, "BOMHandler.ParseJSON") }
+// bomTenantID 取租户/组织维度：admin JWT 不携带 org，显式经 query 传入（默认 0=全局）。
+func bomTenantID(c *gin.Context) uint64 {
+	id, _ := strconv.ParseUint(c.DefaultQuery("tenant_id", "0"), 10, 64)
+	return id
+}
+
+// bomPage 解析分页参数（默认 page=1,size=20，上限 100）。
+func bomPage(c *gin.Context) (int, int) {
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	size, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
+	if page <= 0 {
+		page = 1
+	}
+	if size <= 0 || size > 100 {
+		size = 20
+	}
+	return page, size
+}
+
+func (h *BOMHandler) ParseCSV(c *gin.Context) {
+	if h.svc == nil {
+		response.InternalError(c, "bom service unavailable")
+		return
+	}
+	data, err := io.ReadAll(c.Request.Body)
+	if err != nil || len(data) == 0 {
+		response.BadRequest(c, "request body (CSV bytes) is required")
+		return
+	}
+	result, err := h.svc.ParseCSV(data, bomTenantID(c), c.Query("product_name"), c.Query("sku"))
+	if err != nil {
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.Success(c, result)
+}
+
+func (h *BOMHandler) ParseJSON(c *gin.Context) {
+	if h.svc == nil {
+		response.InternalError(c, "bom service unavailable")
+		return
+	}
+	data, err := io.ReadAll(c.Request.Body)
+	if err != nil || len(data) == 0 {
+		response.BadRequest(c, "request body (JSON bytes) is required")
+		return
+	}
+	result, err := h.svc.ParseJSON(data, bomTenantID(c), c.Query("product_name"), c.Query("sku"))
+	if err != nil {
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.Success(c, result)
+}
+
 func (h *BOMHandler) ValidateAndSaveBOM(c *gin.Context) {
-	response.NotImplemented(c, "BOMHandler.ValidateAndSaveBOM")
+	if h.svc == nil {
+		response.InternalError(c, "bom service unavailable")
+		return
+	}
+	var req struct {
+		Result       bom.ParsingResult `json:"result" binding:"required"`
+		ProductName  string            `json:"product_name"`
+		SKU          string            `json:"sku"`
+		SourceFile   string            `json:"source_file"`
+		SourceFormat string            `json:"source_format"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "invalid request body: result is required")
+		return
+	}
+	doc, err := h.svc.ValidateAndSave(&req.Result, bomTenantID(c), req.ProductName, req.SKU, req.SourceFile, req.SourceFormat)
+	if err != nil {
+		response.InternalError(c, err.Error())
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"code": 0, "data": doc})
 }
+
 func (h *BOMHandler) ValidateBOMItems(c *gin.Context) {
-	response.NotImplemented(c, "BOMHandler.ValidateBOMItems")
+	if h.svc == nil {
+		response.InternalError(c, "bom service unavailable")
+		return
+	}
+	var items []bom.BOMItem
+	if err := c.ShouldBindJSON(&items); err != nil {
+		response.BadRequest(c, "invalid request body: BOMItem array is required")
+		return
+	}
+	response.Success(c, gin.H{"errors": h.svc.ValidateBOMItems(items)})
 }
-func (h *BOMHandler) ListBOMs(c *gin.Context)  { response.NotImplemented(c, "BOMHandler.ListBOMs") }
-func (h *BOMHandler) GetBOM(c *gin.Context)    { response.NotImplemented(c, "BOMHandler.GetBOM") }
-func (h *BOMHandler) DeleteBOM(c *gin.Context) { response.NotImplemented(c, "BOMHandler.DeleteBOM") }
+
+func (h *BOMHandler) ListBOMs(c *gin.Context) {
+	if h.svc == nil {
+		response.InternalError(c, "bom service unavailable")
+		return
+	}
+	page, size := bomPage(c)
+	docs, total, err := h.svc.ListBOMs(bomTenantID(c), page, size)
+	if err != nil {
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.Success(c, gin.H{"items": docs, "total": total, "page": page, "page_size": size})
+}
+
+func (h *BOMHandler) GetBOM(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil || id == 0 {
+		response.BadRequest(c, "valid id is required")
+		return
+	}
+	if h.svc == nil {
+		response.InternalError(c, "bom service unavailable")
+		return
+	}
+	doc, err := h.svc.GetBOM(id)
+	if err != nil {
+		response.NotFound(c, err.Error())
+		return
+	}
+	response.Success(c, doc)
+}
+
+func (h *BOMHandler) DeleteBOM(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil || id == 0 {
+		response.BadRequest(c, "valid id is required")
+		return
+	}
+	if h.svc == nil {
+		response.InternalError(c, "bom service unavailable")
+		return
+	}
+	if err := h.svc.DeleteBOM(id); err != nil {
+		response.NotFound(c, err.Error())
+		return
+	}
+	response.Success(c, gin.H{"deleted": true})
+}
+
 func (h *BOMHandler) ComputeComposition(c *gin.Context) {
-	response.NotImplemented(c, "BOMHandler.ComputeComposition")
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil || id == 0 {
+		response.BadRequest(c, "valid id is required")
+		return
+	}
+	if h.svc == nil {
+		response.InternalError(c, "bom service unavailable")
+		return
+	}
+	comp, err := h.svc.ComputeComposition(id)
+	if err != nil {
+		response.NotFound(c, err.Error())
+		return
+	}
+	response.Success(c, comp)
 }
+
 func (h *BOMHandler) ListCompositions(c *gin.Context) {
-	response.NotImplemented(c, "BOMHandler.ListCompositions")
+	if h.svc == nil {
+		response.InternalError(c, "bom service unavailable")
+		return
+	}
+	page, size := bomPage(c)
+	list, total, err := h.svc.ListCompositions(bomTenantID(c), page, size)
+	if err != nil {
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.Success(c, gin.H{"items": list, "total": total, "page": page, "page_size": size})
 }
 
 // ERPHandler manages ERP integrations.

@@ -234,7 +234,7 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 	// S-04: Share token service for consumer-facing carbon endpoints.
 	shareTokenRepo := repository.NewShareTokenRepository(db)
 	shareTokenSvc := service.NewShareTokenService(shareTokenRepo)
-	shareTokenHandler := handler.NewShareTokenHandler(shareTokenSvc, carbonService)
+	shareTokenHandler := handler.NewShareTokenHandler(shareTokenSvc, carbonRepo.CarbonForUser)
 
 	// R13 P1 UX-4 NPS·CSI 满意度调研（后端服务 + 处理器）。
 	satisfactionRepo := repository.NewSatisfactionRepository(db)
