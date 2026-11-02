@@ -247,3 +247,31 @@
 2. **P0-05 ai-inference 排毒三件套**（requirements 伪包、config.yaml 默认密钥、DEVICE 与 compose 对齐）。
 3. **P0-06 goose 迁移**（解除「APP_ENV 必须 development」反模式）。
 4. P1-04 i18n 收口复核（本轮已修 store/测试，缺键 CI 检查未做）。
+
+---
+
+## 8. 第二实施轮进度回写（2026-11-02，P0-05 → P0-06 → P1-02）
+
+| 子项 | 状态 | 提交 | 关键证据 |
+|---|---|---|---|
+| P0-05 ai-inference 排毒 | ✅ 完成 | `f42493f` | pytest 10/10；临时脚本断言 env 覆盖与 device 解析全对；无 GPU 无权重冒烟 readiness 明确 503 degraded。顺带修 `operationId`→`operation_id`（fastapi 0.141 启动即崩的跨版本地雷） |
+| P0-06 goose 迁移 | ✅ 完成 | `91678df` | baseline 00001 包裹原 AutoMigrate 43 模型（goose Go migration）；sqlite 实测空库建表 + 版本表记录 + 二次执行幂等；全量 go test 无新增失败（goose 顺带升级 modernc.org/sqlite 已复验） |
+| P1-02 ADR + 首批切片 | ✅ 完成 | `f6747ab`（ADR）`6e333aa`（实现）`cf7b881`（断言更正） | ADR-025 三通道裁定 13 域；切片 = DPP 验证链 3 端点；全量 race 实测：无 DATA RACE，红例 120→115（contract_r12 全绿，handler 118→115，只减不增） |
+
+### 第二轮回结束后基线状态（实测）
+
+| 门禁 | 状态 | 备注 |
+|---|---|---|
+| `go build` / `go vet` | ✅ 绿 | — |
+| `go test -race ./...` | ❌ 红 115 例（声明式遗留） | 全部位于 `internal/handler` 的 stub 红墙；**contract_r12 已转绿**；无 DATA RACE；归属 ADR-025 §3 后续批次（BatchPassport CRUD 5、Task/Planet 9、CarbonHub 2、Scenario 5、CarbonAsset 10、Marketplace 15、SaaS 17、Supplier 19、ERP 14、BOM 9、TreeProject 7、ShareToken 3） |
+| C 端 install/vitest/build | ✅ 绿 | 本轮未触碰前端（460/460 状态沿用） |
+| 后台 vitest/build | ✅ 绿 | 同上 |
+| `audit_contract.py --strict` | ✅ 绿 | 本轮后端路由未增删（实现的是已注册桩），契约面不变 |
+| AI 服务 | ✅ 可启动且明确降级 | P0-05 验收达成；权重/领域数据微调仍是 P1-05 |
+
+### 第三轮起手项（建议顺序）
+
+1. **P1-02 批次二**：BatchPassport admin CRUD（5 例）+ Task/Planet（9 例）——服务层已就绪，同为 A 通道。
+2. **B 通道四域**（CarbonHub 2、SaaS 17、Supplier 19、ERP 14）断言更正为 501+机器可读码（单提交，引 ADR-025 §4）。
+3. **C 通道四域**（Scenario 5、CarbonAsset 10、Marketplace 15、TreeProject 7）删除路由+handler+桩测试（单提交，引 ADR-025 §3）。
+4. P1-04 i18n 缺键 CI 检查。
