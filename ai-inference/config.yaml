@@ -1,31 +1,33 @@
 # AI推理服务配置
+# 优先级：环境变量 > 本文件 > 代码默认值（覆盖清单见 app/config.py 的
+# _apply_env_overrides——新增配置项必须同步登记，否则「以为能配其实不能配」。
 AI:
-  YOLO_MODEL_PATH: "./models/yolov8n.pt"          # YOLOv8n 模型路径（预训练权重）
-  TRAIN_EPOCHS: 50                                  # 训练轮次
+  YOLO_MODEL_PATH: "./models/yolov8n.pt"          # YOLO 模型路径（env: YOLO_MODEL_PATH）
+  TRAIN_EPOCHS: 50                                  # 训练轮次（env: TRAIN_EPOCHS）
   TRAIN_IMG_SIZE: [640, 640]                        # 训练图片尺寸
-  TRAIN_BATCH_SIZE: 16                              # 训练批次大小
-  CONF_THRESHOLD: 0.25                              # 置信度阈值
-  IOU_THRESHOLD: 0.45                               # NMS IoU 阈值
-  NUM_DETECTION_CLASSES: 8                          # 塑料类别数
-  DEVICE: "cuda"                                    # cuda/cpu
-  EMBEDDING_DIM: 768                                # 图文嵌入维度
-  # 真实权重缺失时是否允许返回 mock 结果。生产必须为 false：
+  TRAIN_BATCH_SIZE: 16                              # 训练批次大小（env: TRAIN_BATCH_SIZE）
+  CONF_THRESHOLD: 0.25                              # 置信度阈值（env: CONF_THRESHOLD）
+  IOU_THRESHOLD: 0.45                               # NMS IoU 阈值（env: IOU_THRESHOLD）
+  NUM_DETECTION_CLASSES: 8                          # 塑料类别数（env: NUM_DETECTION_CLASSES）
+  # 推理设备（env: AI_DEVICE）：
+  #   auto —— 有 GPU 用 cuda，否则 cpu（缺省安全，容器无 GPU 也能正常启动）
+  #   cpu  —— 强制 CPU
+  #   cuda —— 强制 GPU；无 GPU 时启动期报可读错误，绝不静默撒谎
+  DEVICE: "auto"
+  EMBEDDING_DIM: 768                                # 图文嵌入维度（env: EMBEDDING_DIM）
+  # 真实权重缺失时是否允许返回 mock 结果（环境变量同名覆盖）。生产必须为 false：
   # 关闭时模型不可用一律返回 503 + 机器可读错误码，绝不静默编造材质与置信度。
   AI_ALLOW_MOCK: false
 
 INFLUENCE:
-  WEIGHT: 0.6                                       # 影响力系数
-  DECAY: 0.95                                       # 衰减因子
-  DECAY_INTERVAL_DAYS: 30                           # 衰减计算间隔（天）
-  MAX_DECAYED_POINTS: 5                             # 最大累计减积分
+  WEIGHT: 0.6                                       # 影响力系数（env: INFLUENCE_WEIGHT）
+  DECAY: 0.95                                       # 衰减因子（env: INFLUENCE_DECAY）
+  DECAY_INTERVAL_DAYS: 30                           # 衰减计算间隔（天）（env: INFLUENCE_DECAY_INTERVAL_DAYS）
+  MAX_DECAYED_POINTS: 5                             # 最大累计减积分（env: INFLUENCE_MAX_DECAYED_POINTS）
 
-DATABASE:
-  URL: "mysql://root:password@localhost:3306/plastic_chain"
-
-AUTH:
-  JWT_SECRET_KEY: "plastic-chain-inference-service-secret-key-change-me"
-  TOKEN_EXPIRATION_HOURS: 24
+# 已删除的 DATABASE / AUTH 两段：本服务不访问数据库、不验签 JWT（全仓无读取点），
+# 带着默认密钥的死配置入库即泄漏面。将来真需要时以「环境变量必填注入」重新引入。
 
 LOGGING:
-  LEVEL: "INFO"
-  LOG_FILE: "./logs/inference.log"
+  LEVEL: "INFO"                                     # 日志级别（env: LOG_LEVEL）
+  LOG_FILE: "./logs/inference.log"                  # 日志文件（env: LOG_FILE）

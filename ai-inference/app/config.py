@@ -1,11 +1,24 @@
 """
 AI推理服务 - 配置文件加载模块
+
+配置优先级：环境变量 > config.yaml > 默认值。
+为什么：docker-compose 经 environment: 注入 AI_DEVICE/YOLO_MODEL_PATH 等变量，
+旧实现只读 config.yaml —— compose 设了 AI_DEVICE=cpu 却完全不生效，
+「以为配了其实没配」是该类事故的典型形态。
+
+注意：本服务不访问数据库、不验签 JWT（compose 已移除对 mysql 的依赖，
+全仓无 database.url / jwt_secret_key 的读取点）。原 DATABASE/AUTH 两段
+是带着默认密钥的死配置——密钥入库即泄漏面，已整体删除；
+将来真需要时必须以「环境变量必填注入」的形式重新引入。
 """
 
+import logging
 import os
 import yaml
 from pathlib import Path
 from dataclasses import dataclass, field
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -17,7 +30,10 @@ class AIConfig:
     conf_threshold: float = 0.25
     iou_threshold: float = 0.45
     num_detection_classes: int = 8
-    device: str = "cuda"
+    # 推理设备：auto（有 GPU 用 cuda，否则 cpu）/ cpu / cuda。
+    # 旧默认 cuda 在无 GPU 容器里是「配置撒谎」——设备只被记录、从未生效。
+    # auto 让缺省永远安全；显式 cuda 而无 GPU 时启动期给出可读错误（见 engine）。
+    device: str = "auto"
     embedding_dim: int = 768
 
     # 诚实化开关：真实权重不可用时是否允许返回 mock 结果。
@@ -51,17 +67,6 @@ class InfluenceConfig:
 
 
 @dataclass
-class DatabaseConfig:
-    url: str = "mysql://root:password@localhost:3306/plastic_chain"
-
-
-@dataclass
-class AuthConfig:
-    jwt_secret_key: str = "plastic-chain-inference-service-secret-key-change-me"
-    token_expiration_hours: int = 24
-
-
-@dataclass
 class LoggingConfig:
     level: str = "INFO"
     log_file: str = "./logs/inference.log"
@@ -71,8 +76,6 @@ class LoggingConfig:
 class AppConfig:
     ai: AIConfig = field(default_factory=AIConfig)
     influence: InfluenceConfig = field(default_factory=InfluenceConfig)
-    database: DatabaseConfig = field(default_factory=DatabaseConfig)
-    auth: AuthConfig = field(default_factory=AuthConfig)
     logging: LoggingConfig = field(default_factory=LoggingConfig)
 
 
@@ -108,20 +111,65 @@ def load_config(config_path: str = "config.yaml") -> AppConfig:
         config.influence.decay_interval_days = inf_data.get('DECAY_INTERVAL_DAYS', config.influence.decay_interval_days)
         config.influence.max_decayed_points = inf_data.get('MAX_DECAYED_POINTS', config.influence.max_decayed_points)
 
-    if 'DATABASE' in data:
-        db_data = data['DATABASE']
-        config.database.url = db_data.get('URL', config.database.url)
-
-    if 'AUTH' in data:
-        auth_data = data['AUTH']
-        config.auth.jwt_secret_key = auth_data.get('JWT_SECRET_KEY', config.auth.jwt_secret_key)
-        config.auth.token_expiration_hours = auth_data.get('TOKEN_EXPIRATION_HOURS', config.auth.token_expiration_hours)
+    if 'DATABASE' in data or 'AUTH' in data:
+        logger.warning("config.yaml 含已废弃的 DATABASE/AUTH 段（本服务不访问数据库、"
+                       "不验签 JWT），已忽略；请从 config.yaml 中移除。")
 
     if 'LOGGING' in data:
         log_data = data['LOGGING']
         config.logging.level = log_data.get('LEVEL', config.logging.level)
         config.logging.log_file = log_data.get('LOG_FILE', config.logging.log_file)
 
+    return _apply_env_overrides(config)
+
+
+def _env_int(name: str, current: int) -> int:
+    raw = os.environ.get(name)
+    if raw is None:
+        return current
+    try:
+        return int(raw)
+    except ValueError:
+        logger.warning("环境变量 %s=%r 不是整数，沿用当前值 %r", name, raw, current)
+        return current
+
+
+def _env_float(name: str, current: float) -> float:
+    raw = os.environ.get(name)
+    if raw is None:
+        return current
+    try:
+        return float(raw)
+    except ValueError:
+        logger.warning("环境变量 %s=%r 不是数值，沿用当前值 %r", name, raw, current)
+        return current
+
+
+def _apply_env_overrides(config: AppConfig) -> AppConfig:
+    """环境变量覆盖层（env > config.yaml > 默认值）。
+
+    覆盖清单即「可配置项全集」；新增配置项时必须同步登记到这里，
+    否则又会制造出「以为能配其实不能配」的盲区。
+    """
+    ai = config.ai
+    ai.yolo_model_path = os.environ.get('YOLO_MODEL_PATH', ai.yolo_model_path)
+    ai.device = os.environ.get('AI_DEVICE', ai.device)
+    ai.train_epochs = _env_int('TRAIN_EPOCHS', ai.train_epochs)
+    ai.train_batch_size = _env_int('TRAIN_BATCH_SIZE', ai.train_batch_size)
+    ai.conf_threshold = _env_float('CONF_THRESHOLD', ai.conf_threshold)
+    ai.iou_threshold = _env_float('IOU_THRESHOLD', ai.iou_threshold)
+    ai.num_detection_classes = _env_int('NUM_DETECTION_CLASSES', ai.num_detection_classes)
+    ai.embedding_dim = _env_int('EMBEDDING_DIM', ai.embedding_dim)
+    # AI_ALLOW_MOCK 不在此处理——见 allow_mock_from_env（带不可解析哨兵语义）。
+
+    inf = config.influence
+    inf.weight = _env_float('INFLUENCE_WEIGHT', inf.weight)
+    inf.decay = _env_float('INFLUENCE_DECAY', inf.decay)
+    inf.decay_interval_days = _env_int('INFLUENCE_DECAY_INTERVAL_DAYS', inf.decay_interval_days)
+    inf.max_decayed_points = _env_int('INFLUENCE_MAX_DECAYED_POINTS', inf.max_decayed_points)
+
+    config.logging.level = os.environ.get('LOG_LEVEL', config.logging.level)
+    config.logging.log_file = os.environ.get('LOG_FILE', config.logging.log_file)
     return config
 
 

@@ -64,6 +64,38 @@ ENGINE_UNAVAILABLE = "unavailable"
 MOCK_MODEL_VERSION = "mock@0.0.0-untrained"
 
 
+def _cuda_available() -> bool:
+    """torch 不可导入（如极简环境）一律视为无 GPU——绝不假设有。"""
+    try:
+        import torch
+        return bool(torch.cuda.is_available())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _resolve_device(requested: str) -> Tuple[str, Optional[str]]:
+    """把配置的 device 解析为实际生效设备。
+
+    返回 (device, error)：
+    - auto：有 GPU 用 cuda，否则 cpu（缺省安全，绝不因配置在无 GPU 环境崩掉）。
+    - cpu/cuda：原样采用；但显式 cuda 而无 GPU 时返回可读错误——
+      设备配置是「部署事实声明」，撒谎比不可用更糟。
+    """
+    req = (requested or "auto").strip().lower()
+    if req == "auto":
+        resolved = "cuda" if _cuda_available() else "cpu"
+        logger.info("AI_DEVICE=auto：解析为 %s", resolved)
+        return resolved, None
+    if req == "cuda" and not _cuda_available():
+        return "cpu", (
+            "配置 DEVICE=cuda 但当前环境无可用 GPU（torch.cuda.is_available()=False）；"
+            "请将 AI_DEVICE 改为 cpu 或 auto，或为容器分配 GPU"
+        )
+    if req not in ("cpu", "cuda"):
+        return "cpu", f"无法识别的 DEVICE={requested!r}（合法值: auto / cpu / cuda）"
+    return req, None
+
+
 class EngineUnavailable(RuntimeError):
     """真实权重不可用且未显式开启 mock。
 
@@ -115,14 +147,20 @@ class PlasticRecognitionEngine:
     获取进程内单例，而不是每次请求 new 一个。
     """
 
-    def __init__(self, model_path: str = "./models/yolov8n.pt", device: str = "cuda",
+    def __init__(self, model_path: str = "./models/yolov8n.pt", device: str = "auto",
                  allow_mock: bool = False):
         self.model_path = model_path
-        self.device = device
         self.allow_mock = bool(allow_mock)
         self.model = None
         self.load_error: Optional[str] = None
         self._fingerprint: Optional[str] = None
+        self.device, device_err = _resolve_device(device)
+        if device_err is not None:
+            # 设备配置本身不可用（如显式 cuda 但无 GPU）：不加载模型，
+            # 以可读原因体现为「明确不可用」，而不是跑到一半再神秘失败。
+            self.load_error = device_err
+            logger.error("推理设备配置不可用：%s", device_err)
+            return
         self._load_model()
 
     # ---------------- 模型加载 ----------------
@@ -238,7 +276,8 @@ class PlasticRecognitionEngine:
     def _real_recognition(self, image: Image.Image) -> DetectionResult:
         """真实 YOLO 推理。任何异常都向上抛，由路由层转成 500 —— 不编造结果。"""
         try:
-            results = self.model(image, conf=0.25, iou=0.45, verbose=False)
+            # device 显式传入：配置的设备声明必须真实生效，否则就是配置撒谎。
+            results = self.model(image, conf=0.25, iou=0.45, device=self.device, verbose=False)
         except Exception as exc:  # noqa: BLE001
             logger.error("真实推理失败: %s", exc)
             raise RuntimeError(f"推理失败: {exc}") from exc
@@ -345,7 +384,7 @@ _shared_engine: Optional[PlasticRecognitionEngine] = None
 _shared_lock = threading.Lock()
 
 
-def get_shared_engine(model_path: str = "./models/yolov8n.pt", device: str = "cuda",
+def get_shared_engine(model_path: str = "./models/yolov8n.pt", device: str = "auto",
                       allow_mock: bool = False) -> PlasticRecognitionEngine:
     """获取进程内共享引擎。
 

@@ -1,4 +1,4 @@
-"""
+﻿"""
 AI推理服务 - 图像识别路由
 
 诚实性规则（与 app/engine.py 配套）：
@@ -77,7 +77,7 @@ def _error_response(status: int, code: int, message: str, detail: str = "") -> J
         "用户上传一张回收物图片，AI 识别塑料材质、置信度、估算重量和碳减排量。"
         "响应携带 engine / model_version；engine != yolov8 的结果不得计入碳账本。"
     ),
-    operationId="recognize_single_image",
+    operation_id="recognize_single_image",
     responses={503: {"description": "识别引擎不可用（未加载真实权重）"}},
 )
 async def recognize_image(request: ImageRecognitionRequest = Body(...)):
@@ -138,7 +138,7 @@ async def recognize_image(request: ImageRecognitionRequest = Body(...)):
     response_model=ImageRecognitionResponse,
     summary="多张图片批量识别（最多5张）",
     description="同时提交最多5张图片进行批量识别，返回每张图的结果汇总。",
-    operationId="recognize_batch_images",
+    operation_id="recognize_batch_images",
 )
 async def recognize_batch(request: MultiImageRecognitionRequest = Body(...)):
     """
@@ -200,7 +200,7 @@ def _coerce_material(raw: str) -> PlasticMaterialType:
     response_model=CarbonScoreResponse,
     summary="碳减排量计算查询",
     description="查询指定重量和材质的塑料回收对应的碳减排量和积分。",
-    operationId="calculate_carbon_score",
+    operation_id="calculate_carbon_score",
 )
 async def get_carbon_score(weight_kg: float, material_type: str):
     """
@@ -221,7 +221,7 @@ async def get_carbon_score(weight_kg: float, material_type: str):
     response_model=InfluencePointsResponse,
     summary="影响力积分计算",
     description="根据用户历史行为和社会贡献计算影响力分。",
-    operationId="calculate_influence_points",
+    operation_id="calculate_influence_points",
 )
 async def get_influence_points(
     user_id: int,

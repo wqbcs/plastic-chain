@@ -169,7 +169,8 @@ services:
       HOST: "0.0.0.0"
       PORT: "8000"
       YOLO_MODEL_PATH: ${YOLO_MODEL_PATH:-/models/yolov8n.pt}
-      AI_DEVICE: ${AI_DEVICE:-cpu}
+      # auto：有 GPU 用 cuda，否则 cpu——config.py 现已真实读取本变量（P0-05）
+      AI_DEVICE: ${AI_DEVICE:-auto}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
     volumes:
       # ⚠️ ./models 目录当前**不存在**，Docker 会自动建一个空目录，
