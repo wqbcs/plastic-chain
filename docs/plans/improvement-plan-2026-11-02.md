@@ -275,3 +275,37 @@
 2. **B 通道四域**（CarbonHub 2、SaaS 17、Supplier 19、ERP 14）断言更正为 501+机器可读码（单提交，引 ADR-025 §4）。
 3. **C 通道四域**（Scenario 5、CarbonAsset 10、Marketplace 15、TreeProject 7）删除路由+handler+桩测试（单提交，引 ADR-025 §3）。
 4. P1-04 i18n 缺键 CI 检查。
+
+---
+
+## 9. 第三实施轮进度回写（2026-11-02，P1-02 清账）
+
+红例曲线（全量 `go test -race ./...` 实测）：**115 → 101 → 47 → 12 → 0**。
+
+| 批次 | 提交 | 结果 |
+|---|---|---|
+| A 批次二（BatchPassport CRUD 5 + Task/Planet 9 接线） | `b3baa63` | 115→101；Planet/ShareToken 引入 carbonOf 函数值注入模式（诚实数据源） |
+| B 通道（CarbonHub/SaaS/Supplier/ERP 52 例断言更正） | `7e1f463` | 101→47；统一 `assertNotImplemented501`（501+5100+端点自报），未删测试 |
+| C 通道（Scenario/CarbonAsset/Marketplace/TreeProject 删除） | `bdf1964` | 47→12；删前核查三证齐全（前端零引用/跨包零依赖/脚本无引用）；−561 行；孤儿路由 123→93 |
+| A 批次三（ShareToken 3 + BOM 9 接线） | `dcbc8ab` | **12→0，红墙清零**；ShareToken 用 sqlite 内存库+真实仓储，BOM 用真实内存服务，均含 404 负空间断言 |
+| ADR-025 执行记录同步 | 本提交 | 状态改「全部落地」；计数勘误（Marketplace 14/CarbonAsset 9/C 35）；遗留事项三条 |
+
+**被改判的域**：无。C 通道四域核查均成立，无一需要由 C 改判 A/B。
+
+### 本轮结束后基线状态（全部门禁实测）
+
+| 门禁 | 状态 | 备注 |
+|---|---|---|
+| `go build` / `go vet` | ✅ 绿 | — |
+| `go test -race ./...` | ✅ **全绿（EXIT=0）** | 覆盖率 89.1%，无 DATA RACE；自 R20 基线以来首次 |
+| C 端 install/vitest/build | ✅ 绿 | 本轮未触碰前端 |
+| 后台 vitest/build | ✅ 绿 | 同上 |
+| `audit_contract.py --strict` | ✅ 绿 | 0 缺口；孤儿路由 93（123→93） |
+| AI 服务 | ✅ 可启动且明确降级 | — |
+
+### 第四轮起手项（建议顺序）
+
+1. **i18n 缺键 CI 检查**（P1-04，本轮明确推迟）。
+2. 四个无引用 service 包（scenario/carbon_asset/marketplace/treeproject）最终处置 ADR。
+3. `stub_handlers.go` 重命名/拆分（名称已不符实；结构性整理，非功能）。
+4. P1-05 AI 模型路线（YOLOv8n→新代际评估 + 领域数据）。

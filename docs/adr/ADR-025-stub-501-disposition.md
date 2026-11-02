@@ -1,6 +1,6 @@
 # ADR-025：118 个 501 桩与「200 断言红墙」的分域处置
 
-- 状态：已裁定（2026-11-02）
+- 状态：已裁定（2026-11-02）；**三通道已于 2026-11-02 全部落地**（见 §7 执行记录）
 - 背景文档：`docs/plans/improvement-plan-2026-11-02.md`（P1-02）、`deliverables/塑链・改进方案与开源调研_v3.md`（§1.3 砍掉结论）、`backend/internal/qagate/stub_detector_red_test.go`（裁定③）
 
 ## 1. 问题
@@ -77,3 +77,27 @@ DPP 验证链 3 端点（GetDPPJSONLD / DPPResolverHandler.Resolve / QRHandler.G
   每批次 = 一个域 = 一个提交，直到 B/C 通道清零。
 - stub_handlers.go 随批次瘦身；最终目标：文件消失（真实现迁往各域 handler 文件）。
 - qagate 的「app.go 出现 stub 字样」断言在全部 A/C 通道落地前继续红——这是正确的报警，不是噪声。
+
+## 7. 执行记录（2026-11-02，全部落地）
+
+| 批次 | 提交 | 结果 |
+|---|---|---|
+| 切片一（DPP 验证链 3 端点） | `6e333aa` + `cf7b881` | contract_r12 全绿；红例 120→115 |
+| A 批次二（BatchPassport CRUD 5 + Task/Planet 9） | `b3baa63` | 红例 115→101 |
+| B 通道（CarbonHub/SaaS/Supplier/ERP 断言更正） | `7e1f463` | 红例 101→47；52 例转「501+5100+端点自报」诚实规格，未删测试 |
+| C 通道（Scenario/CarbonAsset/Marketplace/TreeProject 删除） | `bdf1964` | 红例 47→12；删 35 路由 + 4 handler + 35 桩测试（−561 行）；孤儿路由 123→93 |
+| A 批次三（ShareToken 3 + BOM 9） | `dcbc8ab` | **红例 12→0，全量 `go test -race ./...` EXIT=0**（覆盖率 89.1%，无 DATA RACE） |
+
+**改判记录**：无。C 通道四域删前核查（前端双端 grep 零命中、跨包仅 app.go/stub_handlers 引用、
+scripts/契约审计无依赖）均成立，无一域需要由 C 改判为 A/B。
+
+**计数勘误**：§3 表中 Marketplace 应为 14（原估 15）、CarbonAsset 应为 9（原估 10）、
+C 通道合计 35（原估 37）——以落地实测为准。
+
+**遗留事项**：
+1. `scenario`/`carbon_asset`/`marketplace`/`treeproject` 四个 service 包已无路由/handler 引用，
+   包体与包内单测暂存——最终处置（删除或归档说明）另立 ADR。
+2. `stub_handlers.go` 仍含 CarbonHub/SaaS/Supplier/ERP 四组 501 桩（B 通道既定语义），
+   其「实现或彻底移除」取决于商业化验证（见方案文档 §2.6 推断项）。
+3. `stub_handlers.go` 名称已不符实（大部分为真实现），重命名/拆分属下一棒次的
+   结构性整理，与功能无关。
