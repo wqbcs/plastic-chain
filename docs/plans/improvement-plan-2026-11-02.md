@@ -338,3 +338,31 @@
 2. rfdetr 环境评估 + TACO 基准对比脚本（ADR-027 §4）。
 3. i18n 存量缺键修复批次（61 条基线收敛，可优先 dpp.title——唯一直接用户可见）。
 4. P1-01 C 端形态 ADR（H5 vs uni-app x，最后一项未决路线决策）。
+
+---
+
+## 11. 第五实施轮进度回写（2026-11-03，收口 + 决策）
+
+| 子项 | 提交 | 关键证据 |
+|---|---|---|
+| README 风险显性化 | `cd42359` | AGPL 三事实（自训练权重也算/SaaS 需企业版/ONNX 不豁免）+「无 LICENSE 文件」开放项写入 README；不代选许可证 |
+| rfdetr 评估 | `802ff1a` | 隔离 venv 实测（未污染主依赖）：能装（59 包/venv 1.1GB/权重 355MB）但 **RFDETRBase CPU 单张 16.6–41.6s、Nano 3.4–54.2s 不稳** → 超 <1.2s 阈值出局；ADR-027 §7 修订目标栈为 NanoDet/PicoDet 优先；交付 `ai-inference/benchmarks/taco_benchmark.py` 同口径基准脚本 |
+| i18n 收敛批次一 | `207565b` + `da2df93` | 补 zh-CN `dpp.*` 41 键（唯一直接用户可见缺键），基线 61→20；vitest 460/460 保持；剩余 20（15 points_ledger + 4 trace + 1 saas）属批次二 |
+| P1-01 ADR-028 | `857a26c` | 量化裁定：68 vue-router 点 + 26 vant 文件 + 460 例 jsdom 测试基建 vs 未验证的小程序渠道需求 → **维持 H5 单端**，写明 3 条重估触发条件与适配层纪律 |
+
+### 本轮结束后基线状态（全部门禁实测）
+
+| 门禁 | 状态 |
+|---|---|
+| `go build` / `go vet` / `go test -race ./...` | ✅ 全绿（EXIT=0） |
+| C 端 install/vitest/build | ✅ 460/460 |
+| 后台 vitest/build | ✅ 51/51 |
+| `audit_contract.py --strict` | ✅ 0 缺口 |
+| `check_i18n_keys.mjs` | ✅ 基线 20 内零新增 |
+
+### 第六轮起手项（建议顺序）
+
+1. NanoDet/PicoDet 评估（复用 `taco_benchmark.py`，先过延迟关 <0.5s 再过 mAP 关）。
+2. i18n 基线收敛批次二（points_ledger/trace/saas 共 20 条，en/ja/ko 补译或裁定命名空间归属）。
+3. `frontend-mini-program/package.json` 的「微信小程序」不实描述更正（ADR-028 §4）。
+4. LICENSE 选型议题提交主理人决策（README 开放项，属商业决策）。
