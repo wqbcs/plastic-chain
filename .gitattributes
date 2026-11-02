@@ -1,0 +1,62 @@
+# =============================================================================
+# 塑链 · 换行符规范 (仅覆盖「部署链路关键文件」)
+# -----------------------------------------------------------------------------
+# 背景 (R13 部署加固时实测发现，详见 docs/R13-deployment-hardening.md P1-16):
+#   本机 Git 在系统级配置了 core.autocrlf=true
+#   (来源: PortableGit/etc/gitconfig，Git for Windows 安装器默认值)。
+#   效果是: 仓库内 blob 全部是 LF(已核实 15 个部署关键文件 blob CR 计数均为 0)，
+#   但 Windows 检出到工作区时会被转成 CRLF —— 而 docker build / docker compose
+#   读的正是「工作区文件」，不是 blob。
+#
+# 为什么必须治理:
+#   1. .env 是最危险的。Compose 解析 KEY=VALUE 时不会剥掉行尾 \r，于是
+#      SERVER_PORT=8080\r  -> Go strconv.Atoi 解析失败
+#      MYSQL_ROOT_PASSWORD=xxx\r -> 认证失败
+#      这类故障只在容器内复现、报错信息还不含 \r(终端不显示)，极难定位。
+#   2. *.sh 若带 CRLF，进容器后是 `/bin/sh^M: bad interpreter`。
+#   3. Dockerfile 的 RUN 续行带 CRLF 时，部分解析器会留下 \r，
+#      表现为 `$'\r': command not found`。
+#
+# 为什么不写成 `* text=auto eol=lf`:
+#   那会让 Git 对全仓库(含 frontend 两个子项目上千个文件)重新评估换行符，
+#   在多人并行、工作区有大量未提交改动时可能产生巨量噪声 diff。
+#   这里只钉住部署链路真正会被 docker/shell 解析的文件，属于零风险增量。
+#   已验证: 加入本文件后 `git status` 不新增任何 modified 条目。
+#
+# 后续若要全仓库统一，应在一个「所有人都已提交」的时间窗内单独做，
+# 并配合 `git add --renormalize .`，不要和功能改动混在一起。
+# =============================================================================
+
+# --- 容器构建 ---
+Dockerfile           text eol=lf
+*.Dockerfile         text eol=lf
+.dockerignore        text eol=lf
+
+# --- 编排与监控 (仅部署相关，不含 CI / pnpm-workspace) ---
+docker-compose.yml   text eol=lf
+docker-compose.*.yml text eol=lf
+prometheus.yml       text eol=lf
+
+# --- Shell 脚本 (进容器即执行，CRLF 必炸) ---
+*.sh                 text eol=lf
+
+# --- 环境变量文件 ---
+# 用 / 锚定根目录 + 显式列出 backend，避免波及 frontend-mini-program /
+# frontend-mini-component 下由 Vite 管理的 .env / .env.development /
+# .env.production(它们是被跟踪的前端构建配置，本轮不在改动范围内)。
+/.env.example        text eol=lf
+/.env                text eol=lf
+backend/.env         text eol=lf
+backend/.env.example text eol=lf
+
+# --- 二进制，禁止任何换行符转换 ---
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.ico  binary
+*.pdf  binary
+*.woff  binary
+*.woff2 binary
+*.pt   binary
+*.onnx binary

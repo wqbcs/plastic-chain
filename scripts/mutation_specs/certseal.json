@@ -1,0 +1,95 @@
+{
+  "_comment": "pkg/certseal 的变异测试规格。每个 mutant 注入一个真实缺陷，测试必须变红（KILLED）。old 片段必须在目标文件中出现且仅出现一次，否则测试台报 exit 2 —— 静默跳过等于没检查。",
+  "module_dir": "backend",
+  "package": "./pkg/certseal",
+  "mutants": [
+    {
+      "id": "M-CS-01",
+      "file": "pkg/certseal/merkle.go",
+      "old": "\th.Write([]byte{leafPrefix})",
+      "new": "\th.Write([]byte{nodePrefix})",
+      "why": "叶哈希改用内节点前缀，域分离失效 —— 内节点摘要可被当作叶哈希提交（投影攻击）",
+      "must_kill": true
+    },
+    {
+      "id": "M-CS-02",
+      "file": "pkg/certseal/merkle.go",
+      "old": "\th.Write(uint64ToBytes(uint64(len(seal))))\n\th.Write([]byte(seal))\n\th.Write(uint64ToBytes(uint64(len(certNo))))\n\th.Write([]byte(certNo))",
+      "new": "\th.Write([]byte(seal))\n\th.Write([]byte(certNo))",
+      "why": "叶哈希去掉长度前缀 —— (\"ab\",\"c\") 与 (\"a\",\"bc\") 恒定碰撞，两条不同批次记录在树里无法区分",
+      "must_kill": true
+    },
+    {
+      "id": "M-CS-03",
+      "file": "pkg/certseal/merkle.go",
+      "old": "\th.Write(uint64ToBytes(uint64(len(left))))\n\th.Write([]byte(left))\n\th.Write(uint64ToBytes(uint64(len(right))))\n\th.Write([]byte(right))",
+      "new": "\th.Write([]byte(left))\n\th.Write([]byte(right))",
+      "why": "内节点哈希去掉长度前缀 —— 拼接歧义，内部结构可被重排伪造",
+      "must_kill": true
+    },
+    {
+      "id": "M-CS-04",
+      "file": "pkg/certseal/merkle.go",
+      "old": "\tsplit := splitPoint(hi - lo)",
+      "new": "\tsplit := (hi - lo) / 2",
+      "why": "树形状退化为平衡二分 —— 那不是 RFC 6962，外部 CT 验证器无法复现该根",
+      "must_kill": true
+    },
+    {
+      "id": "M-CS-05",
+      "file": "pkg/certseal/merkle.go",
+      "old": "\tbottomUp := make([]byte, len(topDown))\n\tfor k, v := range topDown {\n\t\tbottomUp[len(topDown)-1-k] = v\n\t}",
+      "new": "\tbottomUp := make([]byte, len(topDown))\n\tfor k, v := range topDown {\n\t\tbottomUp[k] = v\n\t}",
+      "why": "expectedPath 忘记翻转 —— 方向序列自顶向下，与自叶向上的证明错位，n>=4 全部验证不过",
+      "must_kill": true
+    },
+    {
+      "id": "M-CS-06",
+      "file": "pkg/certseal/merkle.go",
+      "old": "\tproof := make([]ProofStep, len(descending))\n\tfor i, step := range descending {\n\t\tj := len(descending) - 1 - i // 翻转后的位置\n\t\tproof[j] = ProofStep{Hash: step.Hash, Pos: step.Pos, Level: j}\n\t}",
+      "new": "\tproof := make([]ProofStep, len(descending))\n\tfor i, step := range descending {\n\t\tproof[i] = ProofStep{Hash: step.Hash, Pos: step.Pos, Level: i}\n\t}",
+      "why": "InclusionProof 忘记翻转 —— 证明自顶向下，验证时把根层兄弟当叶层兄弟组合",
+      "must_kill": true
+    },
+    {
+      "id": "M-CS-07",
+      "file": "pkg/certseal/merkle.go",
+      "old": "\twantPos, err := expectedPath(treeSize, leafIndex)\n\tif err != nil {\n\t\treturn false, err\n\t}",
+      "new": "\twantPos := make([]byte, len(proof))\n\tfor i, step := range proof {\n\t\twantPos[i] = step.Pos\n\t}",
+      "why": "方向改为信任证明自报（历史缺陷）—— treeSize 语义落空，声明任意规模都能通过",
+      "must_kill": true
+    },
+    {
+      "id": "M-CS-08",
+      "file": "pkg/certseal/merkle.go",
+      "old": "\tif len(seals) != len(certNos) {\n\t\treturn nil, fmt.Errorf(\"%w: got %d seals and %d certNos\", ErrLeafMismatch, len(seals), len(certNos))\n\t}",
+      "new": "\tif len(seals) != len(certNos) {\n\t\tpanic(\"certseal: seals and certNos must have the same length\")\n\t}",
+      "why": "BuildLeafHashes 恢复 panic —— 库函数 panic 会在无 recover 的调用路径上放大为进程级故障",
+      "must_kill": true
+    },
+    {
+      "id": "M-CS-09",
+      "file": "pkg/certseal/merkle.go",
+      "old": "\t\treturn leafHash == expectedRoot, nil",
+      "new": "\t\treturn true, nil",
+      "why": "单叶树恒真 —— 任意叶哈希都能通过验证",
+      "must_kill": true
+    },
+    {
+      "id": "M-CS-10",
+      "file": "pkg/certseal/merkle.go",
+      "old": "\treturn cur == expectedRoot, nil",
+      "new": "\treturn true, nil",
+      "why": "根比较恒真 —— 整棵树的验证形同虚设",
+      "must_kill": true
+    },
+    {
+      "id": "M-CS-11",
+      "file": "pkg/certseal/merkle.go",
+      "old": "\t\tif step.Level != i {",
+      "new": "\t\tif false {",
+      "why": "Level 一致性校验被摘除 —— 手工拼装的证明（Level 与切片位置不符）会被接受",
+      "must_kill": true
+    }
+  ]
+}

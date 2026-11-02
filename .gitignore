@@ -93,3 +93,14 @@ ai-inference/tests/.mutation_backups/
 # 注入变异体前把原文件另存为 <file>.mutation_backup，跑完即还原。
 # 若中途异常中断，该文件是唯一恢复凭据 —— 但它是可再生产物，不入版本库。
 **/*.mutation_backup
+
+# --- Python 字节码缓存（compileall/解释器自动生成，可再生产物）---
+__pycache__/
+*.pyc
+
+# --- 名为 coverage 的无扩展产物文件（go test 重定向误写）---
+# coverage/ 目录已被前面规则覆盖；这里补「文件」形态（曾误入 070816d，已移除）。
+backend/coverage
+
+# --- pnpm 本地缓存目录（误生成在工程内，纯缓存）---
+.pnpm-store/
