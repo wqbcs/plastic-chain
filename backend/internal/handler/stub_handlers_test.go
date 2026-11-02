@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/plastic-chain/backend/internal/service"
+	"github.com/plastic-chain/backend/internal/service/gamification"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -33,117 +34,147 @@ func TestCarbonHub_GetMethodology(t *testing.T) {
 	assert.Equal(t, http.StatusOK, w.Code)
 }
 
+// ADR-025 批次二：Planet 域改为真实规格——真实 PlanetService（无外部依赖）
+// + 函数值注入的碳量数据源 + 登录态 user_id。
+var testCarbonOf = func(userID uint64) (float64, error) { return 42, nil }
+
 func TestPlanetHandler_ListPlanets(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := NewPlanetHandler(nil)
+	h := NewPlanetHandler(gamification.NewPlanetService(), testCarbonOf)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
+	c.Set("user_id", uint64(1))
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/gamification/planets", nil)
 	h.ListPlanets(c)
 	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Body.String(), "planets")
 }
 
 func TestPlanetHandler_GetNextPlanet(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := NewPlanetHandler(nil)
+	h := NewPlanetHandler(gamification.NewPlanetService(), testCarbonOf)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
+	c.Set("user_id", uint64(1))
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/gamification/planets/next", nil)
 	h.GetNextPlanet(c)
 	assert.Equal(t, http.StatusOK, w.Code)
+	// 42kg 累计 → 下一颗是 EARTH（50kg 解锁）
+	assert.Contains(t, w.Body.String(), "EARTH")
 }
 
 func TestPlanetHandler_CalculateProgress(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := NewPlanetHandler(nil)
+	h := NewPlanetHandler(gamification.NewPlanetService(), testCarbonOf)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
+	c.Set("user_id", uint64(1))
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/gamification/planets/progress", nil)
 	h.CalculateProgress(c)
 	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Body.String(), "progress")
 }
 
+// ADR-025 批次二：Task 域改为真实规格——真实 TaskService（静态任务表，无外部依赖）。
 func TestTaskHandler_ListActive(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := NewTaskHandler(nil)
+	h := NewTaskHandler(gamification.NewTaskService())
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/gamification/tasks/active", nil)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/gamification/tasks", nil)
 	h.ListActive(c)
 	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Body.String(), "tasks")
 }
 
 func TestTaskHandler_GetDailyTasks(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := NewTaskHandler(nil)
+	h := NewTaskHandler(gamification.NewTaskService())
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/gamification/tasks/daily", nil)
 	h.GetDailyTasks(c)
 	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Body.String(), "DAILY")
 }
 
 func TestTaskHandler_GetWeeklyTasks(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := NewTaskHandler(nil)
+	h := NewTaskHandler(gamification.NewTaskService())
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/gamification/tasks/weekly", nil)
 	h.GetWeeklyTasks(c)
 	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Body.String(), "WEEKLY")
 }
 
 func TestTaskHandler_GetTaskProgress(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := NewTaskHandler(nil)
+	h := NewTaskHandler(gamification.NewTaskService())
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/gamification/tasks/progress", nil)
+	c.Set("user_id", uint64(1))
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/gamification/tasks/1/progress", nil)
+	c.Params = []gin.Param{{Key: "id", Value: "1"}}
 	h.GetTaskProgress(c)
 	assert.Equal(t, http.StatusOK, w.Code)
 }
 
 func TestTaskHandler_UpdateTaskProgress(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := NewTaskHandler(nil)
+	h := NewTaskHandler(gamification.NewTaskService())
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/gamification/tasks/progress", nil)
+	c.Set("user_id", uint64(1))
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/gamification/tasks/1/progress",
+		strings.NewReader(`{"increment":2}`))
+	c.Request.Header.Set("Content-Type", "application/json")
+	c.Params = []gin.Param{{Key: "id", Value: "1"}}
 	h.UpdateTaskProgress(c)
 	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Body.String(), "current")
 }
 
 func TestTaskHandler_ClaimReward(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := NewTaskHandler(nil)
+	h := NewTaskHandler(gamification.NewTaskService())
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/gamification/tasks/reward", nil)
+	c.Set("user_id", uint64(1))
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/gamification/tasks/1/claim", nil)
+	c.Params = []gin.Param{{Key: "id", Value: "1"}}
 	h.ClaimReward(c)
 	assert.Equal(t, http.StatusOK, w.Code)
 }
 
 // ---- BatchPassportHandler stub tests ----
 
+// ADR-025 批次二：BatchPassport CRUD 改为真实规格——mock 服务 + 合法入参；
+// 原断言为 nil 依赖的 assert-200-for-nothing（ADR-025 §4）。
 func TestBatchPassportHandler_ListByOrg(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := NewBatchPassportHandler(nil, nil)
+	h := NewBatchPassportHandler(&mockBatchPassportService{}, nil)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/batch-passports/org/1", nil)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/admin/batch-passports?org_id=1", nil)
 	h.ListByOrg(c)
 	assert.Equal(t, http.StatusOK, w.Code)
 }
 
 func TestBatchPassportHandler_Get(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := NewBatchPassportHandler(nil, nil)
+	svc := &mockBatchPassportService{getResult: &service.BatchPassportView{
+		BatchNo: "batch-001", ProductName: "再生PET", Status: "DONE",
+	}}
+	h := NewBatchPassportHandler(svc, nil)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/batch-passports/batch-001", nil)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/admin/batch-passports/batch-001", nil)
 	c.Params = []gin.Param{{Key: "batch_no", Value: "batch-001"}}
 	h.Get(c)
 	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Body.String(), "batch-001")
 }
 
 func TestBatchPassportHandler_UpdateCompliance_BadRequest(t *testing.T) {
@@ -159,12 +190,14 @@ func TestBatchPassportHandler_UpdateCompliance_BadRequest(t *testing.T) {
 
 func TestBatchPassportHandler_RegisterDPP(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := NewBatchPassportHandler(nil, nil)
+	h := NewBatchPassportHandler(&mockBatchPassportService{}, nil)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/batch-passports/batch-001/register-dpp", nil)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/open/cert/chain/dpp/register/batch-001", nil)
+	c.Params = []gin.Param{{Key: "batch_no", Value: "batch-001"}}
 	h.RegisterDPP(c)
 	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Body.String(), "registry_id")
 }
 
 func TestBatchPassportHandler_GetDPP_BatchNoRequired(t *testing.T) {
@@ -180,20 +213,25 @@ func TestBatchPassportHandler_GetDPP_BatchNoRequired(t *testing.T) {
 
 func TestBatchPassportHandler_ReadDPPByProductID(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := NewBatchPassportHandler(nil, nil)
+	svc := &mockBatchPassportService{productID: &service.BatchPassportView{
+		BatchNo: "batch-001", ProductID: "1234567890123", Status: "DONE",
+	}}
+	h := NewBatchPassportHandler(svc, nil)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/batch-passports/by-product/123", nil)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/open/cert/chain/dpp/product/1234567890123", nil)
+	c.Params = []gin.Param{{Key: "product_id", Value: "1234567890123"}}
 	h.ReadDPPByProductID(c)
 	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Body.String(), "batch-001")
 }
 
 func TestBatchPassportHandler_SearchDPPs(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := NewBatchPassportHandler(nil, nil)
+	h := NewBatchPassportHandler(&mockBatchPassportService{}, nil)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/batch-passports/search", nil)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/open/cert/chain/dpp/search?org_id=1", nil)
 	h.SearchDPPs(c)
 	assert.Equal(t, http.StatusOK, w.Code)
 }

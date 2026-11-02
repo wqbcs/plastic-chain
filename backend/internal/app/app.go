@@ -270,7 +270,7 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 	// S52: 虚拟→现实反馈闭环 - 真实植树项目对接
 	treeProjectSvc := treeproject.NewService()
 	carbonHubHandler := handler.NewCarbonHubHandler(carbonHubSvc)
-	planetHandler := handler.NewPlanetHandler(planetSvc)
+	planetHandler := handler.NewPlanetHandler(planetSvc, carbonRepo.CarbonForUser)
 	taskHandler := handler.NewTaskHandler(taskSvc)
 	scenarioHandler := handler.NewScenarioHandler(scenarioSvc)
 	carbonAssetHandler := handler.NewCarbonAssetHandler(carbonAssetSvc)

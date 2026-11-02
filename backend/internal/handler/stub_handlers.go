@@ -3,7 +3,9 @@ package handler
 import (
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/plastic-chain/backend/internal/model"
@@ -38,13 +40,46 @@ func NewBatchPassportHandler(svc service.BatchPassportService, eidasMgr *eidas.M
 }
 
 // ListByOrg returns all passports for an organization.
+// org_id 显式经 query 传入（admin JWT 不携带组织维度，见 ADR-025 批次二）。
 func (h *BatchPassportHandler) ListByOrg(c *gin.Context) {
-	response.NotImplemented(c, "BatchPassportHandler.ListByOrg")
+	orgID, err := strconv.ParseUint(c.Query("org_id"), 10, 64)
+	if err != nil || orgID == 0 {
+		response.BadRequest(c, "org_id query param is required")
+		return
+	}
+	if h.svc == nil {
+		response.InternalError(c, "batch passport service unavailable")
+		return
+	}
+	list, err := h.svc.ListByOrg(orgID)
+	if err != nil {
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.Success(c, gin.H{"passports": list})
 }
 
 // Get returns a single passport by batch number.
 func (h *BatchPassportHandler) Get(c *gin.Context) {
-	response.NotImplemented(c, "BatchPassportHandler.Get")
+	batchNo := c.Param("batch_no")
+	if batchNo == "" {
+		response.BadRequest(c, "batch_no is required")
+		return
+	}
+	if h.svc == nil {
+		response.InternalError(c, "batch passport service unavailable")
+		return
+	}
+	v, err := h.svc.Get(batchNo)
+	if err != nil {
+		if err == errcode.ErrNotFound {
+			response.NotFound(c, "passport not found")
+			return
+		}
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.Success(c, gin.H{"dpp": v})
 }
 
 // UpdateCompliance updates compliance metadata.
@@ -72,7 +107,25 @@ func (h *BatchPassportHandler) UpdateCompliance(c *gin.Context) {
 
 // RegisterDPP registers a passport to the EU DPP registry.
 func (h *BatchPassportHandler) RegisterDPP(c *gin.Context) {
-	response.NotImplemented(c, "BatchPassportHandler.RegisterDPP")
+	batchNo := c.Param("batch_no")
+	if batchNo == "" {
+		response.BadRequest(c, "batch_no is required")
+		return
+	}
+	if h.svc == nil {
+		response.InternalError(c, "batch passport service unavailable")
+		return
+	}
+	registryID, err := h.svc.RegisterDPP(batchNo)
+	if err != nil {
+		if err == errcode.ErrNotFound {
+			response.NotFound(c, "passport not found")
+			return
+		}
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.Success(c, gin.H{"registry_id": registryID})
 }
 
 // GetDPP returns the DPP data for a batch.
@@ -191,12 +244,50 @@ func (h *BatchPassportHandler) redactView(v *service.BatchPassportView, view str
 
 // ReadDPPByProductID returns DPP by product ID.
 func (h *BatchPassportHandler) ReadDPPByProductID(c *gin.Context) {
-	response.NotImplemented(c, "BatchPassportHandler.ReadDPPByProductID")
+	productID := c.Param("product_id")
+	if productID == "" {
+		response.BadRequest(c, "product_id is required")
+		return
+	}
+	if h.svc == nil {
+		response.InternalError(c, "batch passport service unavailable")
+		return
+	}
+	v, err := h.svc.ReadDPPByProductID(productID)
+	if err != nil {
+		if err == errcode.ErrNotFound {
+			response.NotFound(c, "passport not found")
+			return
+		}
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.Success(c, gin.H{"dpp": v})
 }
 
 // SearchDPPs returns paginated DPP search results.
+// 入参：org_id（必填）、last_id（游标，0 首页）、limit（默认 20，上限 100）。
 func (h *BatchPassportHandler) SearchDPPs(c *gin.Context) {
-	response.NotImplemented(c, "BatchPassportHandler.SearchDPPs")
+	orgID, err := strconv.ParseUint(c.Query("org_id"), 10, 64)
+	if err != nil || orgID == 0 {
+		response.BadRequest(c, "org_id query param is required")
+		return
+	}
+	lastID, _ := strconv.ParseUint(c.DefaultQuery("last_id", "0"), 10, 64)
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	if h.svc == nil {
+		response.InternalError(c, "batch passport service unavailable")
+		return
+	}
+	list, nextID, total, err := h.svc.SearchDPPs(orgID, lastID, limit)
+	if err != nil {
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.Success(c, gin.H{"items": list, "next_id": nextID, "total": total})
 }
 
 // ResolveGS1DPP resolves a GS1 Digital Link URI.
@@ -1049,22 +1140,104 @@ func (h *CarbonHubHandler) GetMethodology(c *gin.Context) {
 
 // PlanetHandler manages gamification planets.
 type PlanetHandler struct {
-	svc gamification.PlanetService
+	svc      gamification.PlanetService
+	carbonOf func(userID uint64) (float64, error)
 }
 
-// NewPlanetHandler creates a new PlanetHandler.
-func NewPlanetHandler(svc gamification.PlanetService) *PlanetHandler {
-	return &PlanetHandler{svc: svc}
+// NewPlanetHandler creates a PlanetHandler.
+// carbonOf 是「按用户取累计减碳量」的诚实数据源（生产接
+// repository.CarbonRepository.CarbonForUser）——以函数值注入，
+// 避免 handler 为拿一个数字而依赖整个 repository 具体类型。
+func NewPlanetHandler(svc gamification.PlanetService, carbonOf func(userID uint64) (float64, error)) *PlanetHandler {
+	return &PlanetHandler{svc: svc, carbonOf: carbonOf}
+}
+
+// mustUserID 提取鉴权中间件注入的 user_id；缺失时响应 401 并返回 ok=false。
+func mustUserID(c *gin.Context) (uint64, bool) {
+	v, exists := c.Get("user_id")
+	if !exists {
+		response.Unauthorized(c, "authentication required")
+		return 0, false
+	}
+	uid, ok := v.(uint64)
+	if !ok || uid == 0 {
+		response.Unauthorized(c, "authentication required")
+		return 0, false
+	}
+	return uid, true
 }
 
 func (h *PlanetHandler) ListPlanets(c *gin.Context) {
-	response.NotImplemented(c, "PlanetHandler.ListPlanets")
+	uid, ok := mustUserID(c)
+	if !ok {
+		return
+	}
+	if h.svc == nil || h.carbonOf == nil {
+		response.InternalError(c, "planet service unavailable")
+		return
+	}
+	kg, err := h.carbonOf(uid)
+	if err != nil {
+		response.InternalError(c, err.Error())
+		return
+	}
+	state, err := h.svc.ListPlanets(uid, kg)
+	if err != nil {
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.Success(c, state)
 }
+
 func (h *PlanetHandler) GetNextPlanet(c *gin.Context) {
-	response.NotImplemented(c, "PlanetHandler.GetNextPlanet")
+	uid, ok := mustUserID(c)
+	if !ok {
+		return
+	}
+	if h.svc == nil || h.carbonOf == nil {
+		response.InternalError(c, "planet service unavailable")
+		return
+	}
+	kg, err := h.carbonOf(uid)
+	if err != nil {
+		response.InternalError(c, err.Error())
+		return
+	}
+	next, err := h.svc.GetNextPlanet(kg)
+	if err != nil {
+		// 当前实现中唯一错误路径是「全部星球已解锁」（见 planet_service.go）。
+		response.NotFound(c, "all planets unlocked")
+		return
+	}
+	response.Success(c, next)
 }
+
 func (h *PlanetHandler) CalculateProgress(c *gin.Context) {
-	response.NotImplemented(c, "PlanetHandler.CalculateProgress")
+	uid, ok := mustUserID(c)
+	if !ok {
+		return
+	}
+	if h.svc == nil || h.carbonOf == nil {
+		response.InternalError(c, "planet service unavailable")
+		return
+	}
+	kg, err := h.carbonOf(uid)
+	if err != nil {
+		response.InternalError(c, err.Error())
+		return
+	}
+	next, err := h.svc.GetNextPlanet(kg)
+	if err != nil {
+		// 全部解锁：进度诚实为 100%。
+		response.Success(c, gin.H{"progress": 100.0, "all_unlocked": true})
+		return
+	}
+	response.Success(c, gin.H{
+		"progress":       h.svc.CalculateProgress(kg, next.UnlockCarbonKg),
+		"next_planet":    next.Code,
+		"next_planet_kg": next.UnlockCarbonKg,
+		"total_carbon_kg": kg,
+	})
 }
 
 // TaskHandler manages gamification tasks.
@@ -1077,23 +1250,125 @@ func NewTaskHandler(svc gamification.TaskService) *TaskHandler {
 	return &TaskHandler{svc: svc}
 }
 
+// taskIDFromParam 解析 :id 路径参数；非法时响应 400 并返回 ok=false。
+func taskIDFromParam(c *gin.Context) (uint64, bool) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil || id == 0 {
+		response.BadRequest(c, "valid task id is required")
+		return 0, false
+	}
+	return id, true
+}
+
 func (h *TaskHandler) ListActive(c *gin.Context) {
-	response.NotImplemented(c, "TaskHandler.ListActive")
+	if h.svc == nil {
+		response.InternalError(c, "task service unavailable")
+		return
+	}
+	tasks, err := h.svc.ListActive()
+	if err != nil {
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.Success(c, gin.H{"tasks": tasks})
 }
+
 func (h *TaskHandler) GetDailyTasks(c *gin.Context) {
-	response.NotImplemented(c, "TaskHandler.GetDailyTasks")
+	if h.svc == nil {
+		response.InternalError(c, "task service unavailable")
+		return
+	}
+	tasks, err := h.svc.GetDailyTasks()
+	if err != nil {
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.Success(c, gin.H{"tasks": tasks})
 }
+
 func (h *TaskHandler) GetWeeklyTasks(c *gin.Context) {
-	response.NotImplemented(c, "TaskHandler.GetWeeklyTasks")
+	if h.svc == nil {
+		response.InternalError(c, "task service unavailable")
+		return
+	}
+	tasks, err := h.svc.GetWeeklyTasks()
+	if err != nil {
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.Success(c, gin.H{"tasks": tasks})
 }
+
 func (h *TaskHandler) GetTaskProgress(c *gin.Context) {
-	response.NotImplemented(c, "TaskHandler.GetTaskProgress")
+	uid, ok := mustUserID(c)
+	if !ok {
+		return
+	}
+	taskID, ok := taskIDFromParam(c)
+	if !ok {
+		return
+	}
+	if h.svc == nil {
+		response.InternalError(c, "task service unavailable")
+		return
+	}
+	// 统计窗口取「当日 UTC」：服务层当前按周期无关实现，窗口语义显式留给调用方可见。
+	now := time.Now().UTC()
+	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	progress, err := h.svc.GetProgress(uid, taskID, dayStart, dayStart.Add(24*time.Hour))
+	if err != nil {
+		response.NotFound(c, err.Error())
+		return
+	}
+	response.Success(c, progress)
 }
+
 func (h *TaskHandler) UpdateTaskProgress(c *gin.Context) {
-	response.NotImplemented(c, "TaskHandler.UpdateTaskProgress")
+	uid, ok := mustUserID(c)
+	if !ok {
+		return
+	}
+	taskID, ok := taskIDFromParam(c)
+	if !ok {
+		return
+	}
+	var req struct {
+		Increment float64 `json:"increment" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "invalid request body: increment is required")
+		return
+	}
+	if h.svc == nil {
+		response.InternalError(c, "task service unavailable")
+		return
+	}
+	progress, err := h.svc.UpdateProgress(uid, taskID, req.Increment)
+	if err != nil {
+		response.NotFound(c, err.Error())
+		return
+	}
+	response.Success(c, progress)
 }
+
 func (h *TaskHandler) ClaimReward(c *gin.Context) {
-	response.NotImplemented(c, "TaskHandler.ClaimReward")
+	uid, ok := mustUserID(c)
+	if !ok {
+		return
+	}
+	taskID, ok := taskIDFromParam(c)
+	if !ok {
+		return
+	}
+	if h.svc == nil {
+		response.InternalError(c, "task service unavailable")
+		return
+	}
+	if err := h.svc.ClaimReward(uid, taskID); err != nil {
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.Success(c, gin.H{"claimed": true})
 }
 
 // ScenarioHandler manages gamification scenarios.
