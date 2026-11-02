@@ -31,10 +31,6 @@ import (
 	"github.com/plastic-chain/backend/pkg/eidas"
 	"github.com/plastic-chain/backend/pkg/jwt"
 	"github.com/plastic-chain/backend/internal/service/gamification"
-	"github.com/plastic-chain/backend/internal/service/scenario"
-	"github.com/plastic-chain/backend/internal/service/carbon_asset"
-	"github.com/plastic-chain/backend/internal/service/treeproject"
-	"github.com/plastic-chain/backend/internal/service/marketplace"
 	"github.com/plastic-chain/backend/internal/service/saas"
 	"github.com/plastic-chain/backend/internal/service/supplier"
 	"github.com/plastic-chain/backend/internal/service/bom"
@@ -260,23 +256,18 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 	partnershipService := service.NewPartnershipService(db)
 	subscriptionHandler := handler.NewSubscriptionHandler(planService, subscriptionService, billingService, partnershipService)
 
-	// S43-S47: 碳普惠平台互通、游戏化激励、多场景碳普惠、企业碳资产管理
+	// S43-S47: 碳普惠平台互通、游戏化激励
 	carbonHubSvc := carbonhub.NewCarbonHubService()
 	planetSvc := gamification.NewPlanetService()
 	taskSvc := gamification.NewTaskService()
-	scenarioSvc := scenario.NewScenarioService()
-	carbonAssetSvc := carbon_asset.NewCarbonAssetService()
 
-	// S52: 虚拟→现实反馈闭环 - 真实植树项目对接
-	treeProjectSvc := treeproject.NewService()
+	// ADR-025 §3 C 通道：scenario / carbon_asset / marketplace / treeproject
+	// 四域为 v3 已砍扩展面（零调用方、纯攻击面），路由与 handler 一并移除；
+	// service 包暂存未删（最终处置另立裁定）。
 	carbonHubHandler := handler.NewCarbonHubHandler(carbonHubSvc)
 	planetHandler := handler.NewPlanetHandler(planetSvc, carbonRepo.CarbonForUser)
 	taskHandler := handler.NewTaskHandler(taskSvc)
-	scenarioHandler := handler.NewScenarioHandler(scenarioSvc)
-	carbonAssetHandler := handler.NewCarbonAssetHandler(carbonAssetSvc)
-	marketplaceHandler := handler.NewMarketplaceHandler(marketplace.NewMarketService())
 	saasHandler := handler.NewSaaSHandler(saas.NewSaaSService())
-	treeProjectHandler := handler.NewTreeProjectHandler(treeProjectSvc)
 
 	// S55: 供应链数据采集 — 供应商管理、BOM解析、ERP集成
 	supplierHandler := handler.NewSupplierHandler(supplier.NewService())
@@ -449,24 +440,12 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 			c.GET("/planets/next", planetHandler.GetNextPlanet)
 			c.GET("/planets/progress", planetHandler.CalculateProgress)
 			c.GET("/tasks", taskHandler.ListActive)
-			// S52: 虚拟→现实反馈闭环 - 植树项目与碳信用兑换
-			c.GET("/trees/projects", treeProjectHandler.ListProjects)
-			c.GET("/trees/projects/:id", treeProjectHandler.GetProject)
-			c.POST("/trees/plant", treeProjectHandler.PlantTree)
-			c.GET("/trees/my-plantings", treeProjectHandler.GetUserPlantings)
-			c.GET("/trees/my-impact", treeProjectHandler.GetUserImpactStats)
-			c.POST("/trees/credit-transaction", treeProjectHandler.RecordCreditTransaction)
-			c.GET("/trees/credit-transactions", treeProjectHandler.GetUserCreditTransactions)
+			// ADR-025 §3 C 通道：trees/scenarios 两组路由已移除（零调用方，v3 裁定砍掉）。
 			c.GET("/tasks/daily", taskHandler.GetDailyTasks)
 			c.GET("/tasks/weekly", taskHandler.GetWeeklyTasks)
 			c.GET("/tasks/:id/progress", taskHandler.GetTaskProgress)
 			c.POST("/tasks/:id/progress", taskHandler.UpdateTaskProgress)
 			c.POST("/tasks/:id/claim", taskHandler.ClaimReward)
-			c.GET("/scenarios", scenarioHandler.ListScenarios)
-			c.GET("/scenarios/:scenario/activities", scenarioHandler.GetActivities)
-			c.POST("/scenarios/:scenario/record", scenarioHandler.RecordActivity)
-			c.GET("/scenarios/:scenario/progress", scenarioHandler.GetProgress)
-			c.GET("/scenarios/:scenario/leaderboard", scenarioHandler.GetLeaderboard)
 
 			c.GET("/leaderboard/league", leagueHandler.GetLeague)
 			c.GET("/recovery-points/near", mapHandler.GetNearby)
@@ -541,32 +520,8 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 			// S43: 碳普惠平台互通管理端点
 			admin.GET("/carbon-hub/platforms", carbonHubHandler.ListPlatforms)
 			admin.GET("/carbon-hub/methodology", carbonHubHandler.GetMethodology)
-			// S46: 企业碳资产管理管理端点
-			admin.GET("/carbon-assets/credits", carbonAssetHandler.ListCredits)
-			admin.POST("/carbon-assets/credits", carbonAssetHandler.CreateCredit)
-			admin.POST("/carbon-assets/quota/allocate", carbonAssetHandler.AllocateQuota)
-			admin.POST("/carbon-assets/quota/use", carbonAssetHandler.UseQuota)
-			admin.GET("/carbon-assets/transactions/:org_id", carbonAssetHandler.ListTransactions)
-			admin.POST("/carbon-assets/reports/:org_id/generate", carbonAssetHandler.GenerateReport)
-			admin.GET("/carbon-assets/reports/:org_id", carbonAssetHandler.ListReports)
-			admin.GET("/carbon-assets/stats/:org_id", carbonAssetHandler.GetStats)
-			admin.GET("/carbon-assets/account/:org_id", carbonAssetHandler.GetAccount)
-
-			// S53: 碳信用交易市场 - C2C交易平台（C端认证）
-			c.GET("/marketplace/tokens", marketplaceHandler.ListTokens)
-			c.GET("/marketplace/tokens/:token_id", marketplaceHandler.GetToken)
-			c.POST("/marketplace/tokens", marketplaceHandler.MintToken)
-			c.GET("/marketplace/orders", marketplaceHandler.ListOrders)
-			c.GET("/marketplace/orders/:order_id", marketplaceHandler.GetOrder)
-			c.POST("/marketplace/orders", marketplaceHandler.CreateOrder)
-			c.PUT("/marketplace/orders/:order_id", marketplaceHandler.ModifyOrder)
-			c.DELETE("/marketplace/orders/:order_id", marketplaceHandler.CancelOrder)
-			c.POST("/marketplace/orders/:order_id/fill", marketplaceHandler.FillOrder)
-			c.GET("/marketplace/trades", marketplaceHandler.ListTrades)
-			c.GET("/marketplace/price/discovery", marketplaceHandler.GetPriceDiscovery)
-			c.GET("/marketplace/price/history", marketplaceHandler.GetPriceHistory)
-			c.GET("/marketplace/fees", marketplaceHandler.GetFeeStructure)
-			c.GET("/marketplace/audit", marketplaceHandler.GetAuditLogs)
+			// ADR-025 §3 C 通道：carbon-assets(企业碳资产)/marketplace(碳交易)
+			// 两组路由已移除（v3 裁定砍掉，零调用方、纯攻击面）。
 
 			// S54: 企业SaaS管理看板
 			admin.POST("/saas/tenants", saasHandler.CreateTenant)

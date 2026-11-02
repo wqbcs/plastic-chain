@@ -11,14 +11,10 @@ import (
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/service"
 	"github.com/plastic-chain/backend/internal/service/bom"
-	"github.com/plastic-chain/backend/internal/service/carbon_asset"
 	"github.com/plastic-chain/backend/internal/service/erp"
 	"github.com/plastic-chain/backend/internal/service/gamification"
-	"github.com/plastic-chain/backend/internal/service/marketplace"
 	"github.com/plastic-chain/backend/internal/service/saas"
-	"github.com/plastic-chain/backend/internal/service/scenario"
 	"github.com/plastic-chain/backend/internal/service/supplier"
-	"github.com/plastic-chain/backend/internal/service/treeproject"
 	"github.com/plastic-chain/backend/pkg/carbonhub"
 	"github.com/plastic-chain/backend/pkg/eidas"
 	"github.com/plastic-chain/backend/pkg/gs1"
@@ -1371,122 +1367,8 @@ func (h *TaskHandler) ClaimReward(c *gin.Context) {
 	response.Success(c, gin.H{"claimed": true})
 }
 
-// ScenarioHandler manages gamification scenarios.
-type ScenarioHandler struct {
-	svc scenario.ScenarioService
-}
-
-// NewScenarioHandler creates a new ScenarioHandler.
-func NewScenarioHandler(svc scenario.ScenarioService) *ScenarioHandler {
-	return &ScenarioHandler{svc: svc}
-}
-
-func (h *ScenarioHandler) ListScenarios(c *gin.Context) {
-	response.NotImplemented(c, "ScenarioHandler.ListScenarios")
-}
-func (h *ScenarioHandler) GetActivities(c *gin.Context) {
-	response.NotImplemented(c, "ScenarioHandler.GetActivities")
-}
-func (h *ScenarioHandler) RecordActivity(c *gin.Context) {
-	response.NotImplemented(c, "ScenarioHandler.RecordActivity")
-}
-func (h *ScenarioHandler) GetProgress(c *gin.Context) {
-	response.NotImplemented(c, "ScenarioHandler.GetProgress")
-}
-func (h *ScenarioHandler) GetLeaderboard(c *gin.Context) {
-	response.NotImplemented(c, "ScenarioHandler.GetLeaderboard")
-}
-
-// CarbonAssetHandler manages carbon asset credits.
-type CarbonAssetHandler struct {
-	svc carbon_asset.CarbonAssetService
-}
-
-// NewCarbonAssetHandler creates a new CarbonAssetHandler.
-func NewCarbonAssetHandler(svc carbon_asset.CarbonAssetService) *CarbonAssetHandler {
-	return &CarbonAssetHandler{svc: svc}
-}
-
-func (h *CarbonAssetHandler) ListCredits(c *gin.Context) {
-	response.NotImplemented(c, "CarbonAssetHandler.ListCredits")
-}
-func (h *CarbonAssetHandler) CreateCredit(c *gin.Context) {
-	response.NotImplemented(c, "CarbonAssetHandler.CreateCredit")
-}
-func (h *CarbonAssetHandler) AllocateQuota(c *gin.Context) {
-	response.NotImplemented(c, "CarbonAssetHandler.AllocateQuota")
-}
-func (h *CarbonAssetHandler) UseQuota(c *gin.Context) {
-	response.NotImplemented(c, "CarbonAssetHandler.UseQuota")
-}
-func (h *CarbonAssetHandler) ListTransactions(c *gin.Context) {
-	response.NotImplemented(c, "CarbonAssetHandler.ListTransactions")
-}
-func (h *CarbonAssetHandler) GenerateReport(c *gin.Context) {
-	response.NotImplemented(c, "CarbonAssetHandler.GenerateReport")
-}
-func (h *CarbonAssetHandler) ListReports(c *gin.Context) {
-	response.NotImplemented(c, "CarbonAssetHandler.ListReports")
-}
-func (h *CarbonAssetHandler) GetStats(c *gin.Context) {
-	response.NotImplemented(c, "CarbonAssetHandler.GetStats")
-}
-func (h *CarbonAssetHandler) GetAccount(c *gin.Context) {
-	response.NotImplemented(c, "CarbonAssetHandler.GetAccount")
-}
-
-// MarketplaceHandler manages marketplace tokens.
-type MarketplaceHandler struct {
-	svc marketplace.MarketService
-}
-
-// NewMarketplaceHandler creates a new MarketplaceHandler.
-func NewMarketplaceHandler(svc marketplace.MarketService) *MarketplaceHandler {
-	return &MarketplaceHandler{svc: svc}
-}
-
-func (h *MarketplaceHandler) ListTokens(c *gin.Context) {
-	response.NotImplemented(c, "MarketplaceHandler.ListTokens")
-}
-func (h *MarketplaceHandler) GetToken(c *gin.Context) {
-	response.NotImplemented(c, "MarketplaceHandler.GetToken")
-}
-func (h *MarketplaceHandler) MintToken(c *gin.Context) {
-	response.NotImplemented(c, "MarketplaceHandler.MintToken")
-}
-func (h *MarketplaceHandler) ListOrders(c *gin.Context) {
-	response.NotImplemented(c, "MarketplaceHandler.ListOrders")
-}
-func (h *MarketplaceHandler) GetOrder(c *gin.Context) {
-	response.NotImplemented(c, "MarketplaceHandler.GetOrder")
-}
-func (h *MarketplaceHandler) CreateOrder(c *gin.Context) {
-	response.NotImplemented(c, "MarketplaceHandler.CreateOrder")
-}
-func (h *MarketplaceHandler) ModifyOrder(c *gin.Context) {
-	response.NotImplemented(c, "MarketplaceHandler.ModifyOrder")
-}
-func (h *MarketplaceHandler) CancelOrder(c *gin.Context) {
-	response.NotImplemented(c, "MarketplaceHandler.CancelOrder")
-}
-func (h *MarketplaceHandler) FillOrder(c *gin.Context) {
-	response.NotImplemented(c, "MarketplaceHandler.FillOrder")
-}
-func (h *MarketplaceHandler) ListTrades(c *gin.Context) {
-	response.NotImplemented(c, "MarketplaceHandler.ListTrades")
-}
-func (h *MarketplaceHandler) GetPriceDiscovery(c *gin.Context) {
-	response.NotImplemented(c, "MarketplaceHandler.GetPriceDiscovery")
-}
-func (h *MarketplaceHandler) GetPriceHistory(c *gin.Context) {
-	response.NotImplemented(c, "MarketplaceHandler.GetPriceHistory")
-}
-func (h *MarketplaceHandler) GetFeeStructure(c *gin.Context) {
-	response.NotImplemented(c, "MarketplaceHandler.GetFeeStructure")
-}
-func (h *MarketplaceHandler) GetAuditLogs(c *gin.Context) {
-	response.NotImplemented(c, "MarketplaceHandler.GetAuditLogs")
-}
+// ADR-025 §3 C 通道：ScenarioHandler / CarbonAssetHandler / MarketplaceHandler /
+// TreeProjectHandler 已随路由一并移除（零调用方，v3 裁定砍掉的扩展面）。
 
 // SaaSHandler manages SaaS functionality.
 type SaaSHandler struct {
@@ -1546,38 +1428,6 @@ func (h *SaaSHandler) GetTenantAnalytics(c *gin.Context) {
 }
 func (h *SaaSHandler) ValidateAPIKey(c *gin.Context) {
 	response.NotImplemented(c, "SaaSHandler.ValidateAPIKey")
-}
-
-// TreeProjectHandler manages tree planting projects.
-type TreeProjectHandler struct {
-	svc treeproject.Service
-}
-
-// NewTreeProjectHandler creates a new TreeProjectHandler.
-func NewTreeProjectHandler(svc treeproject.Service) *TreeProjectHandler {
-	return &TreeProjectHandler{svc: svc}
-}
-
-func (h *TreeProjectHandler) ListProjects(c *gin.Context) {
-	response.NotImplemented(c, "TreeProjectHandler.ListProjects")
-}
-func (h *TreeProjectHandler) GetProject(c *gin.Context) {
-	response.NotImplemented(c, "TreeProjectHandler.GetProject")
-}
-func (h *TreeProjectHandler) PlantTree(c *gin.Context) {
-	response.NotImplemented(c, "TreeProjectHandler.PlantTree")
-}
-func (h *TreeProjectHandler) GetUserPlantings(c *gin.Context) {
-	response.NotImplemented(c, "TreeProjectHandler.GetUserPlantings")
-}
-func (h *TreeProjectHandler) GetUserImpactStats(c *gin.Context) {
-	response.NotImplemented(c, "TreeProjectHandler.GetUserImpactStats")
-}
-func (h *TreeProjectHandler) RecordCreditTransaction(c *gin.Context) {
-	response.NotImplemented(c, "TreeProjectHandler.RecordCreditTransaction")
-}
-func (h *TreeProjectHandler) GetUserCreditTransactions(c *gin.Context) {
-	response.NotImplemented(c, "TreeProjectHandler.GetUserCreditTransactions")
 }
 
 // SupplierHandler manages suppliers.
