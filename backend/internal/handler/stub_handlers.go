@@ -19,6 +19,7 @@ import (
 	"github.com/plastic-chain/backend/internal/service/treeproject"
 	"github.com/plastic-chain/backend/pkg/carbonhub"
 	"github.com/plastic-chain/backend/pkg/eidas"
+	"github.com/plastic-chain/backend/pkg/gs1"
 	"github.com/plastic-chain/backend/pkg/errcode"
 	"github.com/plastic-chain/backend/pkg/response"
 	"github.com/skip2/go-qrcode"
@@ -296,10 +297,79 @@ func (h *BatchPassportHandler) VerifyEIDASSeal(c *gin.Context) {
 	})
 }
 
-// GetDPPJSONLD returns the DPP in JSON-LD format.
+// GetDPPJSONLD returns the passport as a JSON-LD document (S26).
+//
+// 内容协商：Accept 含 application/ld+json 时以 JSON-LD 直出（顶层 @context/@type），
+// 否则回落为统一信封的普通 JSON（向后兼容）。ADR-025 首批切片。
 func (h *BatchPassportHandler) GetDPPJSONLD(c *gin.Context) {
-	c.Header("Content-Type", "application/ld+json; charset=utf-8")
-	response.NotImplemented(c, "BatchPassportHandler.GetDPPJSONLD")
+	batchNo := c.Param("batch_no")
+	if batchNo == "" {
+		response.BadRequest(c, "batch_no is required")
+		return
+	}
+	if h.svc == nil {
+		response.InternalError(c, "batch passport service unavailable")
+		return
+	}
+	v, err := h.svc.Get(batchNo)
+	if err != nil {
+		if err == errcode.ErrNotFound {
+			response.NotFound(c, "passport not found")
+			return
+		}
+		response.InternalError(c, err.Error())
+		return
+	}
+
+	doc := buildDPPJSONLD(v)
+	if strings.Contains(c.GetHeader("Accept"), "application/ld+json") {
+		// 预置 Content-Type：gin 的 JSON Render 尊重已设置的头部（不会覆盖）。
+		c.Header("Content-Type", "application/ld+json; charset=utf-8")
+		c.JSON(http.StatusOK, doc)
+		return
+	}
+	response.Success(c, doc)
+}
+
+// buildDPPJSONLD 把护照视图组装为 JSON-LD 文档。
+// @context 引用真实发布的词表 IRI（GS1 Web Vocabulary + schema.org）——
+// 这是「数据形态对齐」，不是宣称通过任何官方认证（防漂绿式虚标合规）。
+func buildDPPJSONLD(v *service.BatchPassportView) map[string]interface{} {
+	doc := map[string]interface{}{
+		"@context": map[string]interface{}{
+			"dpp":    "https://gs1.org/voc/",
+			"schema": "https://schema.org/",
+		},
+		"@type":                "dpp:DigitalProductPassport",
+		"batch_no":             v.BatchNo,
+		"product_name":         v.ProductName,
+		"material_type":        v.MaterialType,
+		"recycled_content_pct": v.RecycledContentPct,
+		"carbon_footprint_kg":  v.CarbonFootprintKg,
+		"status":               v.Status,
+	}
+	if v.ProductID != "" {
+		doc["gtin"] = v.ProductID
+	}
+	if v.RegistryID != "" {
+		doc["registry_id"] = v.RegistryID
+	}
+	if v.Certified != nil {
+		doc["certified"] = *v.Certified
+	}
+	if v.CertNo != "" {
+		doc["cert_no"] = v.CertNo
+	}
+	if v.CertType != "" {
+		doc["cert_type"] = v.CertType
+	}
+	if v.Boundary != "" {
+		doc["system_boundary"] = v.Boundary
+	}
+	if v.StandardVersion != "" {
+		doc["standard_version"] = v.StandardVersion
+	}
+	return doc
 }
 
 // VerifyDPP performs combined verification.
@@ -356,9 +426,68 @@ func NewDPPResolverHandler(svc service.BatchPassportService) *DPPResolverHandler
 	return &DPPResolverHandler{svc: svc}
 }
 
-// Resolve resolves a DPP URI.
+// Resolve resolves a GS1 Digital Link (wildcard path) to its passport.
+//
+// 兼容两种形态（app.go 注册注释的既定契约）：
+//   - 完整 URI：/resolve/https%3A%2F%2Fid.example.eu%2F01%2F...（客户端整体转义）
+//   - 紧凑段：  /resolve/01/1234567890123/10/BATCH-001（QR 扫码直出）
+//
+// 有批次号（AI 10）按批次精确查 Get；仅 GTIN 时按产品查 ReadDPPByProductID。
+// ADR-025 首批切片。
 func (h *DPPResolverHandler) Resolve(c *gin.Context) {
-	response.NotImplemented(c, "DPPResolverHandler.Resolve")
+	raw := strings.TrimPrefix(c.Param("uri"), "/")
+	if raw == "" {
+		response.BadRequest(c, "uri is required")
+		return
+	}
+	// 紧凑段补一个占位域名，统一交给标准解析器（解析器要求 https 前缀）。
+	toParse := raw
+	if !strings.HasPrefix(raw, "https://") {
+		toParse = "https://resolver.local/" + raw
+	}
+	parsed, err := gs1.ParseGS1DigitalLink(toParse)
+	if err != nil {
+		response.BadRequest(c, "invalid GS1 Digital Link: "+err.Error())
+		return
+	}
+
+	var gtin, batchNo string
+	for _, comp := range parsed.Components {
+		switch comp.AI {
+		case gs1.AITagGTIN:
+			gtin = comp.Value
+		case gs1.AITagBatch:
+			batchNo = comp.Value
+		}
+	}
+	if gtin == "" {
+		response.BadRequest(c, "missing GTIN (AI 01) in link")
+		return
+	}
+	if h.svc == nil {
+		response.InternalError(c, "batch passport service unavailable")
+		return
+	}
+
+	var view *service.BatchPassportView
+	if batchNo != "" {
+		view, err = h.svc.Get(batchNo)
+	} else {
+		view, err = h.svc.ReadDPPByProductID(gtin)
+	}
+	if err != nil {
+		if err == errcode.ErrNotFound {
+			response.NotFound(c, "passport not found")
+			return
+		}
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.Success(c, gin.H{
+		"batch_no": view.BatchNo,
+		"gtin":     gtin,
+		"dpp":      view,
+	})
 }
 
 // QRHandler generates QR codes for DPPs.
@@ -406,9 +535,63 @@ func (h *QRHandler) GenerateBatchQR(c *gin.Context) {
 	c.Data(http.StatusOK, "image/png", png)
 }
 
-// GenerateItemQR generates a QR code for an item.
+// GenerateItemQR generates a QR code for a single item (batch_no + serial).
+//
+// 与 GenerateBatchQR 同一响应形态（image/png），但链接带 AI 21 序列号——
+// 件级一码是 ESPR item-level 粒度的载体。serial 经 query 或 JSON body 传入。
+// ADR-025 首批切片。
 func (h *QRHandler) GenerateItemQR(c *gin.Context) {
-	response.NotImplemented(c, "QRHandler.GenerateItemQR")
+	batchNo := c.Param("batch_no")
+	if batchNo == "" {
+		response.BadRequest(c, "batch_no is required")
+		return
+	}
+	serial := c.Query("serial")
+	if serial == "" {
+		var body struct {
+			Serial string `json:"serial"`
+		}
+		if err := c.ShouldBindJSON(&body); err == nil {
+			serial = body.Serial
+		}
+	}
+	if serial == "" {
+		response.BadRequest(c, "serial is required (query 或 JSON body)")
+		return
+	}
+	if h.svc == nil {
+		response.InternalError(c, "batch passport service unavailable")
+		return
+	}
+	v, err := h.svc.Get(batchNo)
+	if err != nil {
+		if err == errcode.ErrNotFound {
+			response.NotFound(c, "passport not found")
+			return
+		}
+		response.InternalError(c, err.Error())
+		return
+	}
+	if v.ProductID == "" {
+		response.BadRequest(c, "product_id (GTIN) is required for QR code")
+		return
+	}
+
+	link, err := gs1.BuildGS1DigitalLink("id.example.eu", []gs1.Component{
+		{AI: gs1.AITagGTIN, Value: v.ProductID},
+		{AI: gs1.AITagBatch, Value: batchNo},
+		{AI: gs1.AITagSerial, Value: serial},
+	})
+	if err != nil {
+		response.InternalError(c, err.Error())
+		return
+	}
+	png, err := qrcode.Encode(link, qrcode.Medium, 256)
+	if err != nil {
+		response.InternalError(c, err.Error())
+		return
+	}
+	c.Data(http.StatusOK, "image/png", png)
 }
 
 // ShareTokenHandler manages share tokens.
