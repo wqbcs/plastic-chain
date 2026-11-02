@@ -127,6 +127,13 @@ jobs:
         working-directory: ${{ matrix.app }}
         run: pnpm exec vitest run --coverage
 
+      # i18n 缺键门禁（P1-04）：代码引用键必须在每种语言都存在 + 语言间平整。
+      # 存量 61 条走棘轮基线（scripts/i18n_missing_baseline.json，只减不增）；
+      # 基线外新增缺键即非零退出（硬门禁，无豁免）。
+      - name: i18n missing-keys gate
+        if: matrix.app == 'frontend-mini-program'
+        run: node scripts/check_i18n_keys.mjs
+
       # 后台控制台: 当前 package.json 未内置 coverage provider, 仅运行单测。
       - name: Test
         if: matrix.app == 'frontend-mini-component'
