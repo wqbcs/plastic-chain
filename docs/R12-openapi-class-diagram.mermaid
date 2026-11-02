@@ -1,0 +1,81 @@
+classDiagram
+    class OpenHandler {
+        - teamSvc TeamService
+        - certSvc CertService
+        + TeamLeaderboard(c *gin.Context)
+        + UserCarbon(c *gin.Context)
+        + VerifyCert(c *gin.Context)
+    }
+    class CertService {
+        <<interface>>
+        + GetPublicView(userID, teamID uint64) *CarbonPublicView
+        + VerifyCert(no string) *CertVerifyResult
+        + GetByCertNo(no string) *CertRecord
+    }
+    class CarbonPublicView {
+        + total_carbon_reduction_kg float64
+        + total_recycled_kg float64
+        + cycles_completed int
+        + cert_no string
+        + level string
+        + badge_level string
+        + level_progress int
+        + last_activity_at *time.Time
+        + points int
+        + last_updated time.Time
+    }
+    class CertVerifyResult {
+        + subject_type string
+        + subject_name string
+        + carbon_kg float64
+        + issued_at time.Time
+        + verify_url string
+        + payload_hash string
+        + verified bool
+    }
+    class TeamService {
+        + GetTeamLeaderboard(scope, metric string, limit int, force bool) []TeamLeaderboardEntry
+    }
+    class TeamLeaderboardEntry {
+        + rank int
+        + team_id uint64
+        + team_name string
+        + avatar_url *string
+        + tier string
+        + total_carbon_reduction_kg float64
+        + total_points float64
+        + member_count int
+        + delta_vs_prev float64
+    }
+    class APIKeyAuth {
+        <<middleware>>
+        + Handler(sysConfigRepo) gin.HandlerFunc
+    }
+    class RateLimit {
+        <<middleware>>
+        + Handler(rps float64, burst int, keyFunc) gin.HandlerFunc
+    }
+    class SysConfig {
+        + key string
+        + ConfigValue string
+    }
+    class CertRecord {
+        + cert_no string
+        + subject_type string
+        + subject_id uint64
+        + subject_name string
+        + carbon_kg float64
+        + payload_hash string
+        + verify_url string
+        + issued_at time.Time
+    }
+
+    OpenHandler --> CertService : uses
+    OpenHandler --> TeamService : uses
+    CertService ..> CarbonPublicView : returns (GetPublicView)
+    CertService ..> CertVerifyResult : returns (VerifyCert)
+    CertService ..> CertRecord : reads
+    TeamService ..> TeamLeaderboardEntry : returns
+    APIKeyAuth ..> SysConfig : reads carbon.wellbeing.api_key
+    OpenHandler ..> APIKeyAuth : guarded by
+    OpenHandler ..> RateLimit : guarded by

@@ -1,0 +1,76 @@
+%% 4.1 C 端提交 → 同步自动派单（R3 + R1 + R6）
+sequenceDiagram
+    actor U as C端用户
+    participant RH as RecyclingHandler
+    participant RS as RecyclingService
+    participant DS as DispatchService
+    participant LS as LocationService
+    participant RP as RecoveryPointRepo
+    participant DTR as DispatchTaskRepo
+    participant CC as CarbonCoefficient
+
+    U->>RH: POST /recycling-orders/submit {material_type, est_weight_kg, origin_lat, origin_lng}
+    RH->>RS: SubmitOrder(userID, req{...,OriginLat,OriginLng})
+    RS->>DS: Recommend(OriginLat, OriginLng, WeightKg, MaterialType)
+    DS->>LS: Nearest(lat,lng,0)
+    LS->>RP: ListActive()
+    RP-->>LS: []RecoveryPoint
+    LS-->>DS: []RecoveryPointWithDist (DistanceM)
+    DS->>DS: 过滤 CurrentStockKg+weight ≤ CapacityPerDayKg
+    DS->>DS: 排序 距离↑ / 余量↓
+    DS-->>RS: top-N candidates (含距离/余量)
+    alt 无可用点
+        DS-->>RS: ErrNoAvailableRecoveryPoint
+        RS-->>RH: error 4012
+        RH-->>U: 「附近暂无可接收点」
+    else 有候选
+        RS->>RS: order.RecoveryPointID = candidates[0].PointID
+        RS->>RP: Create(order)
+        RS->>CC: GetCoefficientByMaterial(material).TransportEmissionFactor (默认0.1)
+        CC-->>RS: factor
+        RS->>DS: AssignOnSubmit(order.ID, userID, lat,lng,weight,material)
+        DS->>DS: ComputeSavedCarbon(candidates, 0, weight, factor)
+        DS->>DTR: Create(DispatchTask{status=ASSIGNED, AssignedPointID, AssignedDistanceM, CandidateJSON, SavedCarbonKg})
+        DTR-->>DS: ok
+        DS-->>RS: *DispatchTask
+        RS-->>RH: order + 派单结果(assigned_point_id, distance_m, candidates, saved_carbon_kg)
+        RH-->>U: 201 {order_id, recovery_point_id, saved_carbon_kg, candidates}
+    end
+
+%% 4.2 运营手动改派（R5，状态机解耦）
+sequenceDiagram
+    actor A as 运营/管理员
+    participant DH as DispatchHandler
+    participant DS as DispatchService
+    participant DTR as DispatchTaskRepo
+    participant RR as RecyclingOrderRepo
+    participant CC as CarbonCoefficient
+
+    A->>DH: POST /admin/dispatch/tasks/:id/reassign {new_point_id, note}
+    DH->>DS: Reassign(taskID, newPointID, operatorID, note)
+    DS->>CC: GetCoefficientByMaterial(...) factor
+    DS->>DTR: UpdateColumns(taskID, {status:MANUAL_OVERRIDE, assigned_point_id:new, operator_id, note, saved_carbon_kg:recomputed, assigned_distance_m:recomputed})
+    DS->>RR: UpdateRecoveryPointID(orderID, newPointID)
+    DS-->>DH: *DispatchTask
+    DH-->>A: 200 {task, new_point_id}
+
+%% 4.3 调度看板聚合（R4，只读）
+sequenceDiagram
+    actor A as 运营/管理员
+    participant DH as DispatchHandler
+    participant DS as DispatchService
+    participant RP as RecoveryPointRepo
+    participant DTR as DispatchTaskRepo
+    participant RR as RecyclingOrderRepo
+
+    A->>DH: GET /admin/dispatch/board?date=YYYY-MM-DD
+    DH->>DS: Board(date)
+    DS->>RP: ListActive()
+    RP-->>DS: []RecoveryPoint
+    loop 每个 ACTIVE 回收点
+        DS->>DTR: CountAssignedTodayByPoint(pointID, date)
+        DS->>RR: ListPendingByPoint(pointID) 计数
+        DS->>DS: loadPct = CurrentStockKg/CapacityPerDayKg
+    end
+    DS-->>DH: []PointLoad{pointID,name,loadPct,todayAssigned,pendingVerify}
+    DH-->>A: 200 {boards:[]}

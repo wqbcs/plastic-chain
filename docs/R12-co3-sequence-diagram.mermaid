@@ -1,0 +1,80 @@
+%% ① 后台标记认证（updateOrganization + 审计 + 可选生成 CertRecord）
+
+sequenceDiagram
+    participant Admin as 管理后台
+    participant H as OrganizationHandler
+    participant S as OrganizationCertService
+    participant OR as OrganizationRepository
+    participant AR as OrgCertAuditLogRepository
+    participant CR as CertRecordRepository
+
+    Admin->>H: PUT /admin/organizations/:id  (body: cert fields)
+    H->>H: 提取 admin_id = c.Get("admin_id")
+    H->>S: UpdateCert(operatorID, orgID, req)
+    S->>OR: FindByID(orgID)  // 取 before 快照
+    S->>S: validateMediaURL(CertLogoURL, FactoryTourURL)
+    alt Type ∉ {PROCESSING_SHOP, ENTERPRISE}
+        S-->>H: ErrInvalidParam
+        H-->>Admin: 400 仅加工坊/企业可认证
+    end
+    S->>OR: Update(orgID, certCols)  // Certified/Type/No/Issued/Expires/Logo/Video
+    S->>AR: Create(OrgCertAuditLog{Action, BeforeJSON, AfterJSON, OperatorID})
+    opt Certified == true (P2)
+        S->>S: computeProducerCertPayloadHash(...)
+        S->>CR: Upsert CertRecord(subject_type=PRODUCER, subject_id=orgID, payload_hash)
+    end
+    S-->>H: nil
+    H-->>Admin: 200 成功
+    Note over Admin,AR: 标记即时生效，C 端 ≤1min 可见（缓存刷新）
+
+---
+
+%% ② C 端溯源页加载 producer + 徽标 + 视频
+
+sequenceDiagram
+    participant U as C端用户
+    participant V as Trace.vue
+    participant API as api.getSourceProduct
+    participant H as SourceHandler
+    participant S as SourceProductService
+    participant PR as ProductRepository
+    participant SR as SourceRecordRepository
+    participant BR as ProductionBatchRepository
+    participant OR as OrganizationRepository
+
+    U->>V: 输入/扫码溯源码
+    V->>API: getSourceProduct(code)
+    API->>H: GET /source/:code
+    H->>S: GetSourceProduct(code)
+    S->>PR: FindByUniqueCode(code) → Product
+    S->>SR: ListByProductID(productID) → timeline (Go 排序)
+    S->>BR: FindByID(product.ProductionBatchID) → OrgID
+    S->>OR: FindByID(OrgID) → ProducerView(name, certified, cert_type, cert_logo_url, cert_expires_at, factory_tour_url)
+    S-->>H: SourceProductView{product, timeline, producer}
+    H-->>API: {product, timeline, producer}
+    API-->>V: 响应数据
+    V->>V: 渲染 producer 徽标(IsExpired→灰态)/视频卡/认证详情入口
+    Note over V: 未认证组织 certified=false → 整块不渲染
+
+---
+
+%% ③ 第三方只读核验 API 调用链（不登录可读）
+
+sequenceDiagram
+    participant T as 第三方 / ESG 审计方
+    participant H as OrgCertOpenHandler
+    participant S as OrganizationCertService
+    participant OR as OrganizationRepository
+    participant CR as CertRecordRepository
+    participant AR as OrgCertAuditLogRepository
+
+    T->>H: GET /open/org-cert/:org_id  (Header: X-Api-Key)
+    Note over H: middleware.APIKeyAuth + carbonLimiter（不登录可读）
+    H->>S: VerifyOrgCert(orgID)
+    S->>OR: FindByID(orgID)
+    S->>CR: LatestBySubject(PRODUCER, orgID)
+    S->>S: computeProducerCertPayloadHash(...)  // 供第三方本地复算
+    S->>AR: ListByOrg(orgID) → audit_summary
+    S-->>H: OrgCertVerifyResp{certified, cert_type, cert_no, payload_hash, verify_url, audit_summary}
+    H-->>T: 200 只读响应
+    Note over T: 写操作(标记/撤销)不通过该端点暴露

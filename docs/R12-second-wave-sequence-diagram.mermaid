@@ -1,0 +1,118 @@
+%% ============ ① FE-8 游戏化事件流（VerifyOrder → Emit → 规则引擎 → 积分/徽章 → ws 广播 → OP-3 动画）============
+sequenceDiagram
+    autonumber
+    participant V as 核验员(M端)
+    participant RH as RecyclingHandler
+    participant RS as RecyclingService
+    participant PR as PointsRepo
+    participant GS as GamificationService
+    participant UR as UserRepo
+    participant NS as NotificationService
+    participant Hub as ws.Hub(user:{uid})
+    participant FE as C端小程序(GameFx)
+
+    V->>RH: POST /m/verify-delivery {code}
+    RH->>RS: VerifyOrder(code, verifierID)
+    RS->>RS: 状态机：VERIFIED 落库 + AddEarn(RECYCLE_VERIFY, basePoints)
+    RS->>GS: OnRecycleVerified(userID, orderID, basePoints, now)
+    Note over GS: Emit(EVENT_RECYCLE) → 内存规则匹配
+    GS->>UR: 读 StreakDays/StreakLastDate（read-modify-write）
+    GS->>GS: 计算 streak（UTC+8 自然日）+ 每日首投判定
+    GS->>PR: AddEarn(DAILY_BONUS, basePoints*(mult-1))  %% 首投加倍
+    GS->>PR: AddEarn(STREAK, ...)  %% 连续达标（可选）
+    GS->>GS: 命中规则 → 解锁徽章/里程碑/等级
+    GS->>NS: Notify(userID, level_up/badge_unlocked, ...)
+    GS->>Hub: PublishToUser(uid, game_event{ sub:points_credited/badge_unlocked })
+    NS->>Hub: PublishToUser(uid, notification)
+    Hub-->>FE: WS 推送 game_event
+    FE->>FE: GameFx 渲染烟花/徽章微光（OP-3, 300-500ms）
+
+%% ============ ② UX-3 每日首投加倍 ============
+sequenceDiagram
+    autonumber
+    participant U as 用户
+    participant RS as RecyclingService.VerifyOrder
+    participant GS as GamificationService.OnRecycleVerified
+    participant UR as UserRepo
+    participant PR as PointsRepo
+    participant NS as NotificationService
+
+    Note over GS: 进入时读取用户 streak_last_date
+    alt streak_last_date != 今日(UTC+8)
+        GS->>UR: 更新 streak_last_date=今日；streak_days 续算
+        GS->>PR: AddEarn(DAILY_BONUS, base*(mult-1))   %% mult=SysConfig gamification.daily_bonus_multiplier 默认2
+        GS->>NS: Notify(今日已加倍 ×N)
+        GS->>U: 中心页展示「今日已加倍 ✅」
+    else streak_last_date == 今日（当日后续订单）
+        Note over GS: 不发放加倍，streak 不重复计数
+    end
+    Note over GS: 断签（跨自然日无投放）→ 下次重置 streak_days=1
+
+%% ============ ③ CO-1 / UX-2 就近预选 ============
+sequenceDiagram
+    autonumber
+    participant U as 用户(C端)
+    participant MH as MapHandler / RecycleFlow
+    participant LS as LocationService
+    participant RP as RecoveryPointRepo
+    participant DB as RecoveryPoint(ACTIVE)
+    participant FE as 地图页/AI回收流程
+
+    U->>MH: GET /recovery-points/near?lat=&lng=&limit=20
+    MH->>LS: Nearest(lat, lng, limit)
+    LS->>RP: ListActive()
+    RP->>DB: SELECT * WHERE status='ACTIVE'
+    DB-->>RP: []RecoveryPoint
+    RP-->>LS: 全量活跃点
+    LS->>LS: Go 端 haversine 算距离 + 排序（DB 可移植，禁 SQL 函数）
+    LS-->>MH: []RecoveryPointWithDist(distance_m)
+    MH-->>U: {points:[{...distance_m}]}
+    Note over FE: CO-1 地图 marker + 导航(wx.openLocation)；UX-2 取[0]预选置顶并持久化
+
+%% ============ ④ SP-3 联赛榜聚合 ============
+sequenceDiagram
+    autonumber
+    participant FE as C端联赛页
+    participant LH as LeagueHandler
+    participant TS as TeamService.GetLeagueLeaderboard
+    participant C as teamCache(org 维度 key)
+    participant TR as TeamRepository
+    participant DB as MySQL
+
+    FE->>LH: GET /leaderboard/league?organization_id=&scope=&metric=&limit=
+    LH->>TS: GetLeagueLeaderboard(orgID, scope, metric, limit, force)
+    alt organization_id 为空 → 组织级联赛
+        TS->>C: GetOrCompute("league:<scope>:<metric>", 5min, force, compute)
+        TS->>TR: OrgAggRows(scope, metric, start, end)
+        TR->>DB: SELECT org_id, SUM(score), COUNT(team), COUNT(DISTINCT member) GROUP BY organization_id
+        DB-->>TR: []OrgAggRow（NULL→桶 -1「未分组」）
+        TR-->>TS: 组装 OrgLeaderboardEntry + TierOf
+    else organization_id 给定 → 组织内团队榜钻取
+        TS->>C: GetOrCompute("orgteam:<orgID>:<scope>:<metric>", 5min, force, compute)
+        TS->>TR: TeamAggRows + WHERE organization_id=?（复用 R11 单一真源）
+        TR->>DB: 聚合（带 org 过滤）
+        DB-->>TR: []TeamAggRow
+        TR-->>TS: TeamLeaderboardEntry
+    end
+    TS-->>LH: LeagueResult{Orgs | Teams}
+    LH-->>FE: 组织 Top + 钻取团队榜
+
+%% ============ ⑤ SP-5 赛事模板 → 大屏 ============
+sequenceDiagram
+    autonumber
+    participant A as 运营(后台)
+    participant CH as ContestHandler
+    participant CR as ContestTemplateRepo
+    participant BS as BigScreenService
+    participant Cfg as SysConfigRepo
+    participant Screen as 大屏(BigScreenView)
+
+    A->>CH: POST /admin/contest-templates (name/scene/metric/orgs/season/reward)
+    CH->>CR: Create(template) + BindOrgs(orgIDs)
+    CR->>DB: INSERT contest_templates + contest_template_orgs
+    CH-->>A: {template}
+    A->>CH: POST /admin/contest-templates/:id/generate-bigscreen
+    CH->>Cfg: Set(leaderboard.freeze.enabled=true, .label=模板名, .at=赛季结束)
+    Note over BS: 复用 SP-1 封榜 frozen：大屏快照 memoize，公开排名冻结
+    Screen->>BS: 周期拉取快照（已 frozen，label=赛事名）
+    BS-->>Screen: LeaderboardSnapshot{frozen:true, freeze_label}

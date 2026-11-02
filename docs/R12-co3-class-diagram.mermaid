@@ -1,0 +1,157 @@
+classDiagram
+    direction TB
+
+    class Organization {
+        +uint64 ID
+        +string Name
+        +string Type
+        +string Status
+        +bool Certified
+        +string CertType
+        +string CertNo
+        +*time.Time CertIssuedAt
+        +*time.Time CertExpiresAt
+        +string CertLogoURL
+        +string FactoryTourURL
+        +time.Time CreatedAt
+        +time.Time UpdatedAt
+        +IsExpired() bool
+    }
+
+    class CertRecord {
+        +uint64 ID
+        +string CertNo
+        +string SubjectType
+        +uint64 SubjectID
+        +string SubjectName
+        +float64 CarbonKg
+        +string SourceRef
+        +string PayloadHash
+        +string VerifyUrl
+        +uint64 IssuedBy
+        +time.Time IssuedAt
+    }
+
+    class OrgCertAuditLog {
+        +uint64 ID
+        +uint64 OrgID
+        +uint64 OperatorID
+        +string Action
+        +string BeforeJSON
+        +string AfterJSON
+        +time.Time CreatedAt
+    }
+
+    class ProductionBatch {
+        +uint64 ID
+        +string BatchNo
+        +uint64 OrgID
+        +uint64 SourceRecordID
+        +string MaterialType
+        +string TraceCode
+    }
+
+    class Product {
+        +uint64 ID
+        +string UniqueCode
+        +uint64 ProductionBatchID
+        +string ProductName
+        +string MaterialType
+        +float64 WeightKg
+    }
+
+    class SourceRecord {
+        +uint64 ID
+        +uint64 ProductID
+        +string Stage
+        +string StageData
+        +string ChainTxHash
+    }
+
+    class ProducerView {
+        +uint64 org_id
+        +string name
+        +bool certified
+        +string cert_type
+        +string cert_no
+        +string cert_logo_url
+        +*string cert_expires_at
+        +string factory_tour_url
+        +bool is_expired
+    }
+
+    class SourceProductView {
+        +Product product
+        +SourceRecord[] timeline
+        +ProducerView producer
+    }
+
+    class OrgCertUpdateReq {
+        +bool certified
+        +string cert_type
+        +string cert_no
+        +*string cert_issued_at
+        +*string cert_expires_at
+        +string cert_logo_url
+        +string factory_tour_url
+    }
+
+    class OrgCertVerifyResp {
+        +bool certified
+        +string cert_type
+        +string cert_no
+        +string payload_hash
+        +string verify_url
+        +OrgCertAuditNode[] audit_summary
+    }
+
+    class OrgCertAuditNode {
+        +string action
+        +uint64 operator_id
+        +string created_at
+        +map before
+        +map after
+    }
+
+    class OrganizationCertService {
+        +UpdateCert(operatorID, orgID, req) error
+        +GetProducerCert(orgID) (*ProducerView, []OrgCertAuditNode, error)
+        +VerifyOrgCert(orgID) (*OrgCertVerifyResp, error)
+        -computeProducerCertPayloadHash(...) string
+    }
+
+    class SourceProductService {
+        +GetSourceProduct(code) (*SourceProductView, error)
+    }
+
+    class OrganizationHandler {
+        +Update(c *gin.Context)
+    }
+
+    class SourceHandler {
+        +GetSource(c *gin.Context)
+    }
+
+    class OrgCertOpenHandler {
+        +Verify(c *gin.Context)
+    }
+
+    Organization "1" --> "0..1" CertRecord : PRODUCER~nsubject_id=OrgID
+    Organization "1" --> "*" OrgCertAuditLog : org_id
+    Product "1" --> "1" ProductionBatch : production_batch_id
+    ProductionBatch "1" --> "1" Organization : org_id (producer)
+    SourceRecord "*" --> "1" Product : product_id
+    SourceProductView --> ProducerView : producer
+    OrgCertVerifyResp --> OrgCertAuditNode : audit_summary
+
+    OrganizationCertService ..> Organization : read/update
+    OrganizationCertService ..> OrgCertAuditLog : write
+    OrganizationCertService ..> CertRecord : issue (P2)
+    SourceProductService ..> Product : read
+    SourceProductService ..> ProductionBatch : derive OrgID
+    SourceProductService ..> Organization : producer
+    SourceProductService ..> SourceRecord : timeline
+
+    OrganizationHandler ..> OrganizationCertService : UpdateCert
+    SourceHandler ..> SourceProductService : GetSourceProduct
+    OrgCertOpenHandler ..> OrganizationCertService : VerifyOrgCert

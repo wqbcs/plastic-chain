@@ -1,0 +1,92 @@
+%% ===== 时序图 1：C 端签发碳减排证书（FE-5 · R5 / R12）=====
+sequenceDiagram
+    autonumber
+    participant U as C端用户(小程序)
+    participant CH as CertHandler
+    participant CS as CertService
+    participant CR as CertRecordRepository
+    participant CAR as CarbonRepository
+    participant ORG as OrganizationRepository
+
+    U->>CH: POST /api/v1/certificates/issue<br/>{subject_type:USER|TEAM, subject_id?}
+    CH->>CH: AuthRequired 取 user_id
+    CH->>CS: IssueCert(userID, req)
+    alt subject_type = TEAM
+        CS->>ORG: 校验 user 是 team captain（team_members）
+        CS->>CAR: 取团队累计减排（复用 TeamAggRows metric=carbon scope=all）
+    else subject_type = USER
+        CS->>CAR: GetOrCreate(userID) → TotalCarbonReductionKg
+    end
+    CS->>CS: 生成 cert_no = CERT-YYYYMMDD-rand6
+    CS->>CS: 计算 payload_hash = sha256(canonical)
+    CS->>CS: 组装 verify_url = /certificate?no=...
+    CS->>CR: Create(CertRecord)
+    CR-->>CS: 持久化成功（cert_no 唯一索引）
+    CS-->>CH: *CertRecord
+    CH-->>U: 200 {code:0, data: CertRecord}
+    Note over U: 前端 CertificateView.vue 用 canvas<br/>绘制证书 + 保存图片（无服务端 PDF）
+
+%% ===== 时序图 2：加工坊批次状态流转（FE-2 · R3）=====
+sequenceDiagram
+    autonumber
+    participant A as 加工坊管理员(后台)
+    participant PSH as ProcessingShopHandler
+    participant PSS as ProcessingShopService
+    participant PBR as ProductionBatchRepository
+    participant SR as SourceRecordRepository
+    participant CFG as SysConfigRepository
+
+    A->>PSH: POST /api/v1/admin/processing-batches/:id/advance<br/>{to_status, remark}
+    PSH->>PSH: AdminAuth 取 admin_id
+    PSH->>PSS: AdvanceStatus(adminID, id, to, remark)
+    PSS->>CFG: 读 shop.operator.<adminID> → org_id（数据隔离）
+    PSS->>PBR: FindByID(id)
+    PBR-->>PSS: *ProductionBatch（校验 org_id 匹配）
+    PSS->>PSS: 校验状态机 PENDING→PRODUCING→DONE→SHIPPED
+    PSS->>PBR: AdvanceStatus(id, to, adminID) 写 operator_id+updated_at
+    PSS->>SR: 追加 SourceRecord(stage=PRODUCING/DONE/SHIPPED, operator, ts)
+    PSS-->>PSH: nil
+    PSH-->>A: 200 {code:0, data:{updated:true}}
+
+%% ===== 时序图 3：加工坊成品录入（FE-2 · R4 / R9）=====
+sequenceDiagram
+    autonumber
+    participant A as 加工坊管理员(后台)
+    participant PSH as ProcessingShopHandler
+    participant PSS as ProcessingShopService
+    participant PBR as ProductionBatchRepository
+    participant SR as SourceRecordRepository
+
+    A->>PSH: POST /api/v1/admin/processing-batches/:id/product<br/>{input_kg, output_kg, product_name, material_type}
+    PSH->>PSS: RecordOutput(adminID, id, req)
+    PSS->>PBR: FindByID(id)（校验 org 归属）
+    PSS->>PSS: 生成 trace_code（PRODUCED 溯源码，R9）
+    PSS->>PBR: RecordOutput(id, inputKg, outputKg, name, traceCode)
+    Note over PSS: 双计量：input_kg（原料重量）+ output_kg（再生颗粒重量）分别落库
+    PSS->>SR: 追加 SourceRecord(stage=PRODUCED, 绑定 source_record_id 原料批次)
+    PSS-->>PSH: nil
+    PSH-->>A: 200 {code:0, data:{trace_code, status:DONE}}
+
+%% ===== 时序图 4：碳普惠只读接口（FE-5 · R6，API Key 鉴权）=====
+sequenceDiagram
+    autonumber
+    participant EXT as 外部碳普惠平台
+    participant MW as APIKeyAuth(middleware)
+    participant CH as CertHandler
+    participant CS as CertService
+    participant CAR as CarbonRepository
+    participant CR as CertRecordRepository
+
+    EXT->>MW: GET /api/v1/carbon/public?user_id=123<br/>Header: X-Api-Key: ***
+    MW->>MW: 读 SysConfig(carbon.wellbeing.api_key) 比对
+    alt 不匹配
+        MW-->>EXT: 401 {code:2001}
+    else 匹配
+        MW->>CH: 放行
+        CH->>CS: GetPublicView(userID, 0)
+        CS->>CAR: 读 CarbonAccount.TotalCarbonReductionKg + BadgeLevel
+        CS->>CR: LatestBySubject(USER, userID) → cert_no
+        CS-->>CH: *CarbonPublicView{total_carbon_reduction_kg, cert_no, level, last_updated}
+        CH-->>EXT: 200 {code:0, data: CarbonPublicView}
+    end
+    Note over EXT,CS: 接口只读、不暴露原始明细表、不可写

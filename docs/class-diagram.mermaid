@@ -1,0 +1,109 @@
+classDiagram
+    class ApiEnvelope {
+        +number code
+        +string message
+        +object data
+    }
+    class Pagination {
+        +number page
+        +number page_size
+        +number total
+        +number total_pages
+    }
+    class AdminUser {
+        +number id
+        +string nickname
+        +string avatar_url
+        +string phone
+        +string role
+        +string carbon_level
+        +number points_balance
+        +number total_recycled_kg
+        +string status
+        +string created_at
+    }
+    class ExchangeItem {
+        +number id
+        +string name
+        +number required_points
+        +number stock_quantity
+        +string category
+        +string image_url
+        +boolean is_active
+        +number sort_order
+    }
+    class RecoveryPoint {
+        +number id
+        +string name
+        +string address
+        +string contact_phone
+        +number current_stock_kg
+        +string status
+    }
+    class AdminOrder {
+        +number id
+        +string order_no
+        +number user_id
+        +number item_id
+        +number quantity
+        +number total_points
+        +string status
+    }
+    class SysConfig {
+        +number id
+        +string config_key
+        +string config_value
+        +string description
+    }
+    class DashboardSummary {
+        +number total_users
+        +number total_orders
+        +number total_items
+        +number total_recovery_points
+        +number pending_orders
+        +number total_configs
+        +AdminOrder[] recent_orders
+    }
+    class AdminAuthPayload {
+        +string access_token
+        +string refresh_token
+        +string role
+        +number admin_id
+        +number updated_at
+    }
+    class AuthStore {
+        +state token, role, adminId, isAuthenticated
+        +login(username, password)
+        +logout()
+        +setTokens(payload)
+        +clearTokens()
+        +initFromStorage()
+    }
+    class DashboardStore {
+        +state summary, loading
+        +fetchDashboard()
+    }
+    class ApiClient {
+        +adminLogin()
+        +refreshToken()
+        +logout()
+        +getDashboard()
+        +listUsers()
+        +adjustPoints()
+        +listRecoveryPoints()
+        +listItems()
+        +createItem()
+        +updateItem()
+        +deleteItem()
+        +listOrders()
+        +listConfigs()
+        +updateConfig()
+    }
+    ApiClient ..> ApiEnvelope : returns
+    AuthStore o-- AdminAuthPayload : holds
+    DashboardStore ..> DashboardSummary : builds
+    ApiClient ..> AdminUser : GET /admin/users
+    ApiClient ..> ExchangeItem : GET /admin/exchange-items
+    ApiClient ..> RecoveryPoint : GET /admin/recovery-points
+    ApiClient ..> AdminOrder : GET /admin/orders
+    ApiClient ..> SysConfig : GET /admin/configs

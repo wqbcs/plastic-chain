@@ -1,0 +1,78 @@
+%% ============ 4.1 SP-1 实时滚榜 + 封榜 ============
+sequenceDiagram
+    participant Admin as 后台(运营)
+    participant Cfg as SysConfig
+    participant Screen as 大屏(BigScreenView)
+    participant WS as realtime Hub(board:live)
+    participant BS as BigScreenService
+    participant TS as TeamService
+    participant LS as LeaderboardService
+
+    Screen->>WS: GET /ws/leaderboard?scope=all&metric=carbon
+    WS->>Screen: 订阅 board:live，立即首帧
+    loop 每 3s（ticker）
+        WS->>BS: BuildSnapshot(scope,metric,limit)
+        BS->>Cfg: 读 leaderboard.freeze.*
+        BS->>TS: GetTeamLeaderboard(scope,metric,limit,force)
+        BS->>LS: GetTop(metric,limit)
+        BS-->>WS: LeaderboardSnapshot(含 frozen)
+        WS-->>Screen: 推送快照（ECharts 平滑过渡）
+    end
+    Admin->>Cfg: 开启封榜 + 设定 freeze.at
+    Note over BS: 封榜生效→快照 memoize，frozen=true，公开排名冻结
+    WS-->>Screen: 后续推送 frozen=true + 倒计时
+
+%% ============ 4.2 FE-3 事件 → 实时推送 ============
+sequenceDiagram
+    participant Svc as RecyclingService/Admin
+    participant NS as NotificationService
+    participant DB as NotificationRepo
+    participant Hub as realtime Hub(user:{uid})
+    participant App as C端小程序(ws.js)
+
+    Svc->>NS: Notify(uid, event, title, body, ref)
+    NS->>DB: Insert Notification(IsRead=false)
+    NS->>Hub: PublishToUser(uid, notificationJSON)
+    Hub-->>App: WS 推送 type=notification
+    App->>App: 更新未读红点 + 本地缓存
+    Note over App: 离线时落库，下次进入 GET /notifications 拉取
+
+%% ============ 4.3 FE-1 扫码核验 → 积分到账 ============
+sequenceDiagram
+    participant V as 核验员(C端核验模式)
+    participant H as RecyclingHandler
+    participant RS as RecyclingService
+    participant RR as RecyclingRepo
+    participant PR as RecoveryPointRepo
+    participant PTS as PointsRepo
+    participant NS as NotificationService
+    participant TS as TeamService
+
+    V->>H: POST /api/v1/m/verify-delivery {verification_code}
+    H->>RS: VerifyOrder(code, verifierID)
+    RS->>RR: FindByVerifyCode(code)
+    RR-->>RS: Order(PENDING_VERIFY)
+    RS->>RR: UpdateStatus(VERIFIED, verified_by, verified_at)
+    RS->>PTS: AddEarn(userID, amount, RECYCLE_VERIFY, orderID)
+    RS->>PR: AdjustStockKg(pointID, +weightKg)
+    RS->>NS: Notify(userID, verify_pass, "核验通过", ...)
+    RS->>TS: InvalidateLeaderboards()
+    RS-->>H: ok
+    H-->>V: {status:VERIFIED, points:+12}
+    NS-->>Hub: PublishToUser(userID) 实时通知
+
+%% ============ 4.4 CO-4 因子导入（季度同步） ============
+sequenceDiagram
+    participant Op as 运营(后台)
+    participant CH as CarbonHandler
+    participant CS as CarbonService
+    participant CR as CarbonRepo
+    participant DB as CarbonCoefficient
+
+    Op->>CH: POST /admin/carbon-coefficients/import (CSV/JSON)
+    CH->>CS: Import(rows)
+    CS->>CS: 校验 source 枚举 + 字段
+    CS->>CR: UpsertCoefficient(逐行, 同 material_type 更新)
+    CR->>DB: INSERT/UPDATE(source,standard_version,source_url,factors)
+    CS-->>CH: 导入成功 N 行
+    Note over RS: recycling_service.getCarbonFactor 后续优先读该表（CO-4 生效）

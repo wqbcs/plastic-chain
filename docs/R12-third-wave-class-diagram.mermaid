@@ -1,0 +1,168 @@
+classDiagram
+    direction LR
+
+    class Organization {
+        <<existing · 仅扩展枚举>>
+        +uint64 ID
+        +string Name
+        +string Type   %% 新增 PROCESSING_SHOP
+        +string Status
+        +time CreatedAt
+        +time UpdatedAt
+        +TableName() string
+    }
+
+    class RecyclingOrder {
+        <<existing · 复用>>
+        +uint64 ID
+        +uint64 UserId
+        +string MaterialType
+        +float64 WeightKg
+        +float64 CarbonReductionKg
+        +string Status
+    }
+
+    class SourceRecord {
+        <<existing · 复用溯源链>>
+        +uint64 ID
+        +uint64 ProductID
+        +string Stage
+        +string StageData
+        +string Operator
+        +string ChainTxHash
+        +bool Verified
+    }
+
+    class CarbonAccount {
+        <<existing · 复用>>
+        +uint64 ID
+        +uint64 UserID
+        +float64 TotalCarbonReductionKg
+        +string BadgeLevel
+        +int CyclesCompleted
+    }
+
+    class SysConfig {
+        <<existing · 热配置>>
+        +string ConfigKey
+        +string ConfigValue
+        +string ConfigType
+    }
+
+    class ProductionBatch {
+        <<NEW · 表 production_batches>>
+        +uint64 ID
+        +string BatchNo          %% UNIQUE  PB-YYYYMMDD-rand6
+        +uint64 OrgID            %% 加工坊 org
+        +uint64 RecyclingOrderID %% 可空
+        +uint64 SourceRecordID   %% 原料批次溯源节点
+        +string MaterialType
+        +float64 InputKg         %% 原料重量
+        +float64 OutputKg        %% 再生颗粒重量
+        +string ProductName
+        +uint64 OperatorID
+        +string Status           %% PENDING/PRODUCING/DONE/SHIPPED
+        +string TraceCode        %% UNIQUE  R9 成品溯源码
+        +time CreatedAt
+        +time UpdatedAt
+        +TableName() string
+    }
+
+    class CertRecord {
+        <<NEW · 表 cert_records>>
+        +uint64 ID
+        +string CertNo           %% UNIQUE  CERT-YYYYMMDD-rand6
+        +string SubjectType      %% USER / TEAM
+        +uint64 SubjectID
+        +string SubjectName
+        +float64 CarbonKg
+        +string SourceRef
+        +string PayloadHash      %% sha256 防篡改
+        +string VerifyUrl
+        +uint64 IssuedBy
+        +time IssuedAt
+        +time CreatedAt
+        +time UpdatedAt
+        +TableName() string
+    }
+
+    class ProductionBatchRepository {
+        <<NEW>>
+        +Create(*ProductionBatch) error
+        +FindByID(id uint64) (*ProductionBatch, error)
+        +ListFilter(q ListQuery, orgID uint64, status string) ([]ProductionBatch, int64, error)
+        +AdvanceStatus(id uint64, to string, operatorID uint64) error
+        +RecordOutput(id uint64, inputKg, outputKg float64, name, traceCode string) error
+    }
+
+    class CertRecordRepository {
+        <<NEW>>
+        +Create(*CertRecord) error
+        +GetByCertNo(no string) (*CertRecord, error)
+        +ListBySubject(t string, id uint64) ([]CertRecord, error)
+        +LatestBySubject(t string, id uint64) (*CertRecord, error)
+    }
+
+    class ProcessingShopService {
+        <<NEW interface>>
+        +ListShops(adminID uint64) ([]Organization, error)
+        +AllocateBatch(req AllocateBatchReq) (*ProductionBatch, error)
+        +ListBatches(adminID uint64, q ListQuery) (items, total, error)
+        +AdvanceStatus(adminID, id uint64, to, remark string) error
+        +RecordOutput(adminID, id uint64, req RecordOutputReq) error
+    }
+
+    class CertService {
+        <<NEW interface>>
+        +IssueCert(userID uint64, req IssueCertReq) (*CertRecord, error)
+        +GetPublicView(userID uint64, teamID uint64) (*CarbonPublicView, error)
+        +GetByCertNo(no string) (*CertRecord, error)
+    }
+
+    class ProcessingShopHandler {
+        <<NEW>>
+        +ListShops(c)
+        +CreateBatch(c)
+        +ListBatches(c)
+        +BatchDetail(c)
+        +Advance(c)
+        +RecordProduct(c)
+    }
+
+    class CertHandler {
+        <<NEW>>
+        +MyCertificates(c)
+        +Issue(c)
+        +View(c)
+        +PublicCarbon(c)
+    }
+
+    class APIKeyAuth {
+        <<NEW middleware>>
+        +Handler(sysConfigRepo *SysConfigRepository) gin.HandlerFunc
+    }
+
+    class CarbonPublicView {
+        <<DTO · 只读聚合视图>>
+        +float64 TotalCarbonReductionKg
+        +string CertNo
+        +string Level
+        +time LastUpdated
+    }
+
+    ProductionBatch --> Organization : assigned_to (org_id, type=PROCESSING_SHOP)
+    ProductionBatch --> SourceRecord : binds raw material (source_record_id)
+    ProductionBatch --> RecyclingOrder : from order (recycling_order_id) «nullable»
+    CertRecord ..> CarbonAccount : snapshot carbon_kg
+    ProductionBatchRepository ..> ProductionBatch : persists
+    CertRecordRepository ..> CertRecord : persists
+    ProcessingShopService ..> ProductionBatchRepository : uses
+    ProcessingShopService ..> Organization : ListShops
+    ProcessingShopService ..> SourceRecord : append PRODUCED stage
+    ProcessingShopService ..> SysConfig : shop.operator.<uid> 隔离
+    CertService ..> CertRecordRepository : uses
+    CertService ..> CarbonAccount : reads
+    CertService ..> CarbonPublicView : returns
+    ProcessingShopHandler ..> ProcessingShopService : calls
+    CertHandler ..> CertService : calls
+    APIKeyAuth ..> SysConfig : reads carbon.wellbeing.api_key

@@ -1,0 +1,215 @@
+classDiagram
+    %% ===== 既有模型（本波增量） =====
+    class User {
+        +uint64 ID
+        +string Nickname
+        +string CarbonLevel
+        +int PointsBalance
+        +float64 TotalRecycledKg
+        +bool Onboarded
+        %% —— 本波新增 streak 字段（Q3：单表 O(1)）——
+        +int StreakDays
+        +*string StreakLastDate   %% UTC+8 自然日 "2006-01-02"
+        +TableName() string
+    }
+
+    class Team {
+        +uint64 ID
+        +string Name
+        +string Type            %% CLASS/DORM/FREE/ORG
+        +uint64 CaptainUserID
+        +string InviteCode
+        +*string AvatarURL
+        +string Status
+        +*uint64 OrganizationID  %% 本波新增，可空（Q1）
+        +time.Time CreatedAt
+        +time.Time UpdatedAt
+        +TableName() string
+    }
+
+    class Organization {
+        +uint64 ID
+        +string Name
+        +string Type            %% SCHOOL/ORG/ENTERPRISE/COMMUNITY/GOVERNMENT
+        +string Status          %% ACTIVE/INACTIVE
+        +time.Time CreatedAt
+        +time.Time UpdatedAt
+        +TableName() string
+    }
+
+    class ContestTemplate {
+        +uint64 ID
+        +string Name
+        +string Scene           %% CAMPUS_CARBON/CLASS_DORM/ENTERPRISE_ESG/GOV_CARBON
+        +string Metric          %% points/carbon
+        +time.Time SeasonStart
+        +time.Time SeasonEnd
+        +int RewardPoints
+        +string RewardType      %% POINTS/PRODUCT
+        +string CertificateRef  %% 复用 SP-2 证书导出引用
+        +string Status          %% DRAFT/ACTIVE
+        +time.Time CreatedAt
+        +time.Time UpdatedAt
+        +TableName() string
+    }
+
+    class ContestTemplateOrg {
+        +uint64 ID
+        +uint64 TemplateID
+        +uint64 OrganizationID
+        +TableName() string
+    }
+
+    class ExchangeItem {
+        +uint64 ID
+        +string Name
+        +string Category        %% 一级（办公/家居/艺术/包装/包饰/文创）
+        +string CategoryL2      %% 本波新增 二级类目
+        +int RequiredPoints
+        +bool IsActive
+        +int SortOrder
+        +TableName() string
+    }
+
+    class PointsTransaction {
+        +uint64 ID
+        +uint64 UserID
+        +int Amount
+        +string Type            %% EARN/SPEND/...
+        +string SourceType      %% DAILY_BONUS/STREAK/RECYCLE_VERIFY/...
+        +string SourceID
+        +TableName() string
+    }
+
+    class RecoveryPoint {
+        +uint64 ID
+        +float64 Lat
+        +float64 Lng
+        +string Address
+        +string Status
+        +float64 CurrentStockKg
+        +float64 CapacityPerDayKg
+        +TableName() string
+    }
+
+    class CarbonAccount {
+        +uint64 ID
+        +uint64 UserID
+        +float64 TotalCarbonReductionKg
+        +string BadgeLevel
+        +int LevelProgress
+        +TableName() string
+    }
+
+    Team "0..1" --> "0..1" Organization : organization_id
+    ContestTemplate "1" --> "*" ContestTemplateOrg : 参赛组织
+    ContestTemplateOrg "*" --> "1" Organization : organization_id
+
+    %% ===== 游戏化中台（FE-8） =====
+    class GamificationService {
+        <<interface>>
+        +Emit(eventType string, userID uint64, payload map) error
+        +OnRecycleVerified(userID, orderID uint64, basePoints int, at time.Time) error
+        +ListForUser(userID uint64) (*GamificationCenter, error)
+        +RegisterRule(rule Rule)
+    }
+
+    class Rule {
+        +EventType string
+        +Match(g *GamificationService, ctx RuleCtx) bool
+        +Apply(g *GamificationService, ctx RuleCtx)
+    }
+
+    class GamificationCenter {
+        +Level LevelInfo
+        +[]Badge Badges
+        +[]Milestone Milestones
+        +StreakInfo Streak
+        +DailyBonusInfo DailyBonus
+    }
+
+    class LevelInfo {
+        +string Name
+        +int Progress
+        +int NextThreshold
+    }
+    class Badge {
+        +string Key
+        +string Name
+        +bool Earned
+    }
+    class Milestone {
+        +string Label
+        +float64 Target
+        +float64 Current
+        +bool Reached
+    }
+    class StreakInfo {
+        +int Days
+        +bool TodayCounted
+        +int ThresholdDays
+    }
+    class DailyBonusInfo {
+        +bool TodayDoubled
+        +int Multiplier
+    }
+
+    class GameEventEnvelope {
+        +string Type   %% "game_event"
+        +string Sub    %% points_credited/badge_unlocked/level_up/rank_up
+        +int64 Ts
+        +map Data
+    }
+
+    %% ===== 就近服务（CO-1 / UX-2） =====
+    class LocationService {
+        <<interface>>
+        +Nearest(lat, lng float64, limit int) ([]RecoveryPointWithDist, error)
+        +HaversineKm(aLat,aLng,bLat,bLng float64) float64
+    }
+    class RecoveryPointWithDist {
+        +model.RecoveryPoint
+        +float64 DistanceM
+    }
+
+    %% ===== 联赛榜（SP-3，复用 R11 聚合 SQL） =====
+    class TeamService {
+        <<interface>>
+        +GetTeamLeaderboard(scope,metric string,limit int,force bool) ([]TeamLeaderboardEntry, error)
+        +GetLeagueLeaderboard(orgID *uint64, scope, metric string, limit int, force bool) (LeagueResult, error)
+        +InvalidateLeaderboards()
+    }
+    class OrgAggRow {
+        +int64 OrgID            %% -1 表示「未分组」桶
+        +string OrgName
+        +float64 Score
+        +int TeamCount
+        +int MemberCount
+    }
+    class LeagueResult {
+        +[]OrgLeaderboardEntry Orgs
+        +[]TeamLeaderboardEntry Teams   %% 钻取时填充
+        +*uint64 ScopeOrgID
+    }
+    class OrgLeaderboardEntry {
+        +int Rank
+        +int64 OrgID
+        +string OrgName
+        +string Tier
+        +float64 Score
+        +int TeamCount
+        +int MemberCount
+    }
+
+    %% ===== 依赖关系 =====
+    GamificationService ..> User : 读写 streak
+    GamificationService ..> CarbonAccount : 读等级/里程碑
+    GamificationService ..> PointsTransaction : 写 DAILY_BONUS/STREAK
+    GamificationService ..> BadgeService : 合并徽章
+    GamificationService ..> NotificationService : 通知
+    GamificationService ..> ws.Hub : PublishToUser(game_event)
+    LocationService ..> RecoveryPoint : ListActive + Go 端 haversine
+    TeamService ..> Organization : 联赛聚合维度
+    NotificationService ..> ws.Hub
+    RecyclingService ..> GamificationService : VERIFIED 后挂钩
+    ContestTemplate ..> TeamService : 大屏复用 metric

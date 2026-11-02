@@ -1,0 +1,48 @@
+classDiagram
+  class Envelope~T~ {
+    +number code
+    +string message
+    +T data
+  }
+  class ApiError {
+    +number code
+    +unknown data
+    +constructor(code, message?, data?)
+  }
+  class CEndRequest {
+    +Promise~Envelope~T~~ request(options): 返回信封
+    +Promise~T~ submitRecyclingOrder(data): 返回内层 data
+    +Promise~T~ getUserMe(): 返回内层 data
+  }
+  class AdminRequest {
+    +Promise~T~ request(method, url, opts): 拦截器已 unwrap，返回 data
+    +Promise~T~ get(url, opts): 返回 data（非信封）
+  }
+  class RecoveryCandidate {
+    +string|number point_id
+    +string name
+    +number distance_m
+    +number remaining_kg
+    +number lat
+    +number lng
+  }
+  class SubmitRecyclingOrderResult {
+    +DispatchPlan dispatch
+  }
+  class DispatchPlan {
+    +RecoveryCandidate[] candidates
+  }
+  class MainStore {
+    +Ref~object~ userInfo
+    +Ref~number~ totalRecycled
+    +Ref~boolean~ onboarded
+    +setOnboarded(v): void
+  }
+
+  Envelope <|-- CEndRequest : request 返信封
+  SubmitRecyclingOrderResult "1" *-- "1" DispatchPlan : dispatch
+  DispatchPlan "1" *-- "0..*" RecoveryCandidate : candidates
+  CEndRequest ..> SubmitRecyclingOrderResult : submitRecyclingOrder 返内层(data)
+  AdminRequest ..> Envelope : 内部 unwrap 后仅暴露 data
+  ApiError ..> AdminRequest : unwrap 失败抛出
+  MainStore ..> RecoveryCandidate : 预选回收点

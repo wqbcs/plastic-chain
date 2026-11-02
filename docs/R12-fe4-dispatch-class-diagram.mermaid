@@ -1,0 +1,118 @@
+classDiagram
+    %% ===== 既有复用（只读引用，不修改） =====
+    class LocationService {
+        <<interface>>
+        +HaversineKm(aLat,aLng,bLat,bLng float64) float64
+        +Nearest(lat,lng float64, limit int) []RecoveryPointWithDist
+    }
+    class RecoveryPointWithDist {
+        +RecoveryPoint
+        +DistanceM float64
+    }
+    class RecoveryPoint {
+        +ID uint64
+        +Name string
+        +Lat float64
+        +Lng float64
+        +Status string
+        +CurrentStockKg float64
+        +CapacityPerDayKg float64
+        %% 注：无 remainingKg() 方法；T2 内联 remaining = CapacityPerDayKg - CurrentStockKg
+    }
+    class CarbonCoefficient {
+        +MaterialType string
+        +TransportEmissionFactor float64
+    }
+    class RecyclingOrder {
+        +ID uint64
+        +UserId uint64
+        +RecoveryPointID uint64
+        +MaterialType string
+        +WeightKg float64
+        +Status string
+    }
+    class CertRecord {
+        +CertNo string
+        +SubjectType string
+        +SubjectID uint64
+        +CarbonKg float64
+        +PayloadHash string
+        +VerifyUrl string
+    }
+    class CertService {
+        <<interface>>
+        +Issue(...) *CertRecord
+    }
+
+    %% ===== 新增：派单实体 + 服务 + 仓储 =====
+    class DispatchTask {
+        +ID uint64
+        +SourceType string
+        +SourceOrderID uint64
+        +UserID uint64
+        +OriginLat float64
+        +OriginLng float64
+        +AssignedPointID uint64
+        +AssignedDistanceM float64
+        +CandidateJSON string
+        +SavedCarbonKg float64
+        +Status string
+        +OperatorID uint64
+        +Note string
+        +CreatedAt time.Time
+        +UpdatedAt time.Time
+    }
+    class DispatchService {
+        +Recommend(lat,lng,weightKg,material string) ([]Candidate, error)
+        +AssignOnSubmit(orderID,userID,lat,lng,weightKg,material string) (*DispatchTask, error)
+        +Reassign(taskID,newPointID,operatorID uint64, note string) (*DispatchTask, error)
+        +ComputeSavedCarbon(candidates []Candidate, chosenIdx int, weightKg, factor float64) float64
+        +Board(date string) ([]PointLoad, error)
+        +ListTasks(opts) ([]DispatchTask, int64, error)
+        +SumSavedCarbon(from,to string) (float64, error)
+    }
+    class DispatchTaskRepository {
+        +Create(*DispatchTask) error
+        +FindByID(id uint64) (*DispatchTask, error)
+        +List(opts) ([]DispatchTask, int64, error)
+        +UpdateColumns(id uint64, cols map) error
+        +CountAssignedTodayByPoint(pointID uint64) (int64, error)
+        +SumSavedCarbon(from,to string) (float64, error)
+    }
+    class DispatchHandler {
+        +SubmitHook(c *gin.Context)
+        +Board(c *gin.Context)
+        +ListTasks(c *gin.Context)
+        +Reassign(c *gin.Context)
+        +CarbonSummary(c *gin.Context)
+        +IssueTeamCert(c *gin.Context)
+    }
+    class Candidate {
+        +PointID uint64
+        +DistanceM float64
+        +RemainingKg float64
+        +Name string
+    }
+    class PointLoad {
+        +PointID uint64
+        +Name string
+        +LoadPct float64
+        +TodayAssigned int64
+        +PendingVerify int64
+    }
+
+    %% ===== 关系 =====
+    RecoveryPointWithDist --|> RecoveryPoint : embeds
+    LocationService ..> RecoveryPointWithDist : returns
+    DispatchService --> LocationService : uses
+    DispatchService --> DispatchTaskRepository : uses
+    DispatchService --> CarbonCoefficient : reads factor
+    DispatchService ..> DispatchTask : creates/updates
+    DispatchService ..> Candidate : returns
+    DispatchService ..> PointLoad : returns
+    DispatchTaskRepository --> DispatchTask : persists
+    DispatchHandler --> DispatchService : calls
+    RecyclingService --> DispatchService : SubmitOrder calls Recommend
+    RecyclingOrder <.. DispatchTask : SourceOrderID (RECYCLE)
+    CertService ..> CertRecord : issues (R9 TEAM)
+    DispatchService ..> CertService : IssueTeamCert (R9)

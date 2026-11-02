@@ -1,0 +1,74 @@
+sequenceDiagram
+    autonumber
+    actor U as 运营管理员
+    participant LV as LoginView
+    participant AS as authStore
+    participant AC as ApiClient(request)
+    participant BE as Backend
+    participant G as RouterGuard
+    participant L as AdminLayout
+    participant DV as DashboardView
+    participant DS as dashboardStore
+
+    Note over U,BE: ① 登录 + 双Token存储
+    U->>LV: 输入账号密码提交
+    LV->>AC: adminLogin(username,password)
+    AC->>BE: POST /api/v1/admin/login
+    BE-->>AC: {code:0,data:{admin_id,role,access_token,refresh_token}}
+    AC-->>LV: data
+    LV->>AS: setTokens(payload)
+    AS->>AS: storage.persist(admin_console_auth)
+    AS-->>LV: isAuthenticated=true
+    LV->>U: 跳转 /dashboard
+
+    Note over U,BE: ② 路由守卫 + 无感刷新
+    U->>G: 访问受保护路由
+    G->>AS: isAuthenticated? token未过期?
+    alt 有有效token
+        G-->>L: 放行渲染
+    else 请求返回401且可刷新
+        AC->>BE: 原请求 GET /admin/dashboard
+        BE-->>AC: 401
+        AC->>AC: handleUnauthorized 单飞刷新
+        AC->>BE: POST /auth/refresh {refresh_token}
+        BE-->>AC: {code:0,data:{access_token,refresh_token}}
+        AC->>AS: 更新token
+        AC->>BE: 重放原请求
+        BE-->>AC: 数据
+        AC-->>L: 放行渲染
+    else 刷新失败
+        AC->>AS: clearTokens()
+        AC->>G: 重定向 /login
+    end
+
+    Note over U,BE: ③ 看板聚合拉取（Promise.all 并行）
+    L->>DV: 渲染
+    DV->>DS: fetchDashboard()
+    par 并行聚合
+        DS->>AC: listUsers(1,1) → pagination.total
+        DS->>AC: listOrders(1,1) → pagination.total
+        DS->>AC: listItems(1,1) → pagination.total
+        DS->>AC: listRecoveryPoints() → total
+        DS->>AC: getDashboard() → pending_orders,recent_orders
+        DS->>AC: listConfigs() → configs.length
+    end
+    AC->>BE: 上述 6 个请求
+    BE-->>AC: 各接口数据
+    AC-->>DS: 汇总 DashboardSummary
+    DS-->>DV: 渲染数字卡 + ECharts
+
+    Note over U,BE: ④ 调整用户积分
+    U->>LV: 用户列表点"调整积分"
+    LV->>AC: adjustPoints(id, amount, description)
+    AC->>BE: POST /admin/users/:id/adjust-points
+    BE-->>AC: {code:0,data:{message}}
+    AC-->>LV: 成功
+    LV->>LV: ElMessage 成功 + 刷新列表
+
+    Note over U,BE: ⑤ 新建/编辑商品
+    U->>LV: 商品页"新建商品"
+    LV->>AC: createItem({name,required_points,stock_quantity,category,image_url,sort_order})
+    AC->>BE: POST /admin/exchange-items
+    BE-->>AC: {code:0,data:{item}}
+    AC-->>LV: 成功
+    LV->>LV: 关闭抽屉 + 刷新列表

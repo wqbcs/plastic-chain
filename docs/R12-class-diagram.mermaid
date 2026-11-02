@@ -1,0 +1,145 @@
+classDiagram
+    %% ============ 模型层 ============
+    class CarbonCoefficient {
+        +uint64 ID
+        +string MaterialType
+        +float64 RecycleReductionFactor
+        +float64 TransportEmissionFactor
+        +float64 ProcessingEnergyFactor
+        +float64 GridElectricityEmission
+        +bool IsActive
+        +time.Time EffectiveFrom
+        +time.Time EffectiveTo
+        +string Source
+        +string StandardVersion
+        +string SourceURL
+    }
+    class Notification {
+        +uint64 ID
+        +uint64 UserID
+        +string EventType
+        +string Title
+        +string Body
+        +string RefType
+        +uint64 RefID
+        +bool IsRead
+        +time.Time ReadAt
+        +time.Time CreatedAt
+    }
+    class User {
+        +uint64 ID
+        +string Role
+        +int PointsBalance
+        +bool Onboarded
+    }
+    class RecyclingOrder {
+        +uint64 ID
+        +uint64 UserId
+        +uint64 RecoveryPointID
+        +float64 WeightKg
+        +string VerifyCode
+        +time.Time VerifyCodeExpiresAt
+        +string Status
+        +*uint64 VerifiedBy
+        +*time.Time VerifiedAt
+        +string Notes
+    }
+    class RecoveryPoint {
+        +uint64 ID
+        +float64 CurrentStockKg
+        +float64 CapacityPerDayKg
+        +uint64 ManagerUserID
+        +AdjustStockKg(delta float64)
+    }
+    class SysConfig {
+        +string ConfigKey
+        +string ConfigValue
+        +string ConfigType
+    }
+
+    %% ============ WebSocket ============
+    class Hub {
+        -map clients
+        -map rooms
+        -string defaultRoom
+        +Subscribe(c, room)
+        +Unsubscribe(c, room)
+        +PublishToRoom(room, payload)
+        +PublishToUser(uid, payload)
+        +BroadcastGlobal(payload)
+        +Run()
+    }
+    class Client {
+        +uint64 UserID
+        +bool Authenticated
+        +[]string rooms
+    }
+    class SnapshotProvider {
+        <<interface>>
+        +BuildPayload() ([]byte, error)
+    }
+    class LeaderboardProvider {
+        +BuildPayload() ([]byte, error)
+    }
+
+    %% ============ 服务层 ============
+    class NotificationService {
+        -repo
+        -hub *Hub
+        +Notify(uid, event, title, body, ref)
+        +Broadcast(audience, ...)
+        +ListForUser(uid, page, size)
+        +MarkRead(id)
+        +MarkAllRead(uid)
+        +Stats()
+    }
+    class BigScreenService {
+        -teamSvc
+        -leaderSvc
+        -sysCfgRepo
+        +BuildSnapshot(scope, metric, limit) *LeaderboardSnapshot
+        -memoized *LeaderboardSnapshot
+    }
+    class CarbonService {
+        -repo
+        +List()
+        +Upsert(coeff)
+        +Import(rows)
+        +Export() []byte
+    }
+    class RecyclingService {
+        -recyclingRepo
+        -userRepo
+        -carbonRepo
+        -notificationSvc
+        -teamSvc
+        +VerifyOrder(code, verifierID) error
+        +RejectOrder(code, reason) error
+        +ReportIssue(orderID, typ, desc) error
+        +getCarbonFactor(material) float64
+    }
+    class TeamService {
+        +GetTeamLeaderboard(scope, metric, limit, force)
+        +InvalidateLeaderboards()
+    }
+    class LeaderboardService {
+        +GetTop(metric, limit)
+        +GetRank(userID, metric)
+    }
+
+    %% ============ 关系 ============
+    Hub "1" *-- "0..*" Client
+    Hub ..> SnapshotProvider : ticks
+    LeaderboardProvider ..|> SnapshotProvider
+    NotificationService --> Hub : push
+    Notification --> User : belongs
+    User "1" --> "0..*" Notification
+    RecyclingOrder --> RecoveryPoint : at point
+    RecyclingService --> NotificationService : notify
+    RecyclingService --> TeamService : invalidate
+    RecyclingService --> CarbonCoefficient : getCarbonFactor
+    BigScreenService --> TeamService : read
+    BigScreenService --> LeaderboardService : read
+    BigScreenService ..> SnapshotProvider
+    CarbonService --> CarbonCoefficient : manage
+    LeaderboardProvider --> BigScreenService : builds
