@@ -215,3 +215,35 @@
 ---
 
 *棒次交接说明：本方案基于的工作区现场（未提交在制品）保持原样未动；下一棒次请从 P0-01 开始，并复测 §1.3 全部门禁以校准基线。*
+
+---
+
+## 7. 实施轮进度回写（2026-11-02，第一实施轮）
+
+本轮按固定顺序执行 P0-01 → P0-02 → P0-03 → P0-04 → P0-07。门禁实测，未臆测。
+
+| 子项 | 状态 | 提交 | 关键证据 |
+|---|---|---|---|
+| P0-01 在制品收尾 | ✅ 完成 | `cb6c744`（前端修复）`070816d`（backend）`d65a3cf`（ai-inference）`770f774`（infra+误提交清理） | vitest 22 红→460/460 绿；覆盖率 92.8/80.9/86/92.8 过门禁；vite build 恢复。重要发现：273 项「未提交改动」大部分是**陈旧索引与 HEAD 背离**（磁盘实况≈HEAD），真实增量远小于表象；两次误提交产物（`backend/coverage`、`__pycache__`）已在 770f774 移除并补 .gitignore |
+| P0-02 ws 数据竞争 | ✅ 完成 | `8132e5f` | `go test -race ./internal/ws/...` ok（92.0% 覆盖）；修复 = sync.RWMutex + 无锁内部版拆复用，持锁期间只做非阻塞操作 |
+| P0-03 lockfile 失配 | ✅ 完成 | `ab33ad6` | `pnpm install --frozen-lockfile` exit 0；diff 仅 1 行（vite 说明符 ^5.0.0→^5.4.21） |
+| P0-04 契约清零+摘豁免 | ✅ 完成 | `59109cc` | `audit_contract.py --strict` exit 0（45→0：44 条 C 端死面整组删除 −3088 行；1 条 Gin 通配符扫描器口径修正）；ci.yml contract-audit 摘除 continue-on-error |
+| P0-07 docs 入库+README | ✅ 完成 | `d6da3d7` + 本提交 | 77 个文档/交付物入库；新建 README.md（唯一事实入口） |
+
+### 本轮结束后基线状态（实测）
+
+| 门禁 | 状态 | 备注 |
+|---|---|---|
+| `go build` / `go vet` | ✅ 绿 | — |
+| `go test -race ./...` | ❌ **仍红**（非 race） | `internal/handler` 的 `stub_handlers_test.go` 约 40 例断言 200 撞上 501 桩、`internal/contract_r12` 2 例 JSON-LD 期望 200 撞 501——**HEAD 遗留（f1c4f01 即红），与 118×501 桩体同源**，处置=P1-02（按 `internal/qagate` 裁定③：逐条实现或 501，且禁止为桩写契约测试刷覆盖率——该测试文件本身即待裁定对象） |
+| C 端 install/vitest/build | ✅ 绿 | 460/460；frozen-lockfile 可装 |
+| 后台 vitest/build | ✅ 绿 | 51/51 |
+| `audit_contract.py --strict` | ✅ 绿 | 0 缺口，123 孤儿（告警） |
+| AI 服务 | ⚠️ 未动 | P0-05（伪包/默认密钥/DEVICE）留待下一轮 |
+
+### 下一轮起手项（建议顺序）
+
+1. **P1-02 501 桩体处置**（含 stub_handlers_test.go 与 contract_r12 红例的裁定）——这是 `go test -race` 转绿的唯一剩余障碍。
+2. **P0-05 ai-inference 排毒三件套**（requirements 伪包、config.yaml 默认密钥、DEVICE 与 compose 对齐）。
+3. **P0-06 goose 迁移**（解除「APP_ENV 必须 development」反模式）。
+4. P1-04 i18n 收口复核（本轮已修 store/测试，缺键 CI 检查未做）。
