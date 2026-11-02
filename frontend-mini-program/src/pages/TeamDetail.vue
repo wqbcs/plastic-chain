@@ -143,7 +143,6 @@ import { ref, computed, onMounted, h } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Toast } from 'vant'
 import teamApi from '@/api/team'
-import type { TeamGoalView } from '@/api/team'
 import SharePoster from '@/components/SharePoster/SharePoster.vue'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
@@ -166,7 +165,7 @@ const memberCount = ref(0)
 const loading = ref(true)
 const error = ref(null)
 // F4 团队集体目标（nil-safe：未配置时配置占位，不硬失败团队页）
-const goalView = ref<TeamGoalView | null>(null)
+const goalView = ref(null)
 
 // F7 团队分享海报（复用 SharePoster：团队维度 = 累计碳减排 + 成员数 + 排名）
 const sharePosterData = ref(null)

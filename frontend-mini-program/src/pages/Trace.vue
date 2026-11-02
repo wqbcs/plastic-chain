@@ -30,7 +30,7 @@
               </view>
             </view>
             <van-row gutter="15" class="stats-row">
-              <van-label weight>{{ t('trace.cycles') }}</van-label>{{ traceResult.product.cycles_completed }}</van-col>
+              <van-col span="6"><van-label weight>{{ t('trace.cycles') }}</van-label>{{ traceResult.product.cycles_completed }}</van-col>
               <van-col span="6"><van-label weight>{{ t('trace.weight') }}</van-label>{{ traceResult.product.weight_kg }} kg</van-col>
               <van-col span="6"><van-label weight>{{ t('trace.material') }}</van-label>{{ traceResult.product.material_type }}</van-col>
               <van-col span="6"><van-label weight style="color:#4CAF50;">{{ t('trace.carbon_reduction') }}</van-label>{{ traceResult.product.carbon_reduction_kg }}kg CO₂</van-col>

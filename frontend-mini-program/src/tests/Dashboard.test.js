@@ -8,6 +8,13 @@
  */
 import { mount, flushPromises } from '@vue/test-utils'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { setActivePinia, createPinia } from 'pinia'
+
+// Dashboard.vue setup 调用 useI18nStore()：无 active pinia 会在挂载期抛错。
+// 与 a11ySettings.test.js 同款模式——setActivePinia 使组件在无 app 级 pinia 时回退到它。
+beforeEach(() => {
+  setActivePinia(createPinia())
+})
 
 vi.mock('echarts', () => ({
   // 用普通函数而非 vi.fn，避免 setup.js 的 vi.clearAllMocks 清除实现导致 init() 返回 undefined

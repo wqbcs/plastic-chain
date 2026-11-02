@@ -19,9 +19,19 @@ import { setCache } from '@/utils/cache'
 // 模拟 Pinia：defineStore 返回的必须是「工厂函数」，调用时才执行 setup。
 // （真实 Pinia 的 defineStore(id, setup) 返回 () => setup()；若在 mock 注册期
 //  立即 setup()，会与 setup.js 的 beforeEach clearAllMocks 时序冲突。）
+// 同时对齐真实 Pinia setup store 的读取语义：store 上读取 ref 会自动解包 .value，
+// 否则 store.locale 拿到的是原始 ref 对象而非字符串（与真实运行时不一致）。
 vi.mock('pinia', () => ({
   defineStore: vi.fn((id, setup) => {
-    return () => setup()
+    return () => {
+      const s = setup()
+      return new Proxy(s, {
+        get: (target, key) => {
+          const v = Reflect.get(target, key)
+          return v !== null && typeof v === 'object' && 'value' in v ? v.value : v
+        },
+      })
+    }
   }),
 }))
 

@@ -11,7 +11,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
+import { setActivePinia, createPinia } from 'pinia'
 import DPPScan from '@/pages/DPPScan.vue'
+
+// DPPScan.vue setup 调用 useI18nStore()（模板直接使用 t），无 active pinia 挂载即抛错。
+beforeEach(() => {
+  setActivePinia(createPinia())
+})
 
 // —— 真实 mock：vue-router（必须包含 createRouter/createMemoryHistory）——
 vi.mock('vue-router', async () => {

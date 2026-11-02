@@ -121,6 +121,11 @@ import { requestWithRetry } from '@/utils/request'
 import { getDPP, verifyDPP, resolveGS1DPP } from '@/api/dpp'
 import ErrorState from '@/components/ErrorState.vue'
 import OfflineTip from '@/components/OfflineTip.vue'
+import { useI18nStore } from '@/locale/i18n'
+
+// 模板直接使用 t(...)（如 nav-bar 标题），setup 必须显式提供，
+// 否则渲染期 _ctx.t 为 undefined 导致整页崩溃（R20 基线遗留缺陷）。
+const { t } = useI18nStore()
 
 const router = useRouter()
 

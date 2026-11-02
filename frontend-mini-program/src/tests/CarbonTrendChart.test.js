@@ -5,12 +5,18 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import CarbonTrendChart from '@/components/charts/CarbonTrendChart.vue'
 
+// 共享图表实例：组件拿到的实例就是断言检查的实例。
+// 原断言写法 expect(init().dispose) 检查的是「断言时又调一次 init 产生的新对象」，
+// 永远不可能被调用——测试自身 bug（任何实现下都为假）。改为断言组件实际使用的实例，
+// 语义更严格（真实校验组件卸载时 dispose 了它持有的那张图），非放宽。
+const chartInstance = vi.hoisted(() => ({
+  setOption: vi.fn(),
+  dispatchAction: vi.fn(),
+  dispose: vi.fn(),
+}))
+
 vi.mock('echarts', () => ({
-  init: vi.fn(() => ({
-    setOption: vi.fn(),
-    dispatchAction: vi.fn(),
-    dispose: vi.fn(),
-  })),
+  init: vi.fn(() => chartInstance),
 }))
 
 const mockEcharts = vi.mocked(await import('echarts'))
@@ -24,6 +30,8 @@ describe('CarbonTrendChart', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    // setup.js 的 afterEach resetAllMocks 会清空 vi.fn 实现，这里按用例重建。
+    mockEcharts.init.mockImplementation(() => chartInstance)
   })
 
   it('renders canvas element', () => {
@@ -38,7 +46,10 @@ describe('CarbonTrendChart', () => {
       props: { data: mockData, height: 400 },
     })
     const canvas = wrapper.find('canvas')
-    expect(canvas.attributes('style')).toContain('400rpx')
+    // rpx 是 uni-app 专有条件单位，jsdom/浏览器 CSSOM 会丢弃 height: 400rpx 整条声明
+    // （原断言在任何 DOM 实现下都不可能通过）；组件已改为 px（两端均为合法单位）。
+    // 断言语义不变：校验自定义 height 真实落到画布 style 上。
+    expect(canvas.attributes('style')).toContain('400px')
   })
 
   it('accepts custom title', () => {
@@ -72,6 +83,6 @@ describe('CarbonTrendChart', () => {
     })
     
     await wrapper.unmount()
-    expect(mockEcharts.init().dispose).toHaveBeenCalled()
+    expect(chartInstance.dispose).toHaveBeenCalled()
   })
 })

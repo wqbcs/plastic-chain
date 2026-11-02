@@ -4,10 +4,13 @@
  */
 <template>
   <view class="carbon-trend-chart">
+    <!-- 无障碍标题：canvas 图表对读屏不可见，提供 DOM 文本（视觉隐藏） -->
+    <span class="sr-only">{{ title }}</span>
     <canvas
+      ref="canvasEl"
       type="2d"
       :id="canvasId"
-      :style="{ width: '100%', height: height + 'rpx' }"
+      :style="{ width: '100%', height: height + 'px' }"
       @touchstart="onTouchStart"
     />
   </view>
@@ -42,29 +45,47 @@ const props = defineProps({
 })
 
 const canvasId = ref(`carbon-trend-${Date.now()}`)
+const canvasEl = ref(null)
 let chart = null
 
 function initChart() {
-  const query = uni.createSelectorQuery().in(this)
-  query.select(`#${canvasId.value}`)
-    .fields({ node: true, size: true })
-    .exec((res) => {
-      if (!res[0]) return
-      const canvas = res[0].node
-      const ctx = canvas.getContext('2d')
-      
-      const dpr = uni.getSystemInfoSync().pixelRatio
-      canvas.width = res[0].width * dpr
-      canvas.height = res[0].height * dpr
-      ctx.scale(dpr, dpr)
-      
-      chart = echarts.init(canvas, null, {
-        width: res[0].width,
-        height: res[0].height,
+  // 小程序（uni-app）路径：保留原行为
+  if (typeof uni !== 'undefined' && uni.createSelectorQuery) {
+    const query = uni.createSelectorQuery().in(this)
+    query.select(`#${canvasId.value}`)
+      .fields({ node: true, size: true })
+      .exec((res) => {
+        if (!res[0]) return
+        const canvas = res[0].node
+        const ctx = canvas.getContext('2d')
+
+        const dpr = uni.getSystemInfoSync().pixelRatio
+        canvas.width = res[0].width * dpr
+        canvas.height = res[0].height * dpr
+        ctx.scale(dpr, dpr)
+
+        chart = echarts.init(canvas, null, {
+          width: res[0].width,
+          height: res[0].height,
+        })
+
+        updateChart()
       })
-      
-      updateChart()
-    })
+    return
+  }
+
+  // H5 回退路径：本工程实际是 vite H5（无 uni 运行时），直接用 DOM canvas；
+  // 与 Dashboard.vue 的 wx 守卫同一原则——运行时缺失不得让页面崩溃。
+  const canvas = canvasEl.value
+  if (!canvas) return
+  const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1
+  const rect = canvas.getBoundingClientRect()
+  const w = rect.width || 300
+  const h = rect.height || 150
+  canvas.width = w * dpr
+  canvas.height = h * dpr
+  chart = echarts.init(canvas, null, { width: w, height: h })
+  updateChart()
 }
 
 function updateChart() {
@@ -158,5 +179,18 @@ onUnmounted(() => {
 .carbon-trend-chart {
   width: 100%;
   overflow: hidden;
+}
+
+/* 视觉隐藏但读屏可达（WCAG 1.1.1 非文本内容的文本替代） */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 </style>
