@@ -198,19 +198,19 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # 4) 契约扫描 (前后端路由集合差)
-  #    脚本 scripts/audit_contract.py 机械比对后端 110 条规范化路由与前端全部
+  #    脚本 scripts/audit_contract.py 机械比对后端规范化路由与前端全部
   #    请求 URL，抓"做了但没接通"类缺陷(单测/评审/目测都抓不到)。
   #    --strict 模式下发现非白名单缺口则 exit 1。
-  #    ⚠️ TODO: 当前仍有 2 条真实缺口 (/points-transactions、/satisfaction/aggregate)
-  #       正由 P0-D / P0-F 闭环处理。在清零前本 job 保留 continue-on-error: true；
-  #       待主理人确认两个缺口清零后，由主理人摘掉此开关(改 false)。
+  #    2026-11-02：曾长期挂 continue-on-error 且注释口径停留在「2 条缺口」，
+  #    实际已漂移至 45 条 —— 豁免把防线变成了装饰。本轮已按 P0-04 清零
+  #    (44 条 C 端死面页面/接口删除 + 1 条 Gin 通配符扫描器口径修正)，
+  #    据此摘除豁免恢复硬门禁；白名单机制(reason/owner/expires)保留兜底。
   #    脚本仅用标准库，无需 pip install。
   # ---------------------------------------------------------------------------
   contract-audit:
     name: Contract Audit
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    continue-on-error: true   # TODO: 待 P0-D/P0-F 闭环、缺口清零后摘除(改 false)
     steps:
       - name: Checkout
         uses: actions/checkout@v4

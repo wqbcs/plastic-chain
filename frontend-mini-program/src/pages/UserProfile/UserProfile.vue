@@ -102,10 +102,6 @@
               <van-icon name="fire-o" size="24" color="#f59e0b" />
               <span>{{ $t('gamification.title') }}</span>
             </view>
-            <view class="action-item" @click="goTo('/carbon-hub')">
-              <van-icon name="label-o" size="24" color="#8b5cf6" />
-              <span>{{ $t('carbon_hub.title') }}</span>
-            </view>
           </view>
         </SkeletonLoader>
       </van-pull-refresh>

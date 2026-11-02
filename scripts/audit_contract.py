@@ -189,6 +189,10 @@ def norm(path: str) -> str:
     """把路径参数归一化成 :p，让前后端可比。"""
     path = re.sub(r'\$\{[^}]*\}', ':p', path)
     path = re.sub(r':[A-Za-z_][A-Za-z0-9_]*', ':p', path)
+    # Gin 通配符（*uri 匹配剩余整段路径）同样是路径参数。
+    # 不归一化会把「前端调 /resolve/<uri>、后端注册 /resolve/*uri」误报为缺口
+    # —— 那是扫描器口径缺陷，不是契约缺口（误报会稀释真缺口的存在感）。
+    path = re.sub(r'\*[A-Za-z_][A-Za-z0-9_]*', ':p', path)
     path = re.sub(r'/+', '/', path)
     return path.rstrip('/') or '/'
 

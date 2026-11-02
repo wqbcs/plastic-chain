@@ -33,10 +33,6 @@ const VerifyStockView = () => import('@/pages/VerifyStock.vue')
 const VerifyReportView = () => import('@/pages/VerifyReport.vue')
 const PointsLedgerView = () => import('@/pages/PointsLedger.vue')
 const DPPScanView = () => import('@/pages/DPPScan.vue')
-const CarbonHubView = () => import('@/pages/CarbonHub/CarbonHub.vue')
-const EnterpriseCarbonView = () => import('@/pages/EnterpriseCarbon/EnterpriseCarbon.vue')
-const SaaSDashboardView = () => import('@/pages/SaaSDashboard/SaaSDashboard.vue')
-const SubscriptionView = () => import('@/pages/Subscription/Subscription.vue')
 const MyImpactView = () => import('@/pages/MyImpact.vue')
 
 const routes = [
@@ -175,30 +171,6 @@ const routes = [
     meta: { title: '数字产品护照', subpackage: 'dpp' },
   },
   {
-    path: '/carbon-hub',
-    name: 'carbon-hub',
-    component: CarbonHubView,
-    meta: { title: '碳普惠平台', subpackage: 'carbon', requiresAuth: true },
-  },
-  {
-    path: '/enterprise-carbon',
-    name: 'enterprise-carbon',
-    component: EnterpriseCarbonView,
-    meta: { title: '企业碳资产', subpackage: 'carbon', requiresAuth: true },
-  },
-  {
-    path: '/saas',
-    name: 'saas',
-    component: SaaSDashboardView,
-    meta: { title: 'SaaS管理', subpackage: 'saas', requiresAuth: true },
-  },
-  {
-    path: '/subscription',
-    name: 'subscription',
-    component: SubscriptionView,
-    meta: { title: '订阅管理', subpackage: 'saas', requiresAuth: true },
-  },
-  {
     // F5 个人影响面板（用户级可分享/可审计影响）。
     path: '/my-impact',
     name: 'my-impact',
@@ -220,7 +192,7 @@ const router = createRouter({
 // 分包预加载规则（对应 app.json 的 preloadRule）：
 // 进入源页面时，空闲期提前拉取目标分包的 chunk（仅触发 import，不参与渲染）。
 const PREFETCH_RULES = {
-  home: [MallView, LeaderboardView, DPPScanView, CarbonHubView, EnterpriseCarbonView, SaaSDashboardView],
+  home: [MallView, LeaderboardView, DPPScanView],
   leaderboard: [TeamLeaderView, TeamDetailView],
   gamification: [CertificateView],
 }
@@ -271,9 +243,6 @@ const AUTH_REQUIRED = [
   '/verifier',
   '/league',
   '/points-ledger',
-  '/carbon-hub',
-  '/enterprise-carbon',
-  '/saas',
   '/my-impact',
 ]
 
