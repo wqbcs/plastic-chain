@@ -63,3 +63,28 @@
 - RT-DETR/RF-DETR Apache-2.0： https://pypi.org/project/rfdetr/1.6.4/ 、
   https://playground.roboflow.com/models/compare/rt-detr-vs-yolox
 - YOLO 系 AGPL 与 Apache 系对比（模型分发口径）： https://arxiv.org/html/2511.02563
+
+## 7. 评估记录（2026-11-03，rfdetr 实测）——目标栈修订
+
+**实测环境**：隔离 venv（未污染主依赖；torch 2.15.0 / transformers 5.22.1 与主项目
+torch 2.1.2 完全隔离）。
+
+| 指标 | RFDETRBase | RFDETRNano | 项目要求 |
+|---|---|---|---|
+| 安装 | ✅ rfdetr 1.11.2，59 个依赖包 | 同左 | — |
+| 依赖体积 | venv 1.1 GB；权重 355 MB | 同 venv；权重另下（较小） | 可接受 |
+| **CPU 单张延迟（640×640）** | **16.6–41.6 s** | **3.4–54.2 s（不稳定）** | **<1.2 s（行为改变反馈阈值）** |
+| 结论 | ❌ GPU 模型，CPU 不可用 | ❌ 最好情况仍超标约 3 倍且波动大 | — |
+
+**结论修订**：RT-DETR 因 CPU 延迟出局（不是许可证问题，是部署形态问题——
+它是为 GPU 吞吐设计的 transformer）。TACO 全量基准脚本已就位
+（`ai-inference/benchmarks/taco_benchmark.py`，同图同口径，mAP/延迟/内存/体积四项），
+供后续候选复用同一标尺。
+
+**候选重排（CPU 友好 + 许可证干净）**：
+1. **NanoDet / NanoDet-Plus（Apache-2.0，为 CPU/边缘设计）**——下一评估对象，
+   用同一基准脚本过延迟关（<0.5s/张 才进入 mAP 关）。
+2. PicoDet（PaddleDetection，Apache-2.0）——备选。
+3. ultralytics + 企业版许可证——若 Apache 系延迟/精度双线不达标，走采购评估。
+
+**未变**：许可证事实（§1）、迁移面（engine.py 两函数）、验收线（双指标达标才切换）。
