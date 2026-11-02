@@ -51,11 +51,10 @@ services:
       # 原先写的是 JWT_SECRET_KEY / AI_INFERENCE_URL，与代码对不上，
       # 导致「镜像修好了容器依然起不来」。详见 .env.example 顶部说明。
       SERVER_PORT: "8080"
-      # ⚠️ APP_ENV 不只是日志开关: main.go:29 仅在 development 时执行
-      #    GORM AutoMigrate。而本仓库 backend/sql/migrations 下只有一个
-      #    //go:build ignore 的 seed.go，没有任何 .sql —— 也就是说
-      #    目前**建表完全依赖 AutoMigrate**。改成 production 会得到一个空库。
-      #    在补齐正式迁移方案前，请保持 development。详见文档「未决问题 6」。
+      # 结构迁移自 2026-11-02（P0-06）由 goose 统一执行（任何环境）：
+      #    internal/migrate 的 baseline 00001 包裹原 AutoMigrate 清单，
+      #    版本记录在 goose_db_version 表，已有库幂等跳过。
+      #    「production 会得到空库」的反模式已解除。
       APP_ENV: ${APP_ENV:-development}
       DB_HOST: ${DB_HOST:-mysql_db}
       DB_PORT: ${DB_PORT:-3306}

@@ -1,0 +1,49 @@
+package migrate
+
+import (
+	"testing"
+
+	"github.com/glebarez/sqlite"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+)
+
+// TestRun_BaselineCreatesCoreTablesOnEmptyDB 验收「空库能靠 goose 迁移建起核心表」。
+func TestRun_BaselineCreatesCoreTablesOnEmptyDB(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+
+	require.NoError(t, Run(db), "空库首次迁移必须成功")
+
+	// 抽查核心表与 goose 版本表
+	for _, table := range []string{"users", "teams", "recycling_orders", "carbon_accounts", "goose_db_version"} {
+		var name string
+		err := db.Raw("SELECT name FROM sqlite_master WHERE type='table' AND name=?", table).Scan(&name).Error
+		require.NoError(t, err)
+		require.Equal(t, table, name, "核心表 %s 必须由 baseline 创建", table)
+	}
+
+	// 版本记录必须落在 goose_db_version
+	var applied int64
+	require.NoError(t, db.Raw("SELECT COUNT(*) FROM goose_db_version WHERE version_id=1 AND is_applied=1").Scan(&applied).Error)
+	require.Equal(t, int64(1), applied, "baseline(version 1) 必须被记录为已应用")
+}
+
+// TestRun_IdempotentOnExistingDB 验收「已有库能幂等升级」：二次执行不报错、不重复建表。
+func TestRun_IdempotentOnExistingDB(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
+	require.NoError(t, err)
+
+	require.NoError(t, Run(db))
+	require.NoError(t, Run(db), "同一库上重复迁移必须幂等通过")
+
+	// goose 版本表语义：version_id=0 是初始化行、version_id=1 是 baseline。
+	// 幂等判据是 baseline 只应用一次，而非「总行数为 1」。
+	var baselineApplied int64
+	require.NoError(t, db.Raw("SELECT COUNT(*) FROM goose_db_version WHERE version_id=1 AND is_applied=1").Scan(&baselineApplied).Error)
+	require.Equal(t, int64(1), baselineApplied, "幂等重放后 baseline 仍应只应用 1 次")
+
+	var total int64
+	require.NoError(t, db.Raw("SELECT COUNT(*) FROM goose_db_version").Scan(&total).Error)
+	require.Equal(t, int64(2), total, "重放不应产生新的版本记录（0 初始化行 + 1 baseline 行）")
+}
