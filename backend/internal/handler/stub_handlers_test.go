@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/plastic-chain/backend/internal/service"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -228,16 +229,36 @@ func TestBatchPassportHandler_VerifyEIDASSeal_MissingFields(t *testing.T) {
 	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
 }
 
+// ADR-025 §4：原断言为「nil 依赖 + 无 batch_no + 期望 200」的 assert-200-for-nothing，
+// 任何诚实实现（缺依赖 5xx / 缺参数 400）都无法满足。改为真实规格：
+// mock 服务 + 合法输入 + Accept 协商。端到端契约由 contract_r12 的
+// TestDPPJSONLDFormat / TestDPPJSONLDFallbackToJSON 覆盖。
 func TestBatchPassportHandler_GetDPPJSONLD(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := &mockBatchPassportService{getResult: &service.BatchPassportView{
+		BatchNo: "BATCH-001", ProductName: "再生PET", MaterialType: "PET", Status: "DONE",
+	}}
+	h := NewBatchPassportHandler(svc, nil)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/open/cert/chain/dpp/BATCH-001/jsonld", nil)
+	c.Request.Header.Set("Accept", "application/ld+json")
+	c.Params = []gin.Param{{Key: "batch_no", Value: "BATCH-001"}}
+	h.GetDPPJSONLD(c)
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Header().Get("Content-Type"), "application/ld+json")
+	assert.Contains(t, w.Body.String(), "dpp:DigitalProductPassport")
+}
+
+func TestBatchPassportHandler_GetDPPJSONLD_BatchNoRequired(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := NewBatchPassportHandler(nil, nil)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/batch-passports/batch-001/jsonld", nil)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/open/cert/chain/dpp//jsonld", nil)
+	c.Params = []gin.Param{{Key: "batch_no", Value: ""}}
 	h.GetDPPJSONLD(c)
-	assert.Equal(t, http.StatusOK, w.Code)
-	contentType := w.Header().Get("Content-Type")
-	assert.Contains(t, contentType, "application/ld+json")
+	assert.Equal(t, http.StatusBadRequest, w.Code)
 }
 
 func TestBatchPassportHandler_VerifyDPP_BatchNoRequired(t *testing.T) {
@@ -253,14 +274,32 @@ func TestBatchPassportHandler_VerifyDPP_BatchNoRequired(t *testing.T) {
 
 // ---- DPPResolverHandler tests ----
 
+// ADR-025 §4：原断言「无 URI 输入期望 200」为错误断言（缺参必须 400）。
+// 调整为真实规格：紧凑段 + mock 服务 → 200；缺 URI → 400。
 func TestDPPResolverHandler_Resolve(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := &mockBatchPassportService{getResult: &service.BatchPassportView{
+		BatchNo: "BATCH-001", ProductID: "1234567890123", Status: "DONE",
+	}}
+	h := NewDPPResolverHandler(svc)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/open/cert/chain/dpp/resolve/01/1234567890123/10/BATCH-001", nil)
+	c.Params = []gin.Param{{Key: "uri", Value: "/01/1234567890123/10/BATCH-001"}}
+	h.Resolve(c)
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Body.String(), "BATCH-001")
+}
+
+func TestDPPResolverHandler_Resolve_MissingURI(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := NewDPPResolverHandler(nil)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/dpp/resolve", nil)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/open/cert/chain/dpp/resolve/", nil)
+	c.Params = []gin.Param{{Key: "uri", Value: "/"}}
 	h.Resolve(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
 }
 
 // ---- QRHandler tests ----
@@ -276,14 +315,35 @@ func TestQRHandler_GenerateBatchQR_BatchNoRequired(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, w.Code)
 }
 
+// ADR-025 §4：原断言「nil 依赖 + 无 batch_no/serial 期望 200」为错误断言。
+// 调整为真实规格（镜像 GenerateBatchQR 的测试集）：成功 200 png / 缺 serial 400。
 func TestQRHandler_GenerateItemQR(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := NewQRHandler(nil)
+	svc := &mockBatchPassportService{getResult: &service.BatchPassportView{
+		BatchNo: "BATCH-001", ProductID: "1234567890123", Status: "DONE",
+	}}
+	h := NewQRHandler(svc)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/qr/item/generate", nil)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/open/cert/chain/dpp/BATCH-001/qr/item?serial=SN-0001", nil)
+	c.Params = []gin.Param{{Key: "batch_no", Value: "BATCH-001"}}
 	h.GenerateItemQR(c)
 	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Header().Get("Content-Type"), "image/png")
+}
+
+func TestQRHandler_GenerateItemQR_MissingSerial(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := &mockBatchPassportService{getResult: &service.BatchPassportView{
+		BatchNo: "BATCH-001", ProductID: "1234567890123", Status: "DONE",
+	}}
+	h := NewQRHandler(svc)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/open/cert/chain/dpp/BATCH-001/qr/item", nil)
+	c.Params = []gin.Param{{Key: "batch_no", Value: "BATCH-001"}}
+	h.GenerateItemQR(c)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
 }
 
 // ---- ShareTokenHandler tests ----
