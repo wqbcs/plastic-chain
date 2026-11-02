@@ -309,3 +309,32 @@
 2. 四个无引用 service 包（scenario/carbon_asset/marketplace/treeproject）最终处置 ADR。
 3. `stub_handlers.go` 重命名/拆分（名称已不符实；结构性整理，非功能）。
 4. P1-05 AI 模型路线（YOLOv8n→新代际评估 + 领域数据）。
+
+---
+
+## 10. 第四实施轮进度回写（2026-11-03，收口 + 决策）
+
+| 子项 | 提交 | 关键证据 |
+|---|---|---|
+| P1-04 i18n 缺键 CI | `e469d26` | 门禁脚本（node 零依赖，检查代码引用键×四语言 + 语言间平整）；存量 **61 条**（41 dpp.*@zh-CN + 15 points_ledger + 4 trace + 1 saas，en/ja/ko 侧缺失）入棘轮基线只减不增；负空间自证（删基线一条→exit 1 指认该键）；CI C 端矩阵硬门禁；未动 fallback 与任何文案 |
+| 四孤儿包 ADR-026 + 删除 | `d804238` + `7e171b5` | 判据：P1/P2 零依赖条目 + 2766 行死代码 + 维护成本；三证核查（跨包/前端/脚本引用均零）；−3140 行；race 保持 EXIT=0 |
+| stub_handlers.go 拆分 | `21dac31` | 拆为 10 文件：7 个真实现域文件 + `pending_handlers.go`（501 正名「声明式未开放」）+ 测试同拆；函数数对账 93=93；qagate 扫描口径随迁移（stubFile 常量）；race EXIT=0 保持 |
+| P1-05 ADR-027 AI 路线 | `87f7ddd` | 许可证核心事实：Ultralytics 官方页明示训练代码与产出模型（含自训练）默认 AGPL-3.0，SaaS/API 需企业版；ONNX 导出不构成豁免；裁定「评估期双轨迁移 RT-DETR(Apache-2.0)，不达标评估企业版」，迁移面仅 engine.py 两函数 |
+
+### 本轮结束后基线状态（全部门禁实测）
+
+| 门禁 | 状态 |
+|---|---|
+| `go build` / `go vet` | ✅ 绿 |
+| `go test -race ./...` | ✅ 全绿（EXIT=0，拆分/删包后复跑确认） |
+| C 端 install/vitest/build | ✅ 绿 |
+| 后台 vitest/build | ✅ 绿 |
+| `audit_contract.py --strict` | ✅ 0 缺口 |
+| `check_i18n_keys.mjs` | ✅ 新增第六道门禁：存量 61 基线内零新增 |
+
+### 第五轮起手项（建议顺序）
+
+1. README 增补 AI 组件 AGPL 状态说明（ADR-027 §3.1，把风险显性化到入口文档）。
+2. rfdetr 环境评估 + TACO 基准对比脚本（ADR-027 §4）。
+3. i18n 存量缺键修复批次（61 条基线收敛，可优先 dpp.title——唯一直接用户可见）。
+4. P1-01 C 端形态 ADR（H5 vs uni-app x，最后一项未决路线决策）。
