@@ -1,8 +1,9 @@
 {
   "_meta": {
-    "purpose": "i18n 存量缺键棘轮基线（只减不增）。修复缺键后用 --update-baseline 收敛本文件。",
-    "updated_at": "2026-11-02",
-    "rule": "出现在代码引用或任一语言缺失、且不在本清单内的键 → 门禁失败"
+    "purpose": "i18n 存量缺键棘轮基线（只减不增）。修复缺键后用 node scripts/check_i18n_keys.mjs --update-baseline 收敛本文件。",
+    "updated_at": "2026-11-03",
+    "rule": "出现在代码引用或任一语言缺失、且不在本清单内的键 → 门禁失败",
+    "note": "61→20（2026-11-03）：dpp.* 41 键已补 zh-CN 翻译并下线基线（commit 207565b）。剩余 = 15 条 points_ledger.* + 4 条 trace.* + 1 条 saas.manage_subscription，均为 zh-CN 独有、en/ja/ko 未翻，属下一收敛批次。"
   },
   "missing": [
     {
