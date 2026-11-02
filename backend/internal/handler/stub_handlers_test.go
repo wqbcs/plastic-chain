@@ -14,6 +14,16 @@ import (
 
 // ---- stub handlers 测试 ----
 
+// assertNotImplemented501 断言 B 通道「明确未开放」契约（ADR-025 §4）：
+// HTTP 501 + 机器可读码 5100 + 端点自报家门（response.NotImplemented 的既定形态）。
+// 它不是「删测试」也不是「放宽」——它验证的是端点当前真实的、诚实的未开放语义。
+func assertNotImplemented501(t *testing.T, w *httptest.ResponseRecorder, endpoint string) {
+	t.Helper()
+	assert.Equal(t, http.StatusNotImplemented, w.Code)
+	assert.Contains(t, w.Body.String(), "\"code\":5100")
+	assert.Contains(t, w.Body.String(), endpoint)
+}
+
 func TestCarbonHub_ListPlatforms(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := NewCarbonHubHandler(nil)
@@ -21,7 +31,7 @@ func TestCarbonHub_ListPlatforms(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/admin/carbon-hub/platforms", nil)
 	h.ListPlatforms(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "CarbonHubHandler.ListPlatforms")
 }
 
 func TestCarbonHub_GetMethodology(t *testing.T) {
@@ -31,7 +41,7 @@ func TestCarbonHub_GetMethodology(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/admin/carbon-hub/methodology", nil)
 	h.GetMethodology(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "CarbonHubHandler.GetMethodology")
 }
 
 // ADR-025 批次二：Planet 域改为真实规格——真实 PlanetService（无外部依赖）
@@ -711,7 +721,7 @@ func TestSaaSHandler_CreateTenant(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/saas/tenants", nil)
 	h.CreateTenant(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SaaSHandler.CreateTenant")
 }
 
 func TestSaaSHandler_ListTenants(t *testing.T) {
@@ -721,7 +731,7 @@ func TestSaaSHandler_ListTenants(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/saas/tenants", nil)
 	h.ListTenants(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SaaSHandler.ListTenants")
 }
 
 func TestSaaSHandler_GetTenant(t *testing.T) {
@@ -731,7 +741,7 @@ func TestSaaSHandler_GetTenant(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/saas/tenants/1", nil)
 	h.GetTenant(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SaaSHandler.GetTenant")
 }
 
 func TestSaaSHandler_UpdateTenant(t *testing.T) {
@@ -741,7 +751,7 @@ func TestSaaSHandler_UpdateTenant(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/saas/tenants/1", nil)
 	h.UpdateTenant(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SaaSHandler.UpdateTenant")
 }
 
 func TestSaaSHandler_SuspendTenant(t *testing.T) {
@@ -751,7 +761,7 @@ func TestSaaSHandler_SuspendTenant(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/saas/tenants/1/suspend", nil)
 	h.SuspendTenant(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SaaSHandler.SuspendTenant")
 }
 
 func TestSaaSHandler_ReactivateTenant(t *testing.T) {
@@ -761,7 +771,7 @@ func TestSaaSHandler_ReactivateTenant(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/saas/tenants/1/reactivate", nil)
 	h.ReactivateTenant(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SaaSHandler.ReactivateTenant")
 }
 
 func TestSaaSHandler_GetDashboard(t *testing.T) {
@@ -771,7 +781,7 @@ func TestSaaSHandler_GetDashboard(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/saas/tenants/1/dashboard", nil)
 	h.GetDashboard(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SaaSHandler.GetDashboard")
 }
 
 func TestSaaSHandler_ListWidgets(t *testing.T) {
@@ -781,7 +791,7 @@ func TestSaaSHandler_ListWidgets(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/saas/tenants/1/widgets", nil)
 	h.ListWidgets(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SaaSHandler.ListWidgets")
 }
 
 func TestSaaSHandler_CreateAPIKey(t *testing.T) {
@@ -791,7 +801,7 @@ func TestSaaSHandler_CreateAPIKey(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/saas/tenants/1/api-keys", nil)
 	h.CreateAPIKey(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SaaSHandler.CreateAPIKey")
 }
 
 func TestSaaSHandler_ListAPIKeys(t *testing.T) {
@@ -801,7 +811,7 @@ func TestSaaSHandler_ListAPIKeys(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/saas/tenants/1/api-keys", nil)
 	h.ListAPIKeys(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SaaSHandler.ListAPIKeys")
 }
 
 func TestSaaSHandler_RevokeAPIKey(t *testing.T) {
@@ -811,7 +821,7 @@ func TestSaaSHandler_RevokeAPIKey(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/saas/tenants/1/api-keys/1", nil)
 	h.RevokeAPIKey(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SaaSHandler.RevokeAPIKey")
 }
 
 func TestSaaSHandler_GetUsageQuota(t *testing.T) {
@@ -821,7 +831,7 @@ func TestSaaSHandler_GetUsageQuota(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/saas/tenants/1/usage-quota", nil)
 	h.GetUsageQuota(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SaaSHandler.GetUsageQuota")
 }
 
 func TestSaaSHandler_GenerateComplianceReport(t *testing.T) {
@@ -831,7 +841,7 @@ func TestSaaSHandler_GenerateComplianceReport(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/saas/tenants/1/compliance-reports", nil)
 	h.GenerateComplianceReport(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SaaSHandler.GenerateComplianceReport")
 }
 
 func TestSaaSHandler_ListComplianceReports(t *testing.T) {
@@ -841,7 +851,7 @@ func TestSaaSHandler_ListComplianceReports(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/saas/tenants/1/compliance-reports", nil)
 	h.ListComplianceReports(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SaaSHandler.ListComplianceReports")
 }
 
 func TestSaaSHandler_PublishReport(t *testing.T) {
@@ -851,7 +861,7 @@ func TestSaaSHandler_PublishReport(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/saas/tenants/1/compliance-reports/1/publish", nil)
 	h.PublishReport(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SaaSHandler.PublishReport")
 }
 
 func TestSaaSHandler_GetTenantAnalytics(t *testing.T) {
@@ -861,7 +871,7 @@ func TestSaaSHandler_GetTenantAnalytics(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/saas/tenants/1/analytics", nil)
 	h.GetTenantAnalytics(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SaaSHandler.GetTenantAnalytics")
 }
 
 func TestSaaSHandler_ValidateAPIKey(t *testing.T) {
@@ -871,7 +881,7 @@ func TestSaaSHandler_ValidateAPIKey(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/saas/validate-api-key", nil)
 	h.ValidateAPIKey(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SaaSHandler.ValidateAPIKey")
 }
 
 // ---- SupplierHandler tests ----
@@ -883,7 +893,7 @@ func TestSupplierHandler_ListSuppliers(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/admin/suppliers", nil)
 	h.ListSuppliers(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SupplierHandler.ListSuppliers")
 }
 
 func TestSupplierHandler_GetSupplier(t *testing.T) {
@@ -893,7 +903,7 @@ func TestSupplierHandler_GetSupplier(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/admin/suppliers/1", nil)
 	h.GetSupplier(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SupplierHandler.GetSupplier")
 }
 
 func TestSupplierHandler_CreateSupplier(t *testing.T) {
@@ -903,7 +913,7 @@ func TestSupplierHandler_CreateSupplier(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/admin/suppliers", nil)
 	h.CreateSupplier(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SupplierHandler.CreateSupplier")
 }
 
 func TestSupplierHandler_UpdateSupplier(t *testing.T) {
@@ -913,7 +923,7 @@ func TestSupplierHandler_UpdateSupplier(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/admin/suppliers/1", nil)
 	h.UpdateSupplier(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SupplierHandler.UpdateSupplier")
 }
 
 func TestSupplierHandler_DeleteSupplier(t *testing.T) {
@@ -923,7 +933,7 @@ func TestSupplierHandler_DeleteSupplier(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/admin/suppliers/1", nil)
 	h.DeleteSupplier(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SupplierHandler.DeleteSupplier")
 }
 
 func TestSupplierHandler_GetDataQualityScore(t *testing.T) {
@@ -933,7 +943,9 @@ func TestSupplierHandler_GetDataQualityScore(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/admin/suppliers/1/quality-score", nil)
 	h.GetSupplierDataQualityScore(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	// 注意：该桩自报端点名是 GetSupplierDataQualityScore（多一个 Supplier 中缀），
+	// 与 Go 方法名不一致——以端点实际自报为准。
+	assertNotImplemented501(t, w, "SupplierHandler.GetSupplierDataQualityScore")
 }
 
 func TestSupplierHandler_CreateTemplate(t *testing.T) {
@@ -943,7 +955,7 @@ func TestSupplierHandler_CreateTemplate(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/admin/suppliers/templates", nil)
 	h.CreateTemplate(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SupplierHandler.CreateTemplate")
 }
 
 func TestSupplierHandler_ListTemplates(t *testing.T) {
@@ -953,7 +965,7 @@ func TestSupplierHandler_ListTemplates(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/admin/suppliers/templates", nil)
 	h.ListTemplates(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SupplierHandler.ListTemplates")
 }
 
 func TestSupplierHandler_SetDefaultTemplate(t *testing.T) {
@@ -963,7 +975,7 @@ func TestSupplierHandler_SetDefaultTemplate(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/admin/suppliers/templates/1/default", nil)
 	h.SetDefaultTemplate(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SupplierHandler.SetDefaultTemplate")
 }
 
 func TestSupplierHandler_CreateDataRequest(t *testing.T) {
@@ -973,7 +985,7 @@ func TestSupplierHandler_CreateDataRequest(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/admin/suppliers/data-requests", nil)
 	h.CreateDataRequest(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SupplierHandler.CreateDataRequest")
 }
 
 func TestSupplierHandler_ListDataRequests(t *testing.T) {
@@ -983,7 +995,7 @@ func TestSupplierHandler_ListDataRequests(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/admin/suppliers/data-requests", nil)
 	h.ListDataRequests(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SupplierHandler.ListDataRequests")
 }
 
 func TestSupplierHandler_GetDataRequest(t *testing.T) {
@@ -993,7 +1005,7 @@ func TestSupplierHandler_GetDataRequest(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/admin/suppliers/data-requests/1", nil)
 	h.GetDataRequest(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SupplierHandler.GetDataRequest")
 }
 
 func TestSupplierHandler_ExpireOldDataRequests(t *testing.T) {
@@ -1003,7 +1015,7 @@ func TestSupplierHandler_ExpireOldDataRequests(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/admin/suppliers/data-requests/expire-old", nil)
 	h.ExpireOldDataRequests(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SupplierHandler.ExpireOldDataRequests")
 }
 
 func TestSupplierHandler_SubmitData(t *testing.T) {
@@ -1013,7 +1025,7 @@ func TestSupplierHandler_SubmitData(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/admin/suppliers/data", nil)
 	h.SubmitData(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SupplierHandler.SubmitData")
 }
 
 func TestSupplierHandler_ListSubmissions(t *testing.T) {
@@ -1023,7 +1035,7 @@ func TestSupplierHandler_ListSubmissions(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/admin/suppliers/submissions", nil)
 	h.ListSubmissions(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SupplierHandler.ListSubmissions")
 }
 
 func TestSupplierHandler_GetSubmission(t *testing.T) {
@@ -1033,7 +1045,7 @@ func TestSupplierHandler_GetSubmission(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/admin/suppliers/submissions/1", nil)
 	h.GetSubmission(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SupplierHandler.GetSubmission")
 }
 
 func TestSupplierHandler_ValidateSubmission(t *testing.T) {
@@ -1043,7 +1055,7 @@ func TestSupplierHandler_ValidateSubmission(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/admin/suppliers/submissions/1/validate", nil)
 	h.ValidateSubmission(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SupplierHandler.ValidateSubmission")
 }
 
 func TestSupplierHandler_RejectSubmission(t *testing.T) {
@@ -1053,7 +1065,7 @@ func TestSupplierHandler_RejectSubmission(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/admin/suppliers/submissions/1/reject", nil)
 	h.RejectSubmission(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SupplierHandler.RejectSubmission")
 }
 
 func TestSupplierHandler_CreateValidationRule(t *testing.T) {
@@ -1063,7 +1075,7 @@ func TestSupplierHandler_CreateValidationRule(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/admin/suppliers/validation-rules", nil)
 	h.CreateValidationRule(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SupplierHandler.CreateValidationRule")
 }
 
 func TestSupplierHandler_ListValidationRules(t *testing.T) {
@@ -1073,7 +1085,7 @@ func TestSupplierHandler_ListValidationRules(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/admin/suppliers/validation-rules", nil)
 	h.ListValidationRules(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SupplierHandler.ListValidationRules")
 }
 
 func TestSupplierHandler_GetSubmissionStats(t *testing.T) {
@@ -1083,7 +1095,7 @@ func TestSupplierHandler_GetSubmissionStats(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/admin/suppliers/submissions/stats", nil)
 	h.GetSubmissionStats(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "SupplierHandler.GetSubmissionStats")
 }
 
 // ---- ERPHandler tests ----
@@ -1095,7 +1107,7 @@ func TestERPHandler_CreateConfig(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/admin/erp/configs", nil)
 	h.CreateConfig(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "ERPHandler.CreateConfig")
 }
 
 func TestERPHandler_ListConfigs(t *testing.T) {
@@ -1105,7 +1117,7 @@ func TestERPHandler_ListConfigs(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/admin/erp/configs", nil)
 	h.ListConfigs(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "ERPHandler.ListConfigs")
 }
 
 func TestERPHandler_GetConfig(t *testing.T) {
@@ -1115,7 +1127,7 @@ func TestERPHandler_GetConfig(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/admin/erp/configs/1", nil)
 	h.GetConfig(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "ERPHandler.GetConfig")
 }
 
 func TestERPHandler_UpdateConfig(t *testing.T) {
@@ -1125,7 +1137,7 @@ func TestERPHandler_UpdateConfig(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/admin/erp/configs/1", nil)
 	h.UpdateConfig(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "ERPHandler.UpdateConfig")
 }
 
 func TestERPHandler_DeleteConfig(t *testing.T) {
@@ -1135,7 +1147,7 @@ func TestERPHandler_DeleteConfig(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/admin/erp/configs/1", nil)
 	h.DeleteConfig(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "ERPHandler.DeleteConfig")
 }
 
 func TestERPHandler_TestConnection(t *testing.T) {
@@ -1145,7 +1157,7 @@ func TestERPHandler_TestConnection(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/admin/erp/configs/1/test", nil)
 	h.TestConnection(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "ERPHandler.TestConnection")
 }
 
 func TestERPHandler_SyncSuppliers(t *testing.T) {
@@ -1155,7 +1167,7 @@ func TestERPHandler_SyncSuppliers(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/admin/erp/sync/suppliers", nil)
 	h.SyncSuppliers(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "ERPHandler.SyncSuppliers")
 }
 
 func TestERPHandler_SyncBOMs(t *testing.T) {
@@ -1165,7 +1177,7 @@ func TestERPHandler_SyncBOMs(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/admin/erp/sync/boms", nil)
 	h.SyncBOMs(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "ERPHandler.SyncBOMs")
 }
 
 func TestERPHandler_SyncCertifications(t *testing.T) {
@@ -1175,7 +1187,7 @@ func TestERPHandler_SyncCertifications(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/admin/erp/sync/certifications", nil)
 	h.SyncCertifications(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "ERPHandler.SyncCertifications")
 }
 
 func TestERPHandler_ListSyncResults(t *testing.T) {
@@ -1185,7 +1197,7 @@ func TestERPHandler_ListSyncResults(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/admin/erp/sync/results", nil)
 	h.ListSyncResults(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "ERPHandler.ListSyncResults")
 }
 
 func TestERPHandler_GetSyncResult(t *testing.T) {
@@ -1195,7 +1207,7 @@ func TestERPHandler_GetSyncResult(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/admin/erp/sync/results/1", nil)
 	h.GetSyncResult(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "ERPHandler.GetSyncResult")
 }
 
 func TestERPHandler_GetSyncHistory(t *testing.T) {
@@ -1205,7 +1217,7 @@ func TestERPHandler_GetSyncHistory(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/admin/erp/sync/history", nil)
 	h.GetSyncHistory(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "ERPHandler.GetSyncHistory")
 }
 
 func TestERPHandler_FetchSuppliersFromERP(t *testing.T) {
@@ -1215,7 +1227,7 @@ func TestERPHandler_FetchSuppliersFromERP(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/admin/erp/suppliers", nil)
 	h.FetchSuppliersFromERP(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "ERPHandler.FetchSuppliersFromERP")
 }
 
 func TestERPHandler_FetchBOMsFromERP(t *testing.T) {
@@ -1225,7 +1237,7 @@ func TestERPHandler_FetchBOMsFromERP(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/admin/erp/boms", nil)
 	h.FetchBOMsFromERP(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	assertNotImplemented501(t, w, "ERPHandler.FetchBOMsFromERP")
 }
 
 // ---- BOMHandler tests ----
