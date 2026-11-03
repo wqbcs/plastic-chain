@@ -6,13 +6,14 @@
     <van-view class="balance-card">
       <van-view class="balance-left">
         <van-label style="color: #757571;">{{ t('mall.balance') }}</van-label>
-        <van-view class="balance-amount">{{ userInfo.points_balance || 0 }} <span>分</span></van-view>
+        <van-view class="balance-amount">{{ userPointsBalance }} <span>分</span></van-view>
         <van-label style="font-size: 12px; color: #9E9E9E;">{{ t('mall.available') }}</van-label>
       </van-view>
     </van-view>
 
     <!-- Category Tabs -->
-    <van-tabs v-model:active-tab="activeCategory" class="category-tabs">
+    <!-- 显式 prop + update 事件：与 Vant 4 的 v-model:active 等价，且不依赖自定义元素上的 v-model 语法 -->
+    <van-tabs :active="activeCategory" class="category-tabs" @update:active="activeCategory = $event">
       <van-tab title="全部" name="all"></van-tab>
       <van-tab title="办公用品" name="OFFICE"></van-tab>
       <van-tab title="家居生活" name="HOME"></van-tab>
@@ -24,7 +25,7 @@
       <SkeletonLoader :loading="loadingProducts" :row="6">
         <van-grid :column-count="isIOS ? 2 : 3" gap="15px" class="product-grid">
           <van-grid-item v-for="product in filteredProducts" :key="product.id">
-            <van-image :src="product.main_image_url" fit="cover" class="product-image" />
+            <van-image :src="product.image_url" fit="cover" class="product-image" />
             <view class="product-info">
               <view class="product-name">{{ product.name }}</view>
               <view class="product-meta">
@@ -40,36 +41,46 @@
     </ErrorBoundary>
 
     <!-- Product Detail Drawer -->
-    <van-drawer v-model:show="showDetailDrawer" position="right" width="80%">
-      <van-view class="drawer-content">
+    <van-drawer :show="showDetailDrawer" position="right" width="80%" @update:show="showDetailDrawer = $event">
+      <van-view v-if="detailProduct" class="drawer-content">
         <van-cell-group inset>
-          <van-cell :title="detailProduct.name" :value="detailProduct.material" label="材质" />
+          <van-cell :title="detailProduct.name" :value="detailProduct.category_l2 || detailProduct.category" label="品类" />
           <van-cell title="所需积分" :value="detailProduct.required_points" />
           <van-cell title="库存" :value="detailProduct.stock_quantity" />
-          <van-cell title="自提点" value="请选择自提点" is-link @click="openPickupPointModal" />
+          <van-cell
+            v-if="requiresPickupPoint"
+            title="自提点"
+            :value="selectedPickupPoint ? selectedPickupPoint.name : '请选择自提点'"
+            is-link
+            @click="openPickupPointModal"
+          />
+          <van-cell v-else title="领取方式" value="虚拟权益，无需自提点" />
         </van-cell-group>
 
-        <van-swipe class="image-swipe" :autoplay="3000">
-          <van-swipe-item v-for="img in [detailProduct.main_image_url, ...detailProduct.other_images]" :key="img">
+        <!-- 后端只返回 image_url，没有 other_images / main_image_url；空值不再展开 undefined -->
+        <van-swipe v-if="detailImages.length" class="image-swipe" :autoplay="3000">
+          <van-swipe-item v-for="img in detailImages" :key="img">
             <van-image :src="img" fit="cover" style="width: 100%; height: 300px;" />
           </van-swipe-item>
         </van-swipe>
+        <van-empty v-else description="暂无商品图片" />
 
         <van-button full-round color="#4CAF50" margin-top="20px" @click="confirmExchange">{{ t('mall.confirm_redeem') }}</van-button>
       </van-view>
     </van-drawer>
 
     <!-- Pickup Point Selection -->
-    <van-drawer v-model:show="showPickupDrawer" position="bottom" height="60%">
+    <van-drawer :show="showPickupDrawer" position="bottom" height="60%" @update:show="showPickupDrawer = $event">
       <van-view class="drawer-title">{{ t('mall.pickup_point') }}</van-view>
       <van-list loading-text="加载中...">
         <van-cell v-for="point in recoveryPoints" :key="point.id" :title="point.name" :value="point.address" @click="selectPickupPoint(point)" />
       </van-list>
+      <van-empty v-if="recoveryPoints && recoveryPoints.length === 0" description="自提点暂未开放" />
     </van-drawer>
 
     <!-- Success Popup -->
-    <van-popup v-model:show="showSuccess" round center>
-      <van-view class="success-content">
+    <van-popup :show="showSuccess" round center @update:show="showSuccess = $event">
+      <van-view v-if="exchangeOrder" class="success-content">
         <van-icon name="success-circle" size="64" color="#4CAF50" />
         <van-view class="success-title">{{ t('mall.redeem_success') }}</van-view>
         <van-row gutter="15">
@@ -116,7 +127,7 @@ const { data: allProducts, loading: loadingProducts, error: productError, retry:
 // 自提点：同样享受缓存兜底
 const pointsResource = useResource(
   'mall.points',
-  () => api.getRecoveryPoints().then((r) => r.items || []),
+  () => api.getRecoveryPoints(0, 0, 0).then((r) => r.items || []),
   { onError: (e) => captureError(e, { page: 'Mall', phase: 'points' }) }
 )
 const { data: recoveryPoints } = pointsResource
@@ -131,7 +142,9 @@ const filteredProducts = computed(() => {
 
 async function init() {
   try {
-    userInfo.value = await api.getUserMe()
+    // GET /users/me 的真实响应是 { user: {...} }，不是扁平用户对象。
+    const data = await api.getUserMe()
+    userInfo.value = data || {}
     setCache('mall.user', userInfo.value)
   } catch (e) {
     captureError(e, { page: 'Mall', phase: 'user' })
@@ -144,8 +157,13 @@ function getStockStatusText(status) {
   return map[status] || status
 }
 
+const userPointsBalance = computed(() => {
+  const user = userInfo.value && userInfo.value.user
+  return user ? Number(user.points_balance) || 0 : 0
+})
+
 function showProductDetail(product) {
-  if (product.required_points > (userInfo.value.points_balance || 0)) {
+  if (product.required_points > userPointsBalance.value) {
     Toast(t('payment.insufficient_points'))
     return
   }
@@ -156,6 +174,18 @@ function showProductDetail(product) {
 const detailProduct = ref(null)
 const selectedPickupPoint = ref(null)
 const exchangeOrder = ref(null)
+
+// 虚拟权益不要求用户选自提点；实物（含合作点位）必须选。
+const requiresPickupPoint = computed(
+  () => (detailProduct.value ? detailProduct.value.supply_type !== 'VIRTUAL' : true)
+)
+
+// 后端 ExchangeItem 只有 image_url，没有 other_images；空值统一过滤掉。
+const detailImages = computed(() => {
+  const item = detailProduct.value
+  if (!item) return []
+  return [item.image_url].filter((url) => typeof url === 'string' && url.length > 0)
+})
 
 function openPickupPointModal() {
   if (!detailProduct.value) return
@@ -168,7 +198,26 @@ function selectPickupPoint(point) {
 }
 
 async function confirmExchange() {
-  if (!detailProduct.value || !selectedPickupPoint.value) return
+  if (!detailProduct.value) return
+
+  if (requiresPickupPoint.value) {
+    if (!recoveryPoints.value || recoveryPoints.value.length === 0) {
+      Toast('自提点暂未开放，请稍后再试')
+      return
+    }
+    if (!selectedPickupPoint.value) {
+      Toast('请先选择自提点')
+      return
+    }
+  }
+  if (!selectedPickupPoint.value) {
+    // 虚拟权益本身不需要自提点，但后端 CreateOrder 目前仍把 pickup_point_id
+    // 标为 binding:"required"（backend/internal/handler/mall_handler.go:114）。
+    // 这里不伪造点位，如实提示接口待修正；后端改好后删掉这个分支即可。
+    Toast('虚拟权益暂不支持免自提点兑换：服务端仍要求自提点')
+    return
+  }
+
   Toast(t('mall.loading'))
   try {
     exchangeOrder.value = await api.createExchangeOrder({
