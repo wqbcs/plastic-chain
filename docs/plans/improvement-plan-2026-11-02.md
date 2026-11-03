@@ -366,3 +366,33 @@
 2. i18n 基线收敛批次二（points_ledger/trace/saas 共 20 条，en/ja/ko 补译或裁定命名空间归属）。
 3. `frontend-mini-program/package.json` 的「微信小程序」不实描述更正（ADR-028 §4）。
 4. LICENSE 选型议题提交主理人决策（README 开放项，属商业决策）。
+
+## 12. 第六实施轮进度回写（2026-11-03，模型评估 + i18n 批次二 + 形态描述）
+
+| 子项 | 提交 | 关键证据 |
+|---|---|---|
+| 模型评估（NanoDet/PicoDet） | 见本轮 ADR 提交 | 隔离 venv 同口径 301 图：NanoDet 均值 1.101s/p95 4.359s/中位 0.373s；PicoDet 均值 0.613s/p95 0.808s/中位 0.575s → **两者均未过 <0.5s 延迟关**（PicoDet 稳定超标 98%，NanoDet 稳态达标但 36% 尖峰）。mAP@0.5 参考值 0.1302 vs 0.1001。详见 ADR-027 §8 |
+| i18n 批次二 | `aea6d8f` | 6 键补译 en/ja/ko + 14 条零引用死键删除（`trace.share_feature_developing`、`points_ledger` 12 键，grep 证据在提交说明）；**基线 20→0**，vitest 460/460 |
+| 形态描述更正 | `da8cdd8` | `frontend-mini-program/package.json` description 改为「C 端 H5（微信内可用）」；name/构建配置未动 |
+| 注释层同类不实表述 | 见本轮 docs 提交 | `.github/workflows/ci.yml`、`.github/dependabot.yml`、`backend/Dockerfile` 三处「微信小程序」注释口径统一为 H5；历史 PRD/forge 档案按 README 口径优先条款保留 |
+
+### 模型评估的处理原则（重要）
+
+- 不写迁移方案：两个候选都停在延迟关，按 ADR-027 §3.4「不达标不勉强换」执行，
+  `engine.py` 未改、主项目依赖零改动（`ai-inference/requirements.txt` 无 diff）。
+- 不调低标准：阈值仍为「均值 <0.5s 且 p95 <0.5s」，未改图集、未裁慢样本、未换输入尺寸。
+- 环境噪声如实标注：NanoDet 的尖峰经实测定位为 Windows 混合架构调度惩罚（紧循环 0.21–0.27s
+  vs 空闲后 10–500 倍），故其数据只作「待 Linux 独占核复测」记录，不当作结论。
+- 下一候选排序：NanoDet-Plus-m @416（最可行）→ PicoDet 变体（低可行性）→
+  ultralytics 企业版采购（兜底）。NanoDet-Plus-m-1.5x 明确不可行。
+
+### 本轮结束后基线状态（门禁实测）
+
+（见下方收尾实测记录；四项保持全绿）
+
+### 第七轮起手项（建议顺序）
+
+1. NanoDet-Plus-m **@416** 同机复测（延迟 + mAP），作为独立口径记录；仍不过则落
+   「Apache-2.0 CPU 候选在本机均未达标」结论，转入企业版采购评估。
+2. LICENSE 选型议题提交主理人决策（商业决策，非工程可自决）。
+3. AI 侧「无权重 → 诚实 503」现状在生产部署前的灰度验证清单（ADR-027 §5 后果项）。
