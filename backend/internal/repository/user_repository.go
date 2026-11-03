@@ -91,6 +91,34 @@ func (r *UserRepository) Update(id uint64, changes map[string]interface{}) error
 	return r.db.Model(&model.User{}).Where("id = ?", id).Updates(changes).Error
 }
 
+// DeductPoints atomically subtracts points from a user's balance inside the
+// caller-supplied transaction.
+//
+// The balance guard (`points_balance >= ?`) is evaluated by the database in the
+// same UPDATE statement, so two concurrent redemptions cannot both pass a
+// read-then-write check and drive the balance negative. The returned rows
+// affected is the only reliable success signal: 0 means the guard failed
+// (insufficient balance or unknown user) and the caller must abort.
+func (r *UserRepository) DeductPoints(tx *gorm.DB, userID uint64, points int) (int64, error) {
+	res := tx.Model(&model.User{}).
+		Where("id = ? AND points_balance >= ?", userID, points).
+		UpdateColumn("points_balance", gorm.Expr("points_balance - ?", points))
+	return res.RowsAffected, res.Error
+}
+
+// BalanceTx reads a user's points balance using the given transaction handle.
+// Reading immediately after DeductPoints inside the same transaction yields the
+// post-deduction balance, which is exactly what the SPEND ledger row must
+// record as BalanceAfter.
+func (r *UserRepository) BalanceTx(tx *gorm.DB, userID uint64) (int, error) {
+	var balance int
+	err := tx.Model(&model.User{}).
+		Where("id = ?", userID).
+		Select("points_balance").
+		Scan(&balance).Error
+	return balance, err
+}
+
 // CountAll returns the total number of user records.
 func (r *UserRepository) CountAll() (int64, error) {
 	var count int64

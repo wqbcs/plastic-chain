@@ -22,10 +22,17 @@ func NewExchangeOrderRepository(db *gorm.DB) *ExchangeOrderRepository {
 
 // Create creates a new exchange order
 func (r *ExchangeOrderRepository) Create(order *model.ExchangeOrder) error {
+	return r.CreateTx(r.db, order)
+}
+
+// CreateTx creates a new exchange order using the caller-supplied transaction
+// handle, so the order row commits or rolls back together with the points
+// deduction, the stock decrement and the SPEND ledger row.
+func (r *ExchangeOrderRepository) CreateTx(tx *gorm.DB, order *model.ExchangeOrder) error {
 	order.CreatedAt = time.Now()
 	order.UpdatedAt = time.Now()
 	order.Status = "PENDING"
-	return r.db.Create(order).Error
+	return tx.Create(order).Error
 }
 
 // FindByOrderNo finds order by its unique order number
@@ -48,6 +55,41 @@ func (r *ExchangeOrderRepository) UpdateStatus(id uint64, status string, extra m
 		changes[k] = v
 	}
 	return r.db.Model(&model.ExchangeOrder{}).Where("id = ?", id).Updates(changes).Error
+}
+
+// FindByID finds an order by primary key. It is used after a guarded update
+// reports 0 rows to distinguish "not yours / not found" (404) from
+// "already completed or cancelled" (409) without ever exposing another user's
+// order.
+func (r *ExchangeOrderRepository) FindByID(id uint64) (*model.ExchangeOrder, error) {
+	var order model.ExchangeOrder
+	err := r.db.First(&order, id).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, errcode.ErrNotFound
+		}
+		return nil, err
+	}
+	return &order, nil
+}
+
+// CompletePendingForUser transitions an order to COMPLETED only when it belongs
+// to userID and is still PENDING.
+//
+// 归属（user_id）与前置状态（PENDING）都在 WHERE 里，是单条条件更新，
+// 因此既挡住了 IDOR（B 改不了 A 的单），也挡住了重复核销导致的二次状态变更
+// （并发两个核销请求只有一个能拿到 1 行）。返回 0 行时必须由调用方区分
+// 404 与 409，不能笼统报成功。
+func (r *ExchangeOrderRepository) CompletePendingForUser(id, userID uint64) (int64, error) {
+	now := time.Now()
+	res := r.db.Model(&model.ExchangeOrder{}).
+		Where("id = ? AND user_id = ? AND status = ?", id, userID, "PENDING").
+		Updates(map[string]interface{}{
+			"status":       "COMPLETED",
+			"completed_at": now,
+			"updated_at":   now,
+		})
+	return res.RowsAffected, res.Error
 }
 
 // ListByUserID retrieves orders for a user with pagination

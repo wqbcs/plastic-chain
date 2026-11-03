@@ -245,7 +245,7 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 	userHandler := handler.NewUserHandler(userService)
 	recyclingHandler := handler.NewRecyclingHandler(recyclingService)
 	sourceHandler := handler.NewSourceHandler(productRepo, sourceProductSvc, cfg.Sharing.TraceBaseURL)
-	mallHandler := handler.NewMallHandler(itemRepo, orderRepo)
+	mallHandler := handler.NewMallHandler(db, itemRepo, orderRepo, userRepo, pointsRepo)
 	adminHandler := handler.NewAdminHandler(recyclingRepo, itemRepo, orderRepo, recoveryRepo, sysConfigRepo, dashboardService)
 	teamHandler := handler.NewTeamHandler(teamService)
 

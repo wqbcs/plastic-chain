@@ -78,8 +78,9 @@ func TestExchangeItem_DecrementStock(t *testing.T) {
 	repo := NewExchangeItemRepository(db)
 
 	createItemRaw(db, "Item1", true, "", 1, 1, 10)
-	err := repo.DecrementStock(1, 3)
+	rows, err := repo.DecrementStock(db, 1, 3)
 	require.NoError(t, err)
+	require.Equal(t, int64(1), rows)
 
 	got, _ := repo.FindByID(1)
 	require.Equal(t, 7, got.StockQuantity)
@@ -92,9 +93,11 @@ func TestExchangeItem_DecrementStock_Insufficient(t *testing.T) {
 	// Create item with stock=0
 	createItemRaw(db, "Empty", true, "", 1, 1, 0)
 
-	// DecrementStock uses WHERE clause - GORM returns nil even if 0 rows matched
-	err := repo.DecrementStock(1, 5)
-	require.NoError(t, err) // GORM UpdateColumn returns nil even if no rows matched
+	// 条件更新匹配 0 行时 GORM 的 Error 仍为 nil；必须靠 RowsAffected 判定失败，
+	// 否则库存不足会被当成成功，形成静默超卖（D4）。
+	rows, err := repo.DecrementStock(db, 1, 5)
+	require.NoError(t, err)
+	require.Equal(t, int64(0), rows)
 
 	// Verify stock is still 0 (wasn't changed)
 	got, _ := repo.FindByID(1)

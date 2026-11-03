@@ -29,10 +29,16 @@ func NewPointsTransactionRepository(db *gorm.DB) *PointsTransactionRepository {
 // Create persists a points transaction. BalanceAfter must already be computed
 // by the caller (the service layer owns balance semantics).
 func (r *PointsTransactionRepository) Create(tx *model.PointsTransaction) error {
+	return r.CreateTx(r.db, tx)
+}
+
+// CreateTx persists a points transaction using the caller-supplied transaction,
+// so the ledger row is written in the same commit as the balance deduction.
+func (r *PointsTransactionRepository) CreateTx(db *gorm.DB, tx *model.PointsTransaction) error {
 	if tx.CreatedAt.IsZero() {
 		tx.CreatedAt = time.Now()
 	}
-	return r.db.Create(tx).Error
+	return db.Create(tx).Error
 }
 
 // SumForUserInWindow sums the signed amount of a user's transactions whose

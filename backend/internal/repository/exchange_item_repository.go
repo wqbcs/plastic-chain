@@ -49,9 +49,17 @@ func (r *ExchangeItemRepository) FindByID(id uint64) (*model.ExchangeItem, error
 	return &item, nil
 }
 
-// DecrementStock decreases stock by quantity
-func (r *ExchangeItemRepository) DecrementStock(id uint64, quantity int) error {
-	return r.db.Model(&model.ExchangeItem{}).Where("id = ? AND stock_quantity >= ?", id, quantity).UpdateColumn("stock_quantity", gorm.Expr("stock_quantity - ?", quantity)).Error
+// DecrementStock decreases stock by quantity inside the caller-supplied
+// transaction and returns the number of rows affected.
+//
+// 这里必须返回 RowsAffected：条件更新在 0 行匹配时 `Error` 依旧是 nil，
+// 只判 err 会把「已售罄 / 库存不足」当成成功，形成静默超卖（D4）。
+// 0 行 = WHERE 守卫失败，调用方应回滚并返回 409。
+func (r *ExchangeItemRepository) DecrementStock(tx *gorm.DB, id uint64, quantity int) (int64, error) {
+	res := tx.Model(&model.ExchangeItem{}).
+		Where("id = ? AND stock_quantity >= ?", id, quantity).
+		UpdateColumn("stock_quantity", gorm.Expr("stock_quantity - ?", quantity))
+	return res.RowsAffected, res.Error
 }
 
 // ListAdmin retrieves all items for admin management
