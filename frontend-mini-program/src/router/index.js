@@ -15,6 +15,7 @@ const HomeView = () => import('@/pages/Home.vue')
 const LoginView = () => import('@/pages/Login.vue')
 const AICaptureView = () => import('@/pages/AICapture.vue')
 const MallView = () => import('@/pages/Mall.vue')
+const ExchangeOrdersView = () => import('@/pages/ExchangeOrders.vue')
 const TraceView = () => import('@/pages/Trace.vue')
 const LeaderboardView = () => import('@/pages/Leaderboard.vue')
 const ChallengesView = () => import('@/pages/Challenges.vue')
@@ -53,6 +54,13 @@ const routes = [
     name: 'mall',
     component: MallView,
     meta: { title: '积分商城', subpackage: 'mall', requiresAuth: true },
+  },
+  {
+    // 我的兑换订单：复用 GET /exchange-orders 与 POST /exchange-orders/:id/cancel。
+    path: '/exchange-orders',
+    name: 'exchange-orders',
+    component: ExchangeOrdersView,
+    meta: { title: '我的兑换订单', subpackage: 'mall', requiresAuth: true },
   },
   {
     path: '/trace',
@@ -235,6 +243,7 @@ router.afterEach((to) => {
 const AUTH_REQUIRED = [
   '/ai',
   '/mall',
+  '/exchange-orders',
   '/certificate',
   '/team',
   '/gamification',

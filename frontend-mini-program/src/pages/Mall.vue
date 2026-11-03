@@ -11,6 +11,11 @@
       </van-view>
     </van-view>
 
+    <!-- 我的兑换订单入口：复用既有 GET /exchange-orders -->
+    <van-cell-group inset class="orders-entry">
+      <van-cell :title="t('mall.orders.entry')" is-link @click="router.push('/exchange-orders')" />
+    </van-cell-group>
+
     <!-- Category Tabs -->
     <!-- 显式 prop + update 事件：与 Vant 4 的 v-model:active 等价，且不依赖自定义元素上的 v-model 语法 -->
     <van-tabs :active="activeCategory" class="category-tabs" @update:active="activeCategory = $event">

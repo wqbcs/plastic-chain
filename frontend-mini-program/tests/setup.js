@@ -35,6 +35,7 @@ vi.mock('vant', () => {
       alert: () => Promise.resolve(),
       confirm: () => Promise.resolve(),
     },
+    showConfirmDialog: () => Promise.resolve(),
     LoadingBar,
   }
 })
@@ -75,6 +76,9 @@ vi.mock('@/api', () => {
       getMallProducts: vi.fn(),
       listExchangeItems: vi.fn(),
       createExchangeOrder: vi.fn(),
+      listExchangeOrders: vi.fn(),
+      cancelExchangeOrder: vi.fn(),
+      getExchangeItem: vi.fn(),
       getRecoveryPoints: vi.fn(),
       getSourceProduct: vi.fn(),
       generateSharePoster: vi.fn(),
@@ -106,6 +110,9 @@ vi.mock('@/api', () => {
     getMallProducts: vi.fn(),
     listExchangeItems: vi.fn(),
     createExchangeOrder: vi.fn(),
+    listExchangeOrders: vi.fn(),
+    cancelExchangeOrder: vi.fn(),
+    getExchangeItem: vi.fn(),
     getRecoveryPoints: vi.fn(),
     getSourceProduct: vi.fn(),
     generateSharePoster: vi.fn(),

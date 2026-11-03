@@ -560,6 +560,21 @@ async function confirmPickup(
   return res.data
 }
 
+/**
+ * 取消兑换订单 - POST /exchange-orders/:id/cancel
+ *
+ * 无请求体；后端只允许订单归属者对 PENDING 订单调用，并在同一事务里
+ * 回补积分与库存。失败语义由调用方按 HTTP 状态区分：409 已核销/已取消，
+ * 404 不属于当前账号或不存在。
+ */
+async function cancelExchangeOrder(orderId: number | string): Promise<JsonRecord> {
+  const res = await request<JsonRecord>({
+    url: `/exchange-orders/${orderId}/cancel`,
+    method: 'POST',
+  })
+  return res.data
+}
+
 async function getCarbonAccount(): Promise<JsonRecord> {
   const res = await request<JsonRecord>({ url: '/carbon-accounts/me' })
   return res.data
@@ -802,6 +817,7 @@ const api = {
   createExchangeOrder,
   listExchangeOrders,
   confirmPickup,
+  cancelExchangeOrder,
   getCarbonAccount,
   getPersonalImpact,
   listPointsTransactions,

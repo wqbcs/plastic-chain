@@ -73,6 +73,7 @@
           <van-cell title="用户 ID" :value="String(store.userId || '-')" />
           <van-cell title="邀请码" :value="store.inviteCode || '-'" />
           <van-cell title="我的积分" :value="String(pointsBalance)" />
+          <van-cell :title="$t('mall.orders.title')" is-link @click="goExchangeOrders" />
         </van-cell-group>
         <van-button
           type="danger"
@@ -216,6 +217,12 @@ function go(path) {
 
 function openUserDrawer() {
   store.showUserDrawer = true
+}
+
+// 「我的」抽屉里的兑换订单入口：先收起抽屉再跳转，避免返回时抽屉仍展开。
+function goExchangeOrders() {
+  store.showUserDrawer = false
+  router.push('/exchange-orders')
 }
 
 function copyInvite() {
