@@ -467,8 +467,13 @@ async function getUserMe(): Promise<JsonRecord> {
   return res.data
 }
 
-async function recognizeImage(formData: unknown): Promise<JsonRecord> {
-  const res = await request<JsonRecord>({ url: '/ai/recognize', method: 'POST', data: formData })
+/**
+ * AI 识别：后端 handler 只接受 JSON `{ "image_base64": "<raw base64>" }`
+ * （backend/internal/handler/recycling_handler.go · Recognize）。
+ * 不要传 FormData 或 data URL 前缀，否则后端会按 missing image 返回 400。
+ */
+async function recognizeImage(payload: { image_base64: string }): Promise<JsonRecord> {
+  const res = await request<JsonRecord>({ url: '/ai/recognize', method: 'POST', data: payload })
   return res.data
 }
 
@@ -481,11 +486,21 @@ async function uploadImage(imageFile: unknown): Promise<JsonRecord> {
   return res.data
 }
 
-async function submitRecyclingOrder(data: unknown): Promise<JsonRecord> {
+/**
+ * 投放下单：后端 SubmitOrder 必填 `material_type` + `est_weight_kg`，
+ * `origin_lat/lng` 可选（非零时触发智能派单）。不要再传 recovery_point_id
+ * 之类的旧字段——它会让前端把订单挂到一个并不存在的点位上。
+ */
+async function submitRecyclingOrder(payload: {
+  material_type: string
+  est_weight_kg: number
+  origin_lat?: number
+  origin_lng?: number
+}): Promise<JsonRecord> {
   const res = await request<JsonRecord>({
     url: '/recycling-orders/submit',
     method: 'POST',
-    data,
+    data: payload,
   })
   return res.data
 }

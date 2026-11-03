@@ -2,6 +2,12 @@
   <div class="page-container">
     <van-nav-bar title="AI回收" :border="false" fixed />
 
+    <!-- 统一错误提示：识别/预估/提交失败都在这里给可读文案，不留白屏 -->
+    <view v-if="errorMessage" class="error-area" role="alert">
+      <van-icon name="warning-o" color="#f44336" />
+      <text class="error-text">{{ errorMessage }}</text>
+    </view>
+
     <!-- Capture Area -->
     <view v-if="!imagePreview && !result" class="capture-area">
       <van-button
@@ -11,13 +17,23 @@
         @click="handleCapture"
         style="width: 120px; height: 120px; font-size: 24px;"
       >
-        {{ isProcessing ? $t('ai_capture.processing') : $t('ai_capture.capture') }}
+        {{ recognizing ? $t('ai_capture.processing') : $t('ai_capture.capture') }}
       </van-button>
+
+      <!-- 真拍照入口：H5/小程序容器支持时由原生文件选择器调起相机 -->
+      <input
+        ref="cameraInputRef"
+        class="camera-input"
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        capture="environment"
+        @change="onCameraChange"
+      />
 
       <van-uploader
         ref="uploaderRef"
-        accept-image
-        @file-added="handleFileAdded"
+        accept="image/*"
+        :after-read="handleUploaderRead"
         style="margin-top: 30px;"
       >
         <van-button round color="#f5f5f5" border-color="#999" border-width="2">
@@ -29,22 +45,55 @@
     <!-- Preview Area -->
     <view v-if="imagePreview && !result" class="preview-area">
       <van-image :src="imagePreview" fit="cover" class="preview-image" />
+      <view v-if="recognizing" class="recognizing-mask">{{ $t('ai_capture.ai_recognizing') }}</view>
       <van-actions class="action-buttons">
-        <van-action-button :content="$t('ai_capture.retake')" @click="handleRetake" color="#999" />
-        <van-action-button :content="$t('ai_capture.confirm_recognition')" @click="confirmRecognition" color="#4CAF50" />
+        <van-action-button :content="$t('ai_capture.retake')" color="#999" @click="handleRetake" />
+        <van-action-button
+          :content="recognizing ? $t('ai_capture.processing') : $t('ai_capture.confirm_recognition')"
+          color="#4CAF50"
+          @click="performRecognition"
+        />
       </van-actions>
     </view>
 
-    <!-- Result Display -->
+    <!-- Result Display：只渲染后端真实返回的 material_type / confidence -->
     <view v-if="result && !submitted" class="result-area">
       <van-cell-group inset>
-        <van-cell :title="$t('ai_capture.material')" :value="result.material_type" :label="$t('ai_capture.confidence')" />
-        <van-cell :title="$t('ai_capture.confidence')" :value="toFixed(result.confidence * 100) + '%'" />
-        <van-cell :title="$t('ai_capture.estimated_weight')" :value="toFixed(result.estimated_weight_kg, 2) + ' kg'" />
-        <van-cell :title="$t('ai_capture.pollution_level')" :value="result.pollution_level" :label="$t('ai_capture.cleanliness')" />
-        <van-cell :title="$t('ai_capture.carbon_reduction')" :value="toFixed(result.carbon_reduction_kg, 3) + 'kg CO₂'" :badge-content="$t('ai_capture.carbon_contribution')" badge-style="background:#4CAF50;color:white" />
-        <van-cell :title="$t('ai_capture.pending_points')" :value="result.pending_points" :label="$t('ai_capture.points_reward')" :badge-content="$t('ai_capture.verify_pending')" badge-position="end" badge-style="background:#FFB300;color:black" />
+        <van-cell :title="$t('ai_capture.material')" :value="result.material_type" />
+        <van-cell
+          :title="$t('ai_capture.confidence')"
+          :value="confidencePercent + '%'"
+          :label="getConfidenceText(result.confidence)"
+        />
       </van-cell-group>
+
+      <!-- 重量由用户如实填写：后端不返回 estimated_weight_kg，占位假数据会让订单重量失真 -->
+      <view class="weight-block">
+        <view class="weight-label">{{ $t('ai_capture.estimated_weight') }}（kg）</view>
+        <input
+          v-model="weightInput"
+          class="weight-input"
+          type="number"
+          inputmode="decimal"
+          min="0"
+          step="0.01"
+          placeholder="请输入实际称重"
+        />
+        <view v-if="weightError" class="weight-error">{{ weightError }}</view>
+        <view class="weight-hint">后端按该重量计算积分与碳减排，请如实填写。</view>
+      </view>
+
+      <van-button
+        full-round
+        type="default"
+        color="#f5f5f5"
+        :loading="previewLoading"
+        :disabled="previewLoading"
+        style="margin-bottom: 10px;"
+        @click="loadPreview"
+      >
+        估算积分
+      </van-button>
 
       <!-- UX-8 预估卡片 -->
       <view v-if="previewData" class="preview-card">
@@ -90,8 +139,9 @@
         full-round
         color="#4CAF50"
         margin-top="20px"
-        @click="submitOrder"
         :loading="isSubmitting"
+        :disabled="isSubmitting"
+        @click="submitOrder"
       >
         {{ isSubmitting ? $t('ai_capture.submitting') : $t('ai_capture.submit') }}
       </van-button>
@@ -110,13 +160,25 @@
     <!-- R12 FE-4 智能派单结果：Top-3 候选卡 -->
     <view v-if="submitted" class="dispatch-success">
       <van-cell-group inset>
-        <van-cell :title="$t('ai_capture.dispatch_title')" :value="String(assignedPointId)" />
         <van-cell
-          v-if="resultOrder && resultOrder.dispatch"
+          :title="$t('ai_capture.dispatch_title')"
+          :value="assignedPointId ? ('#' + assignedPointId) : '待分配'"
+        />
+        <van-cell
+          v-if="resultOrder && resultOrder.verification_code"
+          title="核验码"
+          :value="resultOrder.verification_code"
+        />
+        <van-cell
+          v-if="resultOrder && resultOrder.dispatch && resultOrder.dispatch.saved_carbon_kg"
           :title="$t('ai_capture.saved_carbon')"
           :value="toFixed(resultOrder.dispatch.saved_carbon_kg, 3) + 'kg CO₂'"
         />
       </van-cell-group>
+
+      <view v-if="!assignedPointId" class="dispatch-note">
+        未获取定位，本次未自动派单；请凭核验码到就近回收点投放。
+      </view>
 
       <view class="cand-title" v-if="candidates.length">{{ $t('ai_capture.nearby_points') }}</view>
       <view v-for="c in candidates" :key="c.point_id" class="cand-card">
@@ -133,10 +195,10 @@
     </view>
 
     <!-- Low Confidence Warning -->
-    <view v-if="result && result.needs_manual_review" class="warning-area">
+    <view v-if="result && !submitted && result.confidence < LOW_CONFIDENCE_THRESHOLD" class="warning-area">
       <van-cell
         :title="$t('ai_capture.low_confidence')"
-        value="需要人工审核"
+        value="建议重新拍摄"
         :label="getConfidenceText(result.confidence)"
         icon="warning-o"
         icon-color="#ff5000"
@@ -152,31 +214,37 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { Toast, Dialog, showLoadingToast, closeToast } from 'vant'
+import { Toast, showLoadingToast, closeToast } from 'vant'
 import api from '@/api'
-import { useMainStore } from '@/store'
 import { useI18nStore } from '@/locale/i18n'
-import { getNearby } from '@/api/map'
 import {
   pickTopCandidates,
   formatDistanceMeters,
   formatRemainingKg,
-  hasAvailableCandidates,
 } from '@/utils/dispatch'
 
 const router = useRouter()
-const mainStore = useMainStore()
 const i18nStore = useI18nStore()
+
+/** 上传白名单与大小上限：在进入识别前拦截，避免把非图片/超大文件送进 AI。 */
+const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024
+/** 低于该置信度提示重拍；后端不返回 needs_manual_review，由前端按真实 confidence 判定。 */
+const LOW_CONFIDENCE_THRESHOLD = 0.6
+
+const cameraInputRef = ref(null)
+const uploaderRef = ref(null)
 const imagePreview = ref(null)
 const result = ref(null)
-const isProcessing = ref(false)
-const recognized = ref(false)
+const recognizing = ref(false)
 const isSubmitting = ref(false)
-const uploaderRef = ref(null)
+const errorMessage = ref('')
 const previewData = ref(null)
 const previewLoading = ref(false)
+const weightInput = ref('')
+const weightError = ref('')
 
 // R12 FE-4：提交结果态的派单展示状态
 const candidates = ref([])
@@ -184,145 +252,198 @@ const assignedPointId = ref(0)
 const submitted = ref(false)
 const resultOrder = ref(null)
 
+const confidencePercent = computed(() =>
+  result.value ? toFixed(Number(result.value.confidence) * 100, 0) : '0'
+)
+
 // 格式化小数
 function toFixed(num, digits = 2) {
-  return Number(num).toFixed(digits)
+  const n = Number(num)
+  return Number.isFinite(n) ? n.toFixed(digits) : '0'
 }
 
 // 获取置信度文本
 function getConfidenceText(confidence) {
-  if (confidence < 0.6) return '过低，建议重拍'
+  if (confidence < LOW_CONFIDENCE_THRESHOLD) return '过低，建议重拍'
   if (confidence < 0.8) return '中等，可能存在误差'
   return '高，可信度高'
 }
 
-// 拍照识别（模拟）
-async function handleCapture() {
-  isProcessing.value = true
-  
-  try {
-    // 实际开发中调用微信摄像头 API
-    await new Promise(resolve => setTimeout(resolve, 1000))
-    
-    // Base64 编码的图片数据（模拟）
-    const base64Image = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
-    imagePreview.value = base64Image
-    
-    // 自动开始识别
-    await performRecognition(base64Image)
-  } catch (err) {
-    Toast('无法调用相机权限')
-    isProcessing.value = false
+/** 真实拍照：调起原生文件选择器（capture=environment 时优先相机）。 */
+function handleCapture() {
+  if (!cameraInputRef.value || typeof cameraInputRef.value.click !== 'function') {
+    errorMessage.value = '当前环境不支持拍照，请使用相册上传'
+    return
   }
+  cameraInputRef.value.click()
 }
 
-// 处理文件上传
-async function handleFileAdded(file) {
-  if (!file) return
-  
-  isProcessing.value = true
-  try {
+function onCameraChange(event) {
+  const file = event && event.target && event.target.files ? event.target.files[0] : null
+  // 清空 value，允许用户再次选择同一张照片
+  if (event && event.target) event.target.value = ''
+  if (file) handleSelectedFile(file)
+}
+
+/** Vant Uploader after-read：file.file 是原始 File，file.content 是 data URL。 */
+function handleUploaderRead(payload) {
+  if (!payload) return
+  const file = payload.file || payload
+  const dataUrl = typeof payload.content === 'string' ? payload.content : null
+  handleSelectedFile(file, dataUrl)
+}
+
+function validateImageFile(file) {
+  if (!file || typeof file !== 'object' || !file.size) {
+    return '无法读取图片，请重新拍摄或从相册选择'
+  }
+  if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+    return '仅支持 JPG/PNG/WebP 图片'
+  }
+  if (file.size > MAX_IMAGE_BYTES) {
+    return '图片超过 5MB，请压缩后重试'
+  }
+  return ''
+}
+
+function readAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
     const reader = new FileReader()
-    reader.onload = async (e) => {
-      imagePreview.value = e.target.result
-      
-      // 立即开始识别
-      await performRecognition(e.target.result)
-    }
+    reader.onload = (e) => resolve(String((e && e.target && e.target.result) || ''))
+    reader.onerror = () => reject(new Error('read image failed'))
     reader.readAsDataURL(file)
-  } finally {
-    isProcessing.value = false
+  })
+}
+
+async function handleSelectedFile(file, preloadedDataUrl) {
+  errorMessage.value = ''
+  weightError.value = ''
+  result.value = null
+  previewData.value = null
+  submitted.value = false
+  resultOrder.value = null
+  candidates.value = []
+
+  const invalid = validateImageFile(file)
+  if (invalid) {
+    imagePreview.value = null
+    errorMessage.value = invalid
+    Toast(invalid)
+    return
+  }
+
+  try {
+    imagePreview.value = preloadedDataUrl || (await readAsDataUrl(file))
+  } catch (e) {
+    imagePreview.value = null
+    errorMessage.value = '读取图片失败，请重新拍摄或选择'
   }
 }
 
-// 执行 AI 识别
-async function performRecognition(imageData) {
+/** 只取 data URL 里的 base64 段；后端 Recognize 只认裸 base64。 */
+function extractBase64(dataUrl) {
+  if (typeof dataUrl !== 'string') return ''
+  const marker = ';base64,'
+  const idx = dataUrl.indexOf(marker)
+  if (idx < 0) return ''
+  return dataUrl.slice(idx + marker.length)
+}
+
+function describeRecognitionError(error) {
+  const status = Number((error && error.response && error.response.status) || 0)
+  const serverMessage =
+    error && error.response && error.response.data && typeof error.response.data.message === 'string'
+      ? error.response.data.message
+      : ''
+
+  if (status === 0) return '网络连接失败，请检查网络后重试'
+  if (status === 401 || status === 403) return '登录已过期，请重新登录后重试'
+  if (status === 400) return serverMessage || '图片数据无效，请重新拍摄'
+  if (status >= 500) return 'AI 识别服务暂不可用，请稍后重试'
+  return serverMessage || '识别失败，请重试'
+}
+
+function describeSubmitError(error) {
+  const status = Number((error && error.response && error.response.status) || 0)
+  const data = error && error.response && error.response.data ? error.response.data : null
+  const code = data ? Number(data.code) : 0
+  const serverMessage = data && typeof data.message === 'string' ? data.message : ''
+
+  // 4013：后端「无可用回收点」业务码（errcode.NoAvailableRecoveryPoint）。
+  if (code === 4013) return '附近暂无可接收的回收点，请稍后再试或更换位置'
+  if (status === 0) return '网络连接失败，请重试'
+  if (status === 401 || status === 403) return '登录已过期，请重新登录后重试'
+  if (status >= 500) return '提交失败，请稍后重试'
+  return serverMessage || '提交失败，请重试'
+}
+
+function parseWeight() {
+  const kg = Number(weightInput.value)
+  return Number.isFinite(kg) && kg > 0 ? kg : 0
+}
+
+// 执行 AI 识别：JSON { image_base64 }，响应按 API 层解包后的真实层级读取
+async function performRecognition() {
+  if (!imagePreview.value || recognizing.value) return
+
+  const base64 = extractBase64(imagePreview.value)
+  if (!base64) {
+    errorMessage.value = '图片格式无法识别，请重新拍摄'
+    return
+  }
+
   recognizing.value = true
-  showLoadingToast({ message: i18nStore.t('ai_capture.ai_recognizing'), forbidClick: true })
+  errorMessage.value = ''
+  weightError.value = ''
+  if (typeof showLoadingToast === 'function') {
+    showLoadingToast({ message: i18nStore.t('ai_capture.ai_recognizing'), forbidClick: true })
+  }
 
   try {
-    // 构造 FormData
-    const formData = new FormData()
-    let fileData
+    const data = await api.recognizeImage({ image_base64: base64 })
+    const materialType = data && data.material_type
+    if (!materialType) throw new Error('empty recognition result')
 
-    if (imageData.startsWith('base64,')) {
-      const base64 = imageData.split(',')[1]
-      const byteCharacters = atob(base64)
-      const byteArrays = []
-      for (let i = 0; i < byteCharacters.length; i++) {
-        byteArrays.push(byteCharacters.charCodeAt(i) & 0xFF)
-      }
-      fileData = new Uint8Array(byteArrays)
-    } else {
-      fileData = imageData
+    const confidence = Number(data.confidence)
+    result.value = {
+      material_type: materialType,
+      confidence: Number.isFinite(confidence) ? confidence : 0,
     }
+    weightInput.value = ''
+    previewData.value = null
 
-    const blob = new Blob([fileData], { type: 'image/jpeg' })
-    formData.append('image', blob, 'photo.jpg')
-
-    // 调用后端 AI 接口 - /api/v1/ai/recognize
-    const response = await api.recognizeImage(formData)
-
-    result.value = response.data
-
-    if (response.data.needs_manual_review || response.data.confidence < 0.6) {
-      Toast(`置信度${toFixed(response.data.confidence * 100)}%，需人工审核`)
-    } else {
-      Toast('识别成功！')
+    if (result.value.confidence < LOW_CONFIDENCE_THRESHOLD) {
+      Toast('识别置信度较低，建议重新拍摄')
     }
-
-    // UX-8：调用预览接口获取预估详情
-    await loadPreview()
   } catch (error) {
-    console.error('识别失败:', error)
-    Toast('识别失败，请重试')
+    errorMessage.value = describeRecognitionError(error)
+    Toast(errorMessage.value)
   } finally {
-    hidingLoading()
+    if (typeof closeToast === 'function') closeToast()
     recognizing.value = false
   }
 }
 
-// UX-8：调用预览接口获取预估积分和碳减排数据
+// 预估接口：后端要求 input_kg + material_type，重量必须来自用户输入
 async function loadPreview() {
   if (!result.value) return
+  const kg = parseWeight()
+  if (!kg) {
+    weightError.value = '请填写大于 0 的重量（kg）'
+    return
+  }
+  weightError.value = ''
+  errorMessage.value = ''
   previewLoading.value = true
   try {
-    const data = await api.previewRecyclingOrder({
-      input_kg: result.value.estimated_weight_kg,
+    previewData.value = await api.previewRecyclingOrder({
+      input_kg: kg,
       material_type: result.value.material_type,
     })
-    previewData.value = data
-  } catch (e) {
-    console.error('获取预览数据失败:', e)
+  } catch (error) {
+    errorMessage.value = describeSubmitError(error)
   } finally {
     previewLoading.value = false
-  }
-}
-
-// 确认识别（点击预览图）
-function confirmRecognition() {
-  if (!imagePreview.value) return
-  if (!result.value) return
-
-  // UX-2：提交前按定位预选最近回收点（弱网/无定位时安全跳过，submitOrder 回退首个点）。
-  preselectNearest()
-  submitOrder()
-}
-
-// UX-2：若已授权定位，调用 /recovery-points/near 取最近点并持久化到 mainStore，
-// 供 submitOrder 优先选用。失败（无定位/网络）静默忽略，不阻断投放流程。
-async function preselectNearest() {
-  if (typeof wx === 'undefined' || !wx.getLocation) return
-  try {
-    const loc = await new Promise((resolve, reject) => {
-      wx.getLocation({ type: 'gcj02', success: resolve, fail: reject })
-    })
-    const data = await getNearby(loc.latitude, loc.longitude, 1)
-    if (data && Array.isArray(data.points) && data.points.length) {
-      mainStore.setPreferredRecoveryPointId(data.points[0].id)
-    }
-  } catch (e) {
-    /* 静默降级 */
   }
 }
 
@@ -331,16 +452,21 @@ function handleRetake() {
   imagePreview.value = null
   result.value = null
   previewData.value = null
+  weightInput.value = ''
+  weightError.value = ''
+  errorMessage.value = ''
 }
 
 // 重置页面
 function resetCapture() {
-  imagePreview.value = null
-  result.value = null
-  previewData.value = null
+  handleRetake()
+  submitted.value = false
+  resultOrder.value = null
+  candidates.value = []
+  assignedPointId.value = 0
 }
 
-// R12 FE-4：提交前获取定位（弱网/无权限时安全跳过，后端回退既有手动点路径）。
+// R12 FE-4：提交前获取定位（弱网/无权限时安全跳过，仅带真实坐标触发派单）
 async function getSubmitLocation() {
   if (typeof wx === 'undefined' || !wx.getLocation) return null
   try {
@@ -353,29 +479,22 @@ async function getSubmitLocation() {
   }
 }
 
-// 提交订单（R12 FE-4：携带 origin 触发智能派单，并展示 Top-3 候选卡）
+// 提交订单：按后端真实契约 material_type + est_weight_kg（+ 可选 origin）
 async function submitOrder() {
   if (!result.value) return
+  const kg = parseWeight()
+  if (!kg) {
+    weightError.value = '请填写大于 0 的重量（kg）'
+    return
+  }
 
   isSubmitting.value = true
+  errorMessage.value = ''
   try {
-    // UX-2：优先使用「定位预选的最近回收点」，否则回退首个可用点。
-    let selectedPoint = null
-    const preferredId = mainStore.preferredRecoveryPointId
-    const recoveryPoints = await api.getRecoveryPoints()
-    const items = (recoveryPoints && recoveryPoints.items) || []
-    if (preferredId != null) {
-      selectedPoint = items.find((p) => p.id === preferredId) || null
-    }
-    if (!selectedPoint) selectedPoint = items[0] || { id: 1, name: '默认回收点' }
-
     const payload = {
-      session_id: 'ai_recog_' + Date.now(),
-      recovery_point_id: selectedPoint.id,
-      est_weight_kg: result.value.estimated_weight_kg,
-      manual_material_type: null,
+      material_type: result.value.material_type,
+      est_weight_kg: kg,
     }
-    // R12 FE-4：携带定位发起智能派单（无定位则后端回退手动点）。
     const loc = await getSubmitLocation()
     if (loc) {
       payload.origin_lat = loc.lat
@@ -384,16 +503,15 @@ async function submitOrder() {
 
     const orderResponse = await api.submitRecyclingOrder(payload)
 
-    // R12 FE-4：展示 Top-3 候选卡（数据来自 submit 响应 dispatch.candidates）。
     const dispatch = (orderResponse && orderResponse.dispatch) || {}
     candidates.value = pickTopCandidates(dispatch.candidates || [], 3)
-    assignedPointId.value =
-      dispatch.assigned_point_id || orderResponse.recovery_point_id || selectedPoint.id
+    // 没有派单（无定位）时如实显示“待分配”，不再用本地假点位兜底
+    assignedPointId.value = Number(dispatch.assigned_point_id) || 0
     resultOrder.value = orderResponse
     submitted.value = true
   } catch (error) {
-    console.error('提交订单失败:', error)
-    Toast('提交失败，请重试')
+    errorMessage.value = describeSubmitError(error)
+    Toast(errorMessage.value)
   } finally {
     isSubmitting.value = false
   }
@@ -401,12 +519,7 @@ async function submitOrder() {
 
 // 返回首页并重置识别态
 function goHome() {
-  submitted.value = false
-  resultOrder.value = null
-  candidates.value = []
-  result.value = null
-  imagePreview.value = null
-  previewData.value = null
+  resetCapture()
   router.push('/home')
 }
 
@@ -415,21 +528,57 @@ function retryWithManual() {
   handleRetake()
   Toast('已切换至人工辅助模式，请尽量清晰地拍摄物体表面')
 }
-
-function hidingLoading() {
-  closeToast()
-}
 </script>
 
 <style scoped>
 .page-container { padding: 10px; background: #f5f5f5; min-height: calc(100vh - 48px); }
+.camera-input { display: none; }
+.error-area {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 10px;
+  padding: 12px;
+  background: #ffebee;
+  border: 1px solid #ffcdd2;
+  border-radius: 8px;
+  color: #b71c1c;
+}
+.error-text { flex: 1; font-size: 13px; line-height: 1.5; }
 .capture-area, .preview-area, .result-area { padding: 20px; background: white; border-radius: 12px; margin: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); text-align: center; }
 .preview-area { position: relative; height: 300px; }
 .preview-image { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
+.recognizing-mask {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 14px;
+  border-radius: 8px;
+}
 .action-buttons { position: absolute; bottom: 15px; left: 50%; transform: translateX(-50%); display: flex; gap: 15px; }
 .result-area { text-align: left; }
+.weight-block { margin: 14px 0; }
+.weight-label { font-size: 13px; color: #666; margin-bottom: 6px; }
+.weight-input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid #dcdfe6;
+  border-radius: 8px;
+  font-size: 15px;
+  outline: none;
+}
+.weight-input:focus { border-color: #4caf50; }
+.weight-error { margin-top: 6px; font-size: 12px; color: #f44336; }
+.weight-hint { margin-top: 6px; font-size: 12px; color: #999; }
 .warning-area { background: #fff3cd; border: 1px solid #ffeaa7; border-radius: 8px; padding: 15px; margin: 10px; text-align: center; color: #856404; }
 .dispatch-success { padding: 20px; background: white; border-radius: 12px; margin: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); text-align: left; }
+.dispatch-note { margin: 12px 4px 0; padding: 10px 12px; background: #fff8e1; border-radius: 8px; font-size: 12px; color: #8d6e63; line-height: 1.5; }
 .cand-title { font-size: 14px; color: #4CAF50; font-weight: 600; margin: 16px 4px 8px; }
 .cand-card { padding: 12px; border: 1px solid #e8f5e9; border-radius: 10px; margin: 8px 0; background: #f6fff8; }
 .cand-name { font-size: 15px; font-weight: 600; color: #222; }

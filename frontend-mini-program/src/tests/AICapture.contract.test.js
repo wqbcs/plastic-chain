@@ -1,0 +1,138 @@
+/**
+ * AICapture 契约回归：识别/投递都按后端真实字段走。
+ * - 识别：POST /ai/recognize 只收 JSON { image_base64 }（裸 base64，无 data URL 前缀）
+ * - 投递：POST /recycling-orders/submit 只收 material_type + est_weight_kg
+ * - 不再使用假的回收点 {id:1}，也不再发 session_id / manual_material_type
+ */
+
+import { describe, it, expect, beforeEach } from 'vitest'
+import { mount, flushPromises } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import { installI18n } from '@/locale/i18n'
+import api from '@/api'
+import AICapture from '@/pages/AICapture.vue'
+
+function setupState(wrapper) {
+  return wrapper.vm.$ && wrapper.vm.$.setupState ? wrapper.vm.$.setupState : wrapper.vm
+}
+
+async function mountPage() {
+  const wrapper = mount(AICapture, { global: { plugins: [createPinia(), installI18n] } })
+  await flushPromises()
+  return wrapper
+}
+
+const IMAGE_DATA_URL = 'data:image/png;base64,AAAA'
+
+describe('AICapture · 识别与投递契约', () => {
+  beforeEach(() => {
+    api.recognizeImage.mockReset()
+    api.previewRecyclingOrder.mockReset()
+    api.submitRecyclingOrder.mockReset()
+  })
+
+  it('识别按 JSON { image_base64 } 发送，且只发送裸 base64', async () => {
+    const wrapper = await mountPage()
+    const state = setupState(wrapper)
+
+    const file = new File(['x'], 'sample.png', { type: 'image/png' })
+    await state.handleSelectedFile(file, IMAGE_DATA_URL)
+    await flushPromises()
+
+    api.recognizeImage.mockResolvedValue({ material_type: 'PET', confidence: 0.92 })
+    await state.performRecognition()
+    await flushPromises()
+
+    expect(api.recognizeImage).toHaveBeenCalledTimes(1)
+    expect(api.recognizeImage).toHaveBeenCalledWith({ image_base64: 'AAAA' })
+    // 结果区渲染的是后端真实字段
+    expect(wrapper.html()).toContain('PET')
+    expect(wrapper.html()).toContain('92%')
+    wrapper.unmount()
+  })
+
+  it('识别失败时展示可读错误，而不是空白', async () => {
+    const wrapper = await mountPage()
+    const state = setupState(wrapper)
+
+    const file = new File(['x'], 'sample.png', { type: 'image/png' })
+    await state.handleSelectedFile(file, IMAGE_DATA_URL)
+    await flushPromises()
+
+    api.recognizeImage.mockRejectedValue({
+      response: { status: 503, data: { code: 5001, message: 'recognition failed: upstream' } },
+    })
+    await state.performRecognition()
+    await flushPromises()
+
+    const errorArea = wrapper.find('.error-area')
+    expect(errorArea.exists()).toBe(true)
+    expect(errorArea.text()).toContain('AI 识别服务暂不可用')
+    wrapper.unmount()
+  })
+
+  it('投递只发 material_type + est_weight_kg，绝不携带假回收点', async () => {
+    const wrapper = await mountPage()
+    const state = setupState(wrapper)
+
+    const file = new File(['x'], 'sample.png', { type: 'image/png' })
+    await state.handleSelectedFile(file, IMAGE_DATA_URL)
+    await flushPromises()
+
+    api.recognizeImage.mockResolvedValue({ material_type: 'HDPE', confidence: 0.9 })
+    await state.performRecognition()
+    await flushPromises()
+
+    await wrapper.find('.weight-input').setValue('1.25')
+    api.submitRecyclingOrder.mockResolvedValue({
+      order_id: 7,
+      verification_code: 'VC123',
+      status: 'PENDING',
+      dispatch: { assigned_point_id: 0, candidates: [] },
+    })
+
+    await state.submitOrder()
+    await flushPromises()
+
+    expect(api.submitRecyclingOrder).toHaveBeenCalledTimes(1)
+    const payload = api.submitRecyclingOrder.mock.calls[0][0]
+    expect(payload).toMatchObject({ material_type: 'HDPE', est_weight_kg: 1.25 })
+    expect(payload).not.toHaveProperty('recovery_point_id')
+    expect(payload).not.toHaveProperty('session_id')
+    expect(payload).not.toHaveProperty('manual_material_type')
+    wrapper.unmount()
+  })
+
+  it('未填写重量时不发请求，并给出可读校验', async () => {
+    const wrapper = await mountPage()
+    const state = setupState(wrapper)
+
+    const file = new File(['x'], 'sample.png', { type: 'image/png' })
+    await state.handleSelectedFile(file, IMAGE_DATA_URL)
+    await flushPromises()
+
+    api.recognizeImage.mockResolvedValue({ material_type: 'PP', confidence: 0.9 })
+    await state.performRecognition()
+    await flushPromises()
+
+    await state.submitOrder()
+    await flushPromises()
+
+    expect(api.submitRecyclingOrder).not.toHaveBeenCalled()
+    expect(wrapper.find('.weight-error').text()).toContain('重量')
+    wrapper.unmount()
+  })
+
+  it('大小/类型白名单：非图片直接拒绝，不进入识别', async () => {
+    const wrapper = await mountPage()
+    const state = setupState(wrapper)
+
+    const bad = new File(['x'], 'note.txt', { type: 'text/plain' })
+    await state.handleSelectedFile(bad)
+    await flushPromises()
+
+    expect(api.recognizeImage).not.toHaveBeenCalled()
+    expect(wrapper.find('.error-area').text()).toContain('仅支持 JPG/PNG/WebP')
+    wrapper.unmount()
+  })
+})
