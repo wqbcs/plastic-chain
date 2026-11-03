@@ -26,7 +26,7 @@ from fastapi.responses import JSONResponse
 sys.path.insert(0, str(Path(__file__).parent))
 
 from app.config import AppConfig, load_config, allow_mock_from_env  # noqa: E402
-from app.engine import get_shared_engine, engine_status  # noqa: E402
+from app.engine import ENGINE_NANODET, get_shared_engine, engine_status  # noqa: E402
 from app.endpoints.inference import router as inference_router  # noqa: E402
 from app.endpoints.train import router as train_router  # noqa: E402
 from app.endpoints.health import router as health_router  # noqa: E402
@@ -69,9 +69,11 @@ def setup_logging(cfg: AppConfig):
 def current_engine():
     """按当前配置取（或复用）共享引擎。"""
     return get_shared_engine(
-        model_path=config.ai.yolo_model_path,
+        model_path=config.ai.nanodet_model_path,
+        model_config_path=config.ai.nanodet_config_path,
         device=config.ai.device,
         allow_mock=allow_mock_from_env(config),
+        inference_threads=config.ai.inference_threads,
     )
 
 
@@ -83,8 +85,8 @@ async def lifespan(app: FastAPI):
     setup_logging(config)
 
     name, version, load_error = engine_status(current_engine())
-    if name == "yolov8":
-        logger.info("AI 推理服务启动完成：engine=yolov8 model_version=%s", version)
+    if name == ENGINE_NANODET:
+        logger.info("AI 推理服务启动完成：engine=nanodet model_version=%s", version)
     else:
         # 能力缺失必须在启动日志里可见，而不是等到用户请求才暴露。
         logger.error(
@@ -122,7 +124,7 @@ app.include_router(health_router)
 def readiness_payload() -> tuple:
     """返回 (payload, http_status)：模型没加载就不是 healthy。"""
     name, version, load_error = engine_status(current_engine())
-    healthy = name == "yolov8"
+    healthy = name == ENGINE_NANODET
     payload = {
         "status": "healthy" if healthy else "degraded",
         "service": "ai-inference",

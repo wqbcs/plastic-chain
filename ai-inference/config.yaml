@@ -2,7 +2,9 @@
 # 优先级：环境变量 > 本文件 > 代码默认值（覆盖清单见 app/config.py 的
 # _apply_env_overrides——新增配置项必须同步登记，否则「以为能配其实不能配」。
 AI:
-  YOLO_MODEL_PATH: "./models/yolov8n.pt"          # YOLO 模型路径（env: YOLO_MODEL_PATH）
+  # 模型：NanoDet-Plus-m@416（Apache-2.0）。权重需放在 models/ 下（compose 挂载）。
+  NANODET_MODEL_PATH: "./models/nanodet-plus-m_416.ckpt"   # env: NANODET_MODEL_PATH
+  NANODET_CONFIG_PATH: "./vendor/nanodet/config/nanodet-plus-m_416.yml"  # env: NANODET_CONFIG_PATH
   TRAIN_EPOCHS: 50                                  # 训练轮次（env: TRAIN_EPOCHS）
   TRAIN_IMG_SIZE: [640, 640]                        # 训练图片尺寸
   TRAIN_BATCH_SIZE: 16                              # 训练批次大小（env: TRAIN_BATCH_SIZE）
@@ -14,6 +16,11 @@ AI:
   #   cpu  —— 强制 CPU
   #   cuda —— 强制 GPU；无 GPU 时启动期报可读错误，绝不静默撒谎
   DEVICE: "auto"
+  # 推理线程数（env: AI_INFERENCE_THREADS）。默认 4：ADR-027 §9 实测在本机
+  # 6P+8E 混合核上，16 线程（torch 默认）p95=1.444s、>0.5s 占 26.3%；
+  # 4 线程 p95=0.165s、>0.5s 占 0%。尖峰是线程超额订阅，不是模型慢。
+  # 容器 CPU limit 必须 ≥ 4 核，否则 4 线程会再次超额订阅。
+  INFERENCE_THREADS: 4
   EMBEDDING_DIM: 768                                # 图文嵌入维度（env: EMBEDDING_DIM）
   # 真实权重缺失时是否允许返回 mock 结果（环境变量同名覆盖）。生产必须为 false：
   # 关闭时模型不可用一律返回 503 + 机器可读错误码，绝不静默编造材质与置信度。

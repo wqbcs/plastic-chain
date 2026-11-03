@@ -2,7 +2,7 @@
 AI推理服务 - 配置文件加载模块
 
 配置优先级：环境变量 > config.yaml > 默认值。
-为什么：docker-compose 经 environment: 注入 AI_DEVICE/YOLO_MODEL_PATH 等变量，
+为什么：docker-compose 经 environment: 注入 AI_DEVICE/NANODET_MODEL_PATH 等变量，
 旧实现只读 config.yaml —— compose 设了 AI_DEVICE=cpu 却完全不生效，
 「以为配了其实没配」是该类事故的典型形态。
 
@@ -23,7 +23,9 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class AIConfig:
-    yolo_model_path: str = "./models/yolov8n.pt"
+    # 模型路线见 ADR-027：NanoDet-Plus-m@416（Apache-2.0），不再使用 AGPL 的 ultralytics。
+    nanodet_model_path: str = "./models/nanodet-plus-m_416.ckpt"
+    nanodet_config_path: str = "./vendor/nanodet/config/nanodet-plus-m_416.yml"
     train_epochs: int = 50
     train_img_size: list = field(default_factory=lambda: [640, 640])
     train_batch_size: int = 16
@@ -35,6 +37,10 @@ class AIConfig:
     # auto 让缺省永远安全；显式 cuda 而无 GPU 时启动期给出可读错误（见 engine）。
     device: str = "auto"
     embedding_dim: int = 768
+    # 推理线程数（env: AI_INFERENCE_THREADS）。默认 4，依据 ADR-027 §9.3：
+    # 同一台 6P+8E 混合核机器上 16 线程（默认）p95=1.444s、>0.5s 占 26.3%；
+    # 4 线程 p95=0.165s、>0.5s 占 0%。尖峰来自线程超额订阅，禁止用默认线程数上生产。
+    inference_threads: int = 4
 
     # 诚实化开关：真实权重不可用时是否允许返回 mock 结果。
     # 默认为 False（fail-closed）。开启后所有结果仍必须携带 engine="mock"，
@@ -93,7 +99,10 @@ def load_config(config_path: str = "config.yaml") -> AppConfig:
 
     if 'AI' in data:
         ai_data = data['AI']
-        config.ai.yolo_model_path = ai_data.get('YOLO_MODEL_PATH', config.ai.yolo_model_path)
+        config.ai.nanodet_model_path = ai_data.get(
+            'NANODET_MODEL_PATH', config.ai.nanodet_model_path)
+        config.ai.nanodet_config_path = ai_data.get(
+            'NANODET_CONFIG_PATH', config.ai.nanodet_config_path)
         config.ai.train_epochs = ai_data.get('TRAIN_EPOCHS', config.ai.train_epochs)
         config.ai.train_img_size = ai_data.get('TRAIN_IMG_SIZE', config.ai.train_img_size)
         config.ai.train_batch_size = ai_data.get('TRAIN_BATCH_SIZE', config.ai.train_batch_size)
@@ -102,6 +111,8 @@ def load_config(config_path: str = "config.yaml") -> AppConfig:
         config.ai.num_detection_classes = ai_data.get('NUM_DETECTION_CLASSES', config.ai.num_detection_classes)
         config.ai.device = ai_data.get('DEVICE', config.ai.device)
         config.ai.embedding_dim = ai_data.get('EMBEDDING_DIM', config.ai.embedding_dim)
+        config.ai.inference_threads = ai_data.get(
+            'INFERENCE_THREADS', config.ai.inference_threads)
         config.ai.allow_mock = _as_bool(ai_data.get('AI_ALLOW_MOCK'), config.ai.allow_mock)
 
     if 'INFLUENCE' in data:
@@ -152,8 +163,11 @@ def _apply_env_overrides(config: AppConfig) -> AppConfig:
     否则又会制造出「以为能配其实不能配」的盲区。
     """
     ai = config.ai
-    ai.yolo_model_path = os.environ.get('YOLO_MODEL_PATH', ai.yolo_model_path)
+    ai.nanodet_model_path = os.environ.get('NANODET_MODEL_PATH', ai.nanodet_model_path)
+    ai.nanodet_config_path = os.environ.get(
+        'NANODET_CONFIG_PATH', ai.nanodet_config_path)
     ai.device = os.environ.get('AI_DEVICE', ai.device)
+    ai.inference_threads = _env_int('AI_INFERENCE_THREADS', ai.inference_threads)
     ai.train_epochs = _env_int('TRAIN_EPOCHS', ai.train_epochs)
     ai.train_batch_size = _env_int('TRAIN_BATCH_SIZE', ai.train_batch_size)
     ai.conf_threshold = _env_float('CONF_THRESHOLD', ai.conf_threshold)

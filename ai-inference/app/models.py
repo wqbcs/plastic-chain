@@ -32,15 +32,23 @@ class RecognitionEngine(str, Enum):
 
     该字段是"结果可信度"的唯一权威来源，必须随每个响应一起返回：
 
-    - ``yolov8``      真实权重推理，结果可进入碳账本与积分体系；
+    - ``nanodet``     真实权重推理（NanoDet-Plus-m@416），可进入碳账本与积分体系；
+    - ``yolov8``      历史引擎标识（2026-11-03 前）。线上已无该引擎产出，
+                      但旧响应/旧容器仍可能携带，Go 侧按"真实推理"兼容处理；
     - ``mock``        无真实权重、在显式开关下产出的占位结果，**不得**计入碳/积分；
     - ``unavailable`` 引擎不可用。正常路径下不会出现在响应里（直接返回 503），
                       保留该取值是为了让"不可用"也能被结构化表达。
     """
 
+    NANODET = "nanodet"
     YOLOV8 = "yolov8"
     MOCK = "mock"
     UNAVAILABLE = "unavailable"
+
+    @property
+    def is_real_inference(self) -> bool:
+        """真实权重推理（引擎自证），只有这类结果允许计入碳账本/积分。"""
+        return self in (RecognitionEngine.NANODET, RecognitionEngine.YOLOV8)
 
 
 class ImageRecognitionRequest(BaseModel):
@@ -62,13 +70,13 @@ class ImageRecognitionResponse(BaseModel):
     error_code: Optional[int] = None
 
     # ---- 溯源字段（强制）----
-    # engine 决定调用方能否把该结果计入碳账本：非 yolov8 一律不得计入。
+    # engine 决定调用方能否把该结果计入碳账本：非真实推理一律不得计入。
     engine: RecognitionEngine = Field(
-        ..., description="产出该结果的引擎：yolov8 / mock / unavailable"
+        ..., description="产出该结果的引擎：nanodet / yolov8 / mock / unavailable"
     )
     model_version: Optional[str] = Field(
         None,
-        description="模型身份指纹，形如 yolov8n@ul8.1.0-sha256:<12hex>；"
+        description="模型身份指纹，形如 nanodet-plus-m_416@torch2.1.2-sha256:<12hex>；"
                     "mock 为 mock@0.0.0-untrained；不可用时为 null",
     )
 
@@ -78,7 +86,7 @@ class ImageRecognitionResponse(BaseModel):
 
         判定只依赖事实字段 engine —— 由引擎自证来源，而不是让调用方猜。
         """
-        return self.engine == RecognitionEngine.YOLOV8
+        return self.engine.is_real_inference
 
 
 class MultiImageRecognitionRequest(BaseModel):

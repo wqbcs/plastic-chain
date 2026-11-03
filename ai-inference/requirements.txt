@@ -4,7 +4,8 @@ pydantic==2.5.0
 python-multipart==0.0.6
 numpy==1.26.2
 Pillow==10.1.0
-ultralytics==8.1.0
+# 模型路线见 ADR-027：NanoDet-Plus-m（Apache-2.0），推理源码 vendored 在 vendor/nanodet。
+# 已移除 ultralytics==8.1.0（AGPL-3.0，闭源商用即违约；其预训练权重不能用于本项目）。
 torch==2.1.2
 torchvision==0.16.2
 requests==2.31.0

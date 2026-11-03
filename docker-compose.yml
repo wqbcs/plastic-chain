@@ -154,7 +154,7 @@ services:
           memory: 256M
 
   # ===========================================================================
-  # AI 推理服务 (FastAPI + YOLOv8)
+  # AI 推理服务 (FastAPI + NanoDet-Plus-m@416，见 ADR-027)
   # ===========================================================================
   ai-inference:
     build:
@@ -167,15 +167,19 @@ services:
     environment:
       HOST: "0.0.0.0"
       PORT: "8000"
-      YOLO_MODEL_PATH: ${YOLO_MODEL_PATH:-/models/yolov8n.pt}
+      NANODET_MODEL_PATH: ${NANODET_MODEL_PATH:-/models/nanodet-plus-m_416.ckpt}
+      # 模型配置随镜像走（vendor/nanodet/config），无需挂载
+      NANODET_CONFIG_PATH: ${NANODET_CONFIG_PATH:-/app/vendor/nanodet/config/nanodet-plus-m_416.yml}
       # auto：有 GPU 用 cuda，否则 cpu——config.py 现已真实读取本变量（P0-05）
       AI_DEVICE: ${AI_DEVICE:-auto}
+      # 推理线程数固定 4（ADR-027 §9.3）。与镜像内 OMP_NUM_THREADS 保持一致，
+      # 且 CPU limit 必须 ≥4 核，否则线程会再次超额订阅、p95 劣化一个数量级。
+      AI_INFERENCE_THREADS: ${AI_INFERENCE_THREADS:-4}
+      OMP_NUM_THREADS: ${AI_INFERENCE_THREADS:-4}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
     volumes:
-      # ⚠️ ./models 目录当前**不存在**，Docker 会自动建一个空目录，
-      #    模型加载必然失败。而 app/engine.py:59 捕获异常后只打 warning
-      #    就切到 mock 引擎 —— 服务照样 healthy、接口照样 200，
-      #    但返回的是**伪造的识别结果**(P0-12)。修复见任务 C2。
+      # 权重需人工放到 ./models/nanodet-plus-m_416.ckpt（不在仓库内，避免把二进制入库）。
+      # 缺失时 /ready 返回 503，识别接口 503 —— 不再静默切 mock（P0-12）。
       - ./models:/models
       - ai_logs:/app/logs
     # 已移除对 mysql_db 的依赖: AI 服务并不访问数据库，
@@ -188,9 +192,11 @@ services:
     deploy:
       resources:
         limits:
-          # torch + YOLO 模型常驻内存，上限给足，否则会被 OOM Killer 反复杀
+          # NanoDet-Plus-m 常驻内存远小于 YOLO 系；2G 仍保留余量，避免 OOM Killer 反复杀
           memory: 2G
-          cpus: "2.0"
+          # ≥4 核：4 线程推理的基础前提（ADR-027 §9.3）。2 核 + 4 线程 = 超额订阅，
+          # 正是实测中 p95 从 0.165s 劣化到 1.444s 的那种形态。
+          cpus: "4.0"
         reservations:
           memory: 512M
 

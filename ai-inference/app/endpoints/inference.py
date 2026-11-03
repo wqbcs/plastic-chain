@@ -1,4 +1,4 @@
-﻿"""
+"""
 AI推理服务 - 图像识别路由
 
 诚实性规则（与 app/engine.py 配套）：
@@ -41,9 +41,11 @@ def get_engine() -> PlasticRecognitionEngine:
     """依赖注入：获取进程内共享识别引擎（不再每次请求重新加载权重）。"""
     cfg = load_config()
     return get_shared_engine(
-        model_path=cfg.ai.yolo_model_path,
+        model_path=cfg.ai.nanodet_model_path,
+        model_config_path=cfg.ai.nanodet_config_path,
         device=cfg.ai.device,
         allow_mock=allow_mock_from_env(cfg),
+        inference_threads=cfg.ai.inference_threads,
     )
 
 
@@ -75,7 +77,7 @@ def _error_response(status: int, code: int, message: str, detail: str = "") -> J
     summary="单张图像塑料识别",
     description=(
         "用户上传一张回收物图片，AI 识别塑料材质、置信度、估算重量和碳减排量。"
-        "响应携带 engine / model_version；engine != yolov8 的结果不得计入碳账本。"
+        "响应携带 engine / model_version；engine 非真实推理（nanodet/yolov8）的结果不得计入碳账本。"
     ),
     operation_id="recognize_single_image",
     responses={503: {"description": "识别引擎不可用（未加载真实权重）"}},
@@ -107,7 +109,7 @@ async def recognize_image(request: ImageRecognitionRequest = Body(...)):
     influence_points: Optional[float] = None
     message = "识别成功"
 
-    if engine_name == RecognitionEngine.YOLOV8.value and weight_kg > 0:
+    if RecognitionEngine(engine_name).is_real_inference and weight_kg > 0:
         carbon_response = calculate_carbon_score(weight_kg, detection_result.material_type)
         influence_response = calculate_influence_points(
             user_id=request.user_id,
@@ -168,7 +170,7 @@ async def recognize_batch(request: MultiImageRecognitionRequest = Body(...)):
         w = engine.estimate_weight(detection, image)
         total_weight += w
 
-        if engine.engine_name == RecognitionEngine.YOLOV8.value and w > 0:
+        if RecognitionEngine(engine.engine_name).is_real_inference and w > 0:
             carbon = calculate_carbon_score(w, detection.material_type)
             total_carbon_score += carbon.points_earned
 

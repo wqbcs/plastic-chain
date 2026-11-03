@@ -55,12 +55,15 @@ const (
 // Engine identifies what actually produced a recognition result.
 //
 // It is the single authoritative input to the "may this result be booked
-// into the carbon ledger?" decision. Anything other than EngineYOLOv8 must
-// be treated as non-evidence.
+// into the carbon ledger?" decision. Anything other than a real-inference
+// engine (NanoDet now, YOLOv8 during gray rollout) must be treated as
+// non-evidence.
 type Engine string
 
 const (
-	// EngineYOLOv8 真实权重推理产出。只有它可进入碳账本。
+	// EngineNanoDet NanoDet-Plus-m@416 真实权重推理产出（ADR-027 §9 后的主力引擎）。
+	EngineNanoDet Engine = "nanodet"
+	// EngineYOLOv8 迁移前的真实权重引擎；灰度期旧容器仍会回传，仅作兼容。
 	EngineYOLOv8 Engine = "yolov8"
 	// EngineMock 无真实权重、在显式开关下产出的占位结果。
 	EngineMock Engine = "mock"
@@ -69,6 +72,11 @@ const (
 	// EngineUnavailable 识别能力不可用（正常路径下不应作为结果返回）。
 	EngineUnavailable Engine = "unavailable"
 )
+
+// IsRealInference 判断该引擎是否产出了真实权重推理结果（可进入碳账本）。
+func (e Engine) IsRealInference() bool {
+	return e == EngineNanoDet || e == EngineYOLOv8
+}
 
 // 诚实性相关哨兵错误。调用方必须能据此区分"能力缺失"与"输入错误"。
 var (
@@ -297,7 +305,7 @@ func (s *service) EngineStatus() EngineStatus {
 	return EngineStatus{
 		Name:         name,
 		ModelVersion: s.recognizer.ModelVersion(),
-		Loaded:       name == EngineYOLOv8 && s.recognizer.ModelVersion() != "",
+		Loaded:       name.IsRealInference() && s.recognizer.ModelVersion() != "",
 	}
 }
 
@@ -305,14 +313,14 @@ func (s *service) EngineStatus() EngineStatus {
 // points system?". It is the single place that decision is made.
 //
 // Three independent conditions must all hold:
-//  1. the result came from a real model (Engine == yolov8);
+//  1. the result came from a real model (Engine == nanodet / yolov8);
 //  2. the model identity is traceable (ModelVersion non-empty);
 //  3. confidence clears the tenant threshold.
 func (s *service) LedgerEligible(r *RecognitionResult) bool {
 	if r == nil {
 		return false
 	}
-	if r.Engine != EngineYOLOv8 {
+	if !r.Engine.IsRealInference() {
 		return false
 	}
 	if r.ModelVersion == "" {

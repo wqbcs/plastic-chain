@@ -9,6 +9,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
 
+# 推理线程必须与代码（AI_INFERENCE_THREADS / torch.set_num_threads）一致。
+# OMP_NUM_THREADS 必须在 import torch 之前生效，只能由镜像环境给出。
+# 依据 ADR-027 §9.3：16 线程（默认）在 6P+8E 混合核上 p95 1.444s、尖峰 26.3%；
+# 4 线程 p95 0.165s、尖峰 0%。容器 CPU limit 需 ≥4 核，否则仍会超额订阅。
+ENV OMP_NUM_THREADS=4 \
+    MKL_NUM_THREADS=4
+
 # 安装系统依赖
 RUN apt-get update && apt-get install -y \
     gcc \

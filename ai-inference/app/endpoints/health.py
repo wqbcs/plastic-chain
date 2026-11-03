@@ -12,7 +12,7 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
 from app.config import load_config, allow_mock_from_env
-from app.engine import engine_status, get_shared_engine
+from app.engine import ENGINE_NANODET, engine_status, get_shared_engine
 
 logger = logging.getLogger(__name__)
 
@@ -22,9 +22,11 @@ router = APIRouter(tags=["Health"])
 def _engine():
     cfg = load_config()
     return get_shared_engine(
-        model_path=cfg.ai.yolo_model_path,
+        model_path=cfg.ai.nanodet_model_path,
+        model_config_path=cfg.ai.nanodet_config_path,
         device=cfg.ai.device,
         allow_mock=allow_mock_from_env(cfg),
+        inference_threads=cfg.ai.inference_threads,
     )
 
 
@@ -37,7 +39,7 @@ async def health_check():
     """
     cfg = load_config()
     name, version, load_error = engine_status(_engine())
-    healthy = name == "yolov8"
+    healthy = name == ENGINE_NANODET
 
     payload = {
         "status": "healthy" if healthy else "degraded",
@@ -59,7 +61,7 @@ async def health_check():
 async def ready_check():
     """只回答一件事：现在能不能真的做识别。不能就 503。"""
     name, _, load_error = engine_status(_engine())
-    if name == "yolov8":
+    if name == ENGINE_NANODET:
         return JSONResponse(status_code=200, content={"ready": True, "engine": name})
     return JSONResponse(
         status_code=503,

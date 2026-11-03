@@ -56,15 +56,26 @@ type ImageRecognitionResponse struct {
 	Message string              `json:"message"`
 	Results []recognitionResult `json:"results"`
 	// Engine 与 ModelVersion 是结果的溯源字段（ai-inference 1.1.0 起强制返回）。
-	// 缺失或 Engine != yolov8 的结果一律不得被使用 —— 见 RecognizeDetailed。
+	// 缺失或非真实推理引擎的结果一律不得被使用 —— 见 RecognizeDetailed。
 	Engine       string `json:"engine"`
 	ModelVersion string `json:"model_version"`
 }
 
-// EngineRealInference is the only engine value we accept as real evidence.
-// Anything else (mock / unavailable / empty) means the upstream had no real
-// model, so the result must be rejected rather than forwarded.
-const EngineRealInference = "yolov8"
+// EngineNanoDet 是迁移后的真实推理引擎（ADR-027 §9）；EngineYOLOv8 保留为
+// 历史响应值，灰度期间旧容器仍可能回传。二者都算真实推理，mock/unavailable/
+// 空值一律拒绝——不是"兼容更多值"，而是允许新旧引擎并存但不允许占位数据。
+const (
+	EngineNanoDet = "nanodet"
+	EngineYOLOv8  = "yolov8"
+)
+
+// EngineRealInference 保留旧名，指向当前主力引擎，避免外部调用方编译中断。
+const EngineRealInference = EngineNanoDet
+
+// IsRealInferenceEngine 判断上游 engine 字段能否作为真实证据使用。
+func IsRealInferenceEngine(engine string) bool {
+	return engine == EngineNanoDet || engine == EngineYOLOv8
+}
 
 // Recognition is the provenance-carrying result of a recognition call.
 type Recognition struct {
@@ -165,7 +176,7 @@ func (c *Client) RecognizeDetailed(ctx context.Context, imageBase64 string, user
 	if out.Engine == "" {
 		return nil, ErrNoProvenance
 	}
-	if out.Engine != EngineRealInference {
+	if !IsRealInferenceEngine(out.Engine) {
 		return nil, fmt.Errorf("%w: engine=%q model_version=%q",
 			ErrNotRealInference, out.Engine, out.ModelVersion)
 	}
