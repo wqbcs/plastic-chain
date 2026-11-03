@@ -300,20 +300,31 @@ func snippet(s string) string {
 
 // ===== 日志落盘 =====
 
-// stepLog 把每一步的真实响应摘要同时写进 t.Log 与仓库根 tmp/e2e_l1.log。
+// stepLog 把每一步的真实响应摘要同时写进 t.Log 与仓库根 tmp/<name>.log。
 // 每次运行会重建文件（保留最后一次完整旅程的痕迹）。
+//
+// 每个 L 单元各用一个文件名（L1 → e2e_l1.log，L2 → e2e_l2.log）：go test 会
+// 并行跑不同包的测试，同一文件互相覆盖会让证据变成「最后一个跑完的旅程」，
+// 排查时看不出到底是哪一段断的。
 type stepLog struct {
 	t    *testing.T
 	file *os.File
 }
 
+// newStepLog 保留 L1 的默认入口（e2e_l1.log）。
 func newStepLog(t *testing.T) *stepLog {
+	t.Helper()
+	return newStepLogNamed(t, "e2e_l1.log")
+}
+
+// newStepLogNamed 按单元名落盘，供 L2/L3 复用同一套摘要格式。
+func newStepLogNamed(t *testing.T, name string) *stepLog {
 	t.Helper()
 	dir := filepath.Join(repoRoot(t), "tmp")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatalf("创建日志目录失败: %v", err)
 	}
-	path := filepath.Join(dir, "e2e_l1.log")
+	path := filepath.Join(dir, name)
 	f, err := os.Create(path)
 	if err != nil {
 		t.Fatalf("创建日志文件失败: %v", err)
@@ -321,7 +332,8 @@ func newStepLog(t *testing.T) *stepLog {
 	t.Cleanup(func() { _ = f.Close() })
 
 	l := &stepLog{t: t, file: f}
-	l.step("# E2E L1 开始 %s  db=sqlite(:memory:)  engine=app.BuildApp", time.Now().Format(time.RFC3339))
+	l.step("# E2E 开始 %s  log=%s  db=sqlite(:memory:)  engine=app.BuildApp",
+		time.Now().Format(time.RFC3339), name)
 	return l
 }
 
