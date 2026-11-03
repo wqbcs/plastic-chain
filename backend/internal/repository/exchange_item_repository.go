@@ -26,7 +26,11 @@ func (r *ExchangeItemRepository) ListActive(page, pageSize int, categoryL2 strin
 	var items []model.ExchangeItem
 	var total int64
 
-	scoped := r.db.Model(&model.ExchangeItem{}).Where("is_active = ?", true)
+	// 售罄（stock_quantity <= 0）不再进入 C 端可兑换列表：前端展示「售罄」
+	// 却不拦点击，会让用户走到下单才失败。admin 列表仍可见全部库存。
+	scoped := r.db.Model(&model.ExchangeItem{}).
+		Where("is_active = ?", true).
+		Where("stock_quantity > ?", 0)
 	if categoryL2 != "" {
 		scoped = scoped.Where("category_l2 = ?", categoryL2)
 	}

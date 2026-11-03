@@ -475,6 +475,7 @@ Authorization: Bearer <access_token>
         "required_points": 200,
         "stock_quantity": 15,
         "stock_status": "sufficient",
+        "supply_type": "PARTNER_PICKUP",
         "category": "OFFICE",
         "material": "95%回收LDPE+5%硅胶"
       }
@@ -489,10 +490,18 @@ Authorization: Bearer <access_token>
 }
 ```
 
-**库存状态枚举：**
+**库存状态枚举（由后端按 `stock_quantity` 派生，前端不得自行计算）：**
 - `sufficient`：库存充足（>10）
 - `low`：库存紧张（1-10）
 - `out_of_stock`：已售罄（0）
+
+C 端列表不返回 `out_of_stock` 商品：售罄即从 `/exchange-items` 列表移除，
+详情接口仍可按 id 查询（用于历史订单跳转）。
+
+**供给类型枚举（`supply_type`）：**
+- `PARTNER_PICKUP`：合作点位寄售（实物）
+- `VIRTUAL`：虚拟权益（无实物）
+- `SELF_OP`：自营实物，枚举合法但本阶段禁止创建（采购/成本台账未落地）
 
 ### 6.2 商品详情
 
@@ -518,6 +527,7 @@ Authorization: Bearer <access_token>
     "required_points": 200,
     "stock_quantity": 15,
     "stock_status": "sufficient",
+    "supply_type": "PARTNER_PICKUP",
     "category": "OFFICE"
   }
 }
@@ -933,10 +943,15 @@ Authorization: Bearer <admin_token>
   "main_image_url": "https://example.com/products/storage-box.jpg",
   "required_points": 300,
   "stock_quantity": 50,
+  "supply_type": "PARTNER_PICKUP",
   "category": "OFFICE",
   "is_active": true
 }
 ```
+
+`supply_type` 必填且仅接受 `PARTNER_PICKUP` / `VIRTUAL`；`SELF_OP`、未知值、
+缺失均返回 400。更新接口（`PUT /api/v1/admin/exchange-items/{id}`）若携带
+`supply_type` 走同一套校验，不能先建再改绕过。
 
 ### 9.7 订单管理
 

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -130,7 +131,7 @@ func TestAdminUpdateConfig(t *testing.T) {
 func TestAdminCreateItem(t *testing.T) {
 	r, adminToken := setupAdminApp(t)
 
-	body := `{"name":"NewItem","required_points":500,"stock_quantity":20,"category":"test"}`
+	body := `{"name":"NewItem","required_points":500,"stock_quantity":20,"supply_type":"PARTNER_PICKUP","category":"test"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/exchange-items", bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+adminToken)
@@ -142,6 +143,34 @@ func TestAdminCreateItem(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 	item := resp["data"].(map[string]any)["item"].(map[string]any)
 	require.Equal(t, "NewItem", item["name"])
+	require.Equal(t, "PARTNER_PICKUP", item["supply_type"])
+	require.Equal(t, "sufficient", item["stock_status"], "库存 20 应按阈值派生为 sufficient")
+}
+
+func TestAdminCreateItemRequiresSupplyType(t *testing.T) {
+	r, adminToken := setupAdminApp(t)
+
+	body := `{"name":"NoSupplyType","required_points":500,"stock_quantity":20}`
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/exchange-items", bytes.NewBufferString(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusBadRequest, w.Code, "缺失 supply_type 必须拒绝，不能落默认值")
+}
+
+func TestAdminCreateItemRejectsSelfOp(t *testing.T) {
+	r, adminToken := setupAdminApp(t)
+
+	body := `{"name":"SelfOp","required_points":500,"stock_quantity":20,"supply_type":"SELF_OP"}`
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/exchange-items", bytes.NewBufferString(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusBadRequest, w.Code, "SELF_OP 在采购/成本台账落地前禁止创建")
 }
 
 func TestAdminCreateItemMissingName(t *testing.T) {
@@ -172,7 +201,7 @@ func TestAdminUpdateItem(t *testing.T) {
 	r, adminToken := setupAdminApp(t)
 
 	// First create an item
-	createBody := `{"name":"UpdateTest","required_points":100,"stock_quantity":10}`
+	createBody := `{"name":"UpdateTest","required_points":100,"stock_quantity":10,"supply_type":"VIRTUAL"}`
 	createReq := httptest.NewRequest(http.MethodPost, "/api/v1/admin/exchange-items", bytes.NewBufferString(createBody))
 	createReq.Header.Set("Content-Type", "application/json")
 	createReq.Header.Set("Authorization", "Bearer "+adminToken)
@@ -197,11 +226,36 @@ func TestAdminUpdateItem(t *testing.T) {
 	require.Equal(t, http.StatusOK, updateW.Code)
 }
 
+func TestAdminUpdateItemRejectsSelfOpBypass(t *testing.T) {
+	r, adminToken := setupAdminApp(t)
+
+	createBody := `{"name":"BypassTest","required_points":100,"stock_quantity":10,"supply_type":"VIRTUAL"}`
+	createReq := httptest.NewRequest(http.MethodPost, "/api/v1/admin/exchange-items", bytes.NewBufferString(createBody))
+	createReq.Header.Set("Content-Type", "application/json")
+	createReq.Header.Set("Authorization", "Bearer "+adminToken)
+	createW := httptest.NewRecorder()
+	r.ServeHTTP(createW, createReq)
+	require.Equal(t, http.StatusCreated, createW.Code)
+
+	var createResp map[string]any
+	require.NoError(t, json.Unmarshal(createW.Body.Bytes(), &createResp))
+	itemID := int(createResp["data"].(map[string]any)["item"].(map[string]any)["id"].(float64))
+
+	updateBody := `{"supply_type":"SELF_OP"}`
+	updateReq := httptest.NewRequest(http.MethodPut, "/api/v1/admin/exchange-items/"+strconv.Itoa(itemID), bytes.NewBufferString(updateBody))
+	updateReq.Header.Set("Content-Type", "application/json")
+	updateReq.Header.Set("Authorization", "Bearer "+adminToken)
+	updateW := httptest.NewRecorder()
+	r.ServeHTTP(updateW, updateReq)
+
+	require.Equal(t, http.StatusBadRequest, updateW.Code, "更新接口不能绕过 SELF_OP 禁令")
+}
+
 func TestAdminDeleteItem(t *testing.T) {
 	r, adminToken := setupAdminApp(t)
 
 	// Create an item first
-	createBody := `{"name":"DeleteTest","required_points":50,"stock_quantity":5}`
+	createBody := `{"name":"DeleteTest","required_points":50,"stock_quantity":5,"supply_type":"PARTNER_PICKUP"}`
 	createReq := httptest.NewRequest(http.MethodPost, "/api/v1/admin/exchange-items", bytes.NewBufferString(createBody))
 	createReq.Header.Set("Content-Type", "application/json")
 	createReq.Header.Set("Authorization", "Bearer "+adminToken)

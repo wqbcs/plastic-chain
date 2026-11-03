@@ -5,7 +5,11 @@
 // service / handler layers.
 package model
 
-import "time"
+import (
+	"time"
+
+	"gorm.io/gorm"
+)
 
 // User is the C-end (WeChat mini-program) account.
 type User struct {
@@ -238,7 +242,15 @@ type Product struct {
 
 func (Product) TableName() string { return "products" }
 
-// ExchangeItem is a redeemable good in the points mall.
+// ExchangeItem is a points-mall item.
+//
+// SupplyType 显式声明「这件商品由谁供给」，而不是让库存数字自己说话：
+//   - SELF_OP       自营实物（需采购/成本台账，本阶段禁止上架）；
+//   - PARTNER_PICKUP 合作点位寄售（实物，履约在合作点位）；
+//   - VIRTUAL       虚拟权益（无实物成本）。
+//
+// StockStatus 不落库，由 StockQuantity 派生后随响应返回，避免前端/后端
+// 各自猜「库存低」的阈值而出现两套口径。
 type ExchangeItem struct {
 	ID             uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
 	SpuID          uint      `gorm:"column:spu_id;type:int unsigned;not null" json:"spu_id"`
@@ -249,6 +261,8 @@ type ExchangeItem struct {
 	Material       string    `gorm:"column:material;type:varchar(100);default:'95%回收塑料+5%硅胶'" json:"material"`
 	RequiredPoints int       `gorm:"column:required_points;type:int;not null" json:"required_points"`
 	StockQuantity  int       `gorm:"column:stock_quantity;type:int;not null;default:0" json:"stock_quantity"`
+	SupplyType     string    `gorm:"column:supply_type;type:varchar(16);not null;default:'PARTNER_PICKUP'" json:"supply_type"`
+	StockStatus    string    `gorm:"-" json:"stock_status"`
 	MinPoints      *int      `gorm:"column:min_points;type:int" json:"min_points"`
 	MaxPoints      *int      `gorm:"column:max_points;type:int" json:"max_points"`
 	IsActive       bool      `gorm:"column:is_active;type:boolean;default:true" json:"is_active"`
@@ -260,6 +274,42 @@ type ExchangeItem struct {
 }
 
 func (ExchangeItem) TableName() string { return "exchange_items" }
+
+// SupplyType 取值。SELF_OP 是合法枚举，但在采购/成本台账落地前禁止创建。
+const (
+	SupplyTypeSelfOp        = "SELF_OP"
+	SupplyTypePartnerPickup = "PARTNER_PICKUP"
+	SupplyTypeVirtual       = "VIRTUAL"
+)
+
+// StockStatus 取值，与 docs/api_spec.md §6.3 一致。
+const (
+	StockStatusSufficient = "sufficient"
+	StockStatusLow        = "low"
+	StockStatusOutOfStock = "out_of_stock"
+)
+
+// LowStockThreshold 是「低库存」的上界（含）：>10 充足，1-10 紧张，0 售罄。
+const LowStockThreshold = 10
+
+// DeriveStockStatus 是库存状态的唯一口径来源。
+func DeriveStockStatus(stockQuantity int) string {
+	switch {
+	case stockQuantity <= 0:
+		return StockStatusOutOfStock
+	case stockQuantity <= LowStockThreshold:
+		return StockStatusLow
+	default:
+		return StockStatusSufficient
+	}
+}
+
+// AfterFind 在每次查询后派生 StockStatus，保证所有读路径（C 端列表/详情、
+// admin 列表）都返回同一个口径；写入路径由 handler 显式赋值。
+func (i *ExchangeItem) AfterFind(tx *gorm.DB) error {
+	i.StockStatus = DeriveStockStatus(i.StockQuantity)
+	return nil
+}
 
 // ExchangeOrder is a points-mall redemption order.
 type ExchangeOrder struct {

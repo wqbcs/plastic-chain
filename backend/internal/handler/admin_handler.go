@@ -2,6 +2,7 @@ package handler
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -166,12 +167,31 @@ func (h *AdminHandler) ListAdminItems(c *gin.Context) {
 	response.Paginated(c, items, total, q.Page, q.PageSize)
 }
 
+// parseSupplyType 校验 admin 提交的供给类型，并统一成大写枚举。
+//
+// 本阶段只放行 PARTNER_PICKUP / VIRTUAL：SELF_OP（自营实物）需要采购与成本
+// 台账，尚未落地；若允许创建，商城会出现「有价无货/无成本」的商品。
+func parseSupplyType(raw string) (string, string) {
+	value := strings.ToUpper(strings.TrimSpace(raw))
+	switch value {
+	case model.SupplyTypePartnerPickup, model.SupplyTypeVirtual:
+		return value, ""
+	case model.SupplyTypeSelfOp:
+		return "", "supply_type SELF_OP is disabled until procurement and cost ledger are ready"
+	case "":
+		return "", "supply_type is required (PARTNER_PICKUP or VIRTUAL)"
+	default:
+		return "", "supply_type must be PARTNER_PICKUP or VIRTUAL"
+	}
+}
+
 // CreateItem creates a new exchange item
 func (h *AdminHandler) CreateItem(c *gin.Context) {
 	var req struct {
 		Name           string `json:"name" binding:"required"`
 		RequiredPoints int    `json:"required_points" binding:"required"`
 		StockQuantity  int    `json:"stock_quantity" binding:"required"`
+		SupplyType     string `json:"supply_type"`
 		Category       string `json:"category"`
 		Description    string `json:"description"`
 		ImageURL       string `json:"image_url"`
@@ -182,10 +202,17 @@ func (h *AdminHandler) CreateItem(c *gin.Context) {
 		return
 	}
 
+	supplyType, errMsg := parseSupplyType(req.SupplyType)
+	if errMsg != "" {
+		response.BadRequest(c, errMsg)
+		return
+	}
+
 	item := &model.ExchangeItem{
 		Name:           req.Name,
 		RequiredPoints: req.RequiredPoints,
 		StockQuantity:  req.StockQuantity,
+		SupplyType:     supplyType,
 		Category:       req.Category,
 		Description:    req.Description,
 		ImageURL:       req.ImageURL,
@@ -197,6 +224,9 @@ func (h *AdminHandler) CreateItem(c *gin.Context) {
 		return
 	}
 
+	// Create 走的是内存对象，不会触发 AfterFind，这里显式补齐派生字段，
+	// 保证创建响应与后续查询响应口径一致。
+	item.StockStatus = model.DeriveStockStatus(item.StockQuantity)
 	response.Created(c, gin.H{"item": item})
 }
 
@@ -213,6 +243,22 @@ func (h *AdminHandler) UpdateItem(c *gin.Context) {
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "invalid request body")
 		return
+	}
+
+	// 更新路径同样要拦住 supply_type 绕过：否则先按 PARTNER_PICKUP 建商品，
+	// 再 PATCH 成 SELF_OP，前面的创建校验就形同虚设。
+	if raw, ok := req["supply_type"]; ok {
+		value, isString := raw.(string)
+		if !isString {
+			response.BadRequest(c, "supply_type must be PARTNER_PICKUP or VIRTUAL")
+			return
+		}
+		supplyType, errMsg := parseSupplyType(value)
+		if errMsg != "" {
+			response.BadRequest(c, errMsg)
+			return
+		}
+		req["supply_type"] = supplyType
 	}
 
 	if err := h.exchangeItemRepo.Update(id, req); err != nil {

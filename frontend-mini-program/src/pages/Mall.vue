@@ -9,7 +9,6 @@
         <van-view class="balance-amount">{{ userInfo.points_balance || 0 }} <span>分</span></van-view>
         <van-label style="font-size: 12px; color: #9E9E9E;">{{ t('mall.available') }}</van-label>
       </van-view>
-      <van-button round type="primary" color="#4CAF50" style="height: 36px;">提现</van-button>
     </van-view>
 
     <!-- Category Tabs -->
