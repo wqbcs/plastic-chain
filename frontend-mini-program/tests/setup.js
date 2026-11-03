@@ -24,6 +24,9 @@ vi.mock('vant', () => {
   const LoadingBar = { start: noop, finish: noop, error: noop }
   return {
     __esModule: true,
+    // main.js 会 app.use(Vant)；mock 里必须有可 install 的默认导出，
+    // 否则启动冒烟测试会因 undefined.install 直接失败（与真实启动顺序无关）。
+    default: { install: noop },
     Toast,
     showLoadingToast: noop,
     closeToast: noop,

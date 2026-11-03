@@ -44,6 +44,7 @@ classDiagram
         +carbon_level ENUM('BRONZE','SILVER','GOLD')
         +points_balance INT DEFAULT 0
         +total_recycled_kg DECIMAL(10,2) DEFAULT 0
+        +total_recycled_count INT DEFAULT 0
         +status ENUM('ACTIVE','FROZEN','DELETED')
         +created_at DATETIME
         +updated_at DATETIME
@@ -285,6 +286,7 @@ CREATE TABLE users (
     carbon_level    ENUM('BRONZE','SILVER','GOLD','DIAMOND') DEFAULT 'BRONZE' COMMENT '碳账户等级',
     points_balance  INT NOT NULL DEFAULT 0 COMMENT '当前可用积分',
     total_recycled_kg DECIMAL(10,2) NOT NULL DEFAULT 0.00 COMMENT '累计回收重量(kg)',
+    total_recycled_count INT NOT NULL DEFAULT 0 COMMENT '累计核验通过的回收次数（徽章 recycle_10/100 判据）',
     status          ENUM('ACTIVE','FROZEN','DELETED') DEFAULT 'ACTIVE',
     created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

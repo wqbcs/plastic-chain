@@ -25,6 +25,10 @@ type User struct {
 	CarbonLevel        string  `gorm:"column:carbon_level;type:varchar(16);not null;default:'BRONZE'" json:"carbon_level"`
 	PointsBalance      int     `gorm:"column:points_balance;type:int;not null;default:0" json:"points_balance"`
 	TotalRecycledKg    float64 `gorm:"column:total_recycled_kg;type:decimal(10,2);not null;default:0" json:"total_recycled_kg"`
+	// TotalRecycledCount counts *verified* recycling orders. 徽章 recycle_10/100
+	// 必须按次数判定：重量是「环保量」，次数才是「行为频次」，用 kg 判次数会
+	// 让一个 10kg 大件顶替 10 次回收，徽章语义直接失真。
+	TotalRecycledCount int `gorm:"column:total_recycled_count;type:int;not null;default:0" json:"total_recycled_count"`
 	Status             string  `gorm:"column:status;type:varchar(16);not null;default:'ACTIVE'" json:"status"`
 	InviteCode         string  `gorm:"column:invite_code;type:varchar(32);uniqueIndex" json:"invite_code"`
 	// Role distinguishes ordinary C-end users from administrators. Empty for

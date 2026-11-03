@@ -121,6 +121,7 @@ import LanguageToggle from '@/components/i18n/LanguageToggle.vue'
 import A11yPanel from '@/components/i18n/A11yPanel.vue'
 import { useI18nStore } from '@/locale/i18n'
 import { getA11yPrefs, setProfile, isReducedMotion } from '@/utils/a11yPrefs'
+import { evaluateBadges } from '@/utils/badgeRules'
 
 const router = useRouter()
 const store = useI18nStore()
@@ -131,6 +132,7 @@ const showA11yPanel = ref(false)
 const user = ref({})
 const stats = ref({
   total_recycled: 0,
+  recycled_count: 0,
   carbon_kg: 0,
   points: 0,
   certificates: 0,
@@ -185,6 +187,8 @@ async function load() {
       const carbonAccount = carbon && carbon.account
       stats.value = {
         total_recycled: Number(meUser.total_recycled_kg) || 0,
+        // 徽章 recycle_10/100 的唯一判据：服务端核验通过时原子累加的次数。
+        recycled_count: Number(meUser.total_recycled_count) || 0,
         carbon_kg: Number(carbonAccount && carbonAccount.total_carbon_reduction_kg) || 0,
         points: Number(meUser.points_balance) || 0,
         certificates: Array.isArray(certs && certs.certificates) ? certs.certificates.length : 0,
@@ -201,21 +205,13 @@ async function load() {
 }
 
 function updateBadges() {
-  const recycled = stats.value.total_recycled
   const carbon = stats.value.carbon_kg
-  const certs = stats.value.certificates
 
-  badges.value = badges.value.map(b => {
-    let earned = false
-    switch (b.key) {
-      case 'first_recycle': earned = recycled >= 1; break
-      case 'recycle_10': earned = recycled >= 10; break
-      case 'recycle_100': earned = recycled >= 100; break
-      case 'carbon_10kg': earned = carbon >= 10; break
-      case 'carbon_100kg': earned = carbon >= 100; break
-      case 'cert_1': earned = certs >= 1; break
-    }
-    return { ...b, earned }
+  // 次数徽章按 recycled_count 判定，重量只用于里程碑展示（见 utils/badgeRules.js）。
+  badges.value = evaluateBadges(badges.value, {
+    recycledCount: stats.value.recycled_count,
+    carbonKg: carbon,
+    certificates: stats.value.certificates,
   })
 
   // Update milestones

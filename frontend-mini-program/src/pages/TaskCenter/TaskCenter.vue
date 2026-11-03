@@ -115,18 +115,23 @@
   </view>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { getTasks, getDailyTasks, getWeeklyTasks } from '@/api/task'
 import type { Task } from '@/api/task'
 
+// 展示层额外字段：completed / percent 不在后端 Task 定义里，
+// 由本地 taskProgress 模拟进度提供。这里只补类型可空字段，不改变业务语义
+// （模板对 undefined 仍按未完成/0 处理）。
+type TaskView = Task & { completed?: boolean; percent?: number }
+
 const router = useRouter()
 
-const dailyTasks = ref<Task[]>([])
-const weeklyTasks = ref<Task[]>([])
-const onceTasks = ref<Task[]>([])
-const allTasks = ref<Task[]>([])
+const dailyTasks = ref<TaskView[]>([])
+const weeklyTasks = ref<TaskView[]>([])
+const onceTasks = ref<TaskView[]>([])
+const allTasks = ref<TaskView[]>([])
 const loading = ref(false)
 
 // 模拟任务进度（实际应从API获取）

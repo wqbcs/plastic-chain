@@ -1,6 +1,8 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { createRouter, createWebHistory } from 'vue-router'
+import Vant from 'vant'
+import 'vant/lib/index.css'
 import App from './App.vue'
 import router from './router'
 import { captureError } from '@/utils/errorBoundary'
@@ -21,6 +23,13 @@ const app = createApp(App)
 // "getActivePinia() was called but there was no active Pinia" 并白屏。
 const pinia = createPinia()
 app.use(pinia)
+
+// —— Vant 4 全量注册 ——
+// 之前只有 Toast / showLoadingToast 等「函数式」入口从 vant 引入，组件本身
+// 从未 app.use 过：<van-icon>、<van-nav-bar> 等全部落到「未知组件」，
+// 控制台持续输出 "Failed to resolve component: van-icon"，图标也不渲染。
+// 组件与样式一起注册，才能让 van-* 真正是可用的组件而不是空壳自定义元素。
+app.use(Vant)
 
 // —— XSS 防御指令（OWASP A03:2021）—— 富文本/用户 URL 一律走净化出口，
 // 让「随手写 v-html / :href」也无法引入未净化的用户内容。

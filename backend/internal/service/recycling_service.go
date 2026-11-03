@@ -636,10 +636,13 @@ func (s *recyclingService) VerifyOrder(code string, verifierID uint64) (*VerifyR
 		}); res.Error != nil {
 			return res.Error
 		}
-		// 4) User stats: atomic total_recycled_kg increment.
+		// 4) User stats: atomic total_recycled_kg / total_recycled_count increment.
+		// 次数是徽章 recycle_10/100 的唯一判据，必须和重量在同一条 SQL 里原子累加，
+		// 否则「核验成功但徽章次数没涨」的窗口期会一直存在。
 		if res := tx.Model(&model.User{}).Where("id = ?", order.UserId).Updates(map[string]interface{}{
-			"total_recycled_kg": gorm.Expr("total_recycled_kg + ?", order.WeightKg),
-			"updated_at":        now,
+			"total_recycled_kg":    gorm.Expr("total_recycled_kg + ?", order.WeightKg),
+			"total_recycled_count": gorm.Expr("total_recycled_count + ?", 1),
+			"updated_at":           now,
 		}); res.Error != nil {
 			return fmt.Errorf("failed to update user total_recycled_kg: %w", res.Error)
 		}
