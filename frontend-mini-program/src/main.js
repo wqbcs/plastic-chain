@@ -15,6 +15,13 @@ import debounceDirective from '@/directives/debounce'
 
 const app = createApp(App)
 
+// —— Pinia 必须先于任何 Store 消费者安装 ——
+// installI18n / installA11y 等插件在安装期就会调用 useXxxStore()，
+// 而 Pinia 的 useStore() 要求当前有 active pinia；顺序颠倒会直接抛
+// "getActivePinia() was called but there was no active Pinia" 并白屏。
+const pinia = createPinia()
+app.use(pinia)
+
 // —— XSS 防御指令（OWASP A03:2021）—— 富文本/用户 URL 一律走净化出口，
 // 让「随手写 v-html / :href」也无法引入未净化的用户内容。
 app.directive('safe-html', safeHtmlDirective)
@@ -81,7 +88,6 @@ if (typeof window !== 'undefined') {
 // 初始化 RUM（核心指标采集 + 卸载前 flush；无端点则仅本地缓冲，绝不阻断）
 initRUM()
 
-app.use(createPinia())
 app.use(router, { mode: 'history', base: import.meta.env.BASE_URL })
 app.mount('#app')
 

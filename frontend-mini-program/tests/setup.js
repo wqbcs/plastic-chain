@@ -11,24 +11,30 @@ afterEach(() => {
 })
 
 // 全局 mock Vant 组件 - Vitest风格
-vi.mock('vant', () => ({
-  __esModule: true,
-  Toast: {
-    install: vi.fn(),
-    success: vi.fn(),
-    error: vi.fn(),
-    warn: vi.fn()
-  },
-  LoadingBar: {
-    start: vi.fn(),
-    finish: vi.fn(),
-    error: vi.fn()
-  },
-  NavBar: vi(({ title }) => `<div class="van-nav-bar">${title}</div>`),
-  Button: vi(({ children }) => `<button>${children}</button>`),
-  Card: vi(({ title }) => `<div>${title}</div>`),
-  Badge: vi(({ content }) => `<span>{content}</span>`)
-}))
+// 注意：mock 工厂会被 hoist 到文件顶部，工厂内不能安全依赖外层 import 的 vi，
+// 因此这里统一用无副作用的普通函数；需要断言的用例请自行在测试文件里局部 mock。
+vi.mock('vant', () => {
+  const noop = () => {}
+  const Toast = Object.assign(noop, {
+    install: noop,
+    success: noop,
+    error: noop,
+    warn: noop,
+  })
+  const LoadingBar = { start: noop, finish: noop, error: noop }
+  return {
+    __esModule: true,
+    Toast,
+    showLoadingToast: noop,
+    closeToast: noop,
+    showToast: noop,
+    Dialog: {
+      alert: () => Promise.resolve(),
+      confirm: () => Promise.resolve(),
+    },
+    LoadingBar,
+  }
+})
 
 // mock useRouter 钩子 - Vitest风格（同时导出 createRouter/createMemoryHistory 供 mount 时使用）
 vi.mock('vue-router', () => {
@@ -58,6 +64,9 @@ vi.mock('@/api', () => {
       refreshToken: vi.fn(),
       logout: vi.fn(),
       recognizeMaterial: vi.fn(),
+      recognizeImage: vi.fn(),
+      previewRecyclingOrder: vi.fn(),
+      wechatLogin: vi.fn(),
       plasticScan: vi.fn(),
       submitRecyclingOrder: vi.fn(),
       getMallProducts: vi.fn(),
@@ -86,6 +95,9 @@ vi.mock('@/api', () => {
     refreshToken: vi.fn(),
     logout: vi.fn(),
     recognizeMaterial: vi.fn(),
+    recognizeImage: vi.fn(),
+    previewRecyclingOrder: vi.fn(),
+    wechatLogin: vi.fn(),
     plasticScan: vi.fn(),
     submitRecyclingOrder: vi.fn(),
     getMallProducts: vi.fn(),
