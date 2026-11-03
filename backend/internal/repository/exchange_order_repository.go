@@ -92,6 +92,21 @@ func (r *ExchangeOrderRepository) CompletePendingForUser(id, userID uint64) (int
 	return res.RowsAffected, res.Error
 }
 
+// CancelPendingForUser transitions an order to CANCELLED only when it belongs
+// to userID and is still PENDING, inside the caller-supplied transaction.
+// 与 CompletePendingForUser 同构：归属与前置状态都在 WHERE 里，0 行即失败，
+// 调用方不得把 0 行当成成功（否则重复取消会把积分/库存回补两次）。
+func (r *ExchangeOrderRepository) CancelPendingForUser(tx *gorm.DB, id, userID uint64) (int64, error) {
+	now := time.Now()
+	res := tx.Model(&model.ExchangeOrder{}).
+		Where("id = ? AND user_id = ? AND status = ?", id, userID, "PENDING").
+		Updates(map[string]interface{}{
+			"status":     "CANCELLED",
+			"updated_at": now,
+		})
+	return res.RowsAffected, res.Error
+}
+
 // ListByUserID retrieves orders for a user with pagination
 func (r *ExchangeOrderRepository) ListByUserID(userID uint64, page, pageSize int) ([]model.ExchangeOrder, int64, error) {
 	var orders []model.ExchangeOrder

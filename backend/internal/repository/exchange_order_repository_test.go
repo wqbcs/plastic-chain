@@ -119,3 +119,57 @@ func TestExchangeOrder_CountAll(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, int64(2), count)
 }
+
+// ---------------------------------------------------------------------------
+// CancelPendingForUser：状态闸门在 WHERE 里，0 行即失败（幂等与 IDOR 的唯一保证）
+// ---------------------------------------------------------------------------
+
+func TestExchangeOrder_CancelPendingForUser(t *testing.T) {
+	db := setupExchangeOrderDB(t)
+	repo := NewExchangeOrderRepository(db)
+
+	order := &model.ExchangeOrder{UserID: 1, ItemID: 1, Quantity: 1, Status: "PENDING"}
+	require.NoError(t, repo.Create(order))
+
+	rows, err := repo.CancelPendingForUser(db, order.ID, 1)
+	require.NoError(t, err)
+	require.Equal(t, int64(1), rows)
+
+	got, err := repo.FindByID(order.ID)
+	require.NoError(t, err)
+	require.Equal(t, "CANCELLED", got.Status)
+}
+
+// 归属不符：0 行，且订单状态不动 —— 这是跨账号 404 的底层事实。
+func TestExchangeOrder_CancelPendingForUser_WrongUser(t *testing.T) {
+	db := setupExchangeOrderDB(t)
+	repo := NewExchangeOrderRepository(db)
+
+	order := &model.ExchangeOrder{UserID: 1, ItemID: 1, Quantity: 1, Status: "PENDING"}
+	require.NoError(t, repo.Create(order))
+
+	rows, err := repo.CancelPendingForUser(db, order.ID, 2)
+	require.NoError(t, err)
+	require.Equal(t, int64(0), rows)
+
+	got, err := repo.FindByID(order.ID)
+	require.NoError(t, err)
+	require.Equal(t, "PENDING", got.Status)
+}
+
+// 终态不符：重复取消 / 已 COMPLETED 都是 0 行 —— 这是 409 的底层事实。
+func TestExchangeOrder_CancelPendingForUser_NotPending(t *testing.T) {
+	db := setupExchangeOrderDB(t)
+	repo := NewExchangeOrderRepository(db)
+
+	order := &model.ExchangeOrder{UserID: 1, ItemID: 1, Quantity: 1, Status: "PENDING"}
+	require.NoError(t, repo.Create(order))
+	// repo.Create 会强制置为 PENDING（下单入口的唯一合法初始态），
+	// 这里再直接改库模拟「已核销」的终态。
+	require.NoError(t, db.Model(&model.ExchangeOrder{}).Where("id = ?", order.ID).
+		Update("status", "COMPLETED").Error)
+
+	rows, err := repo.CancelPendingForUser(db, order.ID, 1)
+	require.NoError(t, err)
+	require.Equal(t, int64(0), rows)
+}

@@ -627,6 +627,40 @@ Authorization: Bearer <access_token>
 }
 ```
 
+已 `CANCELLED` 或已 `COMPLETED` 的订单再次核销返回 `409 order_not_pending`；他人订单返回 `404 order not found`。
+
+### 6.6 取消兑换订单
+
+```http
+POST /api/v1/exchange-orders/{order_id}/cancel
+Authorization: Bearer <access_token>
+```
+
+无请求体。仅订单归属人可调用；**只按状态判定**：`PENDING` 任意时刻均可取消，
+v1 不引入时间窗与审核流（到期未取自提的过期回收属于另一条独立策略）。
+
+单事务完成四件事：`PENDING → CANCELLED`（条件更新，0 行即失败）、回补用户积分、
+回补商品库存、写一条 `RETURN` 流水（`Amount=+total_points`，`BalanceAfter=回补后真实余额`）。
+
+**响应（200）：**
+```json
+{
+  "code": 0,
+  "message": "success",
+  "data": {
+    "order_id": 6001,
+    "status": "CANCELLED",
+    "points_refunded": 200,
+    "balance_after": 600
+  }
+}
+```
+
+**失败：**
+- `404 order not found`：订单不存在，或不属于当前用户（两者同一响应，不泄露存在性）；
+- `409 order_not_pending`：订单已是 `COMPLETED` / `CANCELLED`（重复取消、取消后核销均属此类），
+  该分支下积分、库存、流水均不发生任何变化。
+
 ---
 
 ## 七、归还 API

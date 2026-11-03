@@ -671,3 +671,224 @@ func TestMallGetRecoveryPoints_EmptyIsEmpty(t *testing.T) {
 	require.Len(t, data["items"], 0)
 	require.Equal(t, float64(0), data["pagination"].(map[string]interface{})["total"])
 }
+
+// ---------------------------------------------------------------------------
+// 取消兑换（PENDING → CANCELLED，单事务回补积分 + 库存 + RETURN 流水）
+// ---------------------------------------------------------------------------
+
+// cancelOrder 直接调用 handler，返回状态码与响应体。
+func cancelOrder(h *handler.MallHandler, userID, orderID uint64) (int, []byte) {
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/exchange-orders/x/cancel", nil)
+	c.Params = []gin.Param{{Key: "id", Value: strconv.FormatUint(orderID, 10)}}
+	c.Set("user_id", userID)
+	h.CancelOrder(c)
+	return w.Code, w.Body.Bytes()
+}
+
+// ledgerCount 统计指定类型的流水条数（回补幂等性断言用）。
+func ledgerCount(t *testing.T, db *gorm.DB, userID uint64, typ string) int64 {
+	t.Helper()
+	var n int64
+	require.NoError(t, db.Model(&model.PointsTransaction{}).
+		Where("user_id = ? AND type = ?", userID, typ).Count(&n).Error)
+	return n
+}
+
+// TestMallCancelOrder_Success 主链路：下单 → 取消，余额/库存/流水/终态四项同时回滚。
+func TestMallCancelOrder_Success(t *testing.T) {
+	_, db := setupMallApp(t)
+	h := newMallHandler(db)
+
+	code, body := sendCreateOrder(h, 1, `{"item_id":1,"quantity":1,"pickup_point_id":1}`)
+	require.Equal(t, http.StatusCreated, code)
+	data := decodeBody(t, body)["data"].(map[string]interface{})
+	orderID := uint64(data["order_id"].(float64))
+
+	// 下单后：余额 4500、库存 99、1 条 SPEND。
+	require.Equal(t, 4500, userBalance(t, db, 1))
+	require.Equal(t, 99, itemStock(t, db, 1))
+	require.Equal(t, int64(1), ledgerCount(t, db, 1, "SPEND"))
+
+	code, body = cancelOrder(h, 1, orderID)
+	require.Equal(t, http.StatusOK, code, "body=%s", body)
+
+	cancelData := decodeBody(t, body)["data"].(map[string]interface{})
+	require.Equal(t, "CANCELLED", cancelData["status"])
+	require.Equal(t, float64(500), cancelData["points_refunded"])
+	require.Equal(t, float64(5000), cancelData["balance_after"])
+
+	// 四项不变量：终态、余额、库存、RETURN 流水（方向 + balance_after）。
+	var order model.ExchangeOrder
+	require.NoError(t, db.First(&order, orderID).Error)
+	require.Equal(t, "CANCELLED", order.Status)
+	require.Equal(t, 5000, userBalance(t, db, 1))
+	require.Equal(t, 100, itemStock(t, db, 1))
+
+	var ret model.PointsTransaction
+	require.NoError(t, db.Where("user_id = ? AND type = ?", 1, "RETURN").First(&ret).Error)
+	require.Equal(t, 500, ret.Amount)
+	require.Equal(t, 5000, ret.BalanceAfter)
+	require.Equal(t, "EXCHANGE", ret.SourceType)
+	require.Equal(t, order.OrderNo, ret.SourceID)
+	require.Equal(t, int64(1), ledgerCount(t, db, 1, "RETURN"))
+}
+
+// TestMallCancelOrder_RepeatConflict 重复取消必须 409，且不得第二次回补。
+func TestMallCancelOrder_RepeatConflict(t *testing.T) {
+	_, db := setupMallApp(t)
+	h := newMallHandler(db)
+
+	_, body := sendCreateOrder(h, 1, `{"item_id":1,"quantity":2,"pickup_point_id":1}`)
+	orderID := uint64(decodeBody(t, body)["data"].(map[string]interface{})["order_id"].(float64))
+
+	code, _ := cancelOrder(h, 1, orderID)
+	require.Equal(t, http.StatusOK, code)
+	require.Equal(t, 5000, userBalance(t, db, 1))
+	require.Equal(t, 100, itemStock(t, db, 1))
+	require.Equal(t, int64(1), ledgerCount(t, db, 1, "RETURN"))
+
+	code, body = cancelOrder(h, 1, orderID)
+	require.Equal(t, http.StatusConflict, code, "body=%s", body)
+	require.Contains(t, string(body), "order_not_pending")
+
+	// 第二次取消不得改变任何状态。
+	require.Equal(t, 5000, userBalance(t, db, 1))
+	require.Equal(t, 100, itemStock(t, db, 1))
+	require.Equal(t, int64(1), ledgerCount(t, db, 1, "RETURN"))
+	var order model.ExchangeOrder
+	require.NoError(t, db.First(&order, orderID).Error)
+	require.Equal(t, "CANCELLED", order.Status)
+}
+
+// TestMallCancelOrder_CompletedConflict 已核销订单不可取消（防「提了货还退积分」）。
+func TestMallCancelOrder_CompletedConflict(t *testing.T) {
+	_, db := setupMallApp(t)
+	h := newMallHandler(db)
+
+	_, body := sendCreateOrder(h, 1, `{"item_id":1,"quantity":1,"pickup_point_id":1}`)
+	orderID := uint64(decodeBody(t, body)["data"].(map[string]interface{})["order_id"].(float64))
+	require.Equal(t, http.StatusOK, confirmPickup(h, 1, orderID))
+
+	code, body := cancelOrder(h, 1, orderID)
+	require.Equal(t, http.StatusConflict, code, "body=%s", body)
+	require.Equal(t, 4500, userBalance(t, db, 1))
+	require.Equal(t, 99, itemStock(t, db, 1))
+	require.Equal(t, int64(0), ledgerCount(t, db, 1, "RETURN"))
+	var order model.ExchangeOrder
+	require.NoError(t, db.First(&order, orderID).Error)
+	require.Equal(t, "COMPLETED", order.Status)
+}
+
+// TestMallCancelOrder_CrossUserNotFound 他人订单一律 404，且不改动任何数据。
+func TestMallCancelOrder_CrossUserNotFound(t *testing.T) {
+	_, db := setupMallApp(t)
+	h := newMallHandler(db)
+
+	_, body := sendCreateOrder(h, 1, `{"item_id":1,"quantity":1,"pickup_point_id":1}`)
+	orderID := uint64(decodeBody(t, body)["data"].(map[string]interface{})["order_id"].(float64))
+
+	code, _ := cancelOrder(h, 2, orderID)
+	require.Equal(t, http.StatusNotFound, code)
+	require.Equal(t, 4500, userBalance(t, db, 1))
+	require.Equal(t, 99, itemStock(t, db, 1))
+	require.Equal(t, int64(0), ledgerCount(t, db, 1, "RETURN"))
+	var order model.ExchangeOrder
+	require.NoError(t, db.First(&order, orderID).Error)
+	require.Equal(t, "PENDING", order.Status)
+}
+
+func TestMallCancelOrder_NotFound(t *testing.T) {
+	_, db := setupMallApp(t)
+	h := newMallHandler(db)
+	code, _ := cancelOrder(h, 1, 9999)
+	require.Equal(t, http.StatusNotFound, code)
+}
+
+func TestMallCancelOrder_InvalidID(t *testing.T) {
+	_, db := setupMallApp(t)
+	h := newMallHandler(db)
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/exchange-orders/abc/cancel", nil)
+	c.Params = []gin.Param{{Key: "id", Value: "abc"}}
+	c.Set("user_id", uint64(1))
+	h.CancelOrder(c)
+	require.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+func TestMallCancelOrder_NoAuth(t *testing.T) {
+	_, db := setupMallApp(t)
+	h := newMallHandler(db)
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/exchange-orders/1/cancel", nil)
+	c.Params = []gin.Param{{Key: "id", Value: "1"}}
+	h.CancelOrder(c)
+	require.Equal(t, http.StatusUnauthorized, w.Code)
+}
+
+// TestMallCancelOrder_ConcurrentWithPickup 同一单并发「取消 + 核销」：
+// 两条路径都是 status=PENDING 的条件更新，数据库层面只可能命中一条，
+// 因此必须恰好 1 成功 1 冲突；且回补只能发生一次（RETURN 条数跟着赢家走）。
+func TestMallCancelOrder_ConcurrentWithPickup(t *testing.T) {
+	_, db := setupMallApp(t)
+	h := newMallHandler(db)
+
+	_, body := sendCreateOrder(h, 1, `{"item_id":1,"quantity":1,"pickup_point_id":1}`)
+	orderID := uint64(decodeBody(t, body)["data"].(map[string]interface{})["order_id"].(float64))
+
+	var wg sync.WaitGroup
+	var cancelCode, pickupCode int
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		cancelCode, _ = cancelOrder(h, 1, orderID)
+	}()
+	go func() {
+		defer wg.Done()
+		pickupCode, _ = sendConfirmPickup(h, 1, orderID)
+	}()
+	wg.Wait()
+
+	success := 0
+	for _, code := range []int{cancelCode, pickupCode} {
+		if code == http.StatusOK {
+			success++
+		}
+	}
+	require.Equal(t, 1, success, "cancel=%d pickup=%d，必须恰好 1 成功", cancelCode, pickupCode)
+
+	var order model.ExchangeOrder
+	require.NoError(t, db.First(&order, orderID).Error)
+	switch order.Status {
+	case "CANCELLED":
+		// 取消赢：积分库存已回补，核销必须拿 409。
+		require.Equal(t, http.StatusConflict, pickupCode)
+		require.Equal(t, 5000, userBalance(t, db, 1))
+		require.Equal(t, 100, itemStock(t, db, 1))
+		require.Equal(t, int64(1), ledgerCount(t, db, 1, "RETURN"))
+	case "COMPLETED":
+		// 核销赢：不得有任何回补（否则等于「提了货还退积分」）。
+		require.Equal(t, http.StatusConflict, cancelCode)
+		require.Equal(t, 4500, userBalance(t, db, 1))
+		require.Equal(t, 99, itemStock(t, db, 1))
+		require.Equal(t, int64(0), ledgerCount(t, db, 1, "RETURN"))
+	default:
+		t.Fatalf("终态异常: %s (cancel=%d pickup=%d)", order.Status, cancelCode, pickupCode)
+	}
+}
+
+// sendConfirmPickup 直接调用核销 handler（并发用例需要状态码而非断言）。
+func sendConfirmPickup(h *handler.MallHandler, userID, orderID uint64) (int, []byte) {
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/exchange-orders/x/confirm-pickup", nil)
+	c.Params = []gin.Param{{Key: "id", Value: strconv.FormatUint(orderID, 10)}}
+	c.Set("user_id", userID)
+	h.ConfirmPickup(c)
+	return w.Code, w.Body.Bytes()
+}

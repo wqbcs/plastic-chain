@@ -414,4 +414,208 @@ type confirmData struct {
 	Status  string `json:"status"`
 }
 
+// cancelData 是取消端点的响应体（points_refunded / balance_after 用于对齐流水）。
+type cancelData struct {
+	OrderID        uint64 `json:"order_id"`
+	Status         string `json:"status"`
+	PointsRefunded int    `json:"points_refunded"`
+	BalanceAfter   int    `json:"balance_after"`
+}
+
+// TestE2EL3CancelJourney 取消旅程：下单 → 取消 → 四类副作用回滚 → 取消后不可核销。
+//
+// 为什么不并进 TestE2EL3：那条覆盖的是「兑换→核销」的成交路径，这条覆盖的是
+// 「反悔」路径。两条路径的终态互斥（CANCELLED vs COMPLETED），合并会让失败
+// 定位变模糊；拆开后每个日志文件只讲一条旅程。
+func TestE2EL3CancelJourney(t *testing.T) {
+	engine, db := setupE2E(t)
+	migrateL2Tables(t, db)
+	lg := newStepLogNamed(t, "e2e_l3_cancel.log")
+
+	const (
+		user1Code = "e2e-l3c-user-001"
+		user2Code = "e2e-l3c-user-002"
+		material  = "PET"
+		weightKg  = 2.0
+	)
+
+	item := seedExchangeItem(t, db, "L3C 可取消实物", 50, 3, model.SupplyTypePartnerPickup)
+	lg.step("step0 种子商品  item=%d(50分/库存3)", item.ID)
+
+	// ===== Step 1 / user1 登录 + 投递补足 =====
+	w1 := doJSON(t, engine, http.MethodPost, "/api/v1/auth/wechat-login", "", gin.H{"code": user1Code})
+	b1 := mustStatus(t, w1, http.StatusOK, "step1 login user1")
+	e1 := decodeEnvelope(t, b1, "step1 login user1")
+	mustCodeZero(t, e1, "step1 login user1")
+	var login1 loginData
+	mustData(t, e1, &login1, "step1 login user1")
+
+	w2 := doJSON(t, engine, http.MethodPost, "/api/v1/recycling-orders/preview", login1.AccessToken,
+		gin.H{"input_kg": weightKg, "material_type": material})
+	b2 := mustStatus(t, w2, http.StatusOK, "step1 preview")
+	e2 := decodeEnvelope(t, b2, "step1 preview")
+	mustCodeZero(t, e2, "step1 preview")
+
+	b2b := doJSON(t, engine, http.MethodPost, "/api/v1/recycling-orders/submit", login1.AccessToken,
+		gin.H{"material_type": material, "est_weight_kg": weightKg})
+	b2bBody := mustStatus(t, b2b, http.StatusCreated, "step1 submit")
+	e2b := decodeEnvelope(t, b2bBody, "step1 submit")
+	mustCodeZero(t, e2b, "step1 submit")
+	var deposit submitData
+	mustData(t, e2b, &deposit, "step1 submit")
+
+	manager, point := seedManagerAndPoint(t, db, "e2e-l3c")
+	w2c := doJSON(t, engine, http.MethodPost, "/api/v1/m/login", "",
+		gin.H{"phone": e2eManagerPhone, "password": e2eManagerPassword})
+	b2c := mustStatus(t, w2c, http.StatusOK, "step1 m-login")
+	e2c := decodeEnvelope(t, b2c, "step1 m-login")
+	mustCodeZero(t, e2c, "step1 m-login")
+	var mLogin mLoginData
+	mustData(t, e2c, &mLogin, "step1 m-login")
+	if mLogin.MAdminID != manager.ID {
+		t.Fatalf("step1: m_admin_id=%d，期望 %d", mLogin.MAdminID, manager.ID)
+	}
+	b2d := doJSON(t, engine, http.MethodPost, "/api/v1/m/verify-delivery", mLogin.Token,
+		gin.H{"verification_code": deposit.VerificationCode})
+	b2dBody := mustStatus(t, b2d, http.StatusOK, "step1 verify")
+	e2d := decodeEnvelope(t, b2dBody, "step1 verify")
+	mustCodeZero(t, e2d, "step1 verify")
+
+	balanceBefore := readMe(t, engine, login1.AccessToken).User.PointsBalance
+	lg.step("step1 登录+补足  user_id=%d start_balance=%d", login1.UserID, balanceBefore)
+
+	// ===== Step 2 / 下单 =====
+	w3 := doJSON(t, engine, http.MethodPost, "/api/v1/exchange-orders/create", login1.AccessToken,
+		gin.H{"item_id": item.ID, "quantity": 1, "pickup_point_id": point.ID})
+	b3 := mustStatus(t, w3, http.StatusCreated, "step2 create order")
+	e3 := decodeEnvelope(t, b3, "step2 create order")
+	mustCodeZero(t, e3, "step2 create order")
+	var order orderData
+	mustData(t, e3, &order, "step2 create order")
+
+	balanceAfterCreate := readMe(t, engine, login1.AccessToken).User.PointsBalance
+	if balanceAfterCreate != balanceBefore-50 {
+		t.Fatalf("step2: 下单后余额=%d，期望 %d", balanceAfterCreate, balanceBefore-50)
+	}
+	if got := itemStockOf(t, db, item.ID); got != 2 {
+		t.Fatalf("step2: 下单后库存=%d，期望 2", got)
+	}
+	lg.step("step2 下单  order_id=%d code=%s status=%s | balance=%d stock=%d",
+		order.OrderID, order.SelfPickupCode, order.Status, balanceAfterCreate, itemStockOf(t, db, item.ID))
+
+	// ===== Step 3 / 取消：余额 + 库存 + 流水 + 终态 =====
+	w4 := doJSON(t, engine, http.MethodPost, "/api/v1/exchange-orders/"+u64s(order.OrderID)+"/cancel", login1.AccessToken, nil)
+	b4 := mustStatus(t, w4, http.StatusOK, "step3 cancel")
+	e4 := decodeEnvelope(t, b4, "step3 cancel")
+	mustCodeZero(t, e4, "step3 cancel")
+	var cancelled cancelData
+	mustData(t, e4, &cancelled, "step3 cancel")
+	if cancelled.Status != "CANCELLED" || cancelled.PointsRefunded != 50 || cancelled.BalanceAfter != balanceBefore {
+		t.Fatalf("step3: 取消响应异常 %+v，期望 CANCELLED/50/%d", cancelled, balanceBefore)
+	}
+	if got := readMe(t, engine, login1.AccessToken).User.PointsBalance; got != balanceBefore {
+		t.Fatalf("step3: 取消后余额=%d，期望 %d", got, balanceBefore)
+	}
+	if got := itemStockOf(t, db, item.ID); got != 3 {
+		t.Fatalf("step3: 取消后库存=%d，期望 3", got)
+	}
+	var dbOrder model.ExchangeOrder
+	if err := db.First(&dbOrder, order.OrderID).Error; err != nil {
+		t.Fatalf("step3: 读订单失败: %v", err)
+	}
+	if dbOrder.Status != "CANCELLED" {
+		t.Fatalf("step3: 订单终态=%s，期望 CANCELLED", dbOrder.Status)
+	}
+
+	ledger := readLedger(t, engine, login1.AccessToken)
+	var ret *ledgerItem
+	for i := range ledger.Items {
+		if ledger.Items[i].Type == "RETURN" {
+			ret = &ledger.Items[i]
+		}
+	}
+	if ret == nil {
+		t.Fatalf("step3: 未找到 RETURN 流水；items=%+v", ledger.Items)
+	}
+	if ret.Amount != 50 || ret.BalanceAfter != balanceBefore || ret.SourceType != "EXCHANGE" || ret.SourceID != order.OrderNo {
+		t.Fatalf("step3: RETURN 流水异常 %+v", *ret)
+	}
+	lg.step("step3 取消  status=200 终态=%s | balance=%d stock=%d | RETURN amount=%d balance_after=%d source=%s/%s",
+		dbOrder.Status, balanceBefore, itemStockOf(t, db, item.ID),
+		ret.Amount, ret.BalanceAfter, ret.SourceType, ret.SourceID)
+
+	// ===== Step 4 / 反证：取消后不能核销 =====
+	w5 := doJSON(t, engine, http.MethodPost, "/api/v1/exchange-orders/"+u64s(order.OrderID)+"/confirm-pickup", login1.AccessToken, nil)
+	b5 := mustStatus(t, w5, http.StatusConflict, "step4 confirm after cancel")
+	e5 := decodeEnvelope(t, b5, "step4 confirm after cancel")
+	if e5.Message != "order_not_pending" {
+		t.Fatalf("step4: message=%q，期望 order_not_pending", e5.Message)
+	}
+	lg.step("step4 反证(取消后核销)  status=%d message=%s | 订单仍=%s", w5.Code, e5.Message, dbOrder.Status)
+
+	// ===== Step 5 / 反证：重复取消不二次回补 =====
+	w6 := doJSON(t, engine, http.MethodPost, "/api/v1/exchange-orders/"+u64s(order.OrderID)+"/cancel", login1.AccessToken, nil)
+	b6 := mustStatus(t, w6, http.StatusConflict, "step5 repeat cancel")
+	e6 := decodeEnvelope(t, b6, "step5 repeat cancel")
+	if e6.Message != "order_not_pending" {
+		t.Fatalf("step5: message=%q，期望 order_not_pending", e6.Message)
+	}
+	if got := readMe(t, engine, login1.AccessToken).User.PointsBalance; got != balanceBefore {
+		t.Fatalf("step5: 重复取消后余额=%d，期望 %d（不得二次回补）", got, balanceBefore)
+	}
+	if got := itemStockOf(t, db, item.ID); got != 3 {
+		t.Fatalf("step5: 重复取消后库存=%d，期望 3（不得二次回补）", got)
+	}
+	lg.step("step5 反证(重复取消)  status=%d message=%s | balance=%d stock=%d（均未变）",
+		w6.Code, e6.Message, readMe(t, engine, login1.AccessToken).User.PointsBalance, itemStockOf(t, db, item.ID))
+
+	// ===== Step 6 / 反证：跨账号取消 → 404，订单仍是 CANCELLED(前一步) =====
+	// 这里用另一笔 PENDING 订单证明 404 不改数据（上一笔已 CANCELLED，无法证明归属拦截）。
+	w7 := doJSON(t, engine, http.MethodPost, "/api/v1/exchange-orders/create", login1.AccessToken,
+		gin.H{"item_id": item.ID, "quantity": 1, "pickup_point_id": point.ID})
+	b7 := mustStatus(t, w7, http.StatusCreated, "step6 create order2")
+	e7 := decodeEnvelope(t, b7, "step6 create order2")
+	mustCodeZero(t, e7, "step6 create order2")
+	var order2 orderData
+	mustData(t, e7, &order2, "step6 create order2")
+
+	w8 := doJSON(t, engine, http.MethodPost, "/api/v1/auth/wechat-login", "", gin.H{"code": user2Code})
+	b8 := mustStatus(t, w8, http.StatusOK, "step6 login user2")
+	e8 := decodeEnvelope(t, b8, "step6 login user2")
+	mustCodeZero(t, e8, "step6 login user2")
+	var login2 loginData
+	mustData(t, e8, &login2, "step6 login user2")
+
+	balanceWithOrder2 := readMe(t, engine, login1.AccessToken).User.PointsBalance
+	stockWithOrder2 := itemStockOf(t, db, item.ID)
+	w9 := doJSON(t, engine, http.MethodPost, "/api/v1/exchange-orders/"+u64s(order2.OrderID)+"/cancel", login2.AccessToken, nil)
+	b9 := mustStatus(t, w9, http.StatusNotFound, "step6 cross-account cancel")
+	_ = decodeEnvelope(t, b9, "step6 cross-account cancel")
+	var stillPending model.ExchangeOrder
+	if err := db.First(&stillPending, order2.OrderID).Error; err != nil {
+		t.Fatalf("step6: 读订单失败: %v", err)
+	}
+	if stillPending.Status != "PENDING" {
+		t.Fatalf("step6: 跨账号取消后订单=%s，期望仍 PENDING", stillPending.Status)
+	}
+	if got := readMe(t, engine, login1.AccessToken).User.PointsBalance; got != balanceWithOrder2 {
+		t.Fatalf("step6: 跨账号取消后余额=%d，期望 %d", got, balanceWithOrder2)
+	}
+	if got := itemStockOf(t, db, item.ID); got != stockWithOrder2 {
+		t.Fatalf("step6: 跨账号取消后库存=%d，期望 %d", got, stockWithOrder2)
+	}
+	lg.step("step6 反证(跨账号)  user2_id=%d status=%d | 订单仍=%s balance=%d stock=%d（均未变）",
+		login2.UserID, w9.Code, stillPending.Status, balanceWithOrder2, stockWithOrder2)
+}
+
+// itemStockOf 读取商品当前库存（E2E 断言用，失败即 Fatal）。
+func itemStockOf(t *testing.T, db *gorm.DB, id uint64) int {
+	t.Helper()
+	var item model.ExchangeItem
+	if err := db.First(&item, id).Error; err != nil {
+		t.Fatalf("read item %d: %v", id, err)
+	}
+	return item.StockQuantity
+}
+
 func u64s(v uint64) string { return strconv.FormatUint(v, 10) }

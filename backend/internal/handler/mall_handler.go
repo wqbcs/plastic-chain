@@ -31,6 +31,9 @@ const pickupWindow = 7 * 24 * time.Hour
 var (
 	errInsufficientPoints = errors.New("insufficient points")
 	errInsufficientStock  = errors.New("insufficient stock")
+	// errOrderNotPending 表示「归属与状态守卫的条件更新匹配 0 行」：
+	// 取消事务里一旦出现就必须整笔回滚，绝不能继续回补积分/库存。
+	errOrderNotPending = errors.New("order not pending")
 )
 
 // MallHandler handles points mall HTTP endpoints
@@ -325,6 +328,110 @@ func (h *MallHandler) ConfirmPickup(c *gin.Context) {
 		return
 	}
 	response.Error(c, http.StatusConflict, "order_not_pending")
+}
+
+// CancelOrder 取消一笔尚未核销的兑换订单，并在同一事务里回补积分与库存。
+//
+// 口径（v1 由产品拍定，见 docs/plans/gap-exchange-cancel-refund-2026-11-03.md）：
+//   - 只按状态判定：PENDING 任意时刻都可取消，不引入时间窗与审核流；
+//   - 归属与状态在同一条条件更新的 WHERE 里，0 行即失败 —— 这既是 IDOR 防线，
+//     也是幂等闸门：重复取消、对已 COMPLETED/CANCELLED 的订单取消都只会拿到 0 行；
+//   - 回补积分 / 回补库存 / 写 RETURN 流水与状态迁移同事务，任何一步失败整笔回滚，
+//     不会出现「订单取消了但积分没退」或「积分退两次」。
+func (h *MallHandler) CancelOrder(c *gin.Context) {
+	idStr := c.Param("id")
+	id, err := strconv.ParseUint(idStr, 10, 64)
+	if err != nil || id == 0 {
+		response.BadRequest(c, "missing order ID")
+		return
+	}
+
+	rawUserID, exists := c.Get("user_id")
+	if !exists {
+		response.Unauthorized(c, "authentication required")
+		return
+	}
+	userID := rawUserID.(uint64)
+
+	refunded, quantity := 0, 0
+	balanceAfter := 0
+	err = h.db.Transaction(func(tx *gorm.DB) error {
+		// 唯一的状态闸门：必须判 RowsAffected，不能只判 err。
+		rows, err := h.orderRepo.CancelPendingForUser(tx, id, userID)
+		if err != nil {
+			return err
+		}
+		if rows == 0 {
+			return errOrderNotPending
+		}
+
+		// 订单字段（商品、数量、应付积分）在创建后不可变，事务内读出即可。
+		var order model.ExchangeOrder
+		if err := tx.First(&order, id).Error; err != nil {
+			return err
+		}
+		refunded, quantity = order.TotalPoints, order.Quantity
+
+		rows, err = h.userRepo.CreditPoints(tx, userID, refunded)
+		if err != nil {
+			return err
+		}
+		if rows == 0 {
+			return errcode.ErrNotFound
+		}
+		balanceAfter, err = h.userRepo.BalanceTx(tx, userID)
+		if err != nil {
+			return err
+		}
+
+		rows, err = h.itemRepo.IncrementStock(tx, order.ItemID, quantity)
+		if err != nil {
+			return err
+		}
+		if rows == 0 {
+			return errcode.ErrNotFound
+		}
+
+		return h.pointsRepo.CreateTx(tx, &model.PointsTransaction{
+			UserID:       userID,
+			Amount:       refunded,
+			BalanceAfter: balanceAfter,
+			Type:         "RETURN",
+			SourceType:   "EXCHANGE",
+			SourceID:     order.OrderNo,
+			Description:  fmt.Sprintf("取消兑换订单 %s（%d 件）", order.OrderNo, quantity),
+			Status:       "SETTLED",
+		})
+	})
+	if err != nil {
+		if errors.Is(err, errOrderNotPending) {
+			// 0 行：区分「不是你的/不存在」404 与「状态不可取消」409，规则与核销一致。
+			order, ferr := h.orderRepo.FindByID(id)
+			if ferr != nil {
+				if errors.Is(ferr, errcode.ErrNotFound) {
+					response.NotFound(c, "order not found")
+				} else {
+					response.InternalError(c, "failed to cancel order")
+				}
+				return
+			}
+			if order.UserID != userID {
+				response.NotFound(c, "order not found")
+				return
+			}
+			response.Error(c, http.StatusConflict, "order_not_pending")
+			return
+		}
+		response.InternalError(c, "failed to cancel order")
+		return
+	}
+
+	response.Success(c, gin.H{
+		"order_id":        id,
+		"status":          "CANCELLED",
+		"points_refunded": refunded,
+		"balance_after":   balanceAfter,
+	})
 }
 
 // GetRecoveryPoints 返回真实回收点列表（C 端自提点选择）。

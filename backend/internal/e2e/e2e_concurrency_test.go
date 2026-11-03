@@ -265,3 +265,156 @@ func lenConflicts(msgs map[string]int) int {
 	}
 	return n
 }
+
+// rawPost 在 goroutine 里发起请求但**不调用 t.***：
+// testing.T 的 FailNow 只能终止当前 goroutine，在子 goroutine 里用会得到假绿。
+func rawPost(engine *gin.Engine, path, token string) (int, string) {
+	req := httptest.NewRequest(http.MethodPost, path, nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+	engine.ServeHTTP(rec, req)
+	return rec.Code, rec.Body.String()
+}
+
+// TestE2EConcurrentCancelVsPickup 同一订单并发「取消 + 核销」：恰好 1 成功。
+//
+// 这两条路径都必须以 `id + user_id + status='PENDING'` 的条件更新为闸门，
+// 数据库层面只可能命中一条：赢了的那条改状态，输的那条拿 409。
+// 若实现退化成「先查后写」，两者都可能通过前置校验，结果就是
+// 「既退了积分又核销了订单」——这条用例会直接抓住它。
+//
+// 跑 5 轮。谁赢由 goroutine 调度与 DB 串行化共同决定，不硬编码赢家；
+// 分支断言覆盖两种结果，每轮校验「回补只跟取消赢家绑定」：取消赢 →
+// 余额/库存回到本轮起点且 RETURN +1；核销赢 → 余额/库存各自少 5/1 且 RETURN 不变。
+// 实测 5 轮均为取消赢（先启动的 goroutine 先拿到唯一连接），这不改变
+// 「恰好 1 成功」的核心断言，核销赢分支由 handler 层并发用例与既有 L3 覆盖。
+func TestE2EConcurrentCancelVsPickup(t *testing.T) {
+	engine, db := setupE2E(t)
+	migrateL2Tables(t, db)
+	lg := newStepLogNamed(t, "e2e_cancel_race.log")
+
+	const (
+		price  = 5
+		rounds = 5
+	)
+
+	item := seedExchangeItem(t, db, "并发取消/核销商品", price, rounds, model.SupplyTypePartnerPickup)
+
+	w0 := doJSON(t, engine, http.MethodPost, "/api/v1/auth/wechat-login", "", gin.H{"code": "e2e-race-user-001"})
+	b0 := mustStatus(t, w0, http.StatusOK, "step0 login")
+	e0 := decodeEnvelope(t, b0, "step0 login")
+	mustCodeZero(t, e0, "step0 login")
+	var login loginData
+	mustData(t, e0, &login, "step0 login")
+	_, point := seedManagerAndPoint(t, db, "e2e-race")
+
+	cancelWins, pickupWins := 0, 0
+	returnCount := int64(0)
+	lg.step("step0 种子 item=%d(单价%d 库存%d) 并发轮次=%d", item.ID, price, rounds, rounds)
+
+	for round := 0; round < rounds; round++ {
+		balanceBefore := readMe(t, engine, login.AccessToken).User.PointsBalance
+		stockBefore := itemStockOf(t, db, item.ID)
+
+		w := doJSON(t, engine, http.MethodPost, "/api/v1/exchange-orders/create", login.AccessToken,
+			gin.H{"item_id": item.ID, "quantity": 1, "pickup_point_id": point.ID})
+		bw := mustStatus(t, w, http.StatusCreated, "step1 create order")
+		ew := decodeEnvelope(t, bw, "step1 create order")
+		mustCodeZero(t, ew, "step1 create order")
+		var od orderData
+		mustData(t, ew, &od, "step1 create order")
+
+		cancelPath := "/api/v1/exchange-orders/" + u64s(od.OrderID) + "/cancel"
+		pickupPath := "/api/v1/exchange-orders/" + u64s(od.OrderID) + "/confirm-pickup"
+
+		var cancelCode, pickupCode int
+		var cancelBody, pickupBody string
+		var wg sync.WaitGroup
+		start := make(chan struct{})
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			cancelCode, cancelBody = rawPost(engine, cancelPath, login.AccessToken)
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			pickupCode, pickupBody = rawPost(engine, pickupPath, login.AccessToken)
+		}()
+		close(start)
+		wg.Wait()
+
+		success, conflicts := 0, 0
+		for _, code := range []int{cancelCode, pickupCode} {
+			switch code {
+			case http.StatusOK:
+				success++
+			case http.StatusConflict:
+				conflicts++
+			default:
+				t.Fatalf("round %d: 出现 201/409 之外的响应 cancel=%d(%s) pickup=%d(%s)",
+					round, cancelCode, snippet(cancelBody), pickupCode, snippet(pickupBody))
+			}
+		}
+		if success != 1 || conflicts != 1 {
+			t.Fatalf("round %d: 成功=%d 冲突=%d，必须恰好 1 成功 1 冲突 (cancel=%d pickup=%d)",
+				round, success, conflicts, cancelCode, pickupCode)
+		}
+
+		var final model.ExchangeOrder
+		if err := db.First(&final, od.OrderID).Error; err != nil {
+			t.Fatalf("round %d: 读订单失败: %v", round, err)
+		}
+		var nReturn int64
+		if err := db.Model(&model.PointsTransaction{}).
+			Where("user_id = ? AND type = ?", login.UserID, "RETURN").Count(&nReturn).Error; err != nil {
+			t.Fatalf("round %d: 统计 RETURN 流水失败: %v", round, err)
+		}
+
+		switch final.Status {
+		case "CANCELLED":
+			if cancelCode != http.StatusOK || pickupCode != http.StatusConflict {
+				t.Fatalf("round %d: 终态 CANCELLED 但 cancel=%d pickup=%d", round, cancelCode, pickupCode)
+			}
+			if got := readMe(t, engine, login.AccessToken).User.PointsBalance; got != balanceBefore {
+				t.Fatalf("round %d: 取消赢后余额=%d，期望回到 %d", round, got, balanceBefore)
+			}
+			if got := itemStockOf(t, db, item.ID); got != stockBefore {
+				t.Fatalf("round %d: 取消赢后库存=%d，期望回到 %d", round, got, stockBefore)
+			}
+			if nReturn != returnCount+1 {
+				t.Fatalf("round %d: RETURN 流水=%d，期望 %d（取消赢必须且只回补一次）", round, nReturn, returnCount+1)
+			}
+			returnCount++
+			cancelWins++
+		case "COMPLETED":
+			if pickupCode != http.StatusOK || cancelCode != http.StatusConflict {
+				t.Fatalf("round %d: 终态 COMPLETED 但 cancel=%d pickup=%d", round, cancelCode, pickupCode)
+			}
+			if got := readMe(t, engine, login.AccessToken).User.PointsBalance; got != balanceBefore-price {
+				t.Fatalf("round %d: 核销赢后余额=%d，期望 %d（不得回补）", round, got, balanceBefore-price)
+			}
+			if got := itemStockOf(t, db, item.ID); got != stockBefore-1 {
+				t.Fatalf("round %d: 核销赢后库存=%d，期望 %d", round, got, stockBefore-1)
+			}
+			if nReturn != returnCount {
+				t.Fatalf("round %d: RETURN 流水=%d，期望 %d（核销赢不得回补）", round, nReturn, returnCount)
+			}
+			pickupWins++
+		default:
+			t.Fatalf("round %d: 终态=%s，只能是 CANCELLED / COMPLETED", round, final.Status)
+		}
+
+		lg.step("round%d 并发取消+核销  order=%d | cancel=%d pickup=%d | 终态=%s | balance=%d stock=%d | RETURN累计=%d",
+			round, od.OrderID, cancelCode, pickupCode, final.Status,
+			readMe(t, engine, login.AccessToken).User.PointsBalance, itemStockOf(t, db, item.ID), nReturn)
+	}
+
+	if cancelWins+pickupWins != rounds {
+		t.Fatalf("轮次统计异常 cancelWins=%d pickupWins=%d rounds=%d", cancelWins, pickupWins, rounds)
+	}
+	lg.step("summary 取消赢=%d 核销赢=%d | 最终 balance=%d stock=%d RETURN=%d",
+		cancelWins, pickupWins, readMe(t, engine, login.AccessToken).User.PointsBalance,
+		itemStockOf(t, db, item.ID), returnCount)
+}

@@ -106,6 +106,18 @@ func (r *UserRepository) DeductPoints(tx *gorm.DB, userID uint64, points int) (i
 	return res.RowsAffected, res.Error
 }
 
+// CreditPoints atomically adds points to a user's balance inside the
+// caller-supplied transaction（取消兑换的回补路径）。
+//
+// 用 `points_balance + ?` 的表达式更新而不是「先读后写」：回补与扣减可能
+// 同时发生，读—算—写会丢失并发写入。返回 RowsAffected，0 行表示用户不存在。
+func (r *UserRepository) CreditPoints(tx *gorm.DB, userID uint64, points int) (int64, error) {
+	res := tx.Model(&model.User{}).
+		Where("id = ?", userID).
+		UpdateColumn("points_balance", gorm.Expr("points_balance + ?", points))
+	return res.RowsAffected, res.Error
+}
+
 // BalanceTx reads a user's points balance using the given transaction handle.
 // Reading immediately after DeductPoints inside the same transaction yields the
 // post-deduction balance, which is exactly what the SPEND ledger row must

@@ -167,6 +167,11 @@ BE_WAIVERS: dict[str, dict[str, str]] = {
         'owner': '前端负责人 C 端 / frontend-mini-program 网络层 owner',
         'expires': '2027-06-30',
     },
+    '/api/v1/exchange-orders/:p/cancel': {
+        'reason': '取消兑换：后端已落地（E2E + handler 覆盖），C 端订单页取消入口尚未接入，下一轮补前端',
+        'owner': '后端负责人 / 兑换订单与积分回补 owner',
+        'expires': '2027-06-30',
+    },
 }
 
 SKIP_DIR_TOKENS = ('node_modules', '.git', 'dist', 'coverage', '.output')

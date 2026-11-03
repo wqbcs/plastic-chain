@@ -66,6 +66,16 @@ func (r *ExchangeItemRepository) DecrementStock(tx *gorm.DB, id uint64, quantity
 	return res.RowsAffected, res.Error
 }
 
+// IncrementStock adds quantity back to an item's stock inside the
+// caller-supplied transaction. 与 DecrementStock 对称，供取消兑换回补库存。
+// 返回 RowsAffected，0 行表示商品行不存在（调用方应整笔回滚）。
+func (r *ExchangeItemRepository) IncrementStock(tx *gorm.DB, id uint64, quantity int) (int64, error) {
+	res := tx.Model(&model.ExchangeItem{}).
+		Where("id = ?", id).
+		UpdateColumn("stock_quantity", gorm.Expr("stock_quantity + ?", quantity))
+	return res.RowsAffected, res.Error
+}
+
 // ListAdmin retrieves all items for admin management
 func (r *ExchangeItemRepository) ListAdmin(page, pageSize int) ([]model.ExchangeItem, int64, error) {
 	var items []model.ExchangeItem

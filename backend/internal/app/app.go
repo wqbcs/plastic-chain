@@ -462,6 +462,8 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 			c.POST("/exchange-orders/create", mallHandler.CreateOrder)
 			c.GET("/exchange-orders", mallHandler.ListOrders)
 			c.POST("/exchange-orders/:id/confirm-pickup", mallHandler.ConfirmPickup)
+			// 取消（v1 无时间窗）：PENDING → CANCELLED，同事务回补积分与库存。
+			c.POST("/exchange-orders/:id/cancel", mallHandler.CancelOrder)
 
 			// FE-3 notification center (C-end): list / stats / settings / read.
 			c.GET("/notifications", notificationHandler.List)
