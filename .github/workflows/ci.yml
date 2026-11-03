@@ -9,6 +9,8 @@
 #                     backend/ai-inference 镜像(可失败不阻断))
 #   contract-audit   (scripts/audit_contract.py --strict, 无第三方依赖; 当前保留
 #                      continue-on-error 待 P0-D/P0-F 闭环后摘除)
+#   e2e              (make e2e: 三条端到端旅程 L1 账号 / L2 投递 / L3 兑换，
+#                     失败时上传 tmp/e2e_*.log 便于直接定位断在哪一步)
 #   required         (聚合门禁状态, 供 branch protection 单一绿勾)
 # 设计原则: 失败快速退出 + 可重现缓存 + 工件留存 + 最小权限默认令牌
 # =============================================================================
@@ -231,12 +233,47 @@ jobs:
         run: python scripts/audit_contract.py --strict
 
   # ---------------------------------------------------------------------------
-  # 5) 聚合门禁 — 供 GitHub branch protection 单一_required_检查
+  # 5) E2E 三条旅程 (make e2e)
+  #    与 go-quality 分开的独立 job，理由：
+  #      a) go-quality 跑 `./...` 已含 internal/e2e，但带 -race 且超时更长；
+  #         这里以 -count=1 无 race 的「用户视角」重跑一遍，失败语义更清晰；
+  #      b) 失败时单独留存 tmp/e2e_l*.log —— 日志里是每一步的真实响应摘要，
+  #         这是「E2E 腐化」时唯一能一眼看出断点在哪的证据。
+  #    刻意只跑 Go 侧，不重复 frontend-quality 的任何前端步骤。
+  # ---------------------------------------------------------------------------
+  e2e:
+    name: E2E Journeys (L1/L2/L3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go ${{ env.GO_VERSION }}
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Run e2e (make e2e)
+        run: make e2e
+
+      - name: Upload e2e logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-logs
+          path: tmp/e2e_*.log
+          if-no-files-found: warn
+          retention-days: 14
+
+  # ---------------------------------------------------------------------------
+  # 6) 聚合门禁 — 供 GitHub branch protection 单一_required_检查
   # ---------------------------------------------------------------------------
   required:
     name: Required Checks
     runs-on: ubuntu-latest
-    needs: [go-quality, frontend-quality, docker-build, contract-audit]
+    needs: [go-quality, frontend-quality, docker-build, contract-audit, e2e]
     if: always()
     steps:
       - name: Aggregate status
@@ -245,11 +282,13 @@ jobs:
           echo "frontend-quality : ${{ needs.frontend-quality.result }}"
           echo "docker-build     : ${{ needs.docker-build.result }}"
           echo "contract-audit   : ${{ needs.contract-audit.result }}"
+          echo "e2e              : ${{ needs.e2e.result }}"
           # docker-build 仅在 compose 静态校验(config)失败时变 failure：
           #   构建镜像失败(build step 带 continue-on-error)时 job 仍为 success，
           #   不阻断；但 config 硬门禁失败会让 job 变 failure，此处即阻断合入。
           # contract-audit 当前 continue-on-error: true，失败也记为 success，不阻断。
-          if [ "${{ needs.go-quality.result }}" != "success" ] || [ "${{ needs.frontend-quality.result }}" != "success" ] || [ "${{ needs.docker-build.result }}" != "success" ]; then
+          # e2e 是硬门禁：任一条旅程断了都必须红，否则「E2E 腐化」无人发现。
+          if [ "${{ needs.go-quality.result }}" != "success" ] || [ "${{ needs.frontend-quality.result }}" != "success" ] || [ "${{ needs.docker-build.result }}" != "success" ] || [ "${{ needs.e2e.result }}" != "success" ]; then
             echo "::error::核心门禁未全部通过 (docker-build 失败=compose 配置校验未过; contract-audit 失败暂不阻断)"
             exit 1
           fi

@@ -7,7 +7,14 @@
 #   make test-fe     双前端单测 (C 端带覆盖率门禁)
 #   make build-fe    双前端构建
 #   make docs-integrity  文档 Git 引用可验证性门禁（含扫描器自证）
+#   make e2e         三条端到端旅程 (L1 账号 / L2 投递 / L3 兑换)，日志落 tmp/
 # 说明: 与 .github/workflows/ci.yml 中的命令保持一致, 避免本地/CI 漂移。
+#
+# E2E 的两种用法（Windows 通常没有 make）:
+#   Linux/macOS/CI : make e2e
+#   Windows        : powershell -ExecutionPolicy Bypass -File scripts/e2e.ps1
+# 两者等价：都是 `cd backend && go test -count=1 -v ./internal/e2e/...`，
+# 退出码原样透传；日志由测试自身写到仓库根 tmp/e2e_l{1,2,3}.log。
 # =============================================================================
 
 GO    ?= go
@@ -16,8 +23,9 @@ PYTHON ?= python
 BACKEND_DIR := backend
 FE_PROG    := frontend-mini-program
 FE_COMP    := frontend-mini-component
+E2E_LOG_DIR := tmp
 
-.PHONY: help ci go-quality test-go test-fe build-fe docs-integrity
+.PHONY: help ci go-quality test-go test-fe build-fe docs-integrity e2e
 
 help:
 	@echo "Targets:"
@@ -27,8 +35,18 @@ help:
 	@echo "  make test-fe     双前端单测"
 	@echo "  make build-fe    双前端构建"
 	@echo "  make docs-integrity  文档 Git 引用可验证性门禁（含扫描器自证）"
+	@echo "  make e2e          三条 E2E 旅程 (L1/L2/L3)，日志写 tmp/"
 
 ci: go-quality test-fe build-fe
+
+# 三条 E2E 旅程一键跑（L1 账号 / L2 投递 / L3 兑换）。
+# -count=1 关闭 test cache：否则第二次跑会「命中缓存直接 PASS」，等于没跑。
+# 日志由测试自身写到仓库根 tmp/e2e_l{1,2,3}.log（路径由源码位置推导，与 cwd 无关）；
+# 这里只负责先建目录，避免日志写入因目录缺失失败。
+# 退出码不吞：go test 非 0 即让 make 非 0，CI 据此判红。
+e2e:
+	@mkdir -p $(E2E_LOG_DIR)
+	cd $(BACKEND_DIR) && $(GO) test -count=1 -v ./internal/e2e/...
 
 go-quality:
 	cd $(BACKEND_DIR) && $(GO) build ./...
