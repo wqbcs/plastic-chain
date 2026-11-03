@@ -245,7 +245,7 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 	userHandler := handler.NewUserHandler(userService)
 	recyclingHandler := handler.NewRecyclingHandler(recyclingService)
 	sourceHandler := handler.NewSourceHandler(productRepo, sourceProductSvc, cfg.Sharing.TraceBaseURL)
-	mallHandler := handler.NewMallHandler(db, itemRepo, orderRepo, userRepo, pointsRepo)
+	mallHandler := handler.NewMallHandler(db, itemRepo, orderRepo, userRepo, pointsRepo, recoveryRepo, locationService)
 	adminHandler := handler.NewAdminHandler(recyclingRepo, itemRepo, orderRepo, recoveryRepo, sysConfigRepo, dashboardService)
 	teamHandler := handler.NewTeamHandler(teamService)
 
@@ -482,6 +482,7 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 			admin.GET("/users", userHandler.ListUsers)
 			admin.POST("/users/:id/adjust-points", userHandler.AdjustPoints)
 			admin.GET("/recovery-points", adminHandler.ListRecoveryPoints)
+			admin.POST("/recovery-points", adminHandler.CreateRecoveryPoint)
 			admin.GET("/exchange-items", adminHandler.ListAdminItems)
 			admin.POST("/exchange-items", adminHandler.CreateItem)
 			admin.PUT("/exchange-items/:id", adminHandler.UpdateItem)

@@ -14,6 +14,7 @@ import (
 
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/repository"
+	"github.com/plastic-chain/backend/internal/service"
 	"github.com/plastic-chain/backend/pkg/errcode"
 	"github.com/plastic-chain/backend/pkg/response"
 )
@@ -34,30 +35,39 @@ var (
 
 // MallHandler handles points mall HTTP endpoints
 type MallHandler struct {
-	db         *gorm.DB
-	itemRepo   *repository.ExchangeItemRepository
-	orderRepo  *repository.ExchangeOrderRepository
-	userRepo   *repository.UserRepository
-	pointsRepo *repository.PointsTransactionRepository
+	db           *gorm.DB
+	itemRepo     *repository.ExchangeItemRepository
+	orderRepo    *repository.ExchangeOrderRepository
+	userRepo     *repository.UserRepository
+	pointsRepo   *repository.PointsTransactionRepository
+	recoveryRepo *repository.RecoveryPointRepository
+	locationSvc  service.LocationService
 }
 
 // NewMallHandler builds a MallHandler backed by real repositories.
 //
 // db 是必需的：兑换要以「扣积分 + 扣库存 + 写 SPEND 流水 + 建订单」为单一事务，
 // 任何一个条件更新匹配 0 行都必须把整批写入一起回滚。
+//
+// recoveryRepo/locationSvc 供「下单校验自提点是否真实存在」与「就近自提点列表」
+// 使用：接口曾经是桩，前端只能靠假点位凑合；现在返回的是库内真实数据，空库就是空列表。
 func NewMallHandler(
 	db *gorm.DB,
 	itemRepo *repository.ExchangeItemRepository,
 	orderRepo *repository.ExchangeOrderRepository,
 	userRepo *repository.UserRepository,
 	pointsRepo *repository.PointsTransactionRepository,
+	recoveryRepo *repository.RecoveryPointRepository,
+	locationSvc service.LocationService,
 ) *MallHandler {
 	return &MallHandler{
-		db:         db,
-		itemRepo:   itemRepo,
-		orderRepo:  orderRepo,
-		userRepo:   userRepo,
-		pointsRepo: pointsRepo,
+		db:           db,
+		itemRepo:     itemRepo,
+		orderRepo:    orderRepo,
+		userRepo:     userRepo,
+		pointsRepo:   pointsRepo,
+		recoveryRepo: recoveryRepo,
+		locationSvc:  locationSvc,
 	}
 }
 
@@ -111,7 +121,7 @@ func (h *MallHandler) CreateOrder(c *gin.Context) {
 	var req struct {
 		ItemID        uint64 `json:"item_id" binding:"required"`
 		Quantity      int    `json:"quantity" binding:"required,min=1"`
-		PickupPointID uint64 `json:"pickup_point_id" binding:"required"`
+		PickupPointID uint64 `json:"pickup_point_id"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "invalid request body")
@@ -131,6 +141,31 @@ func (h *MallHandler) CreateOrder(c *gin.Context) {
 	if !item.IsActive {
 		response.NotFound(c, "item not found")
 		return
+	}
+
+	// 自提点是「履约属性」，不是通用必填项：按 supply_type 判定。
+	//   - VIRTUAL：虚拟权益，没有实物可提，固定不需要自提点；
+	//   - 其余（SELF_OP / PARTNER_PICKUP 及未知枚举）：必须有真实点位。
+	// 只要客户端传了点位，无论是哪种商品，都必须校验它真实存在且处于 ACTIVE，
+	// 否则就把订单挂到一个不存在的点上——这正是旧前端 {id:1} 假点位能通过的原因。
+	if item.SupplyType != model.SupplyTypeVirtual && req.PickupPointID == 0 {
+		response.BadRequest(c, "请先选择自提点：该商品为实物/合作点位权益，pickup_point_id 不能为空")
+		return
+	}
+	if req.PickupPointID != 0 {
+		point, perr := h.recoveryRepo.FindByID(req.PickupPointID)
+		if perr != nil {
+			if errors.Is(perr, errcode.ErrNotFound) {
+				response.BadRequest(c, "自提点不存在，请重新选择有效的自提点")
+			} else {
+				response.InternalError(c, "failed to validate pickup point")
+			}
+			return
+		}
+		if point.Status != "ACTIVE" {
+			response.BadRequest(c, "该自提点已停用，请重新选择其他自提点")
+			return
+		}
 	}
 
 	// 服务端计价：单价 × 数量。客户端无法影响这个数字。
@@ -292,9 +327,77 @@ func (h *MallHandler) ConfirmPickup(c *gin.Context) {
 	response.Error(c, http.StatusConflict, "order_not_pending")
 }
 
-// GetRecoveryPoints retrieves all active recovery points
+// GetRecoveryPoints 返回真实回收点列表（C 端自提点选择）。
+//
+// 两种查询口径，都基于库内 recovery_points 表，不返回任何硬编码/占位点位：
+//   - 未提供 lat/lng：按名称分页列出 ACTIVE 点位；
+//   - 提供 lat/lng：按 haversine 距离升序（复用 LocationService，距离在 Go 端算，
+//     保持 MySQL / 纯 Go SQLite 双库可移植），并按 max_distance（米，默认 5000）过滤，
+//     再对结果分页。
+//
+// 空库或全部停用时返回 items: [] 与 total: 0 —— 空就是空，前端据此展示
+// 「暂无点位」，而不是让用户提交到一个虚构的点位上。
 func (h *MallHandler) GetRecoveryPoints(c *gin.Context) {
-	response.Success(c, gin.H{"message": "recovery points list endpoint"})
+	page := parsePositiveInt(c.DefaultQuery("page", "1"), 1)
+	pageSize := parsePositiveInt(c.DefaultQuery("page_size", "20"), 20)
+	if pageSize > 100 {
+		pageSize = 100
+	}
+
+	latRaw, lngRaw := c.Query("lat"), c.Query("lng")
+	if latRaw == "" || lngRaw == "" {
+		points, total, err := h.recoveryRepo.ListActivePaged(page, pageSize)
+		if err != nil {
+			response.InternalError(c, "failed to list recovery points")
+			return
+		}
+		response.Paginated(c, points, total, page, pageSize)
+		return
+	}
+
+	lat, err1 := strconv.ParseFloat(latRaw, 64)
+	lng, err2 := strconv.ParseFloat(lngRaw, 64)
+	if err1 != nil || err2 != nil {
+		response.BadRequest(c, "lat and lng must be numbers")
+		return
+	}
+	maxDistanceM, _ := strconv.ParseFloat(c.DefaultQuery("max_distance", "5000"), 64)
+
+	nearest, err := h.locationSvc.Nearest(lat, lng, 0)
+	if err != nil {
+		response.InternalError(c, "failed to list recovery points")
+		return
+	}
+	filtered := make([]service.RecoveryPointWithDist, 0, len(nearest))
+	for _, p := range nearest {
+		if maxDistanceM > 0 && p.DistanceM > maxDistanceM {
+			continue
+		}
+		filtered = append(filtered, p)
+	}
+	response.Paginated(c, paginate(filtered, page, pageSize), int64(len(filtered)), page, pageSize)
+}
+
+// parsePositiveInt 宽松解析查询参数：非法/非正数统一回退到默认值。
+func parsePositiveInt(raw string, fallback int) int {
+	n, err := strconv.Atoi(raw)
+	if err != nil || n <= 0 {
+		return fallback
+	}
+	return n
+}
+
+// paginate 对已排序切片做内存分页（就近查询的距离排序发生在 Go 端）。
+func paginate[T any](items []T, page, pageSize int) []T {
+	start := (page - 1) * pageSize
+	if start >= len(items) {
+		return []T{}
+	}
+	end := start + pageSize
+	if end > len(items) {
+		end = len(items)
+	}
+	return items[start:end]
 }
 
 // GetRecentFeed retrieves recent activity feed

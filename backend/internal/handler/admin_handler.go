@@ -39,6 +39,7 @@ type ExchangeOrderRepo interface {
 // RecoveryPointRepo defines the subset of RecoveryPointRepository used by AdminHandler.
 type RecoveryPointRepo interface {
 	ListActive() ([]model.RecoveryPoint, error)
+	CreatePoint(point *model.RecoveryPoint) error
 }
 
 // SysConfigRepo defines the subset of SysConfigRepository used by AdminHandler.
@@ -120,6 +121,86 @@ func (h *AdminHandler) ListRecoveryPoints(c *gin.Context) {
 	}
 
 	response.Success(c, gin.H{"recovery_points": points, "total": len(points)})
+}
+
+// CreateRecoveryPoint 管理端补录一个真实回收点。
+//
+// 为什么需要它：/recovery-points 改成真实实现后，空库就是空列表，C 端只能看到
+// 「暂无点位」。没有创建入口的话，「真实点位」永远进不来，等于把桩换成了空表。
+//
+// 校验按「能不能作为真实物理点位展示」的最低要求来：
+//   - 名称/地址非空且有最小长度（1 个字的点位无法在线下被辨认）；
+//   - 经纬度必须是非 0 的有效值（0,0 在几内亚湾，拿它当「没填」会让距离排序失真）；
+//   - status 只接受 ACTIVE / INACTIVE，避免写入前端不认识的枚举。
+func (h *AdminHandler) CreateRecoveryPoint(c *gin.Context) {
+	var req struct {
+		Name             string  `json:"name" binding:"required"`
+		Address          string  `json:"address" binding:"required"`
+		Lat              float64 `json:"lat"`
+		Lng              float64 `json:"lng"`
+		ManagerUserID    uint64  `json:"manager_user_id"`
+		OpeningHours     string  `json:"opening_hours"`
+		CapacityPerDayKg float64 `json:"capacity_per_day_kg"`
+		ProvinceCode     string  `json:"province_code"`
+		Province         string  `json:"province"`
+		City             string  `json:"city"`
+		SceneType        string  `json:"scene_type"`
+		UrbanRural       string  `json:"urban_rural"`
+		Status           string  `json:"status"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "name and address are required")
+		return
+	}
+
+	name := strings.TrimSpace(req.Name)
+	address := strings.TrimSpace(req.Address)
+	if len([]rune(name)) < 2 || len([]rune(address)) < 4 {
+		response.BadRequest(c, "name 至少 2 个字符、address 至少 4 个字符，否则无法作为真实点位展示")
+		return
+	}
+	if req.Lat == 0 || req.Lng == 0 || req.Lat < -90 || req.Lat > 90 || req.Lng < -180 || req.Lng > 180 {
+		response.BadRequest(c, "lat/lng 必须是有效经纬度（非 0），请填写点位实际坐标")
+		return
+	}
+
+	status := strings.ToUpper(strings.TrimSpace(req.Status))
+	if status == "" {
+		status = "ACTIVE"
+	}
+	if status != "ACTIVE" && status != "INACTIVE" {
+		response.BadRequest(c, "status 只能是 ACTIVE 或 INACTIVE")
+		return
+	}
+	capacity := req.CapacityPerDayKg
+	if capacity <= 0 {
+		capacity = 100
+	}
+	opening := strings.TrimSpace(req.OpeningHours)
+	if opening == "" {
+		opening = "08:00-20:00"
+	}
+
+	point := &model.RecoveryPoint{
+		Name:             name,
+		Address:          address,
+		Lat:              req.Lat,
+		Lng:              req.Lng,
+		ManagerUserID:    req.ManagerUserID,
+		OpeningHours:     opening,
+		Status:           status,
+		CapacityPerDayKg: capacity,
+		ProvinceCode:     req.ProvinceCode,
+		Province:         req.Province,
+		City:             req.City,
+		SceneType:        req.SceneType,
+		UrbanRural:       req.UrbanRural,
+	}
+	if err := h.recoveryRepo.CreatePoint(point); err != nil {
+		response.InternalError(c, "failed to create recovery point")
+		return
+	}
+	response.Created(c, gin.H{"recovery_point": point})
 }
 
 // ListConfigs retrieves all system configurations

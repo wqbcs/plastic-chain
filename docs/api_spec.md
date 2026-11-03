@@ -547,6 +547,11 @@ Authorization: Bearer <access_token>
 }
 ```
 
+`pickup_point_id` 是否必填由商品 `supply_type` 决定：
+- `VIRTUAL`（虚拟权益）：可省略，订单 `pickup_point_id` 落 0；
+- `PARTNER_PICKUP` / `SELF_OP`（实物/合作点位）：必填，缺失返回 400「请先选择自提点…」；
+- 传了点位就必须真实存在且 `status=ACTIVE`，否则 400（不存在：`自提点不存在，请重新选择有效的自提点`；已停用：`该自提点已停用，请重新选择其他自提点`）。
+
 **响应（201）：**
 ```json
 {
@@ -555,15 +560,10 @@ Authorization: Bearer <access_token>
   "data": {
     "order_id": 6001,
     "order_no": "EXO202608010001",
+    "status": "PENDING",
     "self_pickup_code": "X9K2M7P4",
     "pickup_expiry_at": "2026-08-08T10:30:00Z",
-    "points_spent": 200,
-    "item_name": "模块化循环单元板·书立款",
-    "pickup_point": {
-      "id": 1,
-      "name": "快递驿站A",
-      "address": "东区宿舍楼下"
-    }
+    "points_spent": 200
   }
 }
 ```
@@ -1106,9 +1106,15 @@ Authorization: Bearer <m_admin_token>
 ### 11.1 回收点列表
 
 ```http
-GET /api/v1/recovery-points?lat=39.9042&lng=116.4074&max_distance=5000
-Authorization: Bearer <token>
+GET /api/v1/recovery-points?page=1&page_size=20&lat=39.9042&lng=116.4074&max_distance=5000
 ```
+
+无需登录（公开路由）。
+
+查询参数：
+- `page` / `page_size`：分页，默认 1 / 20，`page_size` 上限 100；非法值回退默认。
+- `lat` / `lng`：可选。两者都提供时按 haversine 距离升序，并按 `max_distance`（米，默认 5000）过滤；缺任一项则按名称分页列出 ACTIVE 点位。
+- 数据来源为 `recovery_points` 表，只返回 `status=ACTIVE` 的真实点位，不含任何占位/硬编码点位。库内无数据时返回空列表（不是错误）。
 
 **响应（200）：**
 ```json
@@ -1127,10 +1133,38 @@ Authorization: Bearer <token>
         "opening_hours": "08:00-20:00",
         "status": "ACTIVE"
       }
-    ]
+    ],
+    "pagination": {"total": 1, "page": 1, "page_size": 20, "total_pages": 1}
   }
 }
 ```
+
+`distance_m` 仅在提供 `lat`/`lng` 时出现。空库时 `items` 为 `[]`、`pagination.total` 为 0。
+
+### 11.1.1 管理端创建回收点
+
+```http
+POST /api/v1/admin/recovery-points
+Authorization: Bearer <admin token>
+
+{
+  "name": "快递驿站A",
+  "address": "东区宿舍楼下",
+  "lat": 39.9052,
+  "lng": 116.4084,
+  "opening_hours": "08:00-20:00",
+  "capacity_per_day_kg": 100,
+  "status": "ACTIVE"
+}
+```
+
+**响应（201）：** `data.recovery_point` 为新建点位实体（含自增 `id`）。
+
+校验口径（400 带可执行提示）：
+- `name` 至少 2 个字符、`address` 至少 4 个字符；
+- `lat`/`lng` 必须是非 0 的有效经纬度；
+- `status` 只接受 `ACTIVE` / `INACTIVE`，缺省为 `ACTIVE`；
+- `capacity_per_day_kg` 缺省 100，`opening_hours` 缺省 `08:00-20:00`。
 
 ### 11.2 首页动态
 

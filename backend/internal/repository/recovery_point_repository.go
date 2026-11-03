@@ -26,6 +26,39 @@ func (r *RecoveryPointRepository) ListActive() ([]model.RecoveryPoint, error) {
 	return points, err
 }
 
+// ListActivePaged 按页返回状态为 ACTIVE 的点位，供 C 端「就近自提点」列表使用。
+//
+// 为什么不分页复用 ListActive：该方法的调用方（就近排序、派单）需要全量集合，
+// 在这里加 limit 会让它们静默丢掉点位。分页是另一个消费场景，单独一条查询更安全。
+// total 只统计 ACTIVE，与 items 的口径一致，避免前端拿到「共 N 条」却只翻到更少的页。
+func (r *RecoveryPointRepository) ListActivePaged(page, pageSize int) ([]model.RecoveryPoint, int64, error) {
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 20
+	}
+	var (
+		points []model.RecoveryPoint
+		total  int64
+	)
+	q := r.db.Model(&model.RecoveryPoint{}).Where("status = ?", "ACTIVE")
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	err := q.Order("name ASC").Offset((page - 1) * pageSize).Limit(pageSize).Find(&points).Error
+	return points, total, err
+}
+
+// CreatePoint 新增一个点位（管理端补录真实点位）。
+//
+// 显式方法而不是直接复用嵌入的 BaseRepository.Create(interface{})：
+// AdminHandler 通过接口声明依赖，interface{} 形参无法表达「必须是点位」，
+// 调用方传错结构体编译期不会报错。
+func (r *RecoveryPointRepository) CreatePoint(point *model.RecoveryPoint) error {
+	return r.db.Create(point).Error
+}
+
 // FindByID finds a recovery point by ID
 func (r *RecoveryPointRepository) FindByID(id uint64) (*model.RecoveryPoint, error) {
 	var point model.RecoveryPoint

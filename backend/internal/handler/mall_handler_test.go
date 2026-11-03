@@ -14,6 +14,7 @@ import (
 	"github.com/plastic-chain/backend/internal/handler"
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/repository"
+	"github.com/plastic-chain/backend/internal/service"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
@@ -32,7 +33,19 @@ func setupMallApp(t *testing.T) (*gin.Engine, *gorm.DB) {
 		&model.PointsTransaction{},
 		&model.ExchangeItem{},
 		&model.ExchangeOrder{},
+		&model.RecoveryPoint{},
 	))
+
+	// 真实点位：1 号 ACTIVE（兑换必须挂在真实存在的点上）、2 号 INACTIVE（应被拒绝）。
+	// 旧实现允许 pickup_point_id=1 而不校验，正是这里补上的原因。
+	require.NoError(t, db.Create(&model.RecoveryPoint{
+		ID: 1, Name: "测试回收点 A", Address: "上海市浦东新区测试路 1 号",
+		Lat: 31.2304, Lng: 121.4737, Status: "ACTIVE", CapacityPerDayKg: 100,
+	}).Error)
+	require.NoError(t, db.Create(&model.RecoveryPoint{
+		ID: 2, Name: "已停用回收点 B", Address: "上海市徐汇区停用路 2 号",
+		Lat: 31.188, Lng: 121.436, Status: "INACTIVE", CapacityPerDayKg: 50,
+	}).Error)
 
 	// 两个用户：1 号用于常规用例，2 号用于跨账号（IDOR）用例。
 	for i, openID := range []string{"openid-user-1", "openid-user-2"} {
@@ -77,12 +90,15 @@ func setupMallApp(t *testing.T) (*gin.Engine, *gorm.DB) {
 }
 
 func newMallHandler(db *gorm.DB) *handler.MallHandler {
+	recoveryRepo := repository.NewRecoveryPointRepository(db)
 	return handler.NewMallHandler(
 		db,
 		repository.NewExchangeItemRepository(db),
 		repository.NewExchangeOrderRepository(db),
 		repository.NewUserRepository(db),
 		repository.NewPointsTransactionRepository(db),
+		recoveryRepo,
+		service.NewLocationService(recoveryRepo),
 	)
 }
 
@@ -536,4 +552,122 @@ func TestMallGetRecentFeed(t *testing.T) {
 	h.GetRecentFeed(c)
 
 	require.Equal(t, http.StatusOK, w.Code)
+}
+
+// 虚拟权益不需要自提点：不下传 pickup_point_id 也能真实下单。
+// 这条用例是「虚拟权益不得靠伪造点位通过」的反向证明：没有点位、订单照样成立。
+func TestMallCreateOrder_VirtualWithoutPickupPoint(t *testing.T) {
+	_, db := setupMallApp(t)
+	h := newMallHandler(db)
+
+	code, body := sendCreateOrder(h, 1, `{"item_id":2,"quantity":1}`)
+	require.Equal(t, http.StatusCreated, code)
+
+	data := decodeBody(t, body)["data"].(map[string]interface{})
+	require.NotEmpty(t, data["order_no"])
+	require.Equal(t, float64(200), data["points_spent"])
+	require.Equal(t, 4800, userBalance(t, db, 1), "虚拟权益照常扣积分")
+
+	var order model.ExchangeOrder
+	require.NoError(t, db.Where("order_no = ?", data["order_no"]).First(&order).Error)
+	require.Equal(t, uint64(0), order.PickupPointID, "没有伪造点位，履约点保持为空")
+}
+
+// 合作点位/实物必须选自提点：缺 pickup_point_id 时返回 400，且错误信息要能指导用户。
+func TestMallCreateOrder_PartnerPickupMissingPoint(t *testing.T) {
+	_, db := setupMallApp(t)
+	h := newMallHandler(db)
+
+	code, body := sendCreateOrder(h, 1, `{"item_id":1,"quantity":1}`)
+	require.Equal(t, http.StatusBadRequest, code)
+	msg, _ := decodeBody(t, body)["message"].(string)
+	require.Contains(t, msg, "自提点")
+	require.Contains(t, msg, "pickup_point_id")
+
+	// 未扣分、未扣库存：校验发生在事务之前。
+	require.Equal(t, 5000, userBalance(t, db, 1))
+	require.Equal(t, 100, itemStock(t, db, 1))
+	require.Equal(t, int64(0), spendCount(t, db, 1))
+}
+
+// 不存在的点位不能被当成有效履约点（旧前端 {id:1} 假点位就是在这一步漏掉的）。
+func TestMallCreateOrder_UnknownPickupPoint(t *testing.T) {
+	_, db := setupMallApp(t)
+	h := newMallHandler(db)
+
+	code, body := sendCreateOrder(h, 1, `{"item_id":1,"quantity":1,"pickup_point_id":999}`)
+	require.Equal(t, http.StatusBadRequest, code)
+	require.Contains(t, decodeBody(t, body)["message"], "自提点不存在")
+}
+
+// 已停用的点位不可选。
+func TestMallCreateOrder_InactivePickupPoint(t *testing.T) {
+	_, db := setupMallApp(t)
+	h := newMallHandler(db)
+
+	code, body := sendCreateOrder(h, 1, `{"item_id":1,"quantity":1,"pickup_point_id":2}`)
+	require.Equal(t, http.StatusBadRequest, code)
+	require.Contains(t, decodeBody(t, body)["message"], "已停用")
+}
+
+// /recovery-points 是真实分页查询：只出现 ACTIVE 点位，分页参数生效。
+func TestMallGetRecoveryPoints_RealPagination(t *testing.T) {
+	_, db := setupMallApp(t)
+	h := newMallHandler(db)
+	require.NoError(t, db.Create(&model.RecoveryPoint{
+		ID: 3, Name: "测试回收点 C", Address: "上海市杨浦区测试路 3 号",
+		Lat: 31.28, Lng: 121.51, Status: "ACTIVE", CapacityPerDayKg: 80,
+	}).Error)
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/recovery-points?page=1&page_size=1", nil)
+	h.GetRecoveryPoints(c)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	data := decodeBody(t, w.Body.Bytes())["data"].(map[string]interface{})
+	items := data["items"].([]interface{})
+	require.Len(t, items, 1)
+	pagination := data["pagination"].(map[string]interface{})
+	require.Equal(t, float64(2), pagination["total"]) // 1 号 + 3 号，2 号 INACTIVE 不计
+	for _, it := range items {
+		require.Equal(t, "ACTIVE", it.(map[string]interface{})["status"])
+	}
+}
+
+// 就近查询复用 LocationService：超出 max_distance 的点位不返回。
+func TestMallGetRecoveryPoints_NearbyFiltersByDistance(t *testing.T) {
+	_, db := setupMallApp(t)
+	h := newMallHandler(db)
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet,
+		"/api/v1/recovery-points?lat=31.2304&lng=121.4737&max_distance=1000", nil)
+	h.GetRecoveryPoints(c)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	data := decodeBody(t, w.Body.Bytes())["data"].(map[string]interface{})
+	items := data["items"].([]interface{})
+	require.Len(t, items, 1, "1 号点位在 1km 内，2 号已停用且约 6km 外")
+	first := items[0].(map[string]interface{})
+	require.Equal(t, float64(1), first["id"])
+	require.Less(t, first["distance_m"].(float64), 1000.0)
+}
+
+// 空库就是空列表：不使用任何占位点位，前端据此显示「暂无点位」。
+func TestMallGetRecoveryPoints_EmptyIsEmpty(t *testing.T) {
+	_, db := setupMallApp(t)
+	h := newMallHandler(db)
+	require.NoError(t, db.Where("1 = 1").Delete(&model.RecoveryPoint{}).Error)
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/recovery-points", nil)
+	h.GetRecoveryPoints(c)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	data := decodeBody(t, w.Body.Bytes())["data"].(map[string]interface{})
+	require.Len(t, data["items"], 0)
+	require.Equal(t, float64(0), data["pagination"].(map[string]interface{})["total"])
 }

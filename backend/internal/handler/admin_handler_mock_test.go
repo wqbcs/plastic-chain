@@ -171,8 +171,9 @@ func (m *mockExchangeOrderRepo) CountAll() (int64, error) {
 }
 
 type mockRecoveryPointRepo struct {
-	points []model.RecoveryPoint
-	listErr error
+	points    []model.RecoveryPoint
+	listErr   error
+	createErr error
 }
 
 func (m *mockRecoveryPointRepo) ListActive() ([]model.RecoveryPoint, error) {
@@ -180,6 +181,14 @@ func (m *mockRecoveryPointRepo) ListActive() ([]model.RecoveryPoint, error) {
 		return nil, m.listErr
 	}
 	return m.points, nil
+}
+
+func (m *mockRecoveryPointRepo) CreatePoint(point *model.RecoveryPoint) error {
+	if m.createErr != nil {
+		return m.createErr
+	}
+	m.points = append(m.points, *point)
+	return nil
 }
 
 type mockSysConfigRepo struct {

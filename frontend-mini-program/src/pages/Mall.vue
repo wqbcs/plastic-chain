@@ -124,10 +124,12 @@ const productResource = useResource(
 )
 const { data: allProducts, loading: loadingProducts, error: productError, retry: retryProducts } = productResource
 
-// 自提点：同样享受缓存兜底
+// 自提点：同样享受缓存兜底。
+// 不传经纬度（列表模式）：商城页只需要「有哪些可选点位」，
+// 传 (0,0) 会被后端当成几内亚湾坐标并按距离过滤成空列表。
 const pointsResource = useResource(
   'mall.points',
-  () => api.getRecoveryPoints(0, 0, 0).then((r) => r.items || []),
+  () => api.getRecoveryPoints().then((r) => r.items || []),
   { onError: (e) => captureError(e, { page: 'Mall', phase: 'points' }) }
 )
 const { data: recoveryPoints } = pointsResource

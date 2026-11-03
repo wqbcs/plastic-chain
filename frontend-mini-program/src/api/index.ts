@@ -588,14 +588,23 @@ async function listPointsTransactions(params: QueryParams = {}): Promise<JsonRec
   return res.data
 }
 
+// lat/lng 可选：不传时后端按名称分页列出 ACTIVE 点位。
+// 传 (0, 0) 不是「没位置」而是几内亚湾的真实坐标，会被 max_distance 过滤成空列表，
+// 所以调用方没有定位时必须省略参数，而不是拿 0 占位。
 async function getRecoveryPoints(
-  lat: number,
-  lng: number,
-  maxDistance: number = 5000
+  lat?: number,
+  lng?: number,
+  maxDistance?: number
 ): Promise<JsonRecord> {
+  const params: QueryParams = { page: 1, page_size: 100 }
+  if (typeof lat === 'number' && typeof lng === 'number') {
+    params.lat = lat
+    params.lng = lng
+    params.max_distance = typeof maxDistance === 'number' ? maxDistance : 5000
+  }
   const res = await request<JsonRecord>({
     url: '/recovery-points',
-    params: { lat, lng, max_distance: maxDistance },
+    params,
   })
   return res.data
 }
