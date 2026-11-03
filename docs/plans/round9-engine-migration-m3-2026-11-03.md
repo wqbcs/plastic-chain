@@ -2,7 +2,7 @@
 
 > 日期：2026-11-03　工作目录：`d:\xinjian\project\塑链`
 > 依据：ADR-027 §9（许可与 4 线程结论）、`docs/plans/p1-03-points-exchange-closure-2026-11-03.md` §M3
-> 提交：A `e65aecf`（AI 迁移）、B `6a15964`（M3），两条提交信息均写「为什么」，pathspec 精确到文件。
+> 提交：A `e65aecf`（AI 迁移）、B `6a15964`（M3）；收尾 `531c8e1`（本报告）、`1d203bb`（.env.example 同步）。四条提交信息均写「为什么」，pathspec 精确到文件。
 
 ## 1. 门禁实测（最终提交后）
 
