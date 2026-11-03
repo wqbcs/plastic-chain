@@ -168,7 +168,7 @@ BE_WAIVERS: dict[str, dict[str, str]] = {
         'expires': '2027-06-30',
     },
     '/api/v1/exchange-orders/:p/cancel': {
-        'reason': '取消兑换：后端已落地（E2E + handler 覆盖），C 端订单页取消入口尚未接入，下一轮补前端',
+        'reason': '取消兑换：C 端已接入（ExchangeOrders.vue → api.cancelExchangeOrder 模板串拼接），扫描器无法把 /exchange-orders/${id}/cancel 归一化成静态路由，故保留白名单',
         'owner': '后端负责人 / 兑换订单与积分回补 owner',
         'expires': '2027-06-30',
     },

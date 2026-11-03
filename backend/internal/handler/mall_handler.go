@@ -271,14 +271,23 @@ func (h *MallHandler) ListOrders(c *gin.Context) {
 
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 {
+		pageSize = 20
+	}
+	if pageSize > 100 {
+		pageSize = 100 // 与后台列表口径一致，防止一次拉全表
+	}
 
-	orders, total, err := h.orderRepo.ListByUserID(userID.(uint64), page, pageSize)
+	orders, total, err := h.orderRepo.ListByUserIDEnriched(userID.(uint64), page, pageSize)
 	if err != nil {
 		response.InternalError(c, "failed to list orders")
 		return
 	}
 
-	response.Paginated(c, orders, total, page, pageSize)
+	response.PaginatedWithMore(c, orders, total, page, pageSize)
 }
 
 // ConfirmPickup confirms pickup of an exchange order.

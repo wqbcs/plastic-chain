@@ -98,6 +98,34 @@ func Paginated(c *gin.Context, items interface{}, total int64, page, pageSize in
 	PaginatedResponse(c, items, int(total), page, pageSize)
 }
 
+// PaginatedWithMore 在既有 pagination 结构上只增一个 has_more 字段：
+// 字段名与既有 page/page_size/total/total_pages 保持一致，老客户端忽略新字段即可。
+func PaginatedWithMore(c *gin.Context, items interface{}, total int64, page, pageSize int) {
+	if pageSize <= 0 {
+		pageSize = 20
+	}
+	if page < 1 {
+		page = 1
+	}
+	totalPages := (int(total) + pageSize - 1) / pageSize
+	hasMore := page*pageSize < int(total)
+
+	c.JSON(http.StatusOK, map[string]interface{}{
+		"code":    0,
+		"message": "success",
+		"data": map[string]interface{}{
+			"items": items,
+			"pagination": map[string]interface{}{
+				"page":        page,
+				"page_size":   pageSize,
+				"total":       total,
+				"total_pages": totalPages,
+				"has_more":    hasMore,
+			},
+		},
+	})
+}
+
 // CodeNotImplemented 是「路由已挂载、实现尚缺」的机器可读码。
 // 与 ai-inference 侧 501 + 5100 的约定保持一致，便于跨端统一处理。
 const CodeNotImplemented = 5100

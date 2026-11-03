@@ -118,6 +118,38 @@ func (r *ExchangeOrderRepository) ListByUserID(userID uint64, page, pageSize int
 	return orders, total, err
 }
 
+// ListByUserIDEnriched 返回带商品/自提点展示字段的订单列表，并保持分页。
+//
+// N+1 约束：固定 2 条 SQL —— 一条 count、一条 LEFT JOIN 预取商品与自提点。
+// 订单数从 1 涨到 N 不会增加查询次数；商品或点位被删时用 COALESCE 回空串，
+// 不会让整行消失（垫付一个不存在的名称）。
+func (r *ExchangeOrderRepository) ListByUserIDEnriched(userID uint64, page, pageSize int) ([]dto.ExchangeOrderView, int64, error) {
+	var total int64
+	if err := r.db.Table("exchange_orders AS o").
+		Where("o.user_id = ?", userID).
+		Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	var orders []dto.ExchangeOrderView
+	err := r.db.Table("exchange_orders AS o").
+		Select(`o.id, o.order_no, o.user_id, o.item_id, o.quantity, o.total_points,
+			o.pickup_point_id, o.status, o.self_pickup_code, o.pickup_expiry_at,
+			o.completed_at, o.created_at, o.updated_at,
+			COALESCE(i.name, '') AS item_name,
+			COALESCE(i.image_url, '') AS item_image_url,
+			COALESCE(i.supply_type, '') AS supply_type,
+			COALESCE(p.name, '') AS pickup_point_name`).
+		Joins("LEFT JOIN exchange_items AS i ON i.id = o.item_id").
+		Joins("LEFT JOIN recovery_points AS p ON p.id = o.pickup_point_id").
+		Where("o.user_id = ?", userID).
+		Order("o.created_at DESC").
+		Offset((page - 1) * pageSize).
+		Limit(pageSize).
+		Find(&orders).Error
+	return orders, total, err
+}
+
 // ListAll retrieves all orders for admin view
 func (r *ExchangeOrderRepository) ListAll(page, pageSize int) ([]model.ExchangeOrder, int64, error) {
 	var orders []model.ExchangeOrder

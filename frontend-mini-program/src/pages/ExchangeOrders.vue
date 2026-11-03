@@ -9,28 +9,44 @@
   />
 
   <view class="page-container">
-    <ErrorBoundary :error="error" @retry="load">
+    <ErrorBoundary :error="error" @retry="load()">
       <SkeletonLoader :loading="loading" :row="5">
         <view class="orders-list">
           <view v-for="order in orders" :key="order.id" class="order-card">
-            <view class="order-head">
-              <view class="order-name">{{ itemName(order) }}</view>
-              <view :class="['order-status', statusClass(order.status)]">{{ statusLabel(order.status) }}</view>
-            </view>
+            <view class="order-body">
+              <van-image
+                v-if="order.item_image_url"
+                :src="order.item_image_url"
+                fit="cover"
+                class="order-image"
+              />
+              <view v-else class="order-image order-image--empty">{{ t('mall.orders.no_image') }}</view>
 
-            <view class="order-row">
-              <span class="row-label">{{ t('mall.order_no') }}</span>
-              <span class="row-value">{{ order.order_no }}</span>
-            </view>
-            <view class="order-row">
-              <span class="row-value">{{ t('mall.orders.quantity', { n: order.quantity }) }}</span>
-            </view>
-            <view class="order-row">
-              <span class="row-label">{{ t('mall.required_points') }}</span>
-              <span class="row-value">{{ t('mall.orders.points_spent', { points: order.total_points }) }}</span>
-            </view>
-            <view class="order-row">
-              <span class="row-label">{{ t('mall.orders.created_at', { date: formatTime(order.created_at) }) }}</span>
+              <view class="order-main">
+                <view class="order-head">
+                  <view class="order-name">{{ order.item_name }}</view>
+                  <view :class="['order-status', statusClass(order.status)]">{{ statusLabel(order.status) }}</view>
+                </view>
+
+                <view class="order-row">
+                  <span class="row-label">{{ t('mall.order_no') }}</span>
+                  <span class="row-value">{{ order.order_no }}</span>
+                </view>
+                <view class="order-row">
+                  <span class="row-value">{{ t('mall.orders.quantity', { n: order.quantity }) }}</span>
+                </view>
+                <view class="order-row">
+                  <span class="row-label">{{ t('mall.required_points') }}</span>
+                  <span class="row-value">{{ t('mall.orders.points_spent', { points: order.total_points }) }}</span>
+                </view>
+                <view v-if="order.pickup_point_name" class="order-row">
+                  <span class="row-label">{{ t('mall.pickup_point') }}</span>
+                  <span class="row-value">{{ order.pickup_point_name }}</span>
+                </view>
+                <view class="order-row">
+                  <span class="row-label">{{ t('mall.orders.created_at', { date: formatTime(order.created_at) }) }}</span>
+                </view>
+              </view>
             </view>
 
             <!-- PENDING：自提码 + 自提指引 -->
@@ -71,6 +87,18 @@
           <view v-if="!loading && orders.length === 0" class="orders-empty">
             {{ t('mall.orders.empty') }}
           </view>
+
+          <van-button
+            v-if="hasMore"
+            class="load-more"
+            block
+            round
+            plain
+            :loading="loadingMore"
+            @click="loadMore"
+          >
+            {{ t('mall.orders.load_more') }}
+          </van-button>
         </view>
       </SkeletonLoader>
     </ErrorBoundary>
@@ -81,14 +109,13 @@
 /**
  * 我的兑换订单（C 端）。
  *
- * 消费两个既有后端接口，不新增契约：
- *  - GET  /exchange-orders                 订单列表（分页信封 items/pagination）
- *  - POST /exchange-orders/:id/cancel      PENDING → CANCELLED，同事务回补积分与库存
+ * 直接消费后端列表返回的展示字段（item_name / item_image_url / pickup_point_name /
+ * supply_type），不再逐单调用 GET /exchange-items/:id 解析名称，避免 N+1 与
+ * 「商品 #id」退路。
  *
- * 后端列表返回的是 ExchangeOrder 原始字段（item_id / total_points / self_pickup_code /
- * created_at 等），**没有 item_name / points_spent / pickup_point_name**（api_spec §6.4
- * 的示例字段与实现不一致，已记录在本轮回复）。商品名用既有 GET /exchange-items/:id
- * 逐条解析，解析失败时退化为「商品 #id」，不臆造字段。
+ * 分页契约：page 从 1 起，page_size 固定 20；响应 pagination.has_more 为真时
+ * 展示「加载更多」，下一页追加而不是替换。积分沿用 total_points（后端不提供
+ * points_spent，二者恒等）。
  */
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
@@ -99,54 +126,51 @@ import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { captureError } from '@/utils/errorBoundary'
 import { useI18nStore } from '@/locale/i18n'
 
+const PAGE_SIZE = 20
+
 const router = useRouter()
 const { t } = useI18nStore()
 
 const loading = ref(false)
+const loadingMore = ref(false)
 const error = ref(null)
 const orders = ref([])
-const itemNames = ref({})
+const page = ref(1)
+const hasMore = ref(false)
 const cancellingId = ref(null)
 const cancelError = ref(null)
 
-async function load() {
-  loading.value = true
-  error.value = null
+async function load(reset = true) {
+  const targetPage = reset ? 1 : page.value + 1
+  if (reset) {
+    loading.value = true
+    error.value = null
+  } else {
+    loadingMore.value = true
+  }
+
   try {
-    const res = await api.listExchangeOrders({ page: 1, page_size: 50 })
+    const res = await api.listExchangeOrders({ page: targetPage, page_size: PAGE_SIZE })
     const list = Array.isArray(res && res.items) ? res.items : []
-    orders.value = list
-    await resolveItemNames(list)
+    orders.value = reset ? list : [...orders.value, ...list]
+    page.value = targetPage
+    hasMore.value = Boolean(res && res.pagination && res.pagination.has_more)
   } catch (e) {
-    error.value = e
-    captureError(e, { page: 'ExchangeOrders', phase: 'list' })
+    if (reset) {
+      error.value = e
+    } else {
+      Toast(t('mall.orders.load_failed'))
+    }
+    captureError(e, { page: 'ExchangeOrders', phase: reset ? 'list' : 'load-more' })
   } finally {
     loading.value = false
+    loadingMore.value = false
   }
 }
 
-// 列表接口没有商品名：用详情接口按 item_id 解析，失败静默（页面仍可用）。
-async function resolveItemNames(list) {
-  const ids = [...new Set(list.map((o) => o.item_id).filter(Boolean))]
-  const pairs = await Promise.all(
-    ids.map(async (id) => {
-      try {
-        const data = await api.getExchangeItem(id)
-        return [id, (data && data.item && data.item.name) || '']
-      } catch (e) {
-        return [id, '']
-      }
-    })
-  )
-  const map = {}
-  pairs.forEach(([id, name]) => {
-    if (name) map[id] = name
-  })
-  itemNames.value = map
-}
-
-function itemName(order) {
-  return itemNames.value[order.item_id] || t('mall.orders.item_unknown', { id: order.item_id })
+function loadMore() {
+  if (loadingMore.value) return
+  load(false)
 }
 
 function statusLabel(status) {
@@ -209,7 +233,7 @@ function goBack() {
   router.back()
 }
 
-onMounted(load)
+onMounted(() => load())
 </script>
 
 <style scoped>
@@ -228,6 +252,30 @@ onMounted(load)
   border-radius: 12px;
   padding: 14px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+.order-body {
+  display: flex;
+  gap: 12px;
+}
+.order-image {
+  width: 72px;
+  height: 72px;
+  flex: 0 0 72px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.order-image--empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f0f0f0;
+  color: #bdbdbd;
+  font-size: 12px;
+  text-align: center;
+}
+.order-main {
+  flex: 1;
+  min-width: 0;
 }
 .order-head {
   display: flex;
@@ -305,6 +353,9 @@ onMounted(load)
 }
 .cancel-btn {
   margin-top: 12px;
+}
+.load-more {
+  margin-top: 4px;
 }
 .orders-empty {
   padding: 64px 16px;

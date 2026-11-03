@@ -392,13 +392,93 @@ func TestMallListOrders_Success(t *testing.T) {
 	_, db := setupMallApp(t)
 	h := newMallHandler(db)
 
+	// 3 单同一用户：page_size=2 时应返回 2 条 + has_more=true + total=3。
+	for i := 0; i < 3; i++ {
+		require.NoError(t, db.Create(&model.ExchangeOrder{
+			OrderNo:        "ORD-LIST-" + strconv.Itoa(i),
+			UserID:         1,
+			ItemID:         1,
+			Quantity:       1,
+			TotalPoints:    500,
+			PickupPointID:  1,
+			Status:         "PENDING",
+			SelfPickupCode: "LISTCODE" + strconv.Itoa(i),
+		}).Error)
+	}
+
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/mall/orders?page=1&page_size=10", nil)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/exchange-orders?page=1&page_size=2", nil)
 	c.Set("user_id", uint64(1))
 	h.ListOrders(c)
 
 	require.Equal(t, http.StatusOK, w.Code)
+
+	var body struct {
+		Code int `json:"code"`
+		Data struct {
+			Items []struct {
+				ID              uint64 `json:"id"`
+				OrderNo         string `json:"order_no"`
+				ItemName        string `json:"item_name"`
+				ItemImageURL    string `json:"item_image_url"`
+				Quantity        int    `json:"quantity"`
+				TotalPoints     int    `json:"total_points"`
+				PickupPointName string `json:"pickup_point_name"`
+				SupplyType      string `json:"supply_type"`
+				Status          string `json:"status"`
+			} `json:"items"`
+			Pagination struct {
+				Page     int   `json:"page"`
+				PageSize int   `json:"page_size"`
+				Total    int64 `json:"total"`
+				HasMore  bool  `json:"has_more"`
+			} `json:"pagination"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	require.Equal(t, 0, body.Code)
+	require.Len(t, body.Data.Items, 2)
+	require.Equal(t, int64(3), body.Data.Pagination.Total)
+	require.Equal(t, 2, body.Data.Pagination.PageSize)
+	require.True(t, body.Data.Pagination.HasMore)
+
+	first := body.Data.Items[0]
+	require.Equal(t, "Recycled Water Bottle", first.ItemName)
+	require.Equal(t, "测试回收点 A", first.PickupPointName)
+	require.Equal(t, model.SupplyTypePartnerPickup, first.SupplyType)
+	require.Equal(t, 500, first.TotalPoints)
+	require.Equal(t, 1, first.Quantity)
+	require.Equal(t, "PENDING", first.Status)
+}
+
+// page_size 超上限按 100 截断；最后一页 has_more=false。
+func TestMallListOrders_PageSizeCapAndHasMore(t *testing.T) {
+	_, db := setupMallApp(t)
+	h := newMallHandler(db)
+	require.NoError(t, db.Create(&model.ExchangeOrder{
+		OrderNo: "ORD-ONE", UserID: 1, ItemID: 1, Quantity: 1, TotalPoints: 500,
+		PickupPointID: 1, Status: "PENDING", SelfPickupCode: "ONLYCODE0001",
+	}).Error)
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/exchange-orders?page=1&page_size=500", nil)
+	c.Set("user_id", uint64(1))
+	h.ListOrders(c)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	var body struct {
+		Data struct {
+			Pagination struct {
+				PageSize int  `json:"page_size"`
+				HasMore  bool `json:"has_more"`
+			} `json:"pagination"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	require.Equal(t, 100, body.Data.Pagination.PageSize)
+	require.False(t, body.Data.Pagination.HasMore)
 }
 
 func TestMallListOrders_NoAuth(t *testing.T) {

@@ -571,9 +571,12 @@ Authorization: Bearer <access_token>
 ### 6.4 订单列表
 
 ```http
-GET /api/v1/exchange-orders?page=1&page_size=20&status=PENDING&sort_by=-created_at
+GET /api/v1/exchange-orders?page=1&page_size=20
 Authorization: Bearer <access_token>
 ```
+
+**查询参数：** `page`（默认 1，小于 1 按 1 处理）、`page_size`（默认 20，上限 100，超过按 100 截断）。
+服务端固定 2 条 SQL 取数（count + 一条 LEFT JOIN 商品/自提点），不随订单数退化为 N+1。
 
 **响应（200）：**
 ```json
@@ -585,23 +588,38 @@ Authorization: Bearer <access_token>
       {
         "id": 6001,
         "order_no": "EXO202608010001",
+        "user_id": 1,
+        "item_id": 7,
         "item_name": "模块化循环单元板·书立款",
+        "item_image_url": "https://cdn.example.com/item.png",
         "quantity": 1,
-        "points_spent": 200,
-        "status": "PENDING",
+        "total_points": 200,
+        "pickup_point_id": 1,
         "pickup_point_name": "快递驿站A",
-        "created_at": "2026-08-01T10:30:00Z"
+        "supply_type": "PARTNER_PICKUP",
+        "status": "PENDING",
+        "self_pickup_code": "ABC123XYZ789",
+        "pickup_expiry_at": "2026-08-15T10:30:00Z",
+        "completed_at": null,
+        "created_at": "2026-08-01T10:30:00Z",
+        "updated_at": "2026-08-01T10:30:00Z"
       }
     ],
     "pagination": {
       "page": 1,
       "page_size": 20,
-      "total_items": 1,
-      "total_pages": 1
+      "total": 1,
+      "total_pages": 1,
+      "has_more": false
     }
   }
 }
 ```
+
+**字段说明（只增不改）：** 既有 `ExchangeOrder` 字段全部保留；新增 `item_name`、`item_image_url`、
+`pickup_point_name`、`supply_type`（商品/点位被删时为 `""`，订单行不丢）。
+不新增 `points_spent`：它与 `total_points` 恒等（服务端计价 单价 × 数量），保留一个字段避免两套口径。
+`has_more = page × page_size < total`，供前端「加载更多」使用。
 
 ### 6.5 确认收货
 
