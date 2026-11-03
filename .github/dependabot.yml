@@ -10,7 +10,7 @@ updates:
     commit-message:
       prefix: "deps(go)"
 
-  # C 端小程序 (Vue3 + Vant)
+  # C 端 H5 (Vue3 + Vant)
   - package-ecosystem: "npm"
     directory: "/frontend-mini-program"
     schedule:

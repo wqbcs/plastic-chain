@@ -78,7 +78,7 @@ FROM alpine:${ALPINE_VERSION}
 #         全库无 crypto/tls、crypto/x509 引用，今天确实用不到 CA 根证书。
 #   但仍然装，因为风险不对称:
 #     · 成本 = 约 1MB 体积 + 一个已合并的 apk 层，可忽略。
-#     · 收益 = 本项目是微信小程序后端，接入 code2session
+#     · 收益 = 本项目 C 端是微信内 H5，接入 code2session
 #       (https://api.weixin.qq.com/...) 等 HTTPS 外呼是可预见的必然需求；
 #       缺证书时的报错是 `x509: certificate signed by unknown authority`，
 #       且只在容器内复现(开发者在宿主机直接 go run 会用系统证书库，测不出来)，

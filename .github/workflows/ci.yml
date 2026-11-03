@@ -120,7 +120,7 @@ jobs:
         working-directory: ${{ matrix.app }}
         run: pnpm install --prefer-offline
 
-      # C 端小程序: 内置 vitest coverage 门禁 (statements/lines 70%, branches 55%, functions 65%)
+      # C 端 H5: 内置 vitest coverage 门禁 (statements/lines 70%, branches 55%, functions 65%)
       # 通过 --coverage 显式开启阈值校验, 未达标则非零退出阻断。
       - name: Test with coverage gate
         if: matrix.app == 'frontend-mini-program'
