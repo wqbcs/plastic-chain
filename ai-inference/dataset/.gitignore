@@ -1,0 +1,13 @@
+# 真实图片不入版本库：体积大、许可证逐图不同（见 LICENSE.md 台账）。
+# 目录本身用 .gitkeep 保留，保证 clone 后目录约定仍然成立。
+images/*
+!images/.gitkeep
+
+# 切分与导出都是可再生产物：由 split.py / export.py / stats.py 生成，不提交。
+splits/*.txt
+splits/split_stats.json
+!splits/.gitkeep
+exports/
+
+# 本地试标/临时标注不进入基线
+annotations/*.local.json

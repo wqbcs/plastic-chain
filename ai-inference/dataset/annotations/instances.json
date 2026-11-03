@@ -1,0 +1,15 @@
+{
+  "info": {
+    "description": "4 类塑料检测数据集（COCO 子集）模板：把真实图片放入 images/ 后在此登记 images 与 annotations。工具链见 dataset/README.md。",
+    "version": "1.0",
+    "class_names": ["PET", "HDPE", "PP", "PS"]
+  },
+  "images": [],
+  "annotations": [],
+  "categories": [
+    {"id": 1, "name": "PET", "supercategory": "plastic"},
+    {"id": 2, "name": "HDPE", "supercategory": "plastic"},
+    {"id": 3, "name": "PP", "supercategory": "plastic"},
+    {"id": 4, "name": "PS", "supercategory": "plastic"}
+  ]
+}
