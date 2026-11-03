@@ -73,6 +73,12 @@ backend/tmp/
 *.test
 *.test.exe
 
+# --- 仓库根 tmp/：本地草稿与测试日志（可再生产物）---
+# 此前每轮都会留下 `?? tmp/`（提交信息草稿、门禁日志、E2E 落盘日志），
+# 淹没 git status 里的真实改动。已确认仓库无任何被跟踪的 tmp 文件
+# （git ls-files tmp 为空），因此整目录忽略不会丢历史内容。
+/tmp/
+
 # --- 覆盖率 / 工具链临时产物（曾误提交 coverage_out.tmp，已从索引移除）---
 *.tmp
 coverage.out
