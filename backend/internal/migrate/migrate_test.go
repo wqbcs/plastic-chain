@@ -45,9 +45,15 @@ func TestRun_IdempotentOnExistingDB(t *testing.T) {
 
 	var total int64
 	require.NoError(t, db.Raw("SELECT COUNT(*) FROM goose_db_version").Scan(&total).Error)
-	require.Equal(t, int64(3), total, "重放不应产生新的版本记录（0 初始化行 + 1 baseline + 2 supply_type）")
+	require.Equal(t, int64(4), total, "重放不应产生新的版本记录（0 初始化行 + 1 baseline + 2 supply_type + 3 contact_phone）")
 
 	var supplyTypeApplied int64
 	require.NoError(t, db.Raw("SELECT COUNT(*) FROM goose_db_version WHERE version_id=2 AND is_applied=1").Scan(&supplyTypeApplied).Error)
 	require.Equal(t, int64(1), supplyTypeApplied, "00002（supply_type）必须被记录为已应用")
+
+	var contactPhoneApplied int64
+	require.NoError(t, db.Raw("SELECT COUNT(*) FROM goose_db_version WHERE version_id=3 AND is_applied=1").Scan(&contactPhoneApplied).Error)
+	require.Equal(t, int64(1), contactPhoneApplied, "00003（recovery_points.contact_phone）必须被记录为已应用")
+	require.True(t, db.Migrator().HasColumn("recovery_points", "contact_phone"),
+		"00003 之后 recovery_points 必须有 contact_phone 列（否则 /m/login 仍会失败）")
 }

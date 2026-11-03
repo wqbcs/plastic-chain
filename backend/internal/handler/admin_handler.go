@@ -139,6 +139,7 @@ func (h *AdminHandler) CreateRecoveryPoint(c *gin.Context) {
 		Lat              float64 `json:"lat"`
 		Lng              float64 `json:"lng"`
 		ManagerUserID    uint64  `json:"manager_user_id"`
+		ContactPhone     string  `json:"contact_phone"`
 		OpeningHours     string  `json:"opening_hours"`
 		CapacityPerDayKg float64 `json:"capacity_per_day_kg"`
 		ProvinceCode     string  `json:"province_code"`
@@ -187,6 +188,7 @@ func (h *AdminHandler) CreateRecoveryPoint(c *gin.Context) {
 		Lat:              req.Lat,
 		Lng:              req.Lng,
 		ManagerUserID:    req.ManagerUserID,
+		ContactPhone:     strings.TrimSpace(req.ContactPhone),
 		OpeningHours:     opening,
 		Status:           status,
 		CapacityPerDayKg: capacity,

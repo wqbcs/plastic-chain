@@ -186,6 +186,7 @@ CREATE TABLE IF NOT EXISTS recovery_points (
     lat                 DECIMAL(10,7) NOT NULL,
     lng                 DECIMAL(10,7) NOT NULL,
     manager_user_id     BIGINT UNSIGNED NOT NULL,
+    contact_phone       VARCHAR(32) COMMENT 'M端管理员登录凭据（明文，按手机号登录）',
     opening_hours       VARCHAR(50) DEFAULT '08:00-20:00',
     status              ENUM('ACTIVE','INACTIVE','MAINTENANCE') DEFAULT 'ACTIVE',
     current_stock_kg    DECIMAL(10,2) NOT NULL DEFAULT 0.00,

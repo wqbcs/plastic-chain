@@ -398,6 +398,7 @@ CREATE TABLE recovery_points (
     lat                 DECIMAL(10,7) NOT NULL COMMENT '纬度',
     lng                 DECIMAL(10,7) NOT NULL COMMENT '经度',
     manager_user_id     BIGINT UNSIGNED NOT NULL COMMENT '管理员用户ID',
+    contact_phone       VARCHAR(32) COMMENT 'M端管理员登录凭据（明文，按手机号登录）',
     opening_hours       VARCHAR(50) DEFAULT '08:00-20:00' COMMENT '开放时间',
     status              ENUM('ACTIVE','INACTIVE','MAINTENANCE') DEFAULT 'ACTIVE',
     current_stock_kg    DECIMAL(10,2) NOT NULL DEFAULT 0.00 COMMENT '当前废塑库存重量',

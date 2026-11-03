@@ -19,7 +19,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/pkg/crypto"
-	"github.com/plastic-chain/backend/pkg/jwt"
 	"gorm.io/gorm"
 )
 
@@ -115,20 +114,34 @@ func TestE2EL2(t *testing.T) {
 	lg.step("step4 种子数据  manager_user_id=%d point_id=%d point_name=%q stock_kg=%.2f capacity_kg=%.2f",
 		manager.ID, point.ID, point.Name, point.CurrentStockKg, point.CapacityPerDayKg)
 
-	// ===== Step 5 / 签发 manager token =====
-	// 不走 POST /m/login 的原因（如实记录，不掩盖）：该 handler 依赖
-	// RecoveryPointRepository.FindByContactPhone 查询 recovery_points.contact_phone
-	// 列，而 model.RecoveryPoint 与 sql/migrations/seed.go 的建表语句里都没有
-	// contact_phone（只有 manager_user_id）。也就是说 M 端"按手机号登录"在
-	// 当前后端是断的，AutoMigrate 出来的库里更没有这一列。用一个会 500 的接口
-	// 做 L2 的前置步骤会把测试变成"红得不明所以"，因此这里按真实 signer 签发
-	// role=manager 的 token，把验证重点留给定金链路的业务字段。
-	managerToken, err := jwt.GenerateAccessToken(manager.ID, "manager")
-	if err != nil {
-		t.Fatalf("step5: 签发 manager token 失败: %v", err)
+	// ===== Step 5 / M 端真实登录（/m/login → contact_phone + bcrypt 密码）=====
+	// 00003 迁移补上 recovery_points.contact_phone 之后，这里走真实登录端点拿
+	// manager token（不再签发 token 绕过）。三次调用都在 m/login 的 5 次突发
+	// 限流额度内：成功 1 次 + 错误密码 1 次 + 不存在手机号 1 次。
+	w5 := doJSON(t, engine, http.MethodPost, "/api/v1/m/login", "",
+		gin.H{"phone": e2eManagerPhone, "password": e2eManagerPassword})
+	body5 := mustStatus(t, w5, http.StatusOK, "step5 m-login")
+	env5 := decodeEnvelope(t, body5, "step5 m-login")
+	mustCodeZero(t, env5, "step5 m-login")
+	var mLogin mLoginData
+	mustData(t, env5, &mLogin, "step5 m-login")
+	if mLogin.MAdminID != manager.ID || mLogin.Role != "manager" || len(mLogin.Token) < 64 {
+		t.Fatalf("step5: M 端登录异常 m_admin_id=%d(期望 %d) role=%q token_len=%d；body=%s",
+			mLogin.MAdminID, manager.ID, mLogin.Role, len(mLogin.Token), body5)
 	}
-	lg.step("step5 签发 manager token  m_admin_id=%d role=manager token_len=%d（见注释：/m/login 依赖不存在的 contact_phone 列）",
-		manager.ID, len(managerToken))
+	managerToken := mLogin.Token
+	lg.step("step5 M端登录  status=%d code=%d m_admin_id=%d role=%s token_len=%d",
+		w5.Code, env5.Code, mLogin.MAdminID, mLogin.Role, len(managerToken))
+
+	// 5b/5c：错误密码与不存在手机号必须同为 401，且不泄露是哪一个失败。
+	w5b := doJSON(t, engine, http.MethodPost, "/api/v1/m/login", "",
+		gin.H{"phone": e2eManagerPhone, "password": "wrong-password"})
+	body5b := mustStatus(t, w5b, http.StatusUnauthorized, "step5b m-login 错误密码")
+	w5c := doJSON(t, engine, http.MethodPost, "/api/v1/m/login", "",
+		gin.H{"phone": "13900000000", "password": e2eManagerPassword})
+	body5c := mustStatus(t, w5c, http.StatusUnauthorized, "step5c m-login 不存在手机号")
+	lg.step("step5b/5c 反证  wrong_password=%d body=%s | unknown_phone=%d body=%s",
+		w5b.Code, snippet(body5b), w5c.Code, snippet(body5c))
 
 	// ===== Step 6 / 扫码核销 → 积分到账 =====
 	w6 := doJSON(t, engine, http.MethodPost, "/api/v1/m/verify-delivery", managerToken,
@@ -273,14 +286,17 @@ func migrateL2Tables(t *testing.T, db *gorm.DB) {
 	}
 }
 
-const e2eManagerPassword = "e2e-manager-pass"
+const (
+	e2eManagerPhone    = "13800138000"
+	e2eManagerPassword = "e2e-manager-pass"
+)
 
 // seedManagerAndPoint 造一个点位 + 它的管理员账号。
 //
 // 造数理由：本仓库没有"注册 M 端账号"的对外接口（生产由运营后台创建），
-// 端到端测试无法也不应新开这样的入口。这里只写两行数据（账号 + 点位），
-// 让后续核销能真实地把订单归属到"有人管的那个点"；账号口令仍按生产口径
-// 写成 bcrypt 哈希，便于未来 /m/login 修好后直接复用。
+// 端到端测试无法也不应新开这样的入口。这里只写两行数据（账号 + 点位）：
+// 账号口令按生产口径写成 bcrypt 哈希，点位写 contact_phone 与 manager_user_id，
+// 随后由真实的 POST /m/login 用「手机号 + 密码」换 manager token。
 func seedManagerAndPoint(t *testing.T, db *gorm.DB, suffix string) (*model.User, *model.RecoveryPoint) {
 	t.Helper()
 
@@ -304,6 +320,7 @@ func seedManagerAndPoint(t *testing.T, db *gorm.DB, suffix string) (*model.User,
 		Lat:              31.2300000,
 		Lng:              121.4700000,
 		ManagerUserID:    manager.ID,
+		ContactPhone:     e2eManagerPhone,
 		Status:           "ACTIVE",
 		CurrentStockKg:   0,
 		CapacityPerDayKg: 100,
@@ -322,6 +339,12 @@ type previewData struct {
 	FactorValue       float64 `json:"factor_value"`
 	EstimatedWeightKg float64 `json:"estimated_weight_kg"`
 	MaterialType      string  `json:"material_type"`
+}
+
+type mLoginData struct {
+	MAdminID uint64 `json:"m_admin_id"`
+	Role     string `json:"role"`
+	Token    string `json:"token"`
 }
 
 type submitData struct {

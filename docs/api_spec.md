@@ -1025,10 +1025,15 @@ POST /api/v1/m/login
 Content-Type: application/json
 
 {
-  "phone_encrypted": "...",
-  "verification_code": "123456"
+  "phone": "13800138000",
+  "password": "点位管理员密码"
 }
 ```
+
+**响应（200）：** `data = { m_admin_id, role: "manager", token }`。
+凭据校验：用 `phone` 命中 `recovery_points.contact_phone`，再校验关联
+`users.password_hash` 的 bcrypt 密码；手机号不存在或密码错误统一返回 401，
+不区分两种失败，避免枚举点位手机号。
 
 ### 10.2 扫描核验码
 

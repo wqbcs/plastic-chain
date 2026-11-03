@@ -196,12 +196,17 @@ func (Challenge) TableName() string { return "challenges" }
 
 // RecoveryPoint is a physical collection station.
 type RecoveryPoint struct {
-	ID               uint64  `gorm:"primaryKey;autoIncrement" json:"id"`
-	Name             string  `gorm:"column:name;type:varchar(100);not null" json:"name"`
-	Address          string  `gorm:"column:address;type:varchar(255);not null" json:"address"`
-	Lat              float64 `gorm:"column:lat;type:decimal(10,7);not null" json:"lat"`
-	Lng              float64 `gorm:"column:lng;type:decimal(10,7);not null" json:"lng"`
-	ManagerUserID    uint64  `gorm:"column:manager_user_id;type:bigint unsigned;not null" json:"manager_user_id"`
+	ID            uint64  `gorm:"primaryKey;autoIncrement" json:"id"`
+	Name          string  `gorm:"column:name;type:varchar(100);not null" json:"name"`
+	Address       string  `gorm:"column:address;type:varchar(255);not null" json:"address"`
+	Lat           float64 `gorm:"column:lat;type:decimal(10,7);not null" json:"lat"`
+	Lng           float64 `gorm:"column:lng;type:decimal(10,7);not null" json:"lng"`
+	ManagerUserID uint64  `gorm:"column:manager_user_id;type:bigint unsigned;not null" json:"manager_user_id"`
+	// ContactPhone 是 M 端管理员登录的唯一凭据（AuthHandler.MLogin →
+	// RecoveryPointRepository.FindByContactPhone）。R8/R9 架构文档一直把它列为
+	// recovery_points 的字段，但建表与模型此前都漏了，导致生产上管理员无法登录。
+	// 明文存储与现有登录查询一致；如果要加密，需同时改查询与密钥管理，属于另一件事。
+	ContactPhone     string  `gorm:"column:contact_phone;type:varchar(32);index" json:"contact_phone"`
 	OpeningHours     string  `gorm:"column:opening_hours;type:varchar(50);default:'08:00-20:00'" json:"opening_hours"`
 	Status           string  `gorm:"column:status;type:varchar(16);not null;default:'ACTIVE'" json:"status"`
 	CurrentStockKg   float64 `gorm:"column:current_stock_kg;type:decimal(10,2);not null;default:0" json:"current_stock_kg"`
