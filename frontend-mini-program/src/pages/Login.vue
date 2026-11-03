@@ -45,8 +45,10 @@ async function handleWechatLogin() {
     
     await api.wechatLogin(mockCode)
     
-    const user = await api.getUserMe()
-    showToast(`${t('login.login_success')}，${user.nickname}！`)
+    const me = await api.getUserMe()
+    // GET /users/me 返回 { user }，昵称从 user 层取。
+    const user = me && me.user
+    showToast(`${t('login.login_success')}，${(user && user.nickname) || ''}！`)
     
     router.push('/')
   } catch (err) {

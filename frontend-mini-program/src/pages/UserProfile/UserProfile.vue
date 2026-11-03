@@ -114,6 +114,7 @@ import { ref, onMounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { Toast } from 'vant'
 import api from '@/api'
+import { getMyCertificates } from '@/api/certificate'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import LanguageToggle from '@/components/i18n/LanguageToggle.vue'
@@ -170,13 +171,23 @@ async function load() {
   error.value = null
   try {
     const me = await api.getUserMe().catch(() => null)
-    if (me) {
-      user.value = me
+    // GET /users/me 返回 { user }；用户字段都在这层里面。
+    const meUser = me && me.user
+    if (meUser) {
+      user.value = meUser
+      // 减碳量不在 /users/me 上：真实来源是 GET /carbon-accounts/me 的 account 层；
+      // 证书同理来自 GET /certificates/me。读 user 上的同名字段恒为 undefined，
+      // 会让「减碳 0kg / 0 张证书」这种假数字长期挂展示。
+      const [carbon, certs] = await Promise.all([
+        api.getCarbonAccount().catch(() => null),
+        getMyCertificates().catch(() => null),
+      ])
+      const carbonAccount = carbon && carbon.account
       stats.value = {
-        total_recycled: me.total_recycled || 0,
-        carbon_kg: Number(me.total_carbon_reduction_kg || 0),
-        points: me.points_balance || 0,
-        certificates: me.certificate_count || 0,
+        total_recycled: Number(meUser.total_recycled_kg) || 0,
+        carbon_kg: Number(carbonAccount && carbonAccount.total_carbon_reduction_kg) || 0,
+        points: Number(meUser.points_balance) || 0,
+        certificates: Array.isArray(certs && certs.certificates) ? certs.certificates.length : 0,
       }
       // Update badges based on stats
       updateBadges()

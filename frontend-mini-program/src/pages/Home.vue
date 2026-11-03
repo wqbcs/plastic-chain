@@ -187,17 +187,21 @@ async function load() {
   error.value = null
   try {
     const me = await api.getUserMe().catch(() => null)
-    if (me) {
-      nickname.value = me.nickname || ''
-      pointsBalance.value = me.points_balance || 0
-      if (me.id) store.setUserId(me.id)
-      if (me.invite_code) store.setInviteCode(me.invite_code)
+    // GET /users/me 的响应是 { user: {...} }，不是扁平对象。
+    const meUser = me && me.user
+    if (meUser) {
+      nickname.value = meUser.nickname || ''
+      pointsBalance.value = Number(meUser.points_balance) || 0
+      if (meUser.id) store.setUserId(meUser.id)
+      if (meUser.invite_code) store.setInviteCode(meUser.invite_code)
       // 后端若已标记引导完成（二次进入），以后端为准
-      if (typeof me.onboarded === 'boolean') store.setOnboarded(me.onboarded)
+      if (typeof meUser.onboarded === 'boolean') store.setOnboarded(meUser.onboarded)
     }
     const carbon = await api.getCarbonAccount().catch(() => null)
-    if (carbon) {
-      carbonKg.value = Number(carbon.total_carbon_reduction_kg || 0).toFixed(1)
+    // GET /carbon-accounts/me 同样包一层 { account }。
+    const carbonAccount = carbon && carbon.account
+    if (carbonAccount) {
+      carbonKg.value = Number(carbonAccount.total_carbon_reduction_kg || 0).toFixed(1)
     }
   } catch (err) {
     error.value = err

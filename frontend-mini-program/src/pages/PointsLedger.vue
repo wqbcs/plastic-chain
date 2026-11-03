@@ -119,8 +119,10 @@ const currentType = ref('')
 async function loadUserProfile() {
   try {
     const data = await api.getUserMe()
-    if (data && data.points != null) {
-      balance.value = Number(data.points)
+    // GET /users/me 返回 { user }；余额字段是 user.points_balance。
+    const user = data && data.user
+    if (user && user.points_balance != null) {
+      balance.value = Number(user.points_balance)
     }
   } catch (e) {
     console.error('加载用户信息失败:', e)
