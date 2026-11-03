@@ -50,6 +50,9 @@
       </el-table-column>
       <el-table-column prop="required_points" label="所需积分" width="110" />
       <el-table-column prop="stock_quantity" label="库存" width="90" />
+      <el-table-column label="供给类型" width="140">
+        <template #default="{ row }">{{ supplyTypeLabel(row.supply_type) }}</template>
+      </el-table-column>
       <el-table-column prop="sort_order" label="排序" width="80" />
       <el-table-column label="上架状态" width="100">
         <template #default="{ row }">
@@ -97,6 +100,17 @@
         <el-form-item label="库存数量">
           <el-input-number v-model="form.stock_quantity" :min="0" />
         </el-form-item>
+        <el-form-item label="供给类型（必填）">
+          <el-select v-model="form.supply_type" placeholder="请选择供给类型" style="width: 100%">
+            <el-option
+              v-for="opt in supplyTypeOptions"
+              :key="opt.value"
+              :label="opt.label"
+              :value="opt.value"
+            />
+          </el-select>
+          <div class="form-hint">SELF_OP（自营实物）需采购与成本台账，暂不开放。</div>
+        </el-form-item>
         <el-form-item label="排序">
           <el-input-number v-model="form.sort_order" :min="0" />
         </el-form-item>
@@ -141,6 +155,18 @@ const submitting = ref(false)
 const categories = ITEM_CATEGORIES
 const editingId = ref(null)
 
+// 供给类型：只放行后端 parseSupplyType 允许的两个枚举。
+// SELF_OP 虽然在后端枚举里合法，但采购/成本台账未落地时创建会被 400 拒绝，
+// 因此这里不给选项，避免运营提交后才看到报错。
+const supplyTypeOptions = [
+  { value: 'PARTNER_PICKUP', label: '合作点位（实物）' },
+  { value: 'VIRTUAL', label: '虚拟权益' },
+]
+function supplyTypeLabel(value) {
+  const found = supplyTypeOptions.find((o) => o.value === value)
+  return found ? found.label : value || '未设置'
+}
+
 // 二级类目选项（随一级类目联动）
 const categoryL2Options = ref([])
 function onCategoryChange() {
@@ -173,6 +199,7 @@ const emptyForm = () => ({
   category_l2: '',
   required_points: 0,
   stock_quantity: 0,
+  supply_type: '',
   sort_order: 0,
   image_url: '',
   description: '',
@@ -228,6 +255,7 @@ function openEdit(row) {
     category_l2: row.category_l2 || '',
     required_points: row.required_points,
     stock_quantity: row.stock_quantity,
+    supply_type: row.supply_type || '',
     sort_order: row.sort_order || 0,
     image_url: row.image_url || '',
     description: row.description || '',
@@ -238,6 +266,11 @@ function openEdit(row) {
 async function submit() {
   if (!form.name) {
     ElMessage.warning('请输入商品名称')
+    return
+  }
+  // 与后端 parseSupplyType 的 400 语义对齐：缺失即拒绝，不靠默认值兜底。
+  if (!form.supply_type) {
+    ElMessage.warning('请选择供给类型（PARTNER_PICKUP 或 VIRTUAL）')
     return
   }
   submitting.value = true
@@ -292,5 +325,11 @@ onMounted(load)
   margin-top: 12px;
   display: flex;
   justify-content: flex-end;
+}
+.form-hint {
+  margin-top: 4px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  line-height: 1.4;
 }
 </style>

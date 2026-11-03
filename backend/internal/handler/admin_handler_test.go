@@ -51,7 +51,7 @@ func setupAdminApp(t *testing.T) (*gin.Engine, string) {
 	db.Create(&model.User{OpenID: "o1", Nickname: "Admin", PointsBalance: 1000})
 	db.Create(&model.SysConfig{ConfigKey: "carbon.wellbeing.api_key", ConfigValue: "open-secret-key"})
 	db.Create(&model.RecoveryPoint{Name: "RP-1"})
-	db.Create(&model.ExchangeItem{Name: "Item1", RequiredPoints: 100, StockQuantity: 50, IsActive: true})
+	db.Create(&model.ExchangeItem{Name: "Item1", RequiredPoints: 100, StockQuantity: 50, SupplyType: model.SupplyTypePartnerPickup, IsActive: true})
 
 	r := app.BuildApp(db)
 	adminToken, err := jwt.GenerateAccessToken(1, "admin")

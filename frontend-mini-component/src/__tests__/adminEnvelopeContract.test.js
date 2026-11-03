@@ -17,6 +17,7 @@
  *   6. ProcessingShopManage.vue  data = res.data                        -> data = res
  *   7. ProcessingShopManage.vue  res.data.trace_code                    -> res.trace_code
  *   8. VerifyReviewView.vue      res.data.list / res.data.total         -> res.items / res.pagination.total
+ *   9. ExchangeItemView.vue      supply_type 必填校验（R10-A，与后端 400 语义对齐）
  *
  * 测试策略：
  *   只 mock `@/api/index`（让 get/post 直接返回**后端真实 data 形态**，不再包一层 {data:...}），
@@ -35,6 +36,7 @@ import CarbonFactorView from '@/views/CarbonFactorView.vue'
 import NotificationBroadcast from '@/views/NotificationBroadcast.vue'
 import ProcessingShopManage from '@/views/ProcessingShopManage.vue'
 import VerifyReviewView from '@/views/VerifyReviewView.vue'
+import ExchangeItemView from '@/views/ExchangeItemView.vue'
 
 // ===== mock：请求层（返回后端 data 本体，即拦截器 unwrap 之后的形态）=====
 vi.mock('@/api/index', () => ({
@@ -165,6 +167,8 @@ const STUBS = {
   ElTableColumn: none('ElTableColumn'),
   ElOption: none('ElOption'),
   ElDialog: none('ElDialog'),
+  ElDrawer: none('ElDrawer'),
+  ElCascader: none('ElCascader'),
   ElAlert: none('ElAlert'),
   ElRadioGroup: none('ElRadioGroup'),
   ElRadio: none('ElRadio'),
@@ -563,6 +567,41 @@ describe('VerifyReviewView · GET /admin/recycling-orders 返回 { items, pagina
     expect(second.errors).toEqual([])
     expect(tableRows(second.root)).toHaveLength(0)
     expect(pagerTotal(second.root)).toBe(0)
+  })
+})
+
+// ===========================================================================
+// R10-A —— ExchangeItemView：supply_type 必填（前端先拒，语义同后端 400）
+// ===========================================================================
+describe('ExchangeItemView · supply_type 必填校验', () => {
+  it('未选 supply_type：不发起 POST，直接提示必填', async () => {
+    const { setup, errors } = await mountView(ExchangeItemView)
+
+    setup.openCreate()
+    setup.form.name = '测试商品'
+    setup.form.supply_type = ''
+    await setup.submit()
+    await flush()
+
+    expect(mockHttp.post).not.toHaveBeenCalled()
+    expect(mockMessage.warning).toHaveBeenCalledWith('请选择供给类型（PARTNER_PICKUP 或 VIRTUAL）')
+    expect(errors).toEqual([])
+  })
+
+  it('已选 VIRTUAL：payload 显式携带 supply_type，不靠后端默认值', async () => {
+    const { setup } = await mountView(ExchangeItemView)
+
+    setup.openCreate()
+    setup.form.name = '测试商品'
+    setup.form.supply_type = 'VIRTUAL'
+    await setup.submit()
+    await flush()
+
+    expect(mockHttp.post).toHaveBeenCalledTimes(1)
+    expect(mockHttp.post).toHaveBeenCalledWith(
+      '/admin/exchange-items',
+      expect.objectContaining({ name: '测试商品', supply_type: 'VIRTUAL' }),
+    )
   })
 })
 

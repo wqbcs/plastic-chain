@@ -34,14 +34,20 @@ export interface RecoveryPoint {
   status: string
 }
 
+/** 供给类型（后端 parseSupplyType 仅放行前两个；SELF_OP 暂禁） */
+export type SupplyType = 'PARTNER_PICKUP' | 'VIRTUAL'
+
 /** 兑换商品 */
 export interface ExchangeItem {
   id: number
   name: string
   category: string
   category_l2?: string
-  price_points: number
-  stock: number
+  required_points: number
+  stock_quantity: number
+  /** 后端派生：sufficient / low / out_of_stock */
+  stock_status?: string
+  supply_type: SupplyType
   is_active: boolean
   image_url?: string
   description?: string
@@ -62,9 +68,11 @@ export interface ExchangeItemPayload {
   name: string
   category: string
   category_l2?: string
-  price_points: number
-  stock: number
-  is_active: boolean
+  required_points: number
+  stock_quantity: number
+  /** 必填；缺失/非法后端返回 400 */
+  supply_type: SupplyType
+  is_active?: boolean
   image_url?: string
   description?: string
 }

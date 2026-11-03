@@ -112,10 +112,10 @@ func seedData(t *testing.T, db *gorm.DB) {
 	}
 
 	items := []model.ExchangeItem{
-		{Name: "环保袋", Category: "袋类", RequiredPoints: 100, StockQuantity: 10, IsActive: true, SortOrder: 1},
-		{Name: "普通杯", Category: "杯类", RequiredPoints: 50, StockQuantity: 20, IsActive: true, SortOrder: 2},
-		{Name: "环保瓶", Category: "瓶类", RequiredPoints: 80, StockQuantity: 5, IsActive: true, SortOrder: 3},
-		{Name: "塑料盒", Category: "盒类", RequiredPoints: 30, StockQuantity: 15, IsActive: true, SortOrder: 4},
+		{Name: "环保袋", Category: "袋类", RequiredPoints: 100, StockQuantity: 10, SupplyType: model.SupplyTypePartnerPickup, IsActive: true, SortOrder: 1},
+		{Name: "普通杯", Category: "杯类", RequiredPoints: 50, StockQuantity: 20, SupplyType: model.SupplyTypePartnerPickup, IsActive: true, SortOrder: 2},
+		{Name: "环保瓶", Category: "瓶类", RequiredPoints: 80, StockQuantity: 5, SupplyType: model.SupplyTypePartnerPickup, IsActive: true, SortOrder: 3},
+		{Name: "塑料盒", Category: "盒类", RequiredPoints: 30, StockQuantity: 15, SupplyType: model.SupplyTypePartnerPickup, IsActive: true, SortOrder: 4},
 	}
 	for i := range items {
 		if err := db.Create(&items[i]).Error; err != nil {
