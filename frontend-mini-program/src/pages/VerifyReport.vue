@@ -1,25 +1,25 @@
 <template>
-  <van-nav-bar title="异常上报" left-text="返回" left-arrow @click-left="onBack" safe-area-inset-top />
+  <van-nav-bar :title="t('verifyReport.title')" :left-text="t('common.back')" left-arrow @click-left="onBack" safe-area-inset-top />
   <view class="report-page">
     <van-cell-group inset>
       <van-field
         v-model="pointId"
-        label="回收点ID"
-        placeholder="回收点 ID"
+        :label="t('verifyReport.point_id_label')"
+        :placeholder="t('verifyReport.point_id_placeholder')"
         type="number"
         :border="false"
       />
       <van-field
         v-model="desc"
-        label="问题描述"
+        :label="t('verifyReport.desc_label')"
         type="textarea"
-        placeholder="描述现场异常情况"
+        :placeholder="t('verifyReport.desc_placeholder')"
         rows="4"
         :border="false"
       />
     </van-cell-group>
     <van-button type="warning" block round class="submit" :loading="loading" @click="onSubmit">
-      提交上报
+      {{ t('verifyReport.submit') }}
     </van-button>
   </view>
 </template>
@@ -29,8 +29,10 @@ import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Toast } from 'vant'
 import { reportIssue } from '@/api/verifier'
+import { useI18nStore } from '@/locale/i18n'
 
 const router = useRouter()
+const { t } = useI18nStore()
 const pointId = ref('')
 const desc = ref('')
 const loading = ref(false)
@@ -42,16 +44,16 @@ function onBack() {
 async function onSubmit() {
   const pid = Number(pointId.value)
   if (!pid || !desc.value.trim()) {
-    Toast('请填写回收点与问题描述')
+    Toast(t('verifyReport.required'))
     return
   }
   loading.value = true
   try {
     await reportIssue(pid, desc.value.trim())
-    Toast('异常已上报')
+    Toast(t('verifyReport.success'))
     desc.value = ''
   } catch (e) {
-    Toast('上报失败')
+    Toast(t('verifyReport.failed'))
   } finally {
     loading.value = false
   }

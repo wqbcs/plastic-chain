@@ -404,6 +404,30 @@ const translations = {
       level_up_with: '等级提升：{level}',
     },
 
+    // 异常上报
+    verifyReport: {
+      title: '异常上报',
+      point_id_label: '回收点ID',
+      point_id_placeholder: '回收点 ID',
+      desc_label: '问题描述',
+      desc_placeholder: '描述现场异常情况',
+      submit: '提交上报',
+      required: '请填写回收点与问题描述',
+      success: '异常已上报',
+      failed: '上报失败',
+    },
+
+    // 登记库存
+    verifyStock: {
+      title: '登记库存',
+      weight_label: '重量(kg)',
+      weight_placeholder: '本次入库重量',
+      submit: '确认入库',
+      required: '请填写正确的回收点与重量',
+      success: '库存已登记',
+      failed: '登记失败',
+    },
+
     // 竞赛
     competition: {
       title: '碳循未来竞赛',
@@ -1582,6 +1606,28 @@ const translations = {
       level_up_with: 'Level up: {level}',
     },
 
+    verifyReport: {
+      title: 'Report Issue',
+      point_id_label: 'Drop-off Point ID',
+      point_id_placeholder: 'Drop-off point ID',
+      desc_label: 'Issue Description',
+      desc_placeholder: 'Describe the on-site issue',
+      submit: 'Submit Report',
+      required: 'Enter the drop-off point and issue description',
+      success: 'Issue reported',
+      failed: 'Report failed',
+    },
+
+    verifyStock: {
+      title: 'Register Stock',
+      weight_label: 'Weight (kg)',
+      weight_placeholder: 'Weight received this time',
+      submit: 'Confirm Stock-in',
+      required: 'Enter a valid drop-off point and weight',
+      success: 'Stock registered',
+      failed: 'Registration failed',
+    },
+
     competition: {
       title: 'Carbon Future Competition',
       leaderboard: 'Leaderboard',
@@ -2692,6 +2738,30 @@ const translations = {
       level_up_with: 'レベルアップ：{level}',
     },
 
+    // 異常報告
+    verifyReport: {
+      title: '異常報告',
+      point_id_label: '回収拠点ID',
+      point_id_placeholder: '回収拠点 ID',
+      desc_label: '問題の説明',
+      desc_placeholder: '現場の異常状況を記入してください',
+      submit: '報告を送信',
+      required: '回収拠点と問題の説明を入力してください',
+      success: '異常を報告しました',
+      failed: '報告に失敗しました',
+    },
+
+    // 在庫登録
+    verifyStock: {
+      title: '在庫登録',
+      weight_label: '重量(kg)',
+      weight_placeholder: '今回の入庫重量',
+      submit: '入庫を確認',
+      required: '回収拠点と重量を正しく入力してください',
+      success: '在庫を登録しました',
+      failed: '登録に失敗しました',
+    },
+
     competition: {
       title: 'カーボンフューチャーコンテスト',
       leaderboard: 'リーダーボード',
@@ -3800,6 +3870,30 @@ const translations = {
       milestone_celebrate: '이정표 달성 🎉',
       level_up: '레벨 상승',
       level_up_with: '레벨 상승: {level}',
+    },
+
+    // 이상 신고
+    verifyReport: {
+      title: '이상 신고',
+      point_id_label: '수거 거점 ID',
+      point_id_placeholder: '수거 거점 ID',
+      desc_label: '문제 설명',
+      desc_placeholder: '현장 이상 상황을 설명해 주세요',
+      submit: '신고 제출',
+      required: '수거 거점과 문제 설명을 입력하세요',
+      success: '이상 신고 완료',
+      failed: '신고 실패',
+    },
+
+    // 재고 등록
+    verifyStock: {
+      title: '재고 등록',
+      weight_label: '무게(kg)',
+      weight_placeholder: '이번 입고 무게',
+      submit: '입고 확인',
+      required: '수거 거점과 무게를 올바르게 입력하세요',
+      success: '재고 등록 완료',
+      failed: '등록 실패',
     },
 
     competition: {
