@@ -8,7 +8,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia } from 'pinia'
-import { installI18n } from '@/locale/i18n'
+import { installI18n, useI18nStore } from '@/locale/i18n'
 import api from '@/api'
 import AICapture from '@/pages/AICapture.vue'
 
@@ -17,7 +17,10 @@ function setupState(wrapper) {
 }
 
 async function mountPage() {
-  const wrapper = mount(AICapture, { global: { plugins: [createPinia(), installI18n] } })
+  // installI18n 会按 navigator.language 自动切语言（jsdom 为 en-US），装完再固定中文。
+  const pinia = createPinia()
+  const wrapper = mount(AICapture, { global: { plugins: [pinia, installI18n] } })
+  useI18nStore(pinia).setLocale('zh-CN')
   await flushPromises()
   return wrapper
 }

@@ -4,9 +4,8 @@
     "updated_at": "2026-11-06",
     "metric": "注释以外的中文连续片段数（不含 src/locale、测试、静态资源）"
   },
-  "total": 645,
+  "total": 598,
   "by_file": {
-    "frontend-mini-program\\src\\pages\\AICapture.vue": 47,
     "frontend-mini-program\\src\\pages\\TaskCenter\\TaskCenter.vue": 36,
     "frontend-mini-program\\src\\components\\SatisfactionSurvey.vue": 34,
     "frontend-mini-program\\src\\pages\\VerifyScan.vue": 34,

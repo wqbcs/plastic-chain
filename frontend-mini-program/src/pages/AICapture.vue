@@ -1,6 +1,6 @@
 <template>
   <div class="page-container">
-    <van-nav-bar title="AI回收" :border="false" fixed />
+    <van-nav-bar :title="t('ai_capture.title')" :border="false" fixed />
 
     <!-- 统一错误提示：识别/预估/提交失败都在这里给可读文案，不留白屏 -->
     <view v-if="errorMessage" class="error-area" role="alert">
@@ -17,7 +17,7 @@
         @click="handleCapture"
         style="width: 120px; height: 120px; font-size: 24px;"
       >
-        {{ recognizing ? $t('ai_capture.processing') : $t('ai_capture.capture') }}
+        {{ recognizing ? t('ai_capture.processing') : t('ai_capture.capture') }}
       </van-button>
 
       <!-- 真拍照入口：H5/小程序容器支持时由原生文件选择器调起相机 -->
@@ -37,7 +37,7 @@
         style="margin-top: 30px;"
       >
         <van-button round color="#f5f5f5" border-color="#999" border-width="2">
-          {{ $t('ai_capture.album') }}
+          {{ t('ai_capture.album') }}
         </van-button>
       </van-uploader>
     </view>
@@ -45,11 +45,11 @@
     <!-- Preview Area -->
     <view v-if="imagePreview && !result" class="preview-area">
       <van-image :src="imagePreview" fit="cover" class="preview-image" />
-      <view v-if="recognizing" class="recognizing-mask">{{ $t('ai_capture.ai_recognizing') }}</view>
+      <view v-if="recognizing" class="recognizing-mask">{{ t('ai_capture.ai_recognizing') }}</view>
       <van-actions class="action-buttons">
-        <van-action-button :content="$t('ai_capture.retake')" color="#999" @click="handleRetake" />
+        <van-action-button :content="t('ai_capture.retake')" color="#999" @click="handleRetake" />
         <van-action-button
-          :content="recognizing ? $t('ai_capture.processing') : $t('ai_capture.confirm_recognition')"
+          :content="recognizing ? t('ai_capture.processing') : t('ai_capture.confirm_recognition')"
           color="#4CAF50"
           @click="performRecognition"
         />
@@ -59,9 +59,9 @@
     <!-- Result Display：只渲染后端真实返回的 material_type / confidence -->
     <view v-if="result && !submitted" class="result-area">
       <van-cell-group inset>
-        <van-cell :title="$t('ai_capture.material')" :value="result.material_type" />
+        <van-cell :title="t('ai_capture.material')" :value="result.material_type" />
         <van-cell
-          :title="$t('ai_capture.confidence')"
+          :title="t('ai_capture.confidence')"
           :value="confidencePercent + '%'"
           :label="getConfidenceText(result.confidence)"
         />
@@ -69,7 +69,7 @@
 
       <!-- 重量由用户如实填写：后端不返回 estimated_weight_kg，占位假数据会让订单重量失真 -->
       <view class="weight-block">
-        <view class="weight-label">{{ $t('ai_capture.estimated_weight') }}（kg）</view>
+        <view class="weight-label">{{ t('ai_capture.estimated_weight') }}</view>
         <input
           v-model="weightInput"
           class="weight-input"
@@ -77,10 +77,10 @@
           inputmode="decimal"
           min="0"
           step="0.01"
-          placeholder="请输入实际称重"
+          :placeholder="t('ai_capture.weight_placeholder')"
         />
         <view v-if="weightError" class="weight-error">{{ weightError }}</view>
-        <view class="weight-hint">后端按该重量计算积分与碳减排，请如实填写。</view>
+        <view class="weight-hint">{{ t('ai_capture.weight_hint') }}</view>
       </view>
 
       <van-button
@@ -92,30 +92,30 @@
         style="margin-bottom: 10px;"
         @click="loadPreview"
       >
-        估算积分
+        {{ t('ai_capture.estimate_points') }}
       </van-button>
 
       <!-- UX-8 预估卡片 -->
       <view v-if="previewData" class="preview-card">
-        <view class="preview-card-title">{{ $t('ai_capture.preview_details') }}</view>
+        <view class="preview-card-title">{{ t('ai_capture.preview_details') }}</view>
         <view class="preview-row">
-          <text class="preview-label">{{ $t('ai_capture.estimated_points') }}</text>
+          <text class="preview-label">{{ t('ai_capture.estimated_points') }}</text>
           <text class="preview-value preview-points">+{{ toFixed(previewData.estimated_points, 0) }}</text>
         </view>
         <view class="preview-row">
-          <text class="preview-label">{{ $t('ai_capture.estimated_carbon') }}</text>
+          <text class="preview-label">{{ t('ai_capture.estimated_carbon') }}</text>
           <text class="preview-value preview-carbon">{{ toFixed(previewData.estimated_carbon_kg, 2) }} kg CO₂</text>
         </view>
         <view class="preview-row">
-          <text class="preview-label">{{ $t('ai_capture.formula') }}</text>
+          <text class="preview-label">{{ t('ai_capture.formula') }}</text>
           <text class="preview-formula">{{ previewData.estimated_weight_kg }}kg × {{ previewData.factor_value }} {{ previewData.factor_unit }} = {{ toFixed(previewData.estimated_carbon_kg, 2) }}kg CO₂e</text>
         </view>
         <view v-if="previewData.factor_version" class="preview-row">
-          <text class="preview-label">{{ $t('ai_capture.factor_version') }}</text>
+          <text class="preview-label">{{ t('ai_capture.factor_version') }}</text>
           <text class="preview-value">{{ previewData.factor_version }}</text>
         </view>
         <view v-if="previewData.formula_text" class="preview-row">
-          <text class="preview-label">{{ $t('ai_capture.methodology') }}</text>
+          <text class="preview-label">{{ t('ai_capture.methodology') }}</text>
           <text class="preview-formula">{{ previewData.formula_text }}</text>
         </view>
         <view v-if="previewData.review_rule" class="preview-rule">
@@ -123,7 +123,7 @@
           <text>{{ previewData.review_rule }}</text>
         </view>
         <view v-if="previewData.possible_reject_reasons && previewData.possible_reject_reasons.length" class="preview-reject">
-          <view class="reject-title">{{ $t('ai_capture.possible_rejections') }}</view>
+          <view class="reject-title">{{ t('ai_capture.possible_rejections') }}</view>
           <view v-for="(reason, idx) in previewData.possible_reject_reasons" :key="idx" class="reject-item">
             <van-icon name="close" color="#f44336" />
             <text>{{ reason }}</text>
@@ -131,7 +131,7 @@
         </view>
         <view class="preview-disclaimer">
           <van-icon name="info-o" size="12" />
-          <text>{{ $t('ai_capture.disclaimer') }}</text>
+          <text>{{ t('ai_capture.disclaimer') }}</text>
         </view>
       </view>
 
@@ -143,7 +143,7 @@
         :disabled="isSubmitting"
         @click="submitOrder"
       >
-        {{ isSubmitting ? $t('ai_capture.submitting') : $t('ai_capture.submit') }}
+        {{ isSubmitting ? t('ai_capture.submitting') : t('ai_capture.submit') }}
       </van-button>
 
       <van-button
@@ -153,7 +153,7 @@
         style="margin-top: 10px;"
         @click="resetCapture"
       >
-        重新拍照
+        {{ t('ai_capture.retake') }}
       </van-button>
     </view>
 
@@ -161,55 +161,55 @@
     <view v-if="submitted" class="dispatch-success">
       <van-cell-group inset>
         <van-cell
-          :title="$t('ai_capture.dispatch_title')"
-          :value="assignedPointId ? ('#' + assignedPointId) : '待分配'"
+          :title="t('ai_capture.dispatch_title')"
+          :value="assignedPointId ? ('#' + assignedPointId) : t('ai_capture.pending_assignment')"
         />
         <van-cell
           v-if="resultOrder && resultOrder.verification_code"
-          title="核验码"
+          :title="t('ai_capture.verification_code')"
           :value="resultOrder.verification_code"
         />
         <van-cell
           v-if="resultOrder && resultOrder.dispatch && resultOrder.dispatch.saved_carbon_kg"
-          :title="$t('ai_capture.saved_carbon')"
+          :title="t('ai_capture.saved_carbon')"
           :value="toFixed(resultOrder.dispatch.saved_carbon_kg, 3) + 'kg CO₂'"
         />
       </van-cell-group>
 
       <view v-if="!assignedPointId" class="dispatch-note">
-        未获取定位，本次未自动派单；请凭核验码到就近回收点投放。
+        {{ t('ai_capture.dispatch_note') }}
       </view>
 
-      <view class="cand-title" v-if="candidates.length">{{ $t('ai_capture.nearby_points') }}</view>
+      <view class="cand-title" v-if="candidates.length">{{ t('ai_capture.nearby_points') }}</view>
       <view v-for="c in candidates" :key="c.point_id" class="cand-card">
         <view class="cand-name">{{ c.name }}</view>
         <view class="cand-meta">
           <text>{{ formatDistanceMeters(c.distance_m) }}</text>
-          <text class="cand-remain">{{ $t('ai_capture.remaining') }} {{ formatRemainingKg(c.remaining_kg) }}</text>
+          <text class="cand-remain">{{ t('ai_capture.remaining') }} {{ formatRemainingKg(c.remaining_kg) }}</text>
         </view>
       </view>
 
       <van-button block type="primary" class="cand-home" @click="goHome">
-        返回首页
+        {{ t('ai_capture.back_home') }}
       </van-button>
     </view>
 
     <!-- Low Confidence Warning -->
     <view v-if="result && !submitted && result.confidence < LOW_CONFIDENCE_THRESHOLD" class="warning-area">
       <van-cell
-        :title="$t('ai_capture.low_confidence')"
-        value="建议重新拍摄"
+        :title="t('ai_capture.low_confidence')"
+        :value="t('ai_capture.recommend_retake')"
         :label="getConfidenceText(result.confidence)"
         icon="warning-o"
         icon-color="#ff5000"
       />
       <van-button full-round color="#ffc107" margin-top="15px" @click="retryWithManual">
-        重新拍摄（尝试辅助）
+        {{ t('ai_capture.retake_with_assist') }}
       </van-button>
     </view>
 
     <!-- Loading Overlay -->
-    <van-loading v-if="recognizing" color="#4CAF50" :text="$t('ai_capture.ai_recognizing')" text-style="font-size: 14px;" />
+    <van-loading v-if="recognizing" color="#4CAF50" :text="t('ai_capture.ai_recognizing')" text-style="font-size: 14px;" />
   </div>
 </template>
 
@@ -226,7 +226,7 @@ import {
 } from '@/utils/dispatch'
 
 const router = useRouter()
-const i18nStore = useI18nStore()
+const { t } = useI18nStore()
 
 /** 上传白名单与大小上限：在进入识别前拦截，避免把非图片/超大文件送进 AI。 */
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
@@ -264,15 +264,15 @@ function toFixed(num, digits = 2) {
 
 // 获取置信度文本
 function getConfidenceText(confidence) {
-  if (confidence < LOW_CONFIDENCE_THRESHOLD) return '过低，建议重拍'
-  if (confidence < 0.8) return '中等，可能存在误差'
-  return '高，可信度高'
+  if (confidence < LOW_CONFIDENCE_THRESHOLD) return t('ai_capture.confidence_too_low')
+  if (confidence < 0.8) return t('ai_capture.confidence_medium')
+  return t('ai_capture.confidence_high')
 }
 
 /** 真实拍照：调起原生文件选择器（capture=environment 时优先相机）。 */
 function handleCapture() {
   if (!cameraInputRef.value || typeof cameraInputRef.value.click !== 'function') {
-    errorMessage.value = '当前环境不支持拍照，请使用相册上传'
+    errorMessage.value = t('ai_capture.camera_unsupported')
     return
   }
   cameraInputRef.value.click()
@@ -295,13 +295,13 @@ function handleUploaderRead(payload) {
 
 function validateImageFile(file) {
   if (!file || typeof file !== 'object' || !file.size) {
-    return '无法读取图片，请重新拍摄或从相册选择'
+    return t('ai_capture.image_unreadable')
   }
   if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
-    return '仅支持 JPG/PNG/WebP 图片'
+    return t('ai_capture.image_type_unsupported')
   }
   if (file.size > MAX_IMAGE_BYTES) {
-    return '图片超过 5MB，请压缩后重试'
+    return t('ai_capture.image_too_large')
   }
   return ''
 }
@@ -336,7 +336,7 @@ async function handleSelectedFile(file, preloadedDataUrl) {
     imagePreview.value = preloadedDataUrl || (await readAsDataUrl(file))
   } catch (e) {
     imagePreview.value = null
-    errorMessage.value = '读取图片失败，请重新拍摄或选择'
+    errorMessage.value = t('ai_capture.image_read_failed')
   }
 }
 
@@ -356,11 +356,11 @@ function describeRecognitionError(error) {
       ? error.response.data.message
       : ''
 
-  if (status === 0) return '网络连接失败，请检查网络后重试'
-  if (status === 401 || status === 403) return '登录已过期，请重新登录后重试'
-  if (status === 400) return serverMessage || '图片数据无效，请重新拍摄'
-  if (status >= 500) return 'AI 识别服务暂不可用，请稍后重试'
-  return serverMessage || '识别失败，请重试'
+  if (status === 0) return t('ai_capture.network_check_retry')
+  if (status === 401 || status === 403) return t('ai_capture.session_expired')
+  if (status === 400) return serverMessage || t('ai_capture.image_invalid')
+  if (status >= 500) return t('ai_capture.ai_service_unavailable')
+  return serverMessage || t('ai_capture.recognition_failed')
 }
 
 function describeSubmitError(error) {
@@ -370,11 +370,11 @@ function describeSubmitError(error) {
   const serverMessage = data && typeof data.message === 'string' ? data.message : ''
 
   // 4013：后端「无可用回收点」业务码（errcode.NoAvailableRecoveryPoint）。
-  if (code === 4013) return '附近暂无可接收的回收点，请稍后再试或更换位置'
-  if (status === 0) return '网络连接失败，请重试'
-  if (status === 401 || status === 403) return '登录已过期，请重新登录后重试'
-  if (status >= 500) return '提交失败，请稍后重试'
-  return serverMessage || '提交失败，请重试'
+  if (code === 4013) return t('ai_capture.no_recovery_point')
+  if (status === 0) return t('ai_capture.network_retry')
+  if (status === 401 || status === 403) return t('ai_capture.session_expired')
+  if (status >= 500) return t('ai_capture.submit_failed_retry')
+  return serverMessage || t('ai_capture.submit_failed')
 }
 
 function parseWeight() {
@@ -388,7 +388,7 @@ async function performRecognition() {
 
   const base64 = extractBase64(imagePreview.value)
   if (!base64) {
-    errorMessage.value = '图片格式无法识别，请重新拍摄'
+    errorMessage.value = t('ai_capture.image_format_invalid')
     return
   }
 
@@ -396,7 +396,7 @@ async function performRecognition() {
   errorMessage.value = ''
   weightError.value = ''
   if (typeof showLoadingToast === 'function') {
-    showLoadingToast({ message: i18nStore.t('ai_capture.ai_recognizing'), forbidClick: true })
+    showLoadingToast({ message: t('ai_capture.ai_recognizing'), forbidClick: true })
   }
 
   try {
@@ -413,7 +413,7 @@ async function performRecognition() {
     previewData.value = null
 
     if (result.value.confidence < LOW_CONFIDENCE_THRESHOLD) {
-      Toast('识别置信度较低，建议重新拍摄')
+      Toast(t('ai_capture.low_confidence_toast'))
     }
   } catch (error) {
     errorMessage.value = describeRecognitionError(error)
@@ -429,7 +429,7 @@ async function loadPreview() {
   if (!result.value) return
   const kg = parseWeight()
   if (!kg) {
-    weightError.value = '请填写大于 0 的重量（kg）'
+    weightError.value = t('ai_capture.weight_required')
     return
   }
   weightError.value = ''
@@ -484,7 +484,7 @@ async function submitOrder() {
   if (!result.value) return
   const kg = parseWeight()
   if (!kg) {
-    weightError.value = '请填写大于 0 的重量（kg）'
+    weightError.value = t('ai_capture.weight_required')
     return
   }
 
@@ -526,7 +526,7 @@ function goHome() {
 // 带人工模式重新拍摄
 function retryWithManual() {
   handleRetake()
-  Toast('已切换至人工辅助模式，请尽量清晰地拍摄物体表面')
+  Toast(t('ai_capture.manual_mode_enabled'))
 }
 </script>
 
