@@ -51,13 +51,13 @@
           </div>
         </section>
 
-        <!-- 邀请有礼 -->
+        <!-- 邀请有礼：入口指向完整的邀请分享页（含统计与海报），不再只做复制 -->
         <van-cell-group v-if="store.inviteCode" inset class="invite-card">
           <van-cell
             title="我的邀请码"
             :label="store.inviteCode"
             is-link
-            @click="copyInvite"
+            @click="goShare"
           />
         </van-cell-group>
       </SkeletonLoader>
@@ -105,7 +105,6 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Toast } from 'vant'
 import api from '@/api'
 import { useMainStore } from '@/store'
 import { useNotificationStore } from '@/store/notification'
@@ -259,15 +258,9 @@ function openMenu(path) {
   router.push(path)
 }
 
-function copyInvite() {
-  const code = store.inviteCode
-  if (!code) return
-  if (typeof wx !== 'undefined' && wx && typeof wx.setClipboardData === 'function') {
-    wx.setClipboardData({ data: code })
-  } else if (typeof navigator !== 'undefined' && navigator.clipboard) {
-    navigator.clipboard.writeText(code).catch(() => {})
-  }
-  Toast('邀请码已复制')
+// 邀请有礼：进入完整的邀请分享页（邀请统计 + 复制 + 海报）。
+function goShare() {
+  router.push('/share')
 }
 
 async function onLogout() {

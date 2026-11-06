@@ -13,5 +13,5 @@ export const HOME_CARDS = [
   { name: 'trace', title: '溯源查询', desc: '扫码查循环履历', icon: 'scan', path: '/trace' },
   { name: 'map', title: '附近回收点', desc: '查找最近投放点', icon: 'location-o', path: '/map-nearby' },
   { name: 'impact', title: '我的影响', desc: '个人碳足迹与分享', icon: 'chart-line', path: '/my-impact' },
-  { name: 'planet', title: '星球解锁', desc: '按减碳解锁星球', icon: 'like-o', path: '/gamification' },
+  { name: 'planet', title: '星球解锁', desc: '按减碳解锁星球', icon: 'like-o', path: '/planets' },
 ]

@@ -62,9 +62,11 @@ describe('「我的」抽屉二级入口', () => {
     const paths = HOME_MENU.map((m) => m.path)
     for (const expected of [
       '/leaderboard',
-      '/certificate',
+      '/certificates',
+      '/gamification',
       '/league',
       '/points-ledger',
+      '/share',
       '/dpp-scan',
     ]) {
       expect(paths, `缺少 ${expected} 的入口`).toContain(expected)

@@ -16,13 +16,16 @@ const LoginView = () => import('@/pages/Login.vue')
 const AICaptureView = () => import('@/pages/AICapture.vue')
 const MallView = () => import('@/pages/Mall.vue')
 const ExchangeOrdersView = () => import('@/pages/ExchangeOrders.vue')
+const ShareCodeView = () => import('@/pages/ShareCode/ShareCode.vue')
 const TraceView = () => import('@/pages/Trace.vue')
 const LeaderboardView = () => import('@/pages/Leaderboard.vue')
 const ChallengesView = () => import('@/pages/Challenges.vue')
 const TeamLeaderView = () => import('@/pages/TeamLeaderboard.vue')
 const TeamDetailView = () => import('@/pages/TeamDetail.vue')
 const GamificationCenterView = () => import('@/pages/GamificationCenter.vue')
+const PlanetUnlockView = () => import('@/pages/PlanetUnlock/PlanetUnlock.vue')
 const CertificateView = () => import('@/pages/CertificateView.vue')
+const CertificateCenterView = () => import('@/pages/CertificateCenter/CertificateCenter.vue')
 const MapNearbyView = () => import('@/pages/MapNearby.vue')
 const LeagueView = () => import('@/pages/League.vue')
 const DashboardView = () => import('@/pages/Dashboard.vue')
@@ -64,6 +67,14 @@ const routes = [
     meta: { title: '我的兑换订单', subpackage: 'mall', requiresAuth: true },
   },
   {
+    // 邀请分享（GET /invite/stats + 邀请码复制/海报）。页面完整实现过，
+    // 但一直没有任何入口——邀请是唯一的自发增长渠道，不能只留在抽屉里复制码。
+    path: '/share',
+    name: 'share',
+    component: ShareCodeView,
+    meta: { title: '邀请好友', subpackage: 'core', requiresAuth: true },
+  },
+  {
     path: '/trace',
     name: 'trace',
     component: TraceView,
@@ -100,10 +111,27 @@ const routes = [
     meta: { title: '游戏化中心', subpackage: 'social', requiresAuth: true },
   },
   {
+    // 星球解锁（GET /planets）。页面已实现但从未被路由引用；首页「星球解锁」
+    // 卡片此前指向游戏化中心，与"按减碳解锁星球"的文案并不一致。
+    path: '/planets',
+    name: 'planets',
+    component: PlanetUnlockView,
+    meta: { title: '星球解锁', subpackage: 'social', requiresAuth: true },
+  },
+  {
     path: '/certificate/:cert_no?',
     name: 'certificate',
     component: CertificateView,
     meta: { title: '碳减排证书', subpackage: 'cert', requiresAuth: true },
+  },
+  {
+    // 证书中心（列表 + 筛选 + 签发）。页面早已实现，但从未被路由引用；
+    // /certificate 是"按证书编号出图"的单张详情，直接进会因为没有 cert_no
+    // 而拿不到数据，所以入口必须指向列表页。
+    path: '/certificates',
+    name: 'certificates',
+    component: CertificateCenterView,
+    meta: { title: '我的证书', subpackage: 'cert', requiresAuth: true },
   },
   {
     path: '/map-nearby',

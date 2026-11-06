@@ -10,7 +10,9 @@
 export const HOME_MENU = [
   { name: 'profile', title: '我的主页', path: '/profile' },
   { name: 'points-ledger', title: '积分流水', path: '/points-ledger' },
-  { name: 'certificate', title: '我的环保证书', path: '/certificate' },
+  { name: 'certificate', title: '我的环保证书', path: '/certificates' },
+  { name: 'share', title: '邀请好友', path: '/share' },
+  { name: 'gamification', title: '成长中心', path: '/gamification' },
   { name: 'leaderboard', title: '排行榜', path: '/leaderboard' },
   { name: 'challenges', title: '环保挑战', path: '/challenges' },
   { name: 'league', title: '跨校联赛', path: '/league' },

@@ -109,7 +109,9 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Toast } from 'vant'
 import { useMainStore } from '@/store'
-import { getInviteStats } from '@/api'
+// api/index.ts 只导出默认对象（getInviteStats 是对象方法），没有同名具名导出。
+// 旧写法 `import { getInviteStats }` 会在构建期直接报 "is not exported"。
+import api from '@/api'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 
@@ -127,8 +129,9 @@ async function load() {
   refreshing.value = false
   error.value = null
   try {
-    const result = await getInviteStats().catch(() => ({ invited_total: 0, rewarded_count: 0, earned_points: 0 }))
-    stats.value = result
+    // 不吞错误：失败时交给 ErrorBoundary 展示可重试的错误态，而不是把
+    // 统计值兜底成 0 —— 那会让用户以为自己一个邀请都没有。
+    stats.value = await api.getInviteStats()
   } catch (e) {
     error.value = e?.message || '加载失败'
   } finally {
