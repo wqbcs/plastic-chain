@@ -1,5 +1,5 @@
 <template>
-    <van-nav-bar :title="t('leaderboard.title')" left-text="返回" left-arrow @click-left="goBack" :border="false" fixed />
+    <van-nav-bar :title="t('leaderboard.title')" :left-text="t('common.back')" left-arrow @click-left="goBack" :border="false" fixed />
 
   <view class="leaderboard-page">
     <van-tabs v-model:active="boardKind" @change="onBoardKindChange">
@@ -21,8 +21,8 @@
               v-for="e in entries"
               :key="e.user_id"
               :class="{ 'rank-current': isCurrentUser(e) }"
-              :title="`#${e.rank} ${e.nickname || ('用户#' + e.user_id)}${isCurrentUser(e) ? '（我）' : ''}`"
-              :label="metric === 'carbon' ? e.score + ' kg CO₂' : e.score + ' 分'"
+              :title="`#${e.rank} ${e.nickname || t('leaderboard.user_prefix', { id: e.user_id })}${isCurrentUser(e) ? t('leaderboard.me') : ''}`"
+              :label="metric === 'carbon' ? e.score + ' kg CO₂' : t('leaderboard.score_points', { score: e.score })"
             >
               <template #icon>
                 <van-image v-if="e.avatar_url" :src="e.avatar_url" round width="40" height="40" class="avatar" />

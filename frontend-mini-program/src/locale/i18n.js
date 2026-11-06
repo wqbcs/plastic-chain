@@ -532,6 +532,9 @@ const translations = {
       invite_required: '请输入邀请码',
       join_success: '已加入团队',
       join_failed: '加入失败',
+      user_prefix: '用户#{id}',
+      me: '（我）',
+      score_points: '{score} 分',
     },
 
     // 溯源追踪
@@ -1186,6 +1189,9 @@ const translations = {
       invite_required: '请输入邀请码',
       join_success: '已加入团队',
       join_failed: '加入失败',
+      user_prefix: '用户#{id}',
+      me: '（我）',
+      score_points: '{score} 分',
     },
 
     // 溯源追踪
@@ -1826,6 +1832,9 @@ const translations = {
       invite_required: 'Please enter an invite code',
       join_success: 'Joined the team',
       join_failed: 'Failed to join',
+      user_prefix: 'User #{id}',
+      me: ' (me)',
+      score_points: '{score} pts',
     },
 
     // DPP Digital Product Passport
@@ -2998,6 +3007,9 @@ const translations = {
       invite_required: '招待コードを入力してください',
       join_success: 'チームに参加しました',
       join_failed: '参加に失敗しました',
+      user_prefix: 'ユーザー#{id}',
+      me: '（自分）',
+      score_points: '{score} 点',
     },
 
     // DPP デジタル製品パスポート
@@ -4170,6 +4182,9 @@ const translations = {
       invite_required: '초대 코드를 입력하세요',
       join_success: '팀에 참여했습니다',
       join_failed: '참여 실패',
+      user_prefix: '사용자 #{id}',
+      me: ' (나)',
+      score_points: '{score} 점',
     },
 
     // DPP 디지털 제품 여권
