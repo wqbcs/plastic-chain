@@ -14,6 +14,7 @@ import (
 	"github.com/plastic-chain/backend/internal/domain/carbon"
 	"github.com/plastic-chain/backend/internal/domain/credential"
 	"github.com/plastic-chain/backend/internal/domain/engagement"
+	pointsrc "github.com/plastic-chain/backend/internal/domain/points"
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/repository"
 	"github.com/plastic-chain/backend/pkg/errcode"
@@ -608,7 +609,7 @@ func (s *recyclingService) VerifyOrder(code string, verifierID uint64) (*VerifyR
 			Amount:       points,
 			BalanceAfter: balanceAfter,
 			Type:         "EARN",
-			SourceType:   "RECYCLE_VERIFY",
+			SourceType:   pointsrc.SourceRecycleVerify,
 			SourceID:     strconv.FormatUint(order.ID, 10),
 			Description:  "回收验核通过奖励",
 			Status:       "AWAITING",

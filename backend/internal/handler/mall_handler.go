@@ -14,6 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
+	"github.com/plastic-chain/backend/internal/domain/points"
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/repository"
 	"github.com/plastic-chain/backend/internal/service"
@@ -235,7 +236,7 @@ func (h *MallHandler) CreateOrder(c *gin.Context) {
 			Amount:       -total,
 			BalanceAfter: balanceAfter,
 			Type:         "SPEND",
-			SourceType:   "EXCHANGE",
+			SourceType:   points.SourceExchange,
 			SourceID:     orderNo,
 			Description:  fmt.Sprintf("兑换 %s × %d", item.Name, req.Quantity),
 			Status:       "SETTLED",
@@ -408,7 +409,7 @@ func (h *MallHandler) CancelOrder(c *gin.Context) {
 			Amount:       refunded,
 			BalanceAfter: balanceAfter,
 			Type:         "RETURN",
-			SourceType:   "EXCHANGE",
+			SourceType:   points.SourceExchange,
 			SourceID:     order.OrderNo,
 			Description:  fmt.Sprintf("取消兑换订单 %s（%d 件）", order.OrderNo, quantity),
 			Status:       "SETTLED",

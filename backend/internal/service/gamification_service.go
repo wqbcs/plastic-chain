@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/plastic-chain/backend/internal/domain/points"
 	"github.com/plastic-chain/backend/internal/repository"
 	"github.com/plastic-chain/backend/internal/service/gamification"
 	"github.com/plastic-chain/backend/internal/ws"
@@ -22,13 +23,13 @@ import (
 // 事件类型（统一入口 Emit 使用）
 const (
 	EventRecycle        = "RECYCLE"
-	EventDailyBonus     = "DAILY_BONUS"
+	EventDailyBonus     = points.SourceDailyBonus
 	EventStreak         = "STREAK"
 	EventLevelUp        = "LEVEL_UP"
 	EventMilestone      = "MILESTONE"
 	EventBadgeUnlock    = "BADGE_UNLOCK"
 	EventPointsCredited = "POINTS_CREDITED"
-	EventPlanetUnlock   = "PLANET_UNLOCK"
+	EventPlanetUnlock   = points.SourcePlanetUnlock
 )
 
 // GamificationService is the unified gamification engine (FE-8 + UX-3).
@@ -207,7 +208,7 @@ func (s *gamificationService) OnRecycleVerified(userID, orderID uint64, basePoin
 		// 补发每日首投加倍差额 = base × (mult-1)。
 		if multiplier > 1 && basePoints > 0 {
 			bonus := basePoints * (multiplier - 1)
-			if err := s.pointsRepo.AddEarn(userID, bonus, "DAILY_BONUS", fmt.Sprintf("%d", orderID), "每日首投加倍奖励"); err == nil {
+			if err := s.pointsRepo.AddEarn(userID, bonus, points.SourceDailyBonus, fmt.Sprintf("%d", orderID), "每日首投加倍奖励"); err == nil {
 				todayDoubled = true
 			}
 		}
@@ -266,7 +267,7 @@ func (s *gamificationService) OnRecycleVerified(userID, orderID uint64, basePoin
 			if prevKg < planet.UnlockCarbonKg && totalKg >= planet.UnlockCarbonKg {
 				if planet.RewardPoints > 0 {
 					if err := s.pointsRepo.AddEarn(userID, planet.RewardPoints,
-						"PLANET_UNLOCK", planet.Code,
+						points.SourcePlanetUnlock, planet.Code,
 						"解锁星球「"+planet.Name+"」"); err != nil {
 						return fmt.Errorf("gamification: 发放星球奖励 %s 失败: %w", planet.Code, err)
 					}

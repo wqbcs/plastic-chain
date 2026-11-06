@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/plastic-chain/backend/internal/domain/points"
 	"github.com/plastic-chain/backend/internal/dto"
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/repository"
@@ -56,7 +57,7 @@ func (s *UserService) Register(openid, nickname, avatar string) (*model.User, er
 		Amount:       100,
 		BalanceAfter: 100,
 		Type:         "EARN",
-		SourceType:   "REGISTRATION_BONUS",
+		SourceType:   points.SourceRegistrationBonus,
 		SourceID:     "reg_" + openid,
 		Description:  "新用户注册奖励积分",
 		Status:       "CREDITED",
@@ -128,7 +129,7 @@ func (s *UserService) AdjustPoints(userID uint64, amount int, description string
 		Amount:       amount,
 		BalanceAfter: user.PointsBalance,
 		Type:         "ADJUST",
-		SourceType:   "ADMIN_ADJUST",
+		SourceType:   points.SourceAdminAdjust,
 		SourceID:     fmt.Sprintf("adj_%d", userID),
 		Description:  description,
 		Status:       "CREDITED",

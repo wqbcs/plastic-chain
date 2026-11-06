@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/plastic-chain/backend/internal/domain/points"
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/repository"
 	"github.com/plastic-chain/backend/pkg/errcode"
@@ -124,7 +125,7 @@ func (s *inviteService) RewardInviterIfFirstOrder(userID uint64) error {
 		Amount:       DefaultInviteRewardPoints,
 		BalanceAfter: newBalance,
 		Type:         "EARN",
-		SourceType:   "INVITE_REWARD",
+		SourceType:   points.SourceInviteReward,
 		SourceID:     fmt.Sprintf("invite_%d", userID),
 		Description:  "邀请好友奖励积分",
 		Status:       "CREDITED",

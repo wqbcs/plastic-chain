@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/plastic-chain/backend/internal/domain/points"
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/repository"
 	"github.com/plastic-chain/backend/pkg/crypto"
@@ -201,7 +202,7 @@ func (s *authService) WechatLogin(code string) (string, string, error) {
 			Amount:       50,
 			BalanceAfter: 50,
 			Type:         "EARN",
-			SourceType:   "WECHAT_LOGIN_BONUS",
+			SourceType:   points.SourceWechatLoginBonus,
 			SourceID:     "wx_" + openid,
 			Description:  "WeChat login bonus",
 			Status:       "CREDITED",

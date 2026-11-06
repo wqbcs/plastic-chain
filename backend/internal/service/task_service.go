@@ -20,6 +20,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/plastic-chain/backend/internal/domain/points"
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/repository"
 	"github.com/plastic-chain/backend/internal/service/gamification"
@@ -195,7 +196,7 @@ func (s *taskService) ClaimReward(userID uint64, taskID uint64) (*gamification.T
 		}
 		balanceAfter, err = s.points.AddEarnTx(
 			tx, userID, task.RewardPoints,
-			"TASK_REWARD",
+			points.SourceTaskReward,
 			fmt.Sprintf("%d:%s", task.ID, period.key),
 			"任务奖励："+task.Title,
 		)
