@@ -1026,6 +1026,13 @@ const translations = {
       decrease_text: '减小文字',
       enable_motion: '启用动效',
       reduce_motion: '减弱动效',
+      toolbar: '无障碍工具栏',
+      open_settings: '打开无障碍设置',
+      close_settings: '关闭无障碍设置',
+      close: '关闭',
+      short_standard: '标准',
+      short_large: '大',
+      short_elderly: '超大',
     },
 
     // 无障碍与适老化设置面板
@@ -2065,6 +2072,13 @@ const translations = {
       decrease_text: 'Decrease text size',
       enable_motion: 'Enable motion',
       reduce_motion: 'Reduce motion',
+      toolbar: 'Accessibility toolbar',
+      open_settings: 'Open accessibility settings',
+      close_settings: 'Close accessibility settings',
+      close: 'Close',
+      short_standard: 'Standard',
+      short_large: 'Large',
+      short_elderly: 'XL',
     },
 
     // Accessibility & senior-friendly settings panel
@@ -3199,6 +3213,13 @@ const translations = {
       decrease_text: '文字を小さく',
       enable_motion: 'モーション有効',
       reduce_motion: 'モーション軽減',
+      toolbar: 'アクセシビリティツールバー',
+      open_settings: 'アクセシビリティ設定を開く',
+      close_settings: 'アクセシビリティ設定を閉じる',
+      close: '閉じる',
+      short_standard: '標準',
+      short_large: '大',
+      short_elderly: '特大',
     },
 
     // アクセシビリティ・シニア向け設定パネル
@@ -4333,6 +4354,13 @@ const translations = {
       decrease_text: '글씨 크기 줄이기',
       enable_motion: '움직임 허용',
       reduce_motion: '움직임 감소',
+      toolbar: '접근성 도구 모음',
+      open_settings: '접근성 설정 열기',
+      close_settings: '접근성 설정 닫기',
+      close: '닫기',
+      short_standard: '표준',
+      short_large: '크게',
+      short_elderly: '특대',
     },
 
     // 접근성·시니어 모드 설정 패널

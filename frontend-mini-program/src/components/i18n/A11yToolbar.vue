@@ -16,14 +16,14 @@
  */
 
 <template>
-  <div class="a11y-toolbar" role="toolbar" aria-label="无障碍工具栏">
+  <div class="a11y-toolbar" role="toolbar" :aria-label="$t('a11y.toolbar')">
     <!-- 主按钮：打开/关闭面板 -->
     <button
       class="a11y-toolbar__toggle"
       :class="{ 'a11y-toolbar__toggle--open': isOpen }"
       @click="togglePanel"
       :aria-expanded="isOpen"
-      :aria-label="isOpen ? '关闭无障碍设置' : '打开无障碍设置'"
+      :aria-label="isOpen ? $t('a11y.close_settings') : $t('a11y.open_settings')"
     >
       <span class="a11y-toolbar__icon" aria-hidden="true">♿</span>
     </button>
@@ -65,7 +65,7 @@
       <div v-if="isOpen" class="a11y-toolbar__panel" role="dialog" aria-modal="true" :aria-label="$t('a11y.settings')">
         <div class="a11y-toolbar__panel-header">
           <span class="a11y-toolbar__panel-title">{{ $t('a11y.settings') }}</span>
-          <button class="a11y-toolbar__close" @click="closePanel" aria-label="关闭">
+          <button class="a11y-toolbar__close" @click="closePanel" :aria-label="$t('a11y.close')">
             <van-icon name="cross" />
           </button>
         </div>
@@ -132,6 +132,7 @@ import {
 } from '@/utils/a11yPrefs'
 
 const store = useI18nStore()
+const { t } = store
 
 const isOpen = ref(false)
 const showQuickActions = ref(false)
@@ -152,12 +153,8 @@ function closePanel() {
 }
 
 function getProfileLabel(profile) {
-  const labels = {
-    standard: '标准',
-    large: '大',
-    elderly: '超大',
-  }
-  return labels[profile] || profile
+  const key = { standard: 'a11y.short_standard', large: 'a11y.short_large', elderly: 'a11y.short_elderly' }[profile]
+  return key ? t(key) : profile
 }
 
 function setProfile(profile) {
