@@ -6,11 +6,11 @@
     <van-notice-bar
       v-if="offline"
       left-icon="warning-o"
-      text="网络已断开，请检查网络连接"
+      :text="t('emptyState.offline')"
       color="#e6770a"
       background="#fff7e6"
     />
-    <van-empty v-show="show" :image="image" :description="description">
+    <van-empty v-show="show" :image="image" :description="description || t('emptyState.no_data')">
       <slot name="retry">
         <van-button
           v-if="showRetry"
@@ -19,7 +19,7 @@
           round
           @click="$emit('retry')"
         >
-          {{ retryText }}
+          {{ retryText || t('emptyState.retry') }}
         </van-button>
       </slot>
     </van-empty>
@@ -28,13 +28,16 @@
 
 <script setup>
 import { watch } from 'vue'
+import { useI18nStore } from '@/locale/i18n'
+
+const { t } = useI18nStore()
 
 const props = defineProps({
   show: { type: Boolean, default: true },
   image: { type: String, default: '' },
-  description: { type: String, default: '暂无数据' },
+  description: { type: String, default: '' },
   showRetry: { type: Boolean, default: false },
-  retryText: { type: String, default: '重试' },
+  retryText: { type: String, default: '' },
   offline: { type: Boolean, default: false },
 })
 

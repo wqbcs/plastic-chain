@@ -6,12 +6,19 @@
  *   - RetryButton.vue：点击无 click 监听
  *   - OfflineTip.vue：show 为非布尔
  */
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import ErrorState from '@/components/ErrorState.vue'
 import RetryButton from '@/components/RetryButton.vue'
 import OfflineTip from '@/components/OfflineTip.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import { useI18nStore } from '@/locale/i18n'
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  useI18nStore().setLocale('zh-CN')
+})
 
 describe('EmptyState.vue (OP-2 对抗 - 异常 props 不崩)', () => {
   it('✓ 默认渲染（无 #retry 插槽）不崩', () => {

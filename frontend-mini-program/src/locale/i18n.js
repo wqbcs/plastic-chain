@@ -452,6 +452,13 @@ const translations = {
       orders_axis: '订单',
     },
 
+    // 空态
+    emptyState: {
+      no_data: '暂无数据',
+      retry: '重试',
+      offline: '网络已断开，请检查网络连接',
+    },
+
     // 竞赛
     competition: {
       title: '碳循未来竞赛',
@@ -1680,6 +1687,12 @@ const translations = {
       orders_axis: 'Orders',
     },
 
+    emptyState: {
+      no_data: 'No data',
+      retry: 'Retry',
+      offline: 'Network disconnected. Check your connection',
+    },
+
     competition: {
       title: 'Carbon Future Competition',
       leaderboard: 'Leaderboard',
@@ -2845,6 +2858,13 @@ const translations = {
       orders_axis: '注文',
     },
 
+    // 空状態
+    emptyState: {
+      no_data: 'データなし',
+      retry: '再試行',
+      offline: 'ネットワークが切断されました。接続を確認してください',
+    },
+
     competition: {
       title: 'カーボンフューチャーコンテスト',
       leaderboard: 'リーダーボード',
@@ -4008,6 +4028,13 @@ const translations = {
       orders: '주문 수',
       carbon: '감축량',
       orders_axis: '주문',
+    },
+
+    // 빈 상태
+    emptyState: {
+      no_data: '데이터 없음',
+      retry: '다시 시도',
+      offline: '네트워크가 끊겼습니다. 연결을 확인하세요',
     },
 
     competition: {
