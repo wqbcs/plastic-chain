@@ -4,9 +4,8 @@
     "updated_at": "2026-11-06",
     "metric": "注释以外的中文连续片段数（不含 src/locale、测试、静态资源）"
   },
-  "total": 164,
+  "total": 151,
   "by_file": {
-    "frontend-mini-program\\src\\pages\\NotificationSettings.vue": 13,
     "frontend-mini-program\\src\\pages\\MapNearby.vue": 12,
     "frontend-mini-program\\src\\components\\charts\\ActivityHeatmap.vue": 11,
     "frontend-mini-program\\src\\components\\GameFx.vue": 11,

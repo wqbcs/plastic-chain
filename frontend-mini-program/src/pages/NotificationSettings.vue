@@ -1,8 +1,8 @@
 <template>
-  <van-nav-bar title="通知订阅" left-text="返回" left-arrow @click-left="onBack" safe-area-inset-top />
+  <van-nav-bar :title="t('notify.settings_title')" :left-text="t('notify.back')" left-arrow @click-left="onBack" safe-area-inset-top />
 
   <view class="settings-page">
-    <van-cell-group inset title="选择接收的通知类型">
+    <van-cell-group inset :title="t('notify.settings_types')">
       <van-cell
         v-for="t in types"
         :key="t.event_type"
@@ -19,12 +19,12 @@
       </van-cell>
     </van-cell-group>
 
-    <van-empty v-if="loadError" description="订阅目录加载失败，请稍后重试" />
-    <van-empty v-else-if="!types.length" description="暂无可订阅的通知类型" />
+    <van-empty v-if="loadError" :description="t('notify.settings_load_failed')" />
+    <van-empty v-else-if="!types.length" :description="t('notify.settings_empty')" />
 
-    <van-cell-group inset title="说明" class="note">
-      <van-cell title="订阅偏好保存到账号，换设备自动同步。" />
-      <van-cell title="关闭后，服务端不再投递该类通知。" />
+    <van-cell-group inset :title="t('notify.settings_note')" class="note">
+      <van-cell :title="t('notify.settings_note_sync')" />
+      <van-cell :title="t('notify.settings_note_off')" />
     </van-cell-group>
   </view>
 </template>
@@ -34,9 +34,11 @@ import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Toast } from 'vant'
 import { useNotificationStore } from '@/store/notification'
+import { useI18nStore } from '@/locale/i18n'
 
 const router = useRouter()
 const store = useNotificationStore()
+const { t } = useI18nStore()
 const types = ref([])
 const loadError = ref(false)
 
@@ -62,7 +64,7 @@ async function onToggle(type, val) {
     await store.toggleSubscription(type, val)
   } catch (e) {
     // 保存失败时 store 已回滚本地值，这里只需如实提示。
-    Toast('保存失败，请稍后重试')
+    Toast(t('notify.settings_save_failed'))
   }
 }
 

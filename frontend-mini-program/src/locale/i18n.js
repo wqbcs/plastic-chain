@@ -347,6 +347,14 @@ const translations = {
       load_failed: '加载失败',
       all_read: '已全部标为已读',
       op_failed: '操作失败',
+      settings_title: '通知订阅',
+      settings_types: '选择接收的通知类型',
+      settings_load_failed: '订阅目录加载失败，请稍后重试',
+      settings_empty: '暂无可订阅的通知类型',
+      settings_note: '说明',
+      settings_note_sync: '订阅偏好保存到账号，换设备自动同步。',
+      settings_note_off: '关闭后，服务端不再投递该类通知。',
+      settings_save_failed: '保存失败，请稍后重试',
     },
 
     // 竞赛
@@ -1473,6 +1481,14 @@ const translations = {
       load_failed: 'Load failed',
       all_read: 'All marked as read',
       op_failed: 'Operation failed',
+      settings_title: 'Notification Subscription',
+      settings_types: 'Choose notification types',
+      settings_load_failed: 'Failed to load subscription catalog. Please retry later',
+      settings_empty: 'No subscribable notification types',
+      settings_note: 'Notes',
+      settings_note_sync: 'Preferences are saved to your account and sync across devices.',
+      settings_note_off: 'When off, the server stops delivering this type of notification.',
+      settings_save_failed: 'Save failed. Please retry later',
     },
 
     competition: {
@@ -2528,6 +2544,14 @@ const translations = {
       load_failed: '読み込み失敗',
       all_read: 'すべて既読にしました',
       op_failed: '操作に失敗しました',
+      settings_title: '通知購読',
+      settings_types: '受け取る通知タイプを選択',
+      settings_load_failed: '購読カタログの読み込みに失敗しました。後でもう一度お試しください',
+      settings_empty: '購読可能な通知タイプがありません',
+      settings_note: '説明',
+      settings_note_sync: '購読設定はアカウントに保存され、別端末でも自動同期されます。',
+      settings_note_off: 'オフにすると、サーバーは該当通知を配信しません。',
+      settings_save_failed: '保存に失敗しました。後でもう一度お試しください',
     },
 
     competition: {
@@ -3583,6 +3607,14 @@ const translations = {
       load_failed: '로드 실패',
       all_read: '모두 읽음 처리했습니다',
       op_failed: '작업 실패',
+      settings_title: '알림 구독',
+      settings_types: '받을 알림 유형 선택',
+      settings_load_failed: '구독 목록 로드에 실패했습니다. 잠시 후 다시 시도하세요',
+      settings_empty: '구독 가능한 알림 유형 없음',
+      settings_note: '설명',
+      settings_note_sync: '구독 설정은 계정에 저장되어 다른 기기에서 자동 동기화됩니다.',
+      settings_note_off: '끄면 서버가 해당 알림을 전송하지 않습니다.',
+      settings_save_failed: '저장 실패. 잠시 후 다시 시도하세요',
     },
 
     competition: {
