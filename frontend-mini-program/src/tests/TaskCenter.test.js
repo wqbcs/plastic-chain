@@ -10,6 +10,7 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 
 vi.mock('vue-router', () => ({
   useRouter: () => ({ back: vi.fn() })
@@ -78,7 +79,8 @@ function mockProgress(items) {
 }
 
 async function render() {
-  const wrapper = mount(TaskCenter)
+  // 页面通过 useI18nStore() 取文案，需要 active Pinia；默认语言 zh-CN，断言保持中文。
+  const wrapper = mount(TaskCenter, { global: { plugins: [createPinia()] } })
   await flushPromises()
   return wrapper
 }

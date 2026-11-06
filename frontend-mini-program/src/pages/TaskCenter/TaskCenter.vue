@@ -1,8 +1,8 @@
 <template>
   <view class="task-page">
     <van-nav-bar
-      title="任务中心"
-      left-text="返回"
+      :title="t('taskCenter.title')"
+      :left-text="t('common.back')"
       left-arrow
       @click-left="goBack"
       :border="false"
@@ -13,12 +13,12 @@
       <!-- 口径说明：进度来自真实核销/邀请事件；无埋点的任务如实标注 -->
       <view class="task-notice">
         <van-icon name="info-o" color="#ff9800" />
-        <text>进度由系统按真实回收核销记录自动计算；分享任务需在分享页完成真实分享后才会记录。</text>
+        <text>{{ t('taskCenter.notice') }}</text>
       </view>
 
       <view v-if="errorMessage" class="task-error" role="alert">
         <text class="task-error-text">{{ errorMessage }}</text>
-        <van-button size="small" plain type="primary" @click="loadProgress">重试</van-button>
+        <van-button size="small" plain type="primary" @click="loadProgress">{{ t('common.retry') }}</van-button>
       </view>
 
       <view v-if="claimMessage" class="task-claim-tip" :class="{ 'task-claim-tip--error': claimError }">
@@ -28,8 +28,8 @@
       <!-- 按周期分组；数据全部来自 GET /tasks/progress -->
       <view v-for="group in groups" :key="group.type" class="task-section" v-show="group.items.length > 0">
         <view class="section-header">
-          <text class="section-title">{{ group.title }}</text>
-          <text class="section-sub">{{ group.items.length }} 个任务</text>
+          <text class="section-title">{{ t(group.titleKey) }}</text>
+          <text class="section-sub">{{ t('taskCenter.task_count', { count: group.items.length }) }}</text>
         </view>
         <view class="task-list">
           <view v-for="item in group.items" :key="item.task.id" class="task-item">
@@ -39,7 +39,7 @@
             <view class="task-info">
               <text class="task-title">{{ item.task.title }}</text>
               <text class="task-desc">{{ item.task.description }}</text>
-              <text class="task-target">目标：{{ formatTarget(item.task) }}</text>
+              <text class="task-target">{{ t('taskCenter.target', { value: formatTarget(item.task) }) }}</text>
 
               <!-- 有权威口径才渲染进度；否则如实显示暂未开放，不用 0% 冒充 -->
               <view v-if="item.metric_supported" class="task-progress-block">
@@ -48,9 +48,9 @@
                 </view>
                 <text class="task-progress-text">{{ formatNumber(item.current) }} / {{ formatNumber(item.task.target) }}</text>
               </view>
-              <text v-else class="task-unsupported">进度统计暂未开放</text>
+              <text v-else class="task-unsupported">{{ t('taskCenter.progress_unsupported') }}</text>
 
-              <text v-if="item.period_end" class="task-period">本周期截止 {{ item.period_end }}</text>
+              <text v-if="item.period_end" class="task-period">{{ t('taskCenter.period_end', { date: item.period_end }) }}</text>
             </view>
             <view class="task-action">
               <van-button
@@ -59,17 +59,17 @@
                 type="primary"
                 :loading="claimingId === item.task.id"
                 @click="claim(item)"
-              >领取</van-button>
-              <text v-else-if="item.claimed" class="task-claimed">已领取</text>
-              <text v-else-if="item.completed" class="task-done">已完成</text>
-              <text v-else class="task-reward">{{ item.task.reward_points }} 积分</text>
+              >{{ t('taskCenter.claim') }}</van-button>
+              <text v-else-if="item.claimed" class="task-claimed">{{ t('taskCenter.claimed') }}</text>
+              <text v-else-if="item.completed" class="task-done">{{ t('taskCenter.completed') }}</text>
+              <text v-else class="task-reward">{{ t('taskCenter.points', { points: item.task.reward_points }) }}</text>
             </view>
           </view>
         </view>
       </view>
 
       <view v-if="!loading && !errorMessage && progresses.length === 0" class="task-empty">
-        <text>暂无可参与的任务</text>
+        <text>{{ t('taskCenter.empty') }}</text>
       </view>
     </view>
   </view>
@@ -78,10 +78,12 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { useI18nStore } from '@/locale/i18n'
 import { getTaskProgress, claimTask } from '@/api/task'
 import type { Task, TaskProgress } from '@/api/task'
 
 const router = useRouter()
+const { t } = useI18nStore()
 
 const progresses = ref<TaskProgress[]>([])
 const loading = ref(false)
@@ -91,10 +93,10 @@ const claimMessage = ref('')
 const claimError = ref(false)
 
 const GROUPS = [
-  { type: 'DAILY', title: '每日任务', icon: 'clock-o', color: '#ff9800' },
-  { type: 'WEEKLY', title: '每周任务', icon: 'calendar-o', color: '#2196f3' },
-  { type: 'MONTHLY', title: '每月任务', icon: 'award-o', color: '#7c4dff' },
-  { type: 'ONCE', title: '特别任务', icon: 'fire', color: '#f44336' },
+  { type: 'DAILY', titleKey: 'taskCenter.group_daily', icon: 'clock-o', color: '#ff9800' },
+  { type: 'WEEKLY', titleKey: 'taskCenter.group_weekly', icon: 'calendar-o', color: '#2196f3' },
+  { type: 'MONTHLY', titleKey: 'taskCenter.group_monthly', icon: 'award-o', color: '#7c4dff' },
+  { type: 'ONCE', titleKey: 'taskCenter.group_once', icon: 'fire', color: '#f44336' },
 ] as const
 
 const groups = computed(() => GROUPS.map((g) => ({
@@ -103,17 +105,18 @@ const groups = computed(() => GROUPS.map((g) => ({
 })))
 
 const METRIC_UNITS: Record<string, string> = {
-  orders: '次回收',
-  carbon: 'kg 减碳',
-  invite: '位好友',
-  share: '次分享',
-  login: '次登录',
-  streak: '天连续投放',
-  planet: '颗星球',
+  orders: 'taskCenter.unit_orders',
+  carbon: 'taskCenter.unit_carbon',
+  invite: 'taskCenter.unit_invite',
+  share: 'taskCenter.unit_share',
+  login: 'taskCenter.unit_login',
+  streak: 'taskCenter.unit_streak',
+  planet: 'taskCenter.unit_planet',
 }
 
 function formatTarget(task: Task): string {
-  const unit = METRIC_UNITS[task.metric] || task.metric
+  const unitKey = METRIC_UNITS[task.metric]
+  const unit = unitKey ? t(unitKey) : task.metric
   return `${task.target} ${unit}`
 }
 
@@ -147,7 +150,7 @@ async function loadProgress() {
     progresses.value = await getTaskProgress()
   } catch (e) {
     console.error('Failed to load task progress:', e)
-    errorMessage.value = '任务加载失败，请检查网络后重试'
+    errorMessage.value = t('taskCenter.load_failed')
   } finally {
     loading.value = false
   }
@@ -162,21 +165,21 @@ async function claim(item: TaskProgress) {
     const result = await claimTask(item.task.id)
     const target = progresses.value.find((p) => p.task.id === item.task.id)
     if (target) target.claimed = true
-    claimMessage.value = `领取成功：+${result.reward_points} 积分，当前余额 ${result.balance_after}`
+    claimMessage.value = t('taskCenter.claim_success', { points: result.reward_points, balance: result.balance_after })
   } catch (e) {
     const status = (e as { response?: { status?: number } })?.response?.status
     claimError.value = true
     if (status === 409) {
-      claimMessage.value = '该任务本周期已领取'
+      claimMessage.value = t('taskCenter.claim_already')
       // 服务端说已领取，本地状态同步为已领取，避免重复点击。
       const target = progresses.value.find((p) => p.task.id === item.task.id)
       if (target) target.claimed = true
     } else if (status === 412) {
-      claimMessage.value = '任务尚未完成，暂不能领取'
+      claimMessage.value = t('taskCenter.claim_incomplete')
     } else if (status === 422) {
-      claimMessage.value = '该任务的进度统计暂未开放'
+      claimMessage.value = t('taskCenter.claim_unsupported')
     } else {
-      claimMessage.value = '领取失败，请稍后重试'
+      claimMessage.value = t('taskCenter.claim_failed')
     }
   } finally {
     claimingId.value = null
