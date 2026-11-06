@@ -11,12 +11,10 @@
     { "root": "social", "pages": ["pages/Challenges", "pages/Dashboard"] },
     { "root": "ai", "pages": ["pages/AICapture"] },
     { "root": "notification", "pages": ["pages/NotificationCenter", "pages/NotificationSettings"] },
-    { "root": "verifier", "pages": ["pages/VerifierHome", "pages/VerifyScan"] },
-    { "root": "carbon", "pages": ["pages/CarbonHub/CarbonHub", "pages/EnterpriseCarbon/EnterpriseCarbon"] },
-    { "root": "saas", "pages": ["pages/SaaSDashboard/SaaSDashboard"] }
+    { "root": "verifier", "pages": ["pages/VerifierHome", "pages/VerifyScan"] }
   ],
   "preloadRule": {
-    "pages/Home": { "network": "all", "packages": ["mall", "leaderboard", "carbon", "saas"] },
+    "pages/Home": { "network": "all", "packages": ["mall", "leaderboard"] },
     "pages/Leaderboard": { "network": "all", "packages": ["leaderboard"] }
   }
 }

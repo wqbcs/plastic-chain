@@ -30,6 +30,7 @@ R18 之后任务中心已打通：进度实时派生、领取同事务、前端�
 | P1-6 邀请明细永远为空 | 已修复 | `GET /invite/stats` 返回脱敏邀请明细；前端此前从未赋值 `invitedUsers` |
 | P1-4 i18n 硬编码 | 技术债，未动 | 见 §3 P1-4 |
 | P1-7 通知订阅目录与实现漂移 | 已修复 | `Settings` 只返回真实 Notify 事件；前端不再自造默认目录；守卫测试防漂移 |
+| P2-2 app.json 登记不存在的页面 | 已修复 | 删除 `carbon`/`saas` 虚构分包；新增「登记页面必须存在」结构测试 |
 
 ### 1.2 横向复诊：假数据 / 永远为空 / 桩能力（2026-11-06）
 
@@ -186,8 +187,12 @@ share 任务的 `metric_supported` 变为 true。
 
 - **P2-1 孤儿端点**：`GET/POST /tasks/:id/progress` 前端已改用批量接口；POST 是
   刻意保留的 410。若确认无第三方调用，可删除 GET 并保留 POST 作为明确拒绝。
-- **P2-2 app.json 漂移**：分包页面路径与真实目录不一致（`mall/Mall` 等），需产品
-  确认后再统一，不做猜测式修改。
+- **P2-2 app.json 漂移（已修复）**：原清单登记了 `mall`/`trace`/… 前缀，但其中
+  `carbon`（`pages/CarbonHub/CarbonHub`、`pages/EnterpriseCarbon/EnterpriseCarbon`）
+  与 `saas`（`pages/SaaSDashboard/SaaSDashboard`）**源码中根本不存在**，只对应后端
+  501 桩；这些条目让 `manualChunks` 的分包口径指向不存在的前提。已删除这两个分包
+  与 Home 预加载中的对应项，并在 `pageReachability.test.js` 增加「app.json 登记页面
+  必须真实存在」的结构测试，防止再次漂移。
 - **P2-3 docker 门禁**：本机无 docker；需在 CI/部署机补跑 `docker compose config`。
 - **P2-4 分享页桩能力如实化**：海报保存此前用空 `filePath` 调相册，必然失败；改为
   「海报生成暂未开放」；朋友圈回调只代表卡片设置成功，提示语不再声称「已分享」。

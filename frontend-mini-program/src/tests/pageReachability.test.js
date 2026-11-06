@@ -64,4 +64,19 @@ describe('页面可达性', () => {
     const missingFiles = imported.filter((rel) => !existsSync(join(SRC_DIR, rel)))
     expect(missingFiles, `以下 router 引用的文件不存在：\n${missingFiles.join('\n')}`).toEqual([])
   })
+
+  // app.json 驱动 vite manualChunks（分包体积红线）。历史上它登记过
+  // pages/CarbonHub/CarbonHub 等根本不存在的页面，导致「分包预加载」指向前提
+  // 不成立。这里要求每条登记都能对应到真实 .vue 文件。
+  it('app.json 登记的主包/分包页面必须真实存在', () => {
+    const manifest = JSON.parse(readFileSync(join(SRC_DIR, 'app.json'), 'utf8'))
+    const declared = [
+      ...(manifest.pages || []),
+      ...(manifest.subpackages || []).flatMap((sp) => sp.pages || []),
+    ]
+    expect(declared.length).toBeGreaterThan(0)
+
+    const missingFiles = declared.filter((rel) => !existsSync(join(SRC_DIR, `${rel}.vue`)))
+    expect(missingFiles, `app.json 登记但源码中不存在的页面：\n${missingFiles.join('\n')}`).toEqual([])
+  })
 })
