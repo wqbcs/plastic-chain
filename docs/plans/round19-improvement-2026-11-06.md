@@ -308,7 +308,7 @@ A11ySettings 28→0、TeamLeaderboard 25→0、CertificateView 19→0、League 1
 TeamDetail 16→0、UserProfile 16→0、SharePoster 15→0、NotificationCenter 15→0、
 NotificationSettings 13→0、MapNearby 12→0、ActivityHeatmap 11→0；首页配置族 Home 14、
 useHomeLogic 11、homeCards 12、homeMenu 10、onboarding 12 全清零。总量由
-**772 处 / 60 文件降到 62 处 / 28 文件**，基线已同步收敛。
+**772 处 / 60 文件降到 56 处 / 27 文件**，基线已同步收敛。
 迁移 Mall 时同时删除 zh-CN 中重复的 `mall` 键块（重复对象键后者覆盖前者，前者是死代码），
 并修正 ja-JP `mall.office` 误用中文的问题。迁移 VerifierHome 时删除页面内不可达的
 `submitReport`（上报入口实际在 VerifyReport 页）。
@@ -350,8 +350,10 @@ homeCards、homeMenu、onboarding 改为 `titleKey/descKey` + 惰性 getter，
 字号短标签；无障碍语义不再只对中文用户可用。
 迁移 PlanetUnlock 时新建 `planet.*` 4 键（四语）：标题、当前星球、默认地球与解锁奖励；
 返回复用 `common.back`。
-剩余 TOP：`HomeFeed.vue` 6、`TrendChart.vue` 5、`EmptyState.vue` 4、
-`Leaderboard.vue` 4、`App.vue` 3。
+迁移 HomeFeed 时新建 `feed.*` 5 键（四语）：标题、参与人数、今日回收、本周减碳与空态；
+组件测试补固定 `zh-CN`，断言未改。
+剩余 TOP：`TrendChart.vue` 5、`EmptyState.vue` 4、`Leaderboard.vue` 4、
+`App.vue` 3、`ErrorBoundary.vue` 3。
 迁移 A11ySettings 时同步把组件测试固定为 `zh-CN`（jsdom 默认探测 en-US），断言未改。
 基线落在 `scripts/i18n_hardcoded_baseline.json`，`--check`
 为「只减不增」棘轮，默认模式只报告不阻断。
@@ -443,12 +445,13 @@ homeCards、homeMenu、onboarding 改为 `titleKey/descKey` + 惰性 getter，
 30. ✅ `VerifyStock.vue` 10→0，新建 `verifyStock.*` 7 键（四语），复用回收点字段词条。
 31. ✅ `A11yToolbar.vue` 7→0，扩展 `a11y.*` 7 键（四语），aria-label 随语言。
 32. ✅ `PlanetUnlock.vue` 7→0，新建 `planet.*` 4 键（四语），解锁奖励插值化。
-33. ⏳ 下一批候选：i18n 剩余重灾区（HomeFeed → TrendChart → EmptyState/Leaderboard/App）；
+33. ✅ `HomeFeed.vue` 6→0，新建 `feed.*` 5 键（四语），真实聚合与空态均随语言。
+34. ⏳ 下一批候选：i18n 剩余重灾区（TrendChart → EmptyState/Leaderboard → App/ErrorBoundary）；
     三项决策拍板后再落地；`points_cap_per_day` 等配置需产品口径。
 
 **当前门禁实测（第三批结束）**：后端 `go test -race ./...` 全绿；前端 58 文件
 529 用例通过、语句覆盖 90.02%；`pnpm build` 通过；契约 strict 0 缺口（孤儿 94 条
-仅告警）；i18n 0 缺键；硬编码中文棘轮 62/62（PlanetUnlock 迁移后已收敛）；同形字 clean。
+仅告警）；i18n 0 缺键；硬编码中文棘轮 56/56（HomeFeed 迁移后已收敛）；同形字 clean。
 
 ## 7. 对抗性审查记录
 

@@ -2,21 +2,21 @@
   <!-- 今日动态卡片：只呈现 GET /feed/recent 的真实聚合；feed 为 null 时整块不渲染 -->
   <section v-if="stats" class="feed-section">
     <div class="feed-head">
-      <span class="feed-title">今日动态</span>
-      <span class="feed-participants">{{ stats.participants }} 人参与</span>
+      <span class="feed-title">{{ t('feed.title') }}</span>
+      <span class="feed-participants">{{ t('feed.participants', { count: stats.participants }) }}</span>
     </div>
     <div class="feed-stats">
       <div class="feed-stat">
         <div class="feed-stat-value">
           {{ stats.todayKg.toFixed(1) }}<span class="feed-stat-unit">kg</span>
         </div>
-        <div class="feed-stat-label">今日已回收</div>
+        <div class="feed-stat-label">{{ t('feed.today_recycled') }}</div>
       </div>
       <div class="feed-stat">
         <div class="feed-stat-value">
           {{ stats.weekCarbonKg.toFixed(1) }}<span class="feed-stat-unit">kg</span>
         </div>
-        <div class="feed-stat-label">本周减碳</div>
+        <div class="feed-stat-label">{{ t('feed.week_carbon') }}</div>
       </div>
     </div>
     <div v-if="stats.activities.length" class="feed-list">
@@ -26,7 +26,7 @@
         <span class="feed-time">{{ a.time_ago }}</span>
       </div>
     </div>
-    <div v-else class="feed-empty">今天还没有回收动态，完成第一次投递就能出现在这里</div>
+    <div v-else class="feed-empty">{{ t('feed.empty') }}</div>
   </section>
 </template>
 
@@ -42,6 +42,9 @@
  * 后端没给（feed=null）就整块不渲染，聚合为 0 就显示 0 + 如实空态。
  */
 import { computed } from 'vue'
+import { useI18nStore } from '@/locale/i18n'
+
+const { t } = useI18nStore()
 
 const props = defineProps({
   feed: {

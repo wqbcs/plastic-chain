@@ -6,9 +6,16 @@
  *   2. 聚合为 0 时展示如实空态，不编造"XX 人参与"这类社交证明；
  *   3. 接口没有数据（feed=null）时整块不渲染，不出现占位假数据。
  */
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import HomeFeed from '@/components/HomeFeed.vue'
+import { useI18nStore } from '@/locale/i18n'
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  useI18nStore().setLocale('zh-CN')
+})
 
 function render(feed) {
   return mount(HomeFeed, { props: { feed } })

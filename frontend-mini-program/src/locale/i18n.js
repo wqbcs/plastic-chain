@@ -436,6 +436,15 @@ const translations = {
       reward: '解锁 {name} 可得 {points} 积分',
     },
 
+    // 今日动态
+    feed: {
+      title: '今日动态',
+      participants: '{count} 人参与',
+      today_recycled: '今日已回收',
+      week_carbon: '本周减碳',
+      empty: '今天还没有回收动态，完成第一次投递就能出现在这里',
+    },
+
     // 竞赛
     competition: {
       title: '碳循未来竞赛',
@@ -1650,6 +1659,14 @@ const translations = {
       reward: 'Unlock {name} to earn {points} points',
     },
 
+    feed: {
+      title: 'Today',
+      participants: '{count} participants',
+      today_recycled: 'Recycled today',
+      week_carbon: 'Carbon saved this week',
+      empty: 'No recycling activity yet today — your first drop-off will appear here',
+    },
+
     competition: {
       title: 'Carbon Future Competition',
       leaderboard: 'Leaderboard',
@@ -2799,6 +2816,15 @@ const translations = {
       reward: '{name}を解除すると{points}ポイント獲得',
     },
 
+    // 本日の動向
+    feed: {
+      title: '本日の動向',
+      participants: '{count} 人が参加',
+      today_recycled: '本日の回収量',
+      week_carbon: '今週の削減量',
+      empty: '本日はまだ回収動向がありません。初回の投入でここに表示されます',
+    },
+
     competition: {
       title: 'カーボンフューチャーコンテスト',
       leaderboard: 'リーダーボード',
@@ -3946,6 +3972,15 @@ const translations = {
       current: '현재 행성',
       default_planet: '지구',
       reward: '{name} 잠금 해제 시 {points} 포인트 획득',
+    },
+
+    // 오늘의 현황
+    feed: {
+      title: '오늘의 현황',
+      participants: '{count}명 참여',
+      today_recycled: '오늘 회수량',
+      week_carbon: '이번 주 감축량',
+      empty: '오늘은 아직 수거 활동이 없습니다. 첫 투입부터 여기에 표시됩니다',
     },
 
     competition: {
