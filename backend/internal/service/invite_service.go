@@ -33,6 +33,9 @@ type InviteService interface {
 	RewardInviterIfFirstOrder(userID uint64) error
 	// GetInviteStats returns the caller's referral summary.
 	GetInviteStats(userID uint64) (*InviteStats, error)
+	// ListInvitees returns the caller's recent invitees (masked projection).
+	// It is a separate call so hot paths (badge computation) do not pay for it.
+	ListInvitees(userID uint64, limit int) ([]repository.InviteeSummary, error)
 }
 
 type inviteService struct {
@@ -128,6 +131,12 @@ func (s *inviteService) RewardInviterIfFirstOrder(userID uint64) error {
 		CreatedAt:    time.Now(),
 	}
 	return s.pointsRepo.Create(tx)
+}
+
+// ListInvitees returns the caller's recent invitees. Empty is returned as a
+// nil slice; the handler serialises it as null and the client treats it as [].
+func (s *inviteService) ListInvitees(userID uint64, limit int) ([]repository.InviteeSummary, error) {
+	return s.inviteRepo.ListByInviter(userID, limit)
 }
 
 // GetInviteStats aggregates the caller's referral totals.

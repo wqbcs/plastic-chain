@@ -124,11 +124,19 @@ export interface ChallengeProgressResult {
   }
 }
 
+/** 邀请明细（后端只返回脱敏投影：昵称/绑定时间/是否激活）。 */
+export interface InviteeSummary {
+  nickname: string
+  created_at: string
+  is_active: boolean
+}
+
 /** 邀请统计响应 - GET /invite/stats。 */
 export interface InviteStats {
   invited_total: number
   rewarded_count: number
   earned_points: number
+  invited_users: InviteeSummary[] | null
 }
 
 /** 新手引导标记响应 - POST /users/me/onboarded。 */

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/plastic-chain/backend/internal/repository"
 	"github.com/plastic-chain/backend/internal/service"
 	"github.com/stretchr/testify/assert"
 )
@@ -17,6 +18,9 @@ func (m *mockInviteService) BindInvite(inviteeID uint64, code string) error { re
 func (m *mockInviteService) RewardInviterIfFirstOrder(userID uint64) error  { return nil }
 func (m *mockInviteService) GetInviteStats(userID uint64) (*service.InviteStats, error) {
 	return &service.InviteStats{}, nil
+}
+func (m *mockInviteService) ListInvitees(userID uint64, limit int) ([]repository.InviteeSummary, error) {
+	return nil, nil
 }
 
 func TestInviteHandler_BindInvite(t *testing.T) {

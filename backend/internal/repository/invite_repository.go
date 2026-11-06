@@ -77,6 +77,38 @@ func (r *InviteRelationRepository) CountByInviterInWindow(inviterID uint64, star
 	return count, err
 }
 
+// InviteeSummary 是邀请明细的只读投影：只暴露昵称、绑定时间与激活状态，
+// 不返回被邀请人的内部 ID、OpenID 等敏感标识。
+type InviteeSummary struct {
+	Nickname  string    `json:"nickname"`
+	CreatedAt time.Time `json:"created_at"`
+	Status    string    `json:"-"`
+	IsActive  bool      `json:"is_active"`
+}
+
+// ListByInviter returns the inviter's most recent invitees. limit is clamped to
+// [1, 50] so a caller cannot ask for an unbounded list.
+func (r *InviteRelationRepository) ListByInviter(inviterID uint64, limit int) ([]InviteeSummary, error) {
+	if limit <= 0 || limit > 50 {
+		limit = 20
+	}
+	var rows []InviteeSummary
+	err := r.db.Model(&model.InviteRelation{}).
+		Select("COALESCE(users.nickname, '') AS nickname, invite_relations.created_at AS created_at, invite_relations.status AS status").
+		Joins("JOIN users ON users.id = invite_relations.invitee_id").
+		Where("invite_relations.inviter_id = ?", inviterID).
+		Order("invite_relations.created_at DESC").
+		Limit(limit).
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for i := range rows {
+		rows[i].IsActive = rows[i].Status == "REWARDED"
+	}
+	return rows, nil
+}
+
 // SumRewardPoints returns the total points an inviter has earned from referrals
 // that have already been rewarded.
 func (r *InviteRelationRepository) SumRewardPoints(inviterID uint64) (int, error) {

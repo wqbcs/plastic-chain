@@ -2,6 +2,7 @@ package service
 
 import (
 	"testing"
+	"time"
 
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/repository"
@@ -15,6 +16,65 @@ func newTestInviteService(t *testing.T, db *gorm.DB) (InviteService, *repository
 	pointsRepo := repository.NewPointsTransactionRepository(db)
 	inviteRepo := repository.NewInviteRelationRepository(db)
 	return NewInviteService(inviteRepo, userRepo, pointsRepo), userRepo, inviteRepo
+}
+
+func TestListInviteesReturnsMaskedSummary(t *testing.T) {
+	db := setupTestDB(t)
+	inviteSvc, userRepo, inviteRepo := newTestInviteService(t, db)
+
+	inviter := &model.User{OpenID: "list_inviter", Nickname: "I", Status: "ACTIVE"}
+	if err := userRepo.Create(inviter); err != nil {
+		t.Fatalf("create inviter: %v", err)
+	}
+	a := &model.User{OpenID: "list_a", Nickname: "A", Status: "ACTIVE"}
+	b := &model.User{OpenID: "list_b", Nickname: "B", Status: "ACTIVE"}
+	for _, u := range []*model.User{a, b} {
+		if err := userRepo.Create(u); err != nil {
+			t.Fatalf("create invitee: %v", err)
+		}
+	}
+
+	older := time.Date(2026, 11, 1, 10, 0, 0, 0, time.Local)
+	newer := time.Date(2026, 11, 2, 10, 0, 0, 0, time.Local)
+	// a 已激活，b 待激活；b 的绑定时间更晚，应排在前面。
+	if err := inviteRepo.Create(&model.InviteRelation{InviterID: inviter.ID, InviteeID: a.ID, Status: "REWARDED", InviteCode: inviter.InviteCode, CreatedAt: older}); err != nil {
+		t.Fatalf("create relation a: %v", err)
+	}
+	if err := inviteRepo.Create(&model.InviteRelation{InviterID: inviter.ID, InviteeID: b.ID, Status: "PENDING", InviteCode: inviter.InviteCode, CreatedAt: newer}); err != nil {
+		t.Fatalf("create relation b: %v", err)
+	}
+
+	list, err := inviteSvc.ListInvitees(inviter.ID, 20)
+	if err != nil {
+		t.Fatalf("ListInvitees failed: %v", err)
+	}
+	if len(list) != 2 {
+		t.Fatalf("want 2 invitees, got %d", len(list))
+	}
+	if list[0].Nickname != "B" || list[0].IsActive {
+		t.Fatalf("expect newest pending invitee first, got %+v", list[0])
+	}
+	if list[1].Nickname != "A" || !list[1].IsActive {
+		t.Fatalf("expect older rewarded invitee second, got %+v", list[1])
+	}
+}
+
+func TestListInviteesEmptyReturnsEmpty(t *testing.T) {
+	db := setupTestDB(t)
+	inviteSvc, userRepo, _ := newTestInviteService(t, db)
+
+	inviter := &model.User{OpenID: "list_empty", Nickname: "E", Status: "ACTIVE"}
+	if err := userRepo.Create(inviter); err != nil {
+		t.Fatalf("create inviter: %v", err)
+	}
+
+	list, err := inviteSvc.ListInvitees(inviter.ID, 20)
+	if err != nil {
+		t.Fatalf("ListInvitees failed: %v", err)
+	}
+	if len(list) != 0 {
+		t.Fatalf("want empty list, got %d", len(list))
+	}
 }
 
 func TestBindInviteCreatesRelation(t *testing.T) {

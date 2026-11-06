@@ -89,7 +89,7 @@
             <view v-for="(user, idx) in invitedUsers" :key="idx" class="invited-item">
               <view class="invited-avatar">{{ user.nickname?.slice(0,1) || '?' }}</view>
               <view class="invited-info">
-                <view class="invited-name">{{ user.nickname || '用户' + user.id }}</view>
+                <view class="invited-name">{{ user.nickname || '好友' }}</view>
                 <view class="invited-date">{{ formatDate(user.created_at) }}</view>
               </view>
               <view class="invited-status" :class="user.is_active ? 'active' : 'pending'">
@@ -133,6 +133,9 @@ async function load() {
     // 不吞错误：失败时交给 ErrorBoundary 展示可重试的错误态，而不是把
     // 统计值兜底成 0 —— 那会让用户以为自己一个邀请都没有。
     stats.value = await api.getInviteStats()
+    // 明细与统计同源；此前 invitedUsers 从未赋值，导致「已邀请用户」
+    // 永远显示「暂无邀请记录」，与上方统计卡片自相矛盾。
+    invitedUsers.value = stats.value.invited_users ?? []
   } catch (e) {
     error.value = e?.message || '加载失败'
   } finally {
