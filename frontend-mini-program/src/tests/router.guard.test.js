@@ -15,6 +15,7 @@ vi.mock('vue-router', async () => await vi.importActual('vue-router'))
 import router from '@/router'
 
 const AUTH_PATHS = [
+  '/profile',
   '/ai',
   '/mall',
   '/exchange-orders',

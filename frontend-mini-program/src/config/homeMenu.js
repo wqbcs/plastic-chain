@@ -8,6 +8,7 @@
  * 不包含 /notification-settings：它已由通知中心内的按钮进入，避免重复入口。
  */
 export const HOME_MENU = [
+  { name: 'profile', title: '我的主页', path: '/profile' },
   { name: 'points-ledger', title: '积分流水', path: '/points-ledger' },
   { name: 'certificate', title: '我的环保证书', path: '/certificate' },
   { name: 'leaderboard', title: '排行榜', path: '/leaderboard' },

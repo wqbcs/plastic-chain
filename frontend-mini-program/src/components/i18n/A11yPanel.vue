@@ -15,11 +15,11 @@
 
 <template>
   <van-popup
-    v-model:show="show"
+    :show="show"
     position="bottom"
     round
     :style="{ padding: '0' }"
-    @close="$emit('update:show', false)"
+    @update:show="$emit('update:show', $event)"
   >
     <div class="a11y-panel">
       <div class="a11y-panel__header">

@@ -6,10 +6,9 @@
  *  - 点击打开语言选择器
  *  - 可配置大小和位置
  *
- * 用法：
- *   <LanguageToggle ref="toggleRef" />
- *   <!-- 在按钮中调用 -->
- *   <van-button @click="toggleRef.openPicker()">切换语言</van-button>
+ * 用法：组件实例暴露 openPicker()，在外部按钮的点击回调里调用即可。
+ * （注意：这里的注释不要写真实的标签字面量 —— SFC 解析器会把文件顶部的
+ *   尖括号当作自定义块，导致构建期出现 `type=van-button` 的诡异报错。）
  */
 
 <template>

@@ -33,6 +33,7 @@ const VerifyScanView = () => import('@/pages/VerifyScan.vue')
 const VerifyStockView = () => import('@/pages/VerifyStock.vue')
 const VerifyReportView = () => import('@/pages/VerifyReport.vue')
 const PointsLedgerView = () => import('@/pages/PointsLedger.vue')
+const UserProfileView = () => import('@/pages/UserProfile/UserProfile.vue')
 const DPPScanView = () => import('@/pages/DPPScan.vue')
 const MyImpactView = () => import('@/pages/MyImpact.vue')
 
@@ -171,8 +172,16 @@ const routes = [
     meta: { title: '积分流水', subpackage: 'core', requiresAuth: true },
   },
   {
+    // 个人主页：徽章 / 里程碑 / 无障碍偏好。页面早已实现但一直没有路由与入口，
+    // 这次补上路由，入口由 @/config/homeMenu 提供。
+    path: '/profile',
+    name: 'profile',
+    component: UserProfileView,
+    meta: { title: '我的主页', subpackage: 'core', requiresAuth: true },
+  },
+  {
     // R17 旗舰：C 端消费者扫码验证数字产品护照。
-    // 公开路由（不进 AUTH_REQUIRED）——消费者扫码免登录只读验证。
+    // 公开路由（meta 不声明 requiresAuth）——消费者扫码免登录只读验证。
     path: '/dpp-scan',
     name: 'dpp-scan',
     component: DPPScanView,
@@ -200,7 +209,7 @@ const router = createRouter({
 // 分包预加载规则（对应 app.json 的 preloadRule）：
 // 进入源页面时，空闲期提前拉取目标分包的 chunk（仅触发 import，不参与渲染）。
 const PREFETCH_RULES = {
-  home: [MallView, LeaderboardView, DPPScanView],
+  home: [MallView, LeaderboardView, DPPScanView, UserProfileView],
   leaderboard: [TeamLeaderView, TeamDetailView],
   gamification: [CertificateView],
 }
