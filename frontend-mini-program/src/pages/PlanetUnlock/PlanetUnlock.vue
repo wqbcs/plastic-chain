@@ -1,8 +1,8 @@
 <template>
   <view class="planet-page">
     <van-nav-bar
-      title="星球解锁"
-      left-text="返回"
+      :title="t('planet.title')"
+      :left-text="t('common.back')"
       left-arrow
       @click-left="goBack"
       :border="false"
@@ -13,8 +13,8 @@
       <!-- 当前进度 -->
       <view class="progress-section">
         <view class="progress-header">
-          <text class="progress-label">当前星球</text>
-          <text class="progress-value">{{ currentPlanet?.name || '地球' }}</text>
+          <text class="progress-label">{{ t('planet.current') }}</text>
+          <text class="progress-value">{{ currentPlanet?.name || t('planet.default_planet') }}</text>
         </view>
         <view class="progress-bar-wrap">
           <van-progress
@@ -58,7 +58,7 @@
       <view class="reward-section" v-if="nextPlanet">
         <view class="reward-card">
           <van-icon name="gift" color="#ff9800" size="20" />
-          <text class="reward-text">解锁 {{ nextPlanet.name }} 可得 {{ nextPlanet.reward_points }} 积分</text>
+          <text class="reward-text">{{ t('planet.reward', { name: nextPlanet.name, points: nextPlanet.reward_points }) }}</text>
         </view>
       </view>
     </view>
@@ -71,8 +71,10 @@ import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { useGamificationStore } from '@/store/gamification'
 import { getPlanetState, getNextPlanet, calculatePlanetProgress } from '@/api/planet'
+import { useI18nStore } from '@/locale/i18n'
 
 const router = useRouter()
+const { t } = useI18nStore()
 const gamificationStore = useGamificationStore()
 
 const planets = ref([])

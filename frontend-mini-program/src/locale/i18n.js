@@ -428,6 +428,14 @@ const translations = {
       failed: '登记失败',
     },
 
+    // 星球解锁
+    planet: {
+      title: '星球解锁',
+      current: '当前星球',
+      default_planet: '地球',
+      reward: '解锁 {name} 可得 {points} 积分',
+    },
+
     // 竞赛
     competition: {
       title: '碳循未来竞赛',
@@ -1635,6 +1643,13 @@ const translations = {
       failed: 'Registration failed',
     },
 
+    planet: {
+      title: 'Planet Unlock',
+      current: 'Current planet',
+      default_planet: 'Earth',
+      reward: 'Unlock {name} to earn {points} points',
+    },
+
     competition: {
       title: 'Carbon Future Competition',
       leaderboard: 'Leaderboard',
@@ -2776,6 +2791,14 @@ const translations = {
       failed: '登録に失敗しました',
     },
 
+    // 惑星解除
+    planet: {
+      title: '惑星解除',
+      current: '現在の惑星',
+      default_planet: '地球',
+      reward: '{name}を解除すると{points}ポイント獲得',
+    },
+
     competition: {
       title: 'カーボンフューチャーコンテスト',
       leaderboard: 'リーダーボード',
@@ -3915,6 +3938,14 @@ const translations = {
       required: '수거 거점과 무게를 올바르게 입력하세요',
       success: '재고 등록 완료',
       failed: '등록 실패',
+    },
+
+    // 행성 잠금 해제
+    planet: {
+      title: '행성 잠금 해제',
+      current: '현재 행성',
+      default_planet: '지구',
+      reward: '{name} 잠금 해제 시 {points} 포인트 획득',
     },
 
     competition: {
