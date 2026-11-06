@@ -13,6 +13,7 @@ import (
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/repository"
 	"github.com/plastic-chain/backend/internal/service"
+	"github.com/plastic-chain/backend/internal/service/gamification"
 	"github.com/plastic-chain/backend/internal/ws"
 )
 
@@ -45,13 +46,15 @@ func gxSeedUser(t *testing.T, db *gorm.DB, id uint64, streakDays int, lastDate *
 // base*(mult-1)=50（基础分由 VerifyOrder 另行发放，不在此计）；同日重复投放不再补。
 func TestGamificationDailyBonusFirstVsContinuing(t *testing.T) {
 	db, hub := gxSetup(t)
-	gxSeedUser(t, db, 1, 0, nil, 10)
+	// 15kg 起投 2kg：prev=13，未跨越任何星球阈值（10kg），避免把星球奖励
+	// 混进本用例的「每日首投加倍」断言。
+	gxSeedUser(t, db, 1, 0, nil, 15)
 
 	userRepo := repository.NewUserRepository(db)
 	carbonRepo := repository.NewCarbonRepository(db)
 	pointsRepo := repository.NewPointsTransactionRepository(db)
 	sysRepo := repository.NewSysConfigRepository(db)
-	svc := service.NewGamificationService(userRepo, carbonRepo, pointsRepo, nil, nil, hub, sysRepo)
+	svc := service.NewGamificationService(userRepo, carbonRepo, pointsRepo, nil, nil, hub, sysRepo, gamification.NewPlanetService())
 
 	now := time.Now()
 	orderID := uint64(100)
@@ -83,7 +86,7 @@ func TestGamificationStreakContinueAndBreak(t *testing.T) {
 	carbonRepo := repository.NewCarbonRepository(db)
 	pointsRepo := repository.NewPointsTransactionRepository(db)
 	sysRepo := repository.NewSysConfigRepository(db)
-	svc := service.NewGamificationService(userRepo, carbonRepo, pointsRepo, nil, nil, hub, sysRepo)
+	svc := service.NewGamificationService(userRepo, carbonRepo, pointsRepo, nil, nil, hub, sysRepo, gamification.NewPlanetService())
 
 	// 今日投放：昨日 → 续算 6
 	require.NoError(t, svc.OnRecycleVerified(1, 200, 10, 1.0, time.Now()))
@@ -108,7 +111,7 @@ func TestGamificationLevelCrossing(t *testing.T) {
 	carbonRepo := repository.NewCarbonRepository(db)
 	pointsRepo := repository.NewPointsTransactionRepository(db)
 	sysRepo := repository.NewSysConfigRepository(db)
-	svc := service.NewGamificationService(userRepo, carbonRepo, pointsRepo, nil, nil, hub, sysRepo)
+	svc := service.NewGamificationService(userRepo, carbonRepo, pointsRepo, nil, nil, hub, sysRepo, gamification.NewPlanetService())
 
 	// 投 11kg → 总 21 → 跨越 L2 阈值(50? 否)。21 仍 < 50 → 仍是 L1。
 	require.NoError(t, svc.OnRecycleVerified(1, 300, 10, 11.0, time.Now()))
@@ -118,7 +121,7 @@ func TestGamificationLevelCrossing(t *testing.T) {
 
 	// 直接构造一笔大投放使总碳 > 50 → L2
 	gxSeedUser(t, db, 2, 0, nil, 49)
-	svc2 := service.NewGamificationService(userRepo, carbonRepo, pointsRepo, nil, nil, hub, sysRepo)
+	svc2 := service.NewGamificationService(userRepo, carbonRepo, pointsRepo, nil, nil, hub, sysRepo, gamification.NewPlanetService())
 	require.NoError(t, svc2.OnRecycleVerified(2, 301, 10, 5.0, time.Now())) // 49+5=54 → L2
 	center2, err := svc2.ListForUser(2)
 	require.NoError(t, err)
@@ -137,7 +140,7 @@ func TestGamificationMilestoneCrossing(t *testing.T) {
 	carbonRepo := repository.NewCarbonRepository(db)
 	pointsRepo := repository.NewPointsTransactionRepository(db)
 	sysRepo := repository.NewSysConfigRepository(db)
-	svc := service.NewGamificationService(userRepo, carbonRepo, pointsRepo, nil, nil, hub, sysRepo)
+	svc := service.NewGamificationService(userRepo, carbonRepo, pointsRepo, nil, nil, hub, sysRepo, gamification.NewPlanetService())
 
 	// 不应报错（仅触发 MILESTONE 广播，无副作用断言）。
 	require.NoError(t, svc.OnRecycleVerified(1, 400, 10, 5.0, time.Now()))
@@ -156,7 +159,7 @@ func TestGamificationBadgeMerge(t *testing.T) {
 	pointsRepo := repository.NewPointsTransactionRepository(db)
 	sysRepo := repository.NewSysConfigRepository(db)
 	// 用一个空 badgeSvc（Compute 返回空），验证 streak 徽章仍被合并。
-	svc := service.NewGamificationService(userRepo, carbonRepo, pointsRepo, nil, nil, hub, sysRepo)
+	svc := service.NewGamificationService(userRepo, carbonRepo, pointsRepo, nil, nil, hub, sysRepo, gamification.NewPlanetService())
 
 	center, err := svc.ListForUser(1)
 	require.NoError(t, err)
@@ -165,6 +168,53 @@ func TestGamificationBadgeMerge(t *testing.T) {
 		names[b.Key] = true
 	}
 	require.True(t, names["streak_recycler"], "streak_recycler 徽章应被合并")
+}
+
+// 星球解锁奖励：阈值被跨越时必须发奖，且只发一次。
+// PlanetUnlock 页面承诺「解锁可得 X 积分」，此前后端没有任何发放逻辑。
+func TestGamificationPlanetUnlockAwardsOnCrossing(t *testing.T) {
+	db, hub := gxSetup(t)
+	// 今日已投过（lastDate=今天）→ 不触发每日首投加倍，隔离星球奖励断言。
+	today := serverDateStrLocal(time.Now())
+	gxSeedUser(t, db, 1, 1, &today, 12) // VerifyOrder 已把本单 7kg 计入 → prev=5
+
+	userRepo := repository.NewUserRepository(db)
+	carbonRepo := repository.NewCarbonRepository(db)
+	pointsRepo := repository.NewPointsTransactionRepository(db)
+	sysRepo := repository.NewSysConfigRepository(db)
+	svc := service.NewGamificationService(userRepo, carbonRepo, pointsRepo, nil, nil, hub, sysRepo, gamification.NewPlanetService())
+
+	require.NoError(t, svc.OnRecycleVerified(1, 500, 10, 7.0, time.Now()))
+	require.Equal(t, 100, pointsCount(t, db, 1), "5kg→12kg 跨越水星 10kg，应发 100 分")
+
+	var ledger model.PointsTransaction
+	require.NoError(t, db.Where("user_id = ? AND source_type = ?", 1, "PLANET_UNLOCK").First(&ledger).Error)
+	require.Equal(t, "MERCURY", ledger.SourceID)
+
+	// 同一累计值再次回调（prev 仍 ≥ 10）不得重复发奖。
+	require.NoError(t, svc.OnRecycleVerified(1, 501, 0, 0, time.Now()))
+	require.Equal(t, 100, pointsCount(t, db, 1), "阈值只能跨越一次，不允许重复发奖")
+}
+
+// 只发「本次真正跨越」的那颗：23kg→35kg 只跨越金星(30)，不补发水星(10)。
+func TestGamificationPlanetUnlockOnlyCrossedPlanet(t *testing.T) {
+	db, hub := gxSetup(t)
+	today := serverDateStrLocal(time.Now())
+	gxSeedUser(t, db, 1, 1, &today, 35) // prev=23
+
+	userRepo := repository.NewUserRepository(db)
+	carbonRepo := repository.NewCarbonRepository(db)
+	pointsRepo := repository.NewPointsTransactionRepository(db)
+	sysRepo := repository.NewSysConfigRepository(db)
+	svc := service.NewGamificationService(userRepo, carbonRepo, pointsRepo, nil, nil, hub, sysRepo, gamification.NewPlanetService())
+
+	require.NoError(t, svc.OnRecycleVerified(1, 600, 0, 12.0, time.Now()))
+	require.Equal(t, 300, pointsCount(t, db, 1), "只发金星 300 分，不补发早已跨过的水星")
+
+	var count int64
+	require.NoError(t, db.Model(&model.PointsTransaction{}).
+		Where("user_id = ? AND source_type = ?", 1, "PLANET_UNLOCK").Count(&count).Error)
+	require.Equal(t, int64(1), count)
 }
 
 func pointsCount(t *testing.T, db *gorm.DB, userID uint64) int {
@@ -190,7 +240,7 @@ func TestGamificationEmit_Success(t *testing.T) {
 	carbonRepo := repository.NewCarbonRepository(db)
 	pointsRepo := repository.NewPointsTransactionRepository(db)
 	sysRepo := repository.NewSysConfigRepository(db)
-	svc := service.NewGamificationService(userRepo, carbonRepo, pointsRepo, nil, nil, hub, sysRepo)
+	svc := service.NewGamificationService(userRepo, carbonRepo, pointsRepo, nil, nil, hub, sysRepo, gamification.NewPlanetService())
 
 	// Emit should not error even with nil payload
 	err := svc.Emit("test_event", 1, nil)
@@ -205,7 +255,7 @@ func TestGamificationEmit_WithPayload(t *testing.T) {
 	carbonRepo := repository.NewCarbonRepository(db)
 	pointsRepo := repository.NewPointsTransactionRepository(db)
 	sysRepo := repository.NewSysConfigRepository(db)
-	svc := service.NewGamificationService(userRepo, carbonRepo, pointsRepo, nil, nil, hub, sysRepo)
+	svc := service.NewGamificationService(userRepo, carbonRepo, pointsRepo, nil, nil, hub, sysRepo, gamification.NewPlanetService())
 
 	payload := map[string]interface{}{"key": "value", "count": 42}
 	err := svc.Emit("badge_earned", 1, payload)

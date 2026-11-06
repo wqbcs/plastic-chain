@@ -98,7 +98,9 @@ func NewTaskCatalog() TaskCatalog {
 			// Monthly tasks
 			{ID: 20, Title: "月减碳50kg", Description: "本月减碳达到50公斤", TaskType: "MONTHLY", Metric: "carbon", Target: 50, RewardPoints: 500, IsActive: true},
 			{ID: 21, Title: "回收10次", Description: "本月完成10次回收", TaskType: "MONTHLY", Metric: "orders", Target: 10, RewardPoints: 400, IsActive: true},
-			{ID: 22, Title: "解锁第一颗星球", Description: "解锁水星", TaskType: "MONTHLY", Metric: "planet", Target: 1, RewardPoints: 1000, IsActive: true},
+			// 星球解锁是一次性事实（累计减碳单调不减）。此前误标为 MONTHLY，
+			// 导致解锁水星后每个月都能再领 1000 分——一个可无限重复的刷分口。
+			{ID: 22, Title: "解锁第一颗星球", Description: "解锁水星", TaskType: "ONCE", Metric: "planet", Target: 1, RewardPoints: 1000, IsActive: true},
 
 			// One-time tasks
 			{ID: 30, Title: "首次登录", Description: "完成注册并首次登录", TaskType: "ONCE", Metric: "login", Target: 1, RewardPoints: 100, IsActive: true},

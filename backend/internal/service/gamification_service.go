@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/plastic-chain/backend/internal/repository"
+	"github.com/plastic-chain/backend/internal/service/gamification"
 	"github.com/plastic-chain/backend/internal/ws"
 	"github.com/plastic-chain/backend/pkg/errcode"
 )
@@ -27,6 +28,7 @@ const (
 	EventMilestone      = "MILESTONE"
 	EventBadgeUnlock    = "BADGE_UNLOCK"
 	EventPointsCredited = "POINTS_CREDITED"
+	EventPlanetUnlock   = "PLANET_UNLOCK"
 )
 
 // GamificationService is the unified gamification engine (FE-8 + UX-3).
@@ -72,6 +74,7 @@ type gamificationService struct {
 	notiSvc       NotificationService
 	hub           *ws.Hub
 	sysConfigRepo *repository.SysConfigRepository
+	planetSvc     gamification.PlanetService
 }
 
 // NewGamificationService builds the gamification engine.
@@ -83,6 +86,7 @@ func NewGamificationService(
 	notiSvc NotificationService,
 	hub *ws.Hub,
 	sysConfigRepo *repository.SysConfigRepository,
+	planetSvc gamification.PlanetService,
 ) GamificationService {
 	return &gamificationService{
 		userRepo:      userRepo,
@@ -92,6 +96,7 @@ func NewGamificationService(
 		notiSvc:       notiSvc,
 		hub:           hub,
 		sysConfigRepo: sysConfigRepo,
+		planetSvc:     planetSvc,
 	}
 }
 
@@ -249,6 +254,32 @@ func (s *gamificationService) OnRecycleVerified(userID, orderID uint64, basePoin
 				"carbon_kg": m,
 			})
 			break // 单次最多一个里程碑事件，避免刷屏
+		}
+	}
+
+	// ---- 星球解锁奖励：阈值被跨越即发奖（跨越本身幂等） ----
+	// PlanetUnlock 页面明确承诺「解锁可得 X 积分」，但此前没有任何发奖逻辑。
+	// prevKg < threshold <= totalKg 只会成立一次（累计减碳单调不减），因此不需要
+	// 额外的领取表；历史已解锁但未发的用户不回补（避免无证据批量发钱）。
+	if s.planetSvc != nil {
+		for _, planet := range s.planetSvc.ListDefinitions() {
+			if prevKg < planet.UnlockCarbonKg && totalKg >= planet.UnlockCarbonKg {
+				if planet.RewardPoints > 0 {
+					if err := s.pointsRepo.AddEarn(userID, planet.RewardPoints,
+						"PLANET_UNLOCK", planet.Code,
+						"解锁星球「"+planet.Name+"」"); err != nil {
+						return fmt.Errorf("gamification: 发放星球奖励 %s 失败: %w", planet.Code, err)
+					}
+				}
+				s.broadcastGameEvent(userID, EventPlanetUnlock, map[string]interface{}{
+					"code": planet.Code, "name": planet.Name,
+					"reward_points": planet.RewardPoints,
+				})
+				if s.notiSvc != nil {
+					_ = s.notiSvc.Notify(userID, "planet_unlock", "星球解锁",
+						fmt.Sprintf("解锁%s，获得 %d 积分", planet.Name, planet.RewardPoints), "planet", 0)
+				}
+			}
 		}
 	}
 

@@ -381,6 +381,31 @@ func TestTaskClaim_ResetsInNextPeriod(t *testing.T) {
 	require.Equal(t, 100, result.BalanceAfter, "两个周期各发一次 50 分")
 }
 
+// 星球解锁是累计事实：必须是 ONCE，不能按月重置后重复领取 1000 分。
+func TestTaskClaim_PlanetTaskIsOnceNotMonthly(t *testing.T) {
+	h := newTaskHarness(t)
+	day1 := time.Date(2026, 11, 6, 10, 0, 0, 0, time.Local)
+	h.fixNow(day1)
+	u := h.seedUser(t, "open-planet-once", 0)
+	require.NoError(t, h.db.Create(&model.CarbonAccount{
+		UserID: u.ID, TotalCarbonReductionKg: 12,
+	}).Error)
+
+	_, err := h.svc.ClaimReward(u.ID, 22)
+	require.NoError(t, err)
+
+	// 下个月同一用户：ONCE 任务不得再次领取。
+	h.fixNow(day1.AddDate(0, 1, 0))
+	_, err = h.svc.ClaimReward(u.ID, 22)
+	require.ErrorIs(t, err, gamification.ErrTaskAlreadyClaimed,
+		"星球任务按月重置会让用户每月白拿 1000 分")
+
+	var claims int64
+	require.NoError(t, h.db.Model(&model.TaskClaim{}).
+		Where("user_id = ? AND task_id = ?", u.ID, 22).Count(&claims).Error)
+	require.Equal(t, int64(1), claims)
+}
+
 func TestTaskPeriodKeys(t *testing.T) {
 	at := time.Date(2026, 11, 6, 10, 0, 0, 0, time.Local) // 周五
 

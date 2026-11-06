@@ -25,17 +25,17 @@ import (
 	"github.com/plastic-chain/backend/internal/middleware"
 	"github.com/plastic-chain/backend/internal/repository"
 	"github.com/plastic-chain/backend/internal/service"
-	"github.com/plastic-chain/backend/internal/ws"
-	"github.com/plastic-chain/backend/pkg/certseal"
-	"github.com/plastic-chain/backend/pkg/carbonhub"
-	"github.com/plastic-chain/backend/pkg/eidas"
-	"github.com/plastic-chain/backend/pkg/jwt"
-	wechatlogin "github.com/plastic-chain/backend/pkg/wechat"
+	"github.com/plastic-chain/backend/internal/service/bom"
+	"github.com/plastic-chain/backend/internal/service/erp"
 	"github.com/plastic-chain/backend/internal/service/gamification"
 	"github.com/plastic-chain/backend/internal/service/saas"
 	"github.com/plastic-chain/backend/internal/service/supplier"
-	"github.com/plastic-chain/backend/internal/service/bom"
-	"github.com/plastic-chain/backend/internal/service/erp"
+	"github.com/plastic-chain/backend/internal/ws"
+	"github.com/plastic-chain/backend/pkg/carbonhub"
+	"github.com/plastic-chain/backend/pkg/certseal"
+	"github.com/plastic-chain/backend/pkg/eidas"
+	"github.com/plastic-chain/backend/pkg/jwt"
+	wechatlogin "github.com/plastic-chain/backend/pkg/wechat"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"gorm.io/gorm"
 )
@@ -146,7 +146,12 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 	// ===== R12 第二波（FE-8/UX-3/CO-1/UX-2/SP-3/SP-5/CO-2）services + handlers =====
 	// GamificationService 依赖 badgeService/noti/carbon/points/user/sysConfig，
 	// 并反向被 recyclingService 在 VerifyOrder 落库后挂接（不破坏既有基础分发放）。
-	gamificationService := service.NewGamificationService(userRepo, carbonRepo, pointsRepo, badgeService, notificationService, realtimeHub, sysConfigRepo)
+	// planetSvc 同时供星球页查询与「跨越阈值发奖」使用（R19 P0-2）。
+	planetSvc := gamification.NewPlanetService()
+	gamificationService := service.NewGamificationService(
+		userRepo, carbonRepo, pointsRepo, badgeService, notificationService,
+		realtimeHub, sysConfigRepo, planetSvc,
+	)
 	locationService := service.NewLocationService(recoveryRepo)
 	leagueHandler := handler.NewLeagueHandler(teamService)
 	gamificationHandler := handler.NewGamificationHandler(gamificationService)
@@ -266,7 +271,6 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 
 	// S43-S47: 碳普惠平台互通、游戏化激励
 	carbonHubSvc := carbonhub.NewCarbonHubService()
-	planetSvc := gamification.NewPlanetService()
 	// R18 任务中心：进度从核销/邀请等权威事件实时派生，领取与积分流水同事务。
 	taskClaimRepo := repository.NewTaskClaimRepository(db)
 	taskSvc := service.NewTaskService(
@@ -788,8 +792,8 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 			//     （原实现让调用方自带 seal_hash/payload_hash，等于让被校验方
 			//     自己选择被校验的内容）。迁移成本：调用方由 POST 改 GET。
 			dppPublic.GET("/cert/chain/dpp/:batch_no/verify-eidas", batchPassportHandler.VerifyEIDASSeal)
-			dppPublic.GET("/cert/chain/dpp/:batch_no/jsonld", batchPassportHandler.GetDPPJSONLD)            // S26 JSON-LD serialization
-			dppPublic.GET("/cert/chain/dpp/:batch_no/verify", batchPassportHandler.VerifyDPP)               // S29 combined verification
+			dppPublic.GET("/cert/chain/dpp/:batch_no/jsonld", batchPassportHandler.GetDPPJSONLD) // S26 JSON-LD serialization
+			dppPublic.GET("/cert/chain/dpp/:batch_no/verify", batchPassportHandler.VerifyDPP)    // S29 combined verification
 			// D-01: QR code generation for batch GS1 Digital Link URI.
 			dppPublic.GET("/cert/chain/dpp/:batch_no/qr", qrHandler.GenerateBatchQR)
 			// 逐件级 QR（写操作）已迁至上方 APIKey 鉴权组 open，见该处注释。

@@ -20,11 +20,11 @@ type Planet struct {
 
 // PlanetState is the current user's planet progress.
 type PlanetState struct {
-	UserID         uint64   `json:"user_id"`
-	Planets        []Planet `json:"planets"`
-	CurrentPlanet  string   `json:"current_planet"`
-	NextPlanetKg   float64  `json:"next_planet_kg"`
-	TotalUnlocked  int      `json:"total_unlocked"`
+	UserID        uint64   `json:"user_id"`
+	Planets       []Planet `json:"planets"`
+	CurrentPlanet string   `json:"current_planet"`
+	NextPlanetKg  float64  `json:"next_planet_kg"`
+	TotalUnlocked int      `json:"total_unlocked"`
 }
 
 // PlanetService manages planet unlock game mode.
@@ -35,6 +35,10 @@ type PlanetService interface {
 	GetNextPlanet(totalCarbonKg float64) (*Planet, error)
 	// CalculateProgress returns the progress toward the next planet.
 	CalculateProgress(totalCarbonKg, nextPlanetKg float64) float64
+	// ListDefinitions returns the static planet definitions (thresholds and
+	// reward points). Used by the recycle path to award points exactly when a
+	// threshold is crossed — the crossing itself is the idempotency key.
+	ListDefinitions() []Planet
 }
 
 type planetService struct {
@@ -85,6 +89,12 @@ func (s *planetService) ListPlanets(userID uint64, totalCarbonKg float64) (*Plan
 	}
 
 	return state, nil
+}
+
+func (s *planetService) ListDefinitions() []Planet {
+	out := make([]Planet, len(s.planets))
+	copy(out, s.planets)
+	return out
 }
 
 func (s *planetService) GetNextPlanet(totalCarbonKg float64) (*Planet, error) {
