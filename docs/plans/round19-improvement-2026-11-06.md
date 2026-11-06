@@ -301,10 +301,11 @@ REGISTRATION_BONUS / WECHAT_LOGIN_BONUS`。后端按精确匹配过滤，因此 
 
 **已做（非阻断计量）**：新增 `scripts/scan_hardcoded_i18n.mjs`，统计 `.vue/.js/.ts`
 中**注释以外**的中文连续片段（排除 `src/locale`、测试、静态资源）。
-**四个重灾区已全量迁移**：DPPScan 68→0、ShareCode 59→0、AICapture 47→0、
-TaskCenter 36→0（复用既有命名空间并补齐缺失键，四语言齐平）。总量由
-**772 处 / 60 文件降到 562 处 / 56 文件**，基线已同步收敛。
-剩余 TOP：`SatisfactionSurvey.vue` 34、`VerifyScan.vue` 34。
+**五个重灾区已全量迁移**：DPPScan 68→0、ShareCode 59→0、AICapture 47→0、
+TaskCenter 36→0、VerifyScan 34→1（仅剩后端请求参数，非展示文案）。总量由
+**772 处 / 60 文件降到 529 处 / 56 文件**，基线已同步收敛。
+剩余 TOP：`SatisfactionSurvey.vue` 34、`PointsLedger.vue` 31、`router/index.js` 30、
+`Mall.vue` 29、`VerifierHome.vue` 29。
 基线落在 `scripts/i18n_hardcoded_baseline.json`，`--check`
 为「只减不增」棘轮，默认模式只报告不阻断。
 
@@ -378,7 +379,7 @@ TaskCenter 36→0（复用既有命名空间并补齐缺失键，四语言齐平
 
 **当前门禁实测（第三批结束）**：后端 `go test -race ./...` 全绿；前端 58 文件
 529 用例通过、语句覆盖 90.02%；`pnpm build` 通过；契约 strict 0 缺口（孤儿 94 条
-仅告警）；i18n 0 缺键；硬编码中文棘轮 562/562（四个重灾区迁移后已收敛）；同形字 clean。
+仅告警）；i18n 0 缺键；硬编码中文棘轮 529/529（五个重灾区迁移后已收敛）；同形字 clean。
 
 ## 7. 对抗性审查记录
 

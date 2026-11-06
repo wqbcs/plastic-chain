@@ -1,23 +1,23 @@
 <template>
-  <van-nav-bar title="扫码核验" left-text="返回" left-arrow @click-left="onBack" safe-area-inset-top />
+  <van-nav-bar :title="t('verifyScan.title')" :left-text="t('common.back')" left-arrow @click-left="onBack" safe-area-inset-top />
 
   <view class="scan-page">
     <view class="scan-zone" @click="onScan">
       <van-icon name="scan" size="72" class="scan-icon" />
-      <div class="scan-hint">点击唤起扫码，扫描用户投递码</div>
-      <div class="scan-sub">或手动输入 6-12 位核验码</div>
+      <div class="scan-hint">{{ t('verifyScan.scan_hint') }}</div>
+      <div class="scan-sub">{{ t('verifyScan.scan_sub') }}</div>
     </view>
 
     <!-- 浏览器回退：手动输入 -->
     <van-cell-group inset class="manual">
       <van-field
         v-model="manualCode"
-        label="核验码"
-        placeholder="手动输入 verification_code"
+        :label="t('verifyScan.code_label')"
+        :placeholder="t('verifyScan.code_placeholder')"
         :border="false"
       />
       <van-button size="small" type="primary" plain class="manual-btn" @click="onManualVerify">
-        手动核验
+        {{ t('verifyScan.manual_verify') }}
       </van-button>
     </van-cell-group>
 
@@ -26,22 +26,22 @@
       v-model:show="resultShow"
       :title="resultTitle"
       show-cancel-button
-      confirm-button-text="确认"
-      cancel-button-text="拒绝"
+      :confirm-button-text="t('common.confirm')"
+      :cancel-button-text="t('verifyScan.reject')"
       @confirm="onConfirmOk"
       @cancel="onConfirmReject"
     >
       <view class="result-body">
         <div v-if="pendingResult">
-          <div>订单 #{{ pendingResult.order_id }}</div>
-          <div class="result-points">预估积分 +{{ pendingResult.points || 0 }}</div>
-          <div class="result-tip">确认即核验通过并到账；取消则拒绝该订单。</div>
+          <div>{{ t('verifyScan.order_no', { id: pendingResult.order_id }) }}</div>
+          <div class="result-points">{{ t('verifyScan.estimated_points', { points: pendingResult.points || 0 }) }}</div>
+          <div class="result-tip">{{ t('verifyScan.confirm_tip') }}</div>
         </div>
       </view>
     </van-dialog>
 
     <!-- 操作反馈 -->
-    <van-dialog v-model:show="feedbackShow" :title="feedbackTitle" confirm-button-text="好的">
+    <van-dialog v-model:show="feedbackShow" :title="feedbackTitle" :confirm-button-text="t('common.ok')">
       <view class="result-body">
         <div>{{ feedbackText }}</div>
       </view>
@@ -55,6 +55,9 @@ import { useRouter } from 'vue-router'
 import { Toast } from 'vant'
 import { useVerifierStore } from '@/store/verifier'
 import { verifyDelivery, rejectOrder } from '@/api/verifier'
+import { useI18nStore } from '@/locale/i18n'
+
+const { t } = useI18nStore()
 
 const router = useRouter()
 const store = useVerifierStore()
@@ -64,7 +67,7 @@ const resultShow = ref(false)
 const feedbackShow = ref(false)
 const feedbackTitle = ref('')
 const feedbackText = ref('')
-const resultTitle = ref('核验确认')
+const resultTitle = ref(t('verifyScan.confirm_title'))
 const pendingCode = ref('')
 const pendingResult = ref(null)
 
@@ -80,10 +83,10 @@ function onScan() {
         const code = extractCode(res.result)
         if (code) doVerify(code)
       },
-      fail: () => Toast('扫码取消'),
+      fail: () => Toast(t('verifyScan.scan_cancelled')),
     })
   } else {
-    Toast('当前环境不支持扫码，请手动输入')
+    Toast(t('verifyScan.scan_unsupported'))
   }
 }
 
@@ -100,7 +103,7 @@ function extractCode(raw) {
 async function onManualVerify() {
   const code = manualCode.value.trim()
   if (!code) {
-    Toast('请输入核验码')
+    Toast(t('verifyScan.enter_code'))
     return
   }
   await doVerify(code)
@@ -113,10 +116,10 @@ async function doVerify(code) {
     // 先尝试验证：后端 VerifyOrder 直接落库并返回 points；
     // 这里用一次 verify 作为「预核验」会直接生效，故改为调用前先弹确认。
     pendingResult.value = { order_id: '-', points: null }
-    resultTitle.value = '确认核验'
+    resultTitle.value = t('verifyScan.confirm_verify')
     resultShow.value = true
   } catch (e) {
-    Toast('核验失败')
+    Toast(t('verifyScan.verify_failed'))
   }
 }
 
@@ -125,11 +128,11 @@ async function onConfirmOk() {
     const res = await verifyDelivery(pendingCode.value)
     store.setResult(res)
     resultShow.value = false
-    feedbackTitle.value = '核验成功'
-    feedbackText.value = `订单 #${res.order_id} 已通过，积分 +${res.points || 0} 已到账`
+    feedbackTitle.value = t('verifyScan.verify_success')
+    feedbackText.value = t('verifyScan.order_verified', { order_id: res.order_id, points: res.points || 0 })
     feedbackShow.value = true
   } catch (e) {
-    Toast('核验失败：无效或已使用')
+    Toast(t('verifyScan.verify_invalid'))
   }
 }
 
@@ -137,11 +140,11 @@ async function onConfirmReject() {
   try {
     await rejectOrder(pendingCode.value, '核验员拒绝')
     resultShow.value = false
-    feedbackTitle.value = '已拒绝'
-    feedbackText.value = '该订单已标记为拒绝'
+    feedbackTitle.value = t('verifyScan.rejected_title')
+    feedbackText.value = t('verifyScan.rejected_text')
     feedbackShow.value = true
   } catch (e) {
-    Toast('拒绝失败')
+    Toast(t('verifyScan.reject_failed'))
   }
 }
 </script>

@@ -4,10 +4,9 @@
     "updated_at": "2026-11-06",
     "metric": "注释以外的中文连续片段数（不含 src/locale、测试、静态资源）"
   },
-  "total": 562,
+  "total": 529,
   "by_file": {
     "frontend-mini-program\\src\\components\\SatisfactionSurvey.vue": 34,
-    "frontend-mini-program\\src\\pages\\VerifyScan.vue": 34,
     "frontend-mini-program\\src\\pages\\PointsLedger.vue": 31,
     "frontend-mini-program\\src\\router\\index.js": 30,
     "frontend-mini-program\\src\\pages\\Mall.vue": 29,
@@ -59,6 +58,7 @@
     "frontend-mini-program\\src\\pages\\Challenges.vue": 1,
     "frontend-mini-program\\src\\pages\\GamificationCenter.vue": 1,
     "frontend-mini-program\\src\\pages\\MyImpact.vue": 1,
+    "frontend-mini-program\\src\\pages\\VerifyScan.vue": 1,
     "frontend-mini-program\\src\\types\\contract.ts": 1,
     "frontend-mini-program\\src\\utils\\a11y.js": 1,
     "frontend-mini-program\\src\\utils\\errorBoundary.ts": 1

@@ -65,6 +65,7 @@ const translations = {
       all: '全部',
       yes: '是',
       no: '否',
+      ok: '好的',
     },
 
     // 导航
@@ -727,6 +728,32 @@ const translations = {
       claim_failed: '领取失败，请稍后重试',
     },
 
+    // 核验员扫码核验
+    verifyScan: {
+      title: '扫码核验',
+      scan_hint: '点击唤起扫码，扫描用户投递码',
+      scan_sub: '或手动输入 6-12 位核验码',
+      code_label: '核验码',
+      code_placeholder: '手动输入 verification_code',
+      manual_verify: '手动核验',
+      confirm_title: '核验确认',
+      confirm_verify: '确认核验',
+      reject: '拒绝',
+      order_no: '订单 #{id}',
+      estimated_points: '预估积分 +{points}',
+      confirm_tip: '确认即核验通过并到账；取消则拒绝该订单。',
+      scan_cancelled: '扫码取消',
+      scan_unsupported: '当前环境不支持扫码，请手动输入',
+      enter_code: '请输入核验码',
+      verify_failed: '核验失败',
+      verify_success: '核验成功',
+      order_verified: '订单 #{order_id} 已通过，积分 +{points} 已到账',
+      verify_invalid: '核验失败：无效或已使用',
+      rejected_title: '已拒绝',
+      rejected_text: '该订单已标记为拒绝',
+      reject_failed: '拒绝失败',
+    },
+
     // 错误信息
     errors: {
       network_error: '网络连接失败，请检查网络',
@@ -888,6 +915,7 @@ const translations = {
       all: 'All',
       yes: 'Yes',
       no: 'No',
+      ok: 'OK',
     },
 
     nav: {
@@ -1601,6 +1629,32 @@ const translations = {
       claim_unsupported: 'Progress tracking for this task is not available yet',
       claim_failed: 'Claim failed. Please try again later',
     },
+
+    // Verifier scan
+    verifyScan: {
+      title: 'Scan to Verify',
+      scan_hint: 'Tap to open the scanner and scan the delivery code',
+      scan_sub: 'Or enter a 6–12 digit verification code manually',
+      code_label: 'Verification Code',
+      code_placeholder: 'Enter verification_code manually',
+      manual_verify: 'Verify Manually',
+      confirm_title: 'Verification Confirmation',
+      confirm_verify: 'Confirm Verification',
+      reject: 'Reject',
+      order_no: 'Order #{id}',
+      estimated_points: 'Estimated points +{points}',
+      confirm_tip: 'Confirm to approve this order and credit points; cancel to reject it.',
+      scan_cancelled: 'Scan cancelled',
+      scan_unsupported: 'Scanning is not supported in this environment. Please enter the code manually.',
+      enter_code: 'Please enter the verification code',
+      verify_failed: 'Verification failed',
+      verify_success: 'Verification Successful',
+      order_verified: 'Order #{order_id} approved, +{points} points credited',
+      verify_invalid: 'Verification failed: invalid or already used',
+      rejected_title: 'Rejected',
+      rejected_text: 'This order has been marked as rejected',
+      reject_failed: 'Rejection failed',
+    },
   },
 
   'ja-JP': {
@@ -1626,6 +1680,7 @@ const translations = {
       all: 'すべて',
       yes: 'はい',
       no: 'いいえ',
+      ok: 'OK',
     },
 
     nav: {
@@ -2339,6 +2394,32 @@ const translations = {
       claim_unsupported: 'このタスクの進捗統計はまだ利用できません',
       claim_failed: '受け取りに失敗しました。しばらくしてから再試行してください',
     },
+
+    // 検証員スキャン検証
+    verifyScan: {
+      title: 'スキャン検証',
+      scan_hint: 'タップしてスキャンを起動し、ユーザーの投入コードをスキャンします',
+      scan_sub: 'または 6〜12 桁の検証コードを手動入力',
+      code_label: '検証コード',
+      code_placeholder: 'verification_code を手動入力',
+      manual_verify: '手動検証',
+      confirm_title: '検証確認',
+      confirm_verify: '検証を確認',
+      reject: '拒否',
+      order_no: '注文 #{id}',
+      estimated_points: '予想ポイント +{points}',
+      confirm_tip: '確認すると検証が承認されポイントが付与されます。キャンセルするとこの注文を拒否します。',
+      scan_cancelled: 'スキャンをキャンセルしました',
+      scan_unsupported: 'この環境ではスキャンに対応していません。コードを手動で入力してください',
+      enter_code: '検証コードを入力してください',
+      verify_failed: '検証に失敗しました',
+      verify_success: '検証成功',
+      order_verified: '注文 #{order_id} が承認され、+{points} ポイントが付与されました',
+      verify_invalid: '検証失敗：無効または使用済みです',
+      rejected_title: '拒否しました',
+      rejected_text: 'この注文は拒否済みとしてマークされました',
+      reject_failed: '拒否に失敗しました',
+    },
   },
 
   'ko-KR': {
@@ -2364,6 +2445,7 @@ const translations = {
       all: '전체',
       yes: '예',
       no: '아니요',
+      ok: '확인',
     },
 
     nav: {
@@ -3076,6 +3158,32 @@ const translations = {
       claim_incomplete: '작업이 아직 완료되지 않아 수령할 수 없습니다',
       claim_unsupported: '이 작업의 진행 통계는 아직 제공되지 않습니다',
       claim_failed: '수령에 실패했습니다. 잠시 후 다시 시도해 주세요',
+    },
+
+    // 검증원 스캔 검증
+    verifyScan: {
+      title: '스캔 검증',
+      scan_hint: '탭하여 스캔을 실행하고 사용자의 투입 코드를 스캔하세요',
+      scan_sub: '또는 6-12자리 검증 코드를 직접 입력하세요',
+      code_label: '검증 코드',
+      code_placeholder: 'verification_code 직접 입력',
+      manual_verify: '수동 검증',
+      confirm_title: '검증 확인',
+      confirm_verify: '검증 확인',
+      reject: '거절',
+      order_no: '주문 #{id}',
+      estimated_points: '예상 포인트 +{points}',
+      confirm_tip: '확인하면 검증이 승인되고 포인트가 지급됩니다. 취소하면 이 주문을 거절합니다.',
+      scan_cancelled: '스캔 취소됨',
+      scan_unsupported: '현재 환경에서는 스캔을 지원하지 않습니다. 코드를 직접 입력해 주세요',
+      enter_code: '검증 코드를 입력해 주세요',
+      verify_failed: '검증에 실패했습니다',
+      verify_success: '검증 성공',
+      order_verified: '주문 #{order_id} 승인 완료, +{points} 포인트 지급',
+      verify_invalid: '검증 실패: 유효하지 않거나 이미 사용됨',
+      rejected_title: '거절됨',
+      rejected_text: '이 주문은 거절됨으로 표시되었습니다',
+      reject_failed: '거절에 실패했습니다',
     },
   },
 }
