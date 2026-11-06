@@ -48,7 +48,10 @@ func TestE2EL1(t *testing.T) {
 	lg := newStepLog(t)
 
 	const code = "e2e-l1-user-001"
-	const openID = "wechat_open_" + code
+	// E2E 未配置 WECHAT_APPID/SECRET，走非生产演示通道：openid = "demo:" + code。
+	// 注意 code 必须是稳定值（生产由 code2session 换取稳定 openid），否则会
+	// 每次登录都新建账号。
+	const openID = "demo:" + code
 
 	// ===== Step 1 / 注册 =====
 	// 新 openid → authService 建用户 + 建碳账户 + 记 50 分登录奖励。
