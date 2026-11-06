@@ -1,5 +1,5 @@
 <template>
-  <van-nav-bar title="分享邀请" left-text="返回" left-arrow @click-left="router.back()" :border="false" fixed />
+  <van-nav-bar :title="t('shareCode.title')" :left-text="t('common.back')" left-arrow @click-left="router.back()" :border="false" fixed />
 
   <view class="share-code-page">
     <ErrorBoundary :error="error" @retry="load">
@@ -10,10 +10,10 @@
             <view class="invite-icon">
               <van-icon name="share" size="48" color="#fff" />
             </view>
-            <view class="invite-title">邀请好友，一起减碳</view>
+            <view class="invite-title">{{ t('shareCode.subtitle') }}</view>
             <view class="invite-code-box" @click="copyInviteCode">
               <view class="invite-code">{{ store.inviteCode || '----' }}</view>
-              <view class="copy-hint">{{ copied ? '已复制' : '点击复制' }}</view>
+              <view class="copy-hint">{{ copied ? t('share.copied') : t('shareCode.tap_to_copy') }}</view>
             </view>
           </view>
 
@@ -21,82 +21,82 @@
           <view class="invite-stats">
             <view class="stat-card">
               <view class="stat-value">{{ stats.invited_total || 0 }}</view>
-              <view class="stat-label">已邀请</view>
+              <view class="stat-label">{{ t('share.invite_count') }}</view>
             </view>
             <view class="stat-card">
               <view class="stat-value">{{ stats.rewarded_count || 0 }}</view>
-              <view class="stat-label">已激活</view>
+              <view class="stat-label">{{ t('shareCode.activated') }}</view>
             </view>
             <view class="stat-card">
               <view class="stat-value">{{ stats.earned_points || 0 }}</view>
-              <view class="stat-label">获得积分</view>
+              <view class="stat-label">{{ t('shareCode.earned_points') }}</view>
             </view>
           </view>
 
           <!-- 邀请规则 -->
-          <view class="section-title">邀请规则</view>
+          <view class="section-title">{{ t('shareCode.rules_title') }}</view>
           <view class="rules-list">
             <view class="rule-item">
               <van-icon name="success" color="#10b981" />
-              <span>邀请1人：邀请人得50积分</span>
+              <span>{{ t('shareCode.rule_invite_one') }}</span>
             </view>
             <view class="rule-item">
               <van-icon name="success" color="#10b981" />
-              <span>每日首投双倍积分</span>
+              <span>{{ t('shareCode.rule_daily_double') }}</span>
             </view>
             <view class="rule-item">
               <van-icon name="success" color="#10b981" />
-              <span>累计邀请3人解锁邀请达人徽章</span>
+              <span>{{ t('shareCode.rule_badge') }}</span>
             </view>
             <view class="rule-item">
               <van-icon name="success" color="#10b981" />
-              <span>邀请团队可获得团队证书</span>
+              <span>{{ t('shareCode.rule_team_cert') }}</span>
             </view>
           </view>
 
           <!-- 分享入口 -->
-          <view class="section-title">分享方式</view>
+          <view class="section-title">{{ t('share.share_methods') }}</view>
           <view class="share-methods">
             <view class="share-method" @click="shareToWeChat">
               <view class="method-icon" style="background: #07c160;">
                 <van-icon name="weibo" size="24" color="#fff" />
               </view>
-              <span>微信好友</span>
+              <span>{{ t('share.wechat') }}</span>
             </view>
             <view class="share-method" @click="shareToMoments">
               <view class="method-icon" style="background: #07c160;">
                 <van-icon name="friends-o" size="24" color="#fff" />
               </view>
-              <span>朋友圈</span>
+              <span>{{ t('share.wechat_moments') }}</span>
             </view>
             <view class="share-method" @click="shareToQzone">
               <view class="method-icon" style="background: #ff9800;">
                 <van-icon name="qq" size="24" color="#fff" />
               </view>
-              <span>QQ空间</span>
+              <span>{{ t('shareCode.qq_zone') }}</span>
             </view>
             <view class="share-method" @click="downloadPoster">
               <view class="method-icon" style="background: #6366f1;">
                 <van-icon name="down" size="24" color="#fff" />
               </view>
-              <span>下载海报</span>
+              <span>{{ t('shareCode.download_poster') }}</span>
             </view>
           </view>
 
           <!-- 已邀请用户 -->
-          <view class="section-title">已邀请用户</view>
+          <view class="section-title">{{ t('shareCode.invited_users') }}</view>
           <view class="invited-list">
             <view v-for="(user, idx) in invitedUsers" :key="idx" class="invited-item">
               <view class="invited-avatar">{{ user.nickname?.slice(0,1) || '?' }}</view>
               <view class="invited-info">
-                <view class="invited-name">{{ user.nickname || '好友' }}</view>
+                <view class="invited-name">{{ user.nickname || t('shareCode.friend') }}</view>
                 <view class="invited-date">{{ formatDate(user.created_at) }}</view>
               </view>
               <view class="invited-status" :class="user.is_active ? 'active' : 'pending'">
-                {{ user.is_active ? '已激活' : '待激活' }}
+                {{ user.is_active ? t('shareCode.activated') : t('shareCode.pending') }}
               </view>
             </view>
-            <van-empty v-if="!invitedUsers.length" description="暂无邀请记录" />
+            <van-empty v-if="!invitedUsers.length" :description="t('shareCode.no_invites')" />
           </view>
         </SkeletonLoader>
       </van-pull-refresh>
@@ -115,7 +115,9 @@ import api from '@/api'
 import { recordShare } from '@/api/task'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
+import { useI18nStore } from '@/locale/i18n'
 
+const { t } = useI18nStore()
 const router = useRouter()
 const store = useMainStore()
 const loading = ref(true)
@@ -137,7 +139,7 @@ async function load() {
     // 永远显示「暂无邀请记录」，与上方统计卡片自相矛盾。
     invitedUsers.value = stats.value.invited_users ?? []
   } catch (e) {
-    error.value = e?.message || '加载失败'
+    error.value = e?.message || t('shareCode.load_failed')
   } finally {
     loading.value = false
     refreshing.value = false
@@ -152,19 +154,19 @@ function formatDate(dateStr) {
 function copyInviteCode() {
   const code = store.inviteCode
   if (!code) {
-    Toast.fail('暂无邀请码')
+    Toast.fail(t('shareCode.no_invite_code'))
     return
   }
   if (typeof wx !== 'undefined' && wx && typeof wx.setClipboardData === 'function') {
     wx.setClipboardData({ data: code })
     copied.value = true
-    Toast.success('邀请码已复制')
+    Toast.success(t('shareCode.code_copied'))
   } else if (typeof navigator !== 'undefined' && navigator.clipboard) {
     navigator.clipboard.writeText(code)
     copied.value = true
-    Toast.success('邀请码已复制')
+    Toast.success(t('shareCode.code_copied'))
   } else {
-    Toast.fail('当前环境不支持复制，请手动记录邀请码')
+    Toast.fail(t('shareCode.copy_unsupported'))
   }
   setTimeout(() => { copied.value = false }, 2000)
 }
@@ -179,7 +181,7 @@ function shareToWeChat() {
   if (typeof wx !== 'undefined' && wx && typeof wx.shareAppMessage === 'function') {
     const sharePath = `/pages/Home/Home?inviter=${store.userId}`
     wx.shareAppMessage({
-      title: `我在塑链减碳，邀请你一起！我的邀请码: ${store.inviteCode}`,
+      title: t('shareCode.share_text_code', { code: store.inviteCode }),
       path: sharePath,
       imageUrl: '', // 使用默认封面
       success: () => reportShare('wechat'),
@@ -189,8 +191,8 @@ function shareToWeChat() {
     const shareUrl = `${window.location.origin}/pages/Home/Home?inviter=${store.userId}`
     if (navigator.share) {
       navigator.share({
-        title: '塑链 - 一起减碳',
-        text: `我在塑链减碳，邀请你一起！我的邀请码: ${store.inviteCode}`,
+        title: t('shareCode.brand_tagline'),
+        text: t('shareCode.share_text_code', { code: store.inviteCode }),
         url: shareUrl,
       })
         .then(() => reportShare('link'))
@@ -199,12 +201,12 @@ function shareToWeChat() {
       // 之前这里只弹「已复制」却从未真正复制——链接并没有到剪贴板。
       navigator.clipboard.writeText(shareUrl)
         .then(() => {
-          Toast.success('链接已复制到剪贴板')
+          Toast.success(t('shareCode.link_copied'))
           reportShare('link')
         })
-        .catch(() => Toast.fail('复制失败，请手动复制邀请码'))
+        .catch(() => Toast.fail(t('shareCode.copy_failed_manual')))
     } else {
-      Toast.fail('当前环境不支持分享，请手动复制邀请码')
+      Toast.fail(t('shareCode.share_unsupported'))
     }
   }
 }
@@ -214,13 +216,13 @@ function shareToMoments() {
   // 不代表用户真的发布了朋友圈；因此如实提示，且不上报分享任务进度。
   if (typeof wx !== 'undefined' && wx && typeof wx.updateAppMessageShareData === 'function') {
     wx.updateAppMessageShareData({
-      title: '塑链 - 一起减碳',
-      desc: `邀请码: ${store.inviteCode}`,
+      title: t('shareCode.brand_tagline'),
+      desc: t('shareCode.invite_code_desc', { code: store.inviteCode }),
       link: `/pages/Home/Home?inviter=${store.userId}`,
-      success: () => Toast.success('分享卡片已设置，请在朋友圈发布'),
+      success: () => Toast.success(t('shareCode.moments_card_set')),
     })
   } else {
-    Toast.success('请在微信小程序中分享')
+    Toast.success(t('shareCode.share_in_wechat'))
   }
 }
 
@@ -228,20 +230,20 @@ function shareToQzone() {
   // QQ Mini Program share
   if (typeof qq !== 'undefined' && qq && typeof qq.invoke === 'function') {
     qq.invoke('shareToQzone', {
-      title: '塑链 - 一起减碳',
-      content: `邀请码: ${store.inviteCode}`,
+      title: t('shareCode.brand_tagline'),
+      content: t('shareCode.invite_code_desc', { code: store.inviteCode }),
       imageUrl: '',
       success: () => reportShare('qzone'),
     })
   } else {
-    Toast.success('请在QQ小程序中分享')
+    Toast.success(t('shareCode.share_in_qq'))
   }
 }
 
 function downloadPoster() {
   // 海报生成尚未接入：此前传空 filePath 调保存相册，必然失败并提示
   // 「保存失败」，让用户误以为是自己操作问题。桩能力如实标注暂未开放。
-  Toast('海报生成暂未开放')
+  Toast(t('shareCode.poster_unavailable'))
 }
 
 onMounted(load)
