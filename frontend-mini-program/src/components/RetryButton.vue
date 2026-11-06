@@ -13,7 +13,7 @@
     :aria-disabled="disabled ? 'true' : 'false'"
     @click="$emit('click')"
   >
-    <slot>{{ text }}</slot>
+    <slot>{{ text || t('errorState.retry') }}</slot>
   </van-button>
 </template>
 
@@ -27,11 +27,14 @@
  *  - 触控目标 ≥ 44×44px（国标基本级 / WCAG 2.5.5）。
  */
 import { computed } from 'vue'
+import { useI18nStore } from '@/locale/i18n'
+
+const { t } = useI18nStore()
 
 const props = defineProps({
   loading: { type: Boolean, default: false },
   disabled: { type: Boolean, default: false },
-  text: { type: String, default: '重试' },
+  text: { type: String, default: '' },
   type: { type: String, default: 'primary' },
   size: { type: String, default: 'small' },
   round: { type: Boolean, default: true },
@@ -42,8 +45,8 @@ const props = defineProps({
 defineEmits(['click'])
 
 const computedLabel = computed(() => {
-  const base = props.label || props.text || '重试'
-  return props.loading ? `${base}，加载中` : base
+  const base = props.label || props.text || t('errorState.retry')
+  return props.loading ? `${base}${t('errorState.loading_suffix')}` : base
 })
 </script>
 

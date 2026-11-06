@@ -4,11 +4,18 @@
  *   - captureError 结构化载荷
  *   - ErrorBoundary.vue 错误兜底渲染与重试
  */
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
+import { createPinia, setActivePinia } from 'pinia'
 import { useErrorBoundary, captureError } from '@/utils/errorBoundary'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
+import { useI18nStore } from '@/locale/i18n'
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  useI18nStore().setLocale('zh-CN')
+})
 
 describe('errorBoundary.js - 组合式与捕获', () => {
   it('✓ useErrorBoundary: 成功路径不置错误', async () => {

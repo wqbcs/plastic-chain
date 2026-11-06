@@ -10,15 +10,15 @@
         class="error-icon"
         aria-hidden="true"
       />
-      <p class="error-message">{{ message }}</p>
+      <p class="error-message">{{ displayMessage }}</p>
       <button
         type="button"
         class="error-retry"
-        :aria-label="`${retryText}：${message}`"
+        :aria-label="`${displayRetry}：${displayMessage}`"
         aria-role="button"
         @click="handleRetry"
       >
-        {{ retryText }}
+        {{ displayRetry }}
       </button>
     </div>
   </div>
@@ -33,6 +33,9 @@
  * 点击「重试」触发 retry 事件，并清空内部捕获的错误。
  */
 import { ref, computed, onErrorCaptured } from 'vue'
+import { useI18nStore } from '@/locale/i18n'
+
+const { t } = useI18nStore()
 
 const props = defineProps({
   error: {
@@ -41,17 +44,20 @@ const props = defineProps({
   },
   message: {
     type: String,
-    default: '出错了，请点击重试'
+    default: ''
   },
   retryText: {
     type: String,
-    default: '重试'
+    default: ''
   },
   showIcon: {
     type: Boolean,
     default: true
   }
 })
+
+const displayMessage = computed(() => props.message || t('errorState.boundary_message'))
+const displayRetry = computed(() => props.retryText || t('errorState.retry'))
 
 const emit = defineEmits(['retry'])
 

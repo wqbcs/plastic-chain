@@ -459,6 +459,15 @@ const translations = {
       offline: '网络已断开，请检查网络连接',
     },
 
+    // 错误态 / 重试 / 离线提示
+    errorState: {
+      boundary_message: '出错了，请点击重试',
+      retry: '重试',
+      state_message: '加载失败，请稍后重试',
+      loading_suffix: '，加载中',
+      offline_recovering: '网络已断开，正在尝试恢复连接…',
+    },
+
     // 竞赛
     competition: {
       title: '碳循未来竞赛',
@@ -1699,6 +1708,14 @@ const translations = {
       offline: 'Network disconnected. Check your connection',
     },
 
+    errorState: {
+      boundary_message: 'Something went wrong. Tap retry',
+      retry: 'Retry',
+      state_message: 'Failed to load. Please try again later',
+      loading_suffix: ', loading',
+      offline_recovering: 'Network disconnected. Trying to reconnect…',
+    },
+
     competition: {
       title: 'Carbon Future Competition',
       leaderboard: 'Leaderboard',
@@ -2874,6 +2891,15 @@ const translations = {
       offline: 'ネットワークが切断されました。接続を確認してください',
     },
 
+    // エラー状態 / 再試行 / オフライン通知
+    errorState: {
+      boundary_message: 'エラーが発生しました。再試行してください',
+      retry: '再試行',
+      state_message: '読み込みに失敗しました。後でもう一度お試しください',
+      loading_suffix: '、読み込み中',
+      offline_recovering: 'ネットワークが切断されました。再接続を試みています…',
+    },
+
     competition: {
       title: 'カーボンフューチャーコンテスト',
       leaderboard: 'リーダーボード',
@@ -4047,6 +4073,15 @@ const translations = {
       no_data: '데이터 없음',
       retry: '다시 시도',
       offline: '네트워크가 끊겼습니다. 연결을 확인하세요',
+    },
+
+    // 오류 상태 / 재시도 / 오프라인 알림
+    errorState: {
+      boundary_message: '오류가 발생했습니다. 다시 시도하세요',
+      retry: '다시 시도',
+      state_message: '불러오지 못했습니다. 잠시 후 다시 시도하세요',
+      loading_suffix: ', 불러오는 중',
+      offline_recovering: '네트워크가 끊겼습니다. 연결을 복구하는 중…',
     },
 
     competition: {

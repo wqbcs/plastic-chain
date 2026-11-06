@@ -5,11 +5,18 @@
  *   - OfflineTip.vue：离线时显隐
  * van-* 在 vitest 配置中被当作自定义元素，@click 编译为原生事件监听。
  */
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import ErrorState from '@/components/ErrorState.vue'
 import RetryButton from '@/components/RetryButton.vue'
 import OfflineTip from '@/components/OfflineTip.vue'
+import { useI18nStore } from '@/locale/i18n'
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  useI18nStore().setLocale('zh-CN')
+})
 
 describe('ErrorState.vue (OP-2 错误态)', () => {
   it('✓ 默认渲染 van-empty 与重试按钮', () => {

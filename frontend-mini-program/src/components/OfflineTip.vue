@@ -3,7 +3,7 @@
   <van-notice-bar
     v-if="show"
     left-icon="warning-o"
-    :text="message"
+    :text="message || t('errorState.offline_recovering')"
     color="#e6770a"
     background="#fff7e6"
     class="offline-tip"
@@ -11,9 +11,13 @@
 </template>
 
 <script setup>
+import { useI18nStore } from '@/locale/i18n'
+
+const { t } = useI18nStore()
+
 defineProps({
   show: { type: Boolean, default: false },
-  message: { type: String, default: '网络已断开，正在尝试恢复连接…' },
+  message: { type: String, default: '' },
 })
 </script>
 
