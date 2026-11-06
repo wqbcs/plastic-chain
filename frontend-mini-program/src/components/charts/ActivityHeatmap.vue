@@ -13,8 +13,11 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import * as echarts from 'echarts'
+import { useI18nStore } from '@/locale/i18n'
+
+const { t } = useI18nStore()
 
 const props = defineProps({
   data: {
@@ -28,7 +31,7 @@ const props = defineProps({
   },
   title: {
     type: String,
-    default: '用户活跃热力图',
+    default: '',
   },
   maxVal: {
     type: Number,
@@ -39,8 +42,8 @@ const props = defineProps({
 const canvasId = ref(`heatmap-${Date.now()}`)
 let chart = null
 
-const days = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
-const hours = Array.from({ length: 24 }, (_, i) => `${i}时`)
+const days = computed(() => Array.from({ length: 7 }, (_, i) => t(`activityHeatmap.day_${i}`)))
+const hours = computed(() => Array.from({ length: 24 }, (_, i) => t('activityHeatmap.hour', { hour: i })))
 
 function initChart() {
   const query = uni.createSelectorQuery()
@@ -73,14 +76,14 @@ function updateChart() {
   
   const option = {
     title: {
-      text: props.title,
+      text: props.title || t('activityHeatmap.title'),
       left: 'center',
       textStyle: { fontSize: 14, color: '#666' },
     },
     tooltip: {
       position: 'top',
       formatter: (p) => {
-        return `${days[p.value[0]]} ${hours[p.value[1]]}<br/>活跃数: ${p.value[2]}`
+        return `${days.value[p.value[0]]} ${hours.value[p.value[1]]}<br/>${t('activityHeatmap.active')}: ${p.value[2]}`
       },
     },
     grid: {
@@ -91,14 +94,14 @@ function updateChart() {
     },
     xAxis: {
       type: 'category',
-      data: hours,
+      data: hours.value,
       splitArea: { show: true },
       axisLabel: { color: '#6b7280', fontSize: 10, rotate: 0 },
       axisLine: { lineStyle: { color: '#e5e7eb' } },
     },
     yAxis: {
       type: 'category',
-      data: days,
+      data: days.value,
       splitArea: { show: true },
       axisLabel: { color: '#6b7280', fontSize: 11 },
       axisLine: { lineStyle: { color: '#e5e7eb' } },
@@ -113,7 +116,7 @@ function updateChart() {
       },
     },
     series: [{
-      name: '活跃数',
+      name: t('activityHeatmap.active'),
       type: 'heatmap',
       data: heatData,
       label: { show: false },

@@ -371,6 +371,20 @@ const translations = {
       refreshed: '已刷新',
     },
 
+    // 活跃热力图
+    activityHeatmap: {
+      title: '用户活跃热力图',
+      day_0: '周日',
+      day_1: '周一',
+      day_2: '周二',
+      day_3: '周三',
+      day_4: '周四',
+      day_5: '周五',
+      day_6: '周六',
+      hour: '{hour} 时',
+      active: '活跃数',
+    },
+
     // 竞赛
     competition: {
       title: '碳循未来竞赛',
@@ -1518,6 +1532,19 @@ const translations = {
       refreshed: 'Refreshed',
     },
 
+    activityHeatmap: {
+      title: 'User Activity Heatmap',
+      day_0: 'Sunday',
+      day_1: 'Monday',
+      day_2: 'Tuesday',
+      day_3: 'Wednesday',
+      day_4: 'Thursday',
+      day_5: 'Friday',
+      day_6: 'Saturday',
+      hour: '{hour}:00',
+      active: 'Active users',
+    },
+
     competition: {
       title: 'Carbon Future Competition',
       leaderboard: 'Leaderboard',
@@ -2595,6 +2622,20 @@ const translations = {
       refreshed: '更新しました',
     },
 
+    // アクティビティヒートマップ
+    activityHeatmap: {
+      title: 'ユーザーアクティビティヒートマップ',
+      day_0: '日曜日',
+      day_1: '月曜日',
+      day_2: '火曜日',
+      day_3: '水曜日',
+      day_4: '木曜日',
+      day_5: '金曜日',
+      day_6: '土曜日',
+      hour: '{hour}時',
+      active: 'アクティブ数',
+    },
+
     competition: {
       title: 'カーボンフューチャーコンテスト',
       leaderboard: 'リーダーボード',
@@ -3670,6 +3711,20 @@ const translations = {
       locate_failed: '위치 확인 실패. 나중에 투입 페이지에서 회수 거점을 직접 선택할 수 있습니다',
       load_failed: '로드 실패',
       refreshed: '새로고침됨',
+    },
+
+    // 활동 히트맵
+    activityHeatmap: {
+      title: '사용자 활동 히트맵',
+      day_0: '일요일',
+      day_1: '월요일',
+      day_2: '화요일',
+      day_3: '수요일',
+      day_4: '목요일',
+      day_5: '금요일',
+      day_6: '토요일',
+      hour: '{hour}시',
+      active: '활성 수',
     },
 
     competition: {
