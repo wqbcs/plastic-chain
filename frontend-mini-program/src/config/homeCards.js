@@ -6,12 +6,30 @@
  * 入口，用户永远到不了（属于"做了但没接通"）。
  *
  * 约束：这里只描述入口本身，不承载业务逻辑；路由是否存在由路由表决定。
+ * 文案按当前语言惰性求值（translate 读取本机语言缓存），新增入口只需补
+ * i18n 词条，不在本文件写死中文。
  */
-export const HOME_CARDS = [
-  { name: 'ai', title: 'AI 回收', desc: '拍照识别材质', icon: 'photograph-o', path: '/ai' },
-  { name: 'mall', title: '积分商城', desc: '用积分兑换好物', icon: 'gift-o', path: '/mall' },
-  { name: 'trace', title: '溯源查询', desc: '扫码查循环履历', icon: 'scan', path: '/trace' },
-  { name: 'map', title: '附近回收点', desc: '查找最近投放点', icon: 'location-o', path: '/map-nearby' },
-  { name: 'impact', title: '我的影响', desc: '个人碳足迹与分享', icon: 'chart-line', path: '/my-impact' },
-  { name: 'planet', title: '星球解锁', desc: '按减碳解锁星球', icon: 'like-o', path: '/planets' },
+import { translate } from '@/locale/i18n'
+
+const CARD_DEFS = [
+  { name: 'ai', titleKey: 'home.card_ai_title', descKey: 'home.card_ai_desc', icon: 'photograph-o', path: '/ai' },
+  { name: 'mall', titleKey: 'home.card_mall_title', descKey: 'home.card_mall_desc', icon: 'gift-o', path: '/mall' },
+  { name: 'trace', titleKey: 'home.card_trace_title', descKey: 'home.card_trace_desc', icon: 'scan', path: '/trace' },
+  { name: 'map', titleKey: 'home.card_map_title', descKey: 'home.card_map_desc', icon: 'location-o', path: '/map-nearby' },
+  { name: 'impact', titleKey: 'home.card_impact_title', descKey: 'home.card_impact_desc', icon: 'chart-line', path: '/my-impact' },
+  { name: 'planet', titleKey: 'home.card_planet_title', descKey: 'home.card_planet_desc', icon: 'like-o', path: '/planets' },
 ]
+
+export const HOME_CARDS = CARD_DEFS.map((d) => ({
+  name: d.name,
+  titleKey: d.titleKey,
+  descKey: d.descKey,
+  icon: d.icon,
+  path: d.path,
+  get title() {
+    return translate(d.titleKey)
+  },
+  get desc() {
+    return translate(d.descKey)
+  },
+}))

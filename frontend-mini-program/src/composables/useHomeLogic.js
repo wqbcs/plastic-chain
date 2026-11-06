@@ -8,24 +8,35 @@
  *   - 通知角标文本（最多 99+）
  */
 import { computed } from 'vue'
+import { translate } from '@/locale/i18n'
 
 /**
  * getCards：首页功能入口卡片配置（R17 新增 DPPScan 入口）
+ * 文案按当前语言惰性求值。
  */
 export function getCards() {
-  return [
-    { name: 'ai', title: 'AI 回收', desc: '拍照识别材质', icon: 'photograph-o', path: '/ai' },
-    { name: 'points', title: '积分商城', desc: '用积分兑换好物', icon: 'gift-o', path: '/mall' },
-    { name: 'trace', title: '溯源查询', desc: '扫码查循环履历', icon: 'scan', path: '/trace' },
-    { name: 'dpp', title: '数字护照', desc: '扫码验真·查材料', icon: 'certificate', path: '/dpp-scan' },
+  const defs = [
+    { name: 'ai', titleKey: 'home.card_ai_title', descKey: 'home.card_ai_desc', icon: 'photograph-o', path: '/ai' },
+    { name: 'points', titleKey: 'home.card_mall_title', descKey: 'home.card_mall_desc', icon: 'gift-o', path: '/mall' },
+    { name: 'trace', titleKey: 'home.card_trace_title', descKey: 'home.card_trace_desc', icon: 'scan', path: '/trace' },
+    { name: 'dpp', titleKey: 'home.card_dpp_title', descKey: 'home.card_dpp_desc', icon: 'certificate', path: '/dpp-scan' },
   ]
+  return defs.map((d) => ({
+    ...d,
+    get title() {
+      return translate(d.titleKey)
+    },
+    get desc() {
+      return translate(d.descKey)
+    },
+  }))
 }
 
 /**
  * getGreeting：用户问候语（已登录显示昵称，未登录显示欢迎语）
  */
 export function getGreeting(nickname) {
-  return nickname ? `你好，${nickname}` : '欢迎使用塑链'
+  return nickname ? translate('home.greeting', { name: nickname }) : translate('home.welcome')
 }
 
 /**

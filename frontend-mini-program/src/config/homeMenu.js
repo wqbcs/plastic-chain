@@ -6,16 +6,28 @@
  * 会机械校验每条入口都能命中真实路由。
  *
  * 不包含 /notification-settings：它已由通知中心内的按钮进入，避免重复入口。
+ * 文案按当前语言惰性求值，避免配置里写死中文。
  */
-export const HOME_MENU = [
-  { name: 'profile', title: '我的主页', path: '/profile' },
-  { name: 'tasks', title: '任务中心', path: '/tasks' },
-  { name: 'points-ledger', title: '积分流水', path: '/points-ledger' },
-  { name: 'certificate', title: '我的环保证书', path: '/certificates' },
-  { name: 'share', title: '邀请好友', path: '/share' },
-  { name: 'gamification', title: '成长中心', path: '/gamification' },
-  { name: 'leaderboard', title: '排行榜', path: '/leaderboard' },
-  { name: 'challenges', title: '环保挑战', path: '/challenges' },
-  { name: 'league', title: '跨校联赛', path: '/league' },
-  { name: 'dpp', title: '数字产品护照', path: '/dpp-scan' },
+import { translate } from '@/locale/i18n'
+
+const MENU_DEFS = [
+  { name: 'profile', titleKey: 'home.menu_profile', path: '/profile' },
+  { name: 'tasks', titleKey: 'home.menu_tasks', path: '/tasks' },
+  { name: 'points-ledger', titleKey: 'home.menu_points_ledger', path: '/points-ledger' },
+  { name: 'certificate', titleKey: 'home.menu_certificate', path: '/certificates' },
+  { name: 'share', titleKey: 'home.menu_share', path: '/share' },
+  { name: 'gamification', titleKey: 'home.menu_gamification', path: '/gamification' },
+  { name: 'leaderboard', titleKey: 'home.menu_leaderboard', path: '/leaderboard' },
+  { name: 'challenges', titleKey: 'home.menu_challenges', path: '/challenges' },
+  { name: 'league', titleKey: 'home.menu_league', path: '/league' },
+  { name: 'dpp', titleKey: 'home.menu_dpp', path: '/dpp-scan' },
 ]
+
+export const HOME_MENU = MENU_DEFS.map((d) => ({
+  name: d.name,
+  titleKey: d.titleKey,
+  path: d.path,
+  get title() {
+    return translate(d.titleKey)
+  },
+}))

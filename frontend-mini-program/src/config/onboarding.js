@@ -7,32 +7,47 @@
  *     可由运营在后台覆盖（T11 后台配置能力），前端拉取后覆盖默认值。
  *
  * 三个步骤与 PRD 描述一致：AI 拍照识别 → 投递回收点 → 兑换积分好物。
+ * 默认文案按当前语言惰性求值；后端下发的文案保持原样（属于运营内容）。
  */
+import { translate } from '@/locale/i18n'
 
 /** 后端 SysConfig 中存放引导文案的 key（admin 可配置覆盖） */
 export const ONBOARDING_CONFIG_KEY = 'onboarding.guide'
 
-/** 默认 3 步引导（运营未配置时使用） */
-export const DEFAULT_ONBOARDING_STEPS = [
+const STEP_DEFS = [
   {
     key: 'capture',
-    title: 'AI 拍照识别',
-    desc: '对准塑料包装拍张照，AI 自动识别材质与可回收品类，秒级出结果。',
+    titleKey: 'home.guide_capture_title',
+    descKey: 'home.guide_capture_desc',
     icon: 'photograph-o',
   },
   {
     key: 'deliver',
-    title: '投递到回收点',
-    desc: '前往最近的智能回收点，扫码投递完成一次回收，即时获得积分。',
+    titleKey: 'home.guide_deliver_title',
+    descKey: 'home.guide_deliver_desc',
     icon: 'logistics',
   },
   {
     key: 'redeem',
-    title: '兑换积分好物',
-    desc: '累积的积分可在积分商城兑换环保好物，让每一次回收都有回报。',
+    titleKey: 'home.guide_redeem_title',
+    descKey: 'home.guide_redeem_desc',
     icon: 'gift-o',
   },
 ]
+
+/** 默认 3 步引导（运营未配置时使用） */
+export const DEFAULT_ONBOARDING_STEPS = STEP_DEFS.map((d) => ({
+  key: d.key,
+  titleKey: d.titleKey,
+  descKey: d.descKey,
+  icon: d.icon,
+  get title() {
+    return translate(d.titleKey)
+  },
+  get desc() {
+    return translate(d.descKey)
+  },
+}))
 
 /** 便捷别名：前端默认引导步骤（与 ONBOARDING_CONFIG_KEY 对应，可被后台覆盖） */
 export const ONBOARDING_STEPS = DEFAULT_ONBOARDING_STEPS
@@ -58,7 +73,9 @@ export function normalizeOnboardingSteps(raw) {
   return arr
     .map((s, i) => ({
       key: s && s.key ? String(s.key) : DEFAULT_ONBOARDING_STEPS[i]?.key || `step-${i}`,
-      title: s && s.title ? String(s.title) : DEFAULT_ONBOARDING_STEPS[i]?.title || `步骤 ${i + 1}`,
+      title: s && s.title
+        ? String(s.title)
+        : DEFAULT_ONBOARDING_STEPS[i]?.title || translate('home.step_fallback', { n: i + 1 }),
       desc: s && s.desc ? String(s.desc) : DEFAULT_ONBOARDING_STEPS[i]?.desc || '',
       icon: s && s.icon ? String(s.icon) : DEFAULT_ONBOARDING_STEPS[i]?.icon || 'question-o',
     }))

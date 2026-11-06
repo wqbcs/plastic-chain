@@ -26,11 +26,11 @@
         <section class="summary">
           <div class="summary-card">
             <div class="summary-value">{{ pointsText }}</div>
-            <div class="summary-label">我的积分</div>
+            <div class="summary-label">{{ t('home.my_points') }}</div>
           </div>
           <div class="summary-card">
             <div class="summary-value">{{ carbonText }}<span v-if="!carbonFailed" class="unit">kg</span></div>
-            <div class="summary-label">累计碳减排</div>
+            <div class="summary-label">{{ t('home.total_carbon') }}</div>
           </div>
         </section>
 
@@ -38,7 +38,7 @@
         <van-notice-bar
           v-if="summaryFailed"
           left-icon="info-o"
-          text="部分数据加载失败，已用 -- 标记，下拉或重试可恢复"
+          :text="t('home.partial_failed')"
         />
 
         <!-- 今日动态：只吃 GET /feed/recent 的真实已核销聚合，无数据时如实空态 -->
@@ -61,7 +61,7 @@
         <!-- 邀请有礼：入口指向完整的邀请分享页（含统计与海报），不再只做复制 -->
         <van-cell-group v-if="store.inviteCode" inset class="invite-card">
           <van-cell
-            title="我的邀请码"
+            :title="t('home.my_invite_code')"
             :label="store.inviteCode"
             is-link
             @click="goShare"
@@ -78,11 +78,11 @@
     >
       <div class="drawer-inner">
         <div class="drawer-avatar">{{ initial }}</div>
-        <div class="drawer-name">{{ nickname || '塑链用户' }}</div>
+        <div class="drawer-name">{{ nickname || t('home.default_user') }}</div>
         <van-cell-group inset>
-          <van-cell title="用户 ID" :value="String(store.userId || '-')" />
-          <van-cell title="邀请码" :value="store.inviteCode || '-'" />
-          <van-cell title="我的积分" :value="pointsText" />
+          <van-cell :title="t('home.user_id')" :value="String(store.userId || '-')" />
+          <van-cell :title="t('home.invite_code')" :value="store.inviteCode || '-'" />
+          <van-cell :title="t('home.my_points')" :value="pointsText" />
           <van-cell :title="$t('mall.orders.title')" is-link @click="goExchangeOrders" />
         </van-cell-group>
         <!-- 二级入口：这些页面此前无任何导航入口，用户无法到达 -->
@@ -102,7 +102,7 @@
           class="logout-btn"
           @click="onLogout"
         >
-          退出登录
+          {{ t('home.logout') }}
         </van-button>
       </div>
     </van-popup>
@@ -118,15 +118,18 @@ import { useNotificationStore } from '@/store/notification'
 import { ONBOARDING_STEPS } from '@/config/onboarding'
 import { HOME_CARDS } from '@/config/homeCards'
 import { HOME_MENU } from '@/config/homeMenu'
+import { getGreeting } from '@/composables/useHomeLogic'
 import { NotifySocket, dispatchGameEvent } from '@/utils/ws'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import OnboardingGuide from '@/components/OnboardingGuide.vue'
 import HomeFeed from '@/components/HomeFeed.vue'
+import { useI18nStore } from '@/locale/i18n'
 
 const router = useRouter()
 const store = useMainStore()
 const notify = useNotificationStore()
+const { t } = useI18nStore()
 
 const loading = ref(true)
 const error = ref(null)
@@ -163,9 +166,7 @@ function onOnboardedSkip() {
   store.setOnboarded(true)
 }
 
-const greeting = computed(() =>
-  nickname.value ? `你好，${nickname.value}` : '欢迎使用塑链'
-)
+const greeting = computed(() => getGreeting(nickname.value))
 
 // FE-3：红点角标（最多显示 99+）
 const badgeText = computed(() => {
