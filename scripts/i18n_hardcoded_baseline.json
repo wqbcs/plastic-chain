@@ -4,10 +4,8 @@
     "updated_at": "2026-11-06",
     "metric": "注释以外的中文连续片段数（不含 src/locale、测试、静态资源）"
   },
-  "total": 96,
+  "total": 76,
   "by_file": {
-    "frontend-mini-program\\src\\pages\\VerifyReport.vue": 10,
-    "frontend-mini-program\\src\\pages\\VerifyStock.vue": 10,
     "frontend-mini-program\\src\\components\\i18n\\A11yToolbar.vue": 7,
     "frontend-mini-program\\src\\pages\\PlanetUnlock\\PlanetUnlock.vue": 7,
     "frontend-mini-program\\src\\components\\HomeFeed.vue": 6,
