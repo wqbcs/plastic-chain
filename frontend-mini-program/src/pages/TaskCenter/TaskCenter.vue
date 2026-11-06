@@ -10,96 +10,97 @@
     />
 
     <view class="task-content">
-      <!-- 诚实空态：进度尚未落库，不渲染任何伪造百分比 -->
+      <!-- 口径说明：进度来自真实核销/邀请事件；无埋点的任务如实标注 -->
       <view class="task-notice">
         <van-icon name="info-o" color="#ff9800" />
-        <text>当前展示的是任务规则；进度统计暂未开放，完成情况以实际回收与兑换记录为准。</text>
+        <text>进度由系统按真实回收核销记录自动计算，分享类任务暂无埋点，显示为「暂未开放」。</text>
       </view>
 
       <view v-if="errorMessage" class="task-error" role="alert">
         <text class="task-error-text">{{ errorMessage }}</text>
-        <van-button size="small" plain type="primary" @click="loadTasks">重试</van-button>
+        <van-button size="small" plain type="primary" @click="loadProgress">重试</van-button>
       </view>
 
-      <!-- 每日任务 -->
-      <view class="task-section">
+      <view v-if="claimMessage" class="task-claim-tip" :class="{ 'task-claim-tip--error': claimError }">
+        <text>{{ claimMessage }}</text>
+      </view>
+
+      <!-- 按周期分组；数据全部来自 GET /tasks/progress -->
+      <view v-for="group in groups" :key="group.type" class="task-section" v-show="group.items.length > 0">
         <view class="section-header">
-          <text class="section-title">每日任务</text>
-          <text class="section-sub">{{ dailyTasks.length }} 个任务</text>
+          <text class="section-title">{{ group.title }}</text>
+          <text class="section-sub">{{ group.items.length }} 个任务</text>
         </view>
         <view class="task-list">
-          <view v-for="task in dailyTasks" :key="task.id" class="task-item">
+          <view v-for="item in group.items" :key="item.task.id" class="task-item">
             <view class="task-icon">
-              <van-icon name="clock-o" color="#ff9800" />
+              <van-icon :name="group.icon" :color="group.color" />
             </view>
             <view class="task-info">
-              <text class="task-title">{{ task.title }}</text>
-              <text class="task-desc">{{ task.description }}</text>
-              <text class="task-target">目标：{{ formatTarget(task) }}</text>
+              <text class="task-title">{{ item.task.title }}</text>
+              <text class="task-desc">{{ item.task.description }}</text>
+              <text class="task-target">目标：{{ formatTarget(item.task) }}</text>
+
+              <!-- 有权威口径才渲染进度；否则如实显示暂未开放，不用 0% 冒充 -->
+              <view v-if="item.metric_supported" class="task-progress-block">
+                <view class="task-progress-track">
+                  <view class="task-progress-fill" :style="{ width: percentOf(item) + '%' }"></view>
+                </view>
+                <text class="task-progress-text">{{ formatNumber(item.current) }} / {{ formatNumber(item.task.target) }}</text>
+              </view>
+              <text v-else class="task-unsupported">进度统计暂未开放</text>
+
+              <text v-if="item.period_end" class="task-period">本周期截止 {{ item.period_end }}</text>
             </view>
-            <text class="task-reward">{{ task.reward_points }} 积分</text>
+            <view class="task-action">
+              <van-button
+                v-if="canClaim(item)"
+                size="small"
+                type="primary"
+                :loading="claimingId === item.task.id"
+                @click="claim(item)"
+              >领取</van-button>
+              <text v-else-if="item.claimed" class="task-claimed">已领取</text>
+              <text v-else-if="item.completed" class="task-done">已完成</text>
+              <text v-else class="task-reward">{{ item.task.reward_points }} 积分</text>
+            </view>
           </view>
         </view>
       </view>
 
-      <!-- 每周任务 -->
-      <view class="task-section">
-        <view class="section-header">
-          <text class="section-title">每周任务</text>
-          <text class="section-sub">{{ weeklyTasks.length }} 个任务</text>
-        </view>
-        <view class="task-list">
-          <view v-for="task in weeklyTasks" :key="task.id" class="task-item">
-            <view class="task-icon">
-              <van-icon name="clock-o" color="#2196f3" />
-            </view>
-            <view class="task-info">
-              <text class="task-title">{{ task.title }}</text>
-              <text class="task-desc">{{ task.description }}</text>
-              <text class="task-target">目标：{{ formatTarget(task) }}</text>
-            </view>
-            <text class="task-reward">{{ task.reward_points }} 积分</text>
-          </view>
-        </view>
-      </view>
-
-      <!-- 一次性任务 -->
-      <view class="task-section" v-if="onceTasks.length > 0">
-        <view class="section-header">
-          <text class="section-title">特别任务</text>
-          <text class="section-sub">{{ onceTasks.length }} 个任务</text>
-        </view>
-        <view class="task-list">
-          <view v-for="task in onceTasks" :key="task.id" class="task-item">
-            <view class="task-icon">
-              <van-icon name="fire" color="#f44336" />
-            </view>
-            <view class="task-info">
-              <text class="task-title">{{ task.title }}</text>
-              <text class="task-desc">{{ task.description }}</text>
-              <text class="task-target">目标：{{ formatTarget(task) }}</text>
-            </view>
-            <text class="task-reward">{{ task.reward_points }} 积分</text>
-          </view>
-        </view>
+      <view v-if="!loading && !errorMessage && progresses.length === 0" class="task-empty">
+        <text>暂无可参与的任务</text>
       </view>
     </view>
   </view>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { getTasks, getDailyTasks, getWeeklyTasks } from '@/api/task'
-import type { Task } from '@/api/task'
+import { getTaskProgress, claimTask } from '@/api/task'
+import type { Task, TaskProgress } from '@/api/task'
 
 const router = useRouter()
 
-const dailyTasks = ref<Task[]>([])
-const weeklyTasks = ref<Task[]>([])
-const onceTasks = ref<Task[]>([])
+const progresses = ref<TaskProgress[]>([])
 const loading = ref(false)
 const errorMessage = ref('')
+const claimingId = ref<number | null>(null)
+const claimMessage = ref('')
+const claimError = ref(false)
+
+const GROUPS = [
+  { type: 'DAILY', title: '每日任务', icon: 'clock-o', color: '#ff9800' },
+  { type: 'WEEKLY', title: '每周任务', icon: 'calendar-o', color: '#2196f3' },
+  { type: 'MONTHLY', title: '每月任务', icon: 'award-o', color: '#7c4dff' },
+  { type: 'ONCE', title: '特别任务', icon: 'fire', color: '#f44336' },
+] as const
+
+const groups = computed(() => GROUPS.map((g) => ({
+  ...g,
+  items: progresses.value.filter((p) => p.task.task_type === g.type),
+})))
 
 const METRIC_UNITS: Record<string, string> = {
   orders: '次回收',
@@ -116,6 +117,21 @@ function formatTarget(task: Task): string {
   return `${task.target} ${unit}`
 }
 
+function formatNumber(value: number): string {
+  if (!Number.isFinite(value)) return '0'
+  return Number.isInteger(value) ? String(value) : value.toFixed(1)
+}
+
+function percentOf(item: TaskProgress): number {
+  // 只有服务端明确支持的口径才渲染进度条；percent 也以服务端为准。
+  if (!item.metric_supported) return 0
+  return Math.max(0, Math.min(100, item.percent))
+}
+
+function canClaim(item: TaskProgress): boolean {
+  return item.metric_supported && item.completed && !item.claimed
+}
+
 function goBack() {
   if (typeof wx !== 'undefined' && wx.navigateBack) {
     wx.navigateBack()
@@ -124,30 +140,50 @@ function goBack() {
   }
 }
 
-async function loadTasks() {
+async function loadProgress() {
   loading.value = true
   errorMessage.value = ''
   try {
-    const [daily, weekly, once] = await Promise.all([
-      getDailyTasks(),
-      getWeeklyTasks(),
-      getTasks()
-    ])
-    dailyTasks.value = daily
-    weeklyTasks.value = weekly
-    // 特别任务 = 全量里既非每日也非每周的部分
-    const dailyIds = new Set(daily.map(t => t.id))
-    const weeklyIds = new Set(weekly.map(t => t.id))
-    onceTasks.value = once.filter(t => !dailyIds.has(t.id) && !weeklyIds.has(t.id))
+    progresses.value = await getTaskProgress()
   } catch (e) {
-    console.error('Failed to load tasks:', e)
+    console.error('Failed to load task progress:', e)
     errorMessage.value = '任务加载失败，请检查网络后重试'
   } finally {
     loading.value = false
   }
 }
 
-onMounted(loadTasks)
+async function claim(item: TaskProgress) {
+  if (!canClaim(item) || claimingId.value !== null) return
+  claimingId.value = item.task.id
+  claimError.value = false
+  claimMessage.value = ''
+  try {
+    const result = await claimTask(item.task.id)
+    const target = progresses.value.find((p) => p.task.id === item.task.id)
+    if (target) target.claimed = true
+    claimMessage.value = `领取成功：+${result.reward_points} 积分，当前余额 ${result.balance_after}`
+  } catch (e) {
+    const status = (e as { response?: { status?: number } })?.response?.status
+    claimError.value = true
+    if (status === 409) {
+      claimMessage.value = '该任务本周期已领取'
+      // 服务端说已领取，本地状态同步为已领取，避免重复点击。
+      const target = progresses.value.find((p) => p.task.id === item.task.id)
+      if (target) target.claimed = true
+    } else if (status === 412) {
+      claimMessage.value = '任务尚未完成，暂不能领取'
+    } else if (status === 422) {
+      claimMessage.value = '该任务的进度统计暂未开放'
+    } else {
+      claimMessage.value = '领取失败，请稍后重试'
+    }
+  } finally {
+    claimingId.value = null
+  }
+}
+
+onMounted(loadProgress)
 </script>
 
 <style scoped>
@@ -190,6 +226,21 @@ onMounted(loadTasks)
   font-size: 12px;
   color: #c62828;
   line-height: 1.5;
+}
+
+.task-claim-tip {
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  background: #e8f5e9;
+  color: #2e7d32;
+}
+
+.task-claim-tip--error {
+  background: #ffebee;
+  color: #c62828;
 }
 
 .task-section {
@@ -262,10 +313,75 @@ onMounted(loadTasks)
   margin-top: 4px;
 }
 
+.task-progress-block {
+  margin-top: 6px;
+}
+
+.task-progress-track {
+  height: 6px;
+  background: #f0f0f0;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.task-progress-fill {
+  height: 100%;
+  background: #07c160;
+  border-radius: 3px;
+  transition: width 0.3s ease;
+}
+
+.task-progress-text {
+  font-size: 11px;
+  color: #666;
+  display: block;
+  margin-top: 2px;
+}
+
+.task-unsupported {
+  font-size: 11px;
+  color: #b0b0b0;
+  display: block;
+  margin-top: 6px;
+}
+
+.task-period {
+  font-size: 11px;
+  color: #999;
+  display: block;
+  margin-top: 2px;
+}
+
+.task-action {
+  flex-shrink: 0;
+  min-width: 56px;
+  display: flex;
+  justify-content: flex-end;
+}
+
 .task-reward {
   font-size: 12px;
   color: #ff9800;
   font-weight: 500;
   white-space: nowrap;
+}
+
+.task-claimed {
+  font-size: 12px;
+  color: #999;
+  white-space: nowrap;
+}
+
+.task-done {
+  font-size: 12px;
+  color: #07c160;
+  white-space: nowrap;
+}
+
+.task-empty {
+  padding: 32px 0;
+  text-align: center;
+  font-size: 13px;
+  color: #999;
 }
 </style>

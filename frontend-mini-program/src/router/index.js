@@ -39,6 +39,7 @@ const PointsLedgerView = () => import('@/pages/PointsLedger.vue')
 const UserProfileView = () => import('@/pages/UserProfile/UserProfile.vue')
 const DPPScanView = () => import('@/pages/DPPScan.vue')
 const MyImpactView = () => import('@/pages/MyImpact.vue')
+const TaskCenterView = () => import('@/pages/TaskCenter/TaskCenter.vue')
 
 const routes = [
   {
@@ -221,6 +222,15 @@ const routes = [
     name: 'my-impact',
     component: MyImpactView,
     meta: { title: '我的影响', subpackage: 'social', requiresAuth: true },
+  },
+  {
+    // R18 任务中心：页面早已实现但一直没有路由与入口（典型「做完了没接通」）。
+    // 进度来自 GET /tasks/progress（服务端按核销事件派生），领取为
+    // POST /tasks/:id/claim（与积分流水同事务）。
+    path: '/tasks',
+    name: 'tasks',
+    component: TaskCenterView,
+    meta: { title: '任务中心', subpackage: 'social', requiresAuth: true },
   },
   // 兜底：未知路径回到首页
   { path: '/:pathMatch(.*)*', redirect: '/' },

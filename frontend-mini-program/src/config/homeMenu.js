@@ -9,6 +9,7 @@
  */
 export const HOME_MENU = [
   { name: 'profile', title: '我的主页', path: '/profile' },
+  { name: 'tasks', title: '任务中心', path: '/tasks' },
   { name: 'points-ledger', title: '积分流水', path: '/points-ledger' },
   { name: 'certificate', title: '我的环保证书', path: '/certificates' },
   { name: 'share', title: '邀请好友', path: '/share' },
