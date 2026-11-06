@@ -13,7 +13,7 @@
       <!-- 口径说明：进度来自真实核销/邀请事件；无埋点的任务如实标注 -->
       <view class="task-notice">
         <van-icon name="info-o" color="#ff9800" />
-        <text>进度由系统按真实回收核销记录自动计算，分享类任务暂无埋点，显示为「暂未开放」。</text>
+        <text>进度由系统按真实回收核销记录自动计算；分享任务需在分享页完成真实分享后才会记录。</text>
       </view>
 
       <view v-if="errorMessage" class="task-error" role="alert">

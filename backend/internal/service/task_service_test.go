@@ -31,6 +31,7 @@ type taskHarness struct {
 	carbon  *repository.CarbonRepository
 	points  *repository.PointsTransactionRepository
 	claims  *repository.TaskClaimRepository
+	shares  *repository.TaskShareRepository
 }
 
 func newTaskHarness(t *testing.T) *taskHarness {
@@ -52,6 +53,7 @@ func newTaskHarness(t *testing.T) *taskHarness {
 		&model.InviteRelation{},
 		&model.PointsTransaction{},
 		&model.TaskClaim{},
+		&model.TaskShare{},
 	))
 
 	h := &taskHarness{
@@ -61,9 +63,10 @@ func newTaskHarness(t *testing.T) *taskHarness {
 		carbon:  repository.NewCarbonRepository(db),
 		points:  repository.NewPointsTransactionRepository(db),
 		claims:  repository.NewTaskClaimRepository(db),
+		shares:  repository.NewTaskShareRepository(db),
 	}
 	h.svc = NewTaskService(
-		gamification.NewTaskCatalog(), h.orders, h.invites, h.carbon, h.points, h.claims,
+		gamification.NewTaskCatalog(), h.orders, h.invites, h.carbon, h.points, h.claims, h.shares,
 		gamification.NewPlanetService(),
 	)
 	return h
@@ -120,10 +123,10 @@ func TestTaskProgress_EmptyDataIsZeroNotNil(t *testing.T) {
 	require.False(t, p1.Completed)
 	require.True(t, p1.MetricSupported)
 
-	// share 没有任何埋点：不得伪造进度，必须明确标记「口径不支持」。
+	// share 有权威事实来源（task_shares），未分享时进度为 0 而非「不支持」。
 	p5 := findTask(t, items, 5)
-	require.False(t, p5.MetricSupported, "share 无权威数据源，metric_supported 必须为 false")
-	require.Equal(t, float64(0), p5.Current)
+	require.True(t, p5.MetricSupported, "share 已有去重事实来源，metric_supported 必须为 true")
+	require.Equal(t, float64(0), p5.Current, "没分享过时进度必须是 0")
 	require.False(t, p5.Completed)
 
 	// 登录用户存在即完成首次登录（ONCE）。
@@ -284,7 +287,7 @@ func TestTaskClaim_SuccessWritesClaimAndLedger(t *testing.T) {
 	require.Equal(t, 50, user.PointsBalance)
 }
 
-func TestTaskClaim_NotCompletedAndUnsupported(t *testing.T) {
+func TestTaskClaim_NotCompleted(t *testing.T) {
 	h := newTaskHarness(t)
 	h.fixNow(time.Date(2026, 11, 6, 10, 0, 0, 0, time.Local))
 	u := h.seedUser(t, "open-not-done", 0)
@@ -292,13 +295,62 @@ func TestTaskClaim_NotCompletedAndUnsupported(t *testing.T) {
 	_, err := h.svc.ClaimReward(u.ID, 1)
 	require.ErrorIs(t, err, gamification.ErrTaskNotCompleted)
 
-	// share 任务没有数据源：既不能显示进度，也不能领取。
+	// share 任务在没有上报记录时同样未完成：不能凭 0 进度领取。
 	_, err = h.svc.ClaimReward(u.ID, 5)
-	require.ErrorIs(t, err, gamification.ErrTaskMetricUnsupported)
+	require.ErrorIs(t, err, gamification.ErrTaskNotCompleted)
 
 	var claims int64
 	require.NoError(t, h.db.Model(&model.TaskClaim{}).Count(&claims).Error)
 	require.Equal(t, int64(0), claims, "被拒绝的领取不得留下任何记录")
+}
+
+// 分享上报：真实动作后才算完成；同一天重复上报只保留一条事实，次日重置。
+func TestTaskRecordShare_DailyDedupAndProgress(t *testing.T) {
+	h := newTaskHarness(t)
+	day1 := time.Date(2026, 11, 6, 10, 0, 0, 0, time.Local)
+	h.fixNow(day1)
+	u := h.seedUser(t, "open-share", 0)
+
+	res, err := h.svc.RecordShare(u.ID, "wechat")
+	require.NoError(t, err)
+	require.True(t, res.Recorded)
+	require.Equal(t, "2026-11-06", res.PeriodKey)
+
+	items, err := h.svc.ListProgress(u.ID)
+	require.NoError(t, err)
+	p5 := findTask(t, items, 5)
+	require.True(t, p5.MetricSupported)
+	require.Equal(t, float64(1), p5.Current)
+	require.True(t, p5.Completed, "分享 1 次即完成当日分享任务")
+
+	// 同日重复上报：不新增事实，进度仍为 1。
+	res, err = h.svc.RecordShare(u.ID, "moments")
+	require.NoError(t, err)
+	require.False(t, res.Recorded, "同一自然日只允许一条分享事实")
+	var count int64
+	require.NoError(t, h.db.Model(&model.TaskShare{}).Count(&count).Error)
+	require.Equal(t, int64(1), count)
+
+	// 次日重置：新周期可再记一次。
+	h.fixNow(day1.AddDate(0, 0, 1))
+	res, err = h.svc.RecordShare(u.ID, "qzone")
+	require.NoError(t, err)
+	require.True(t, res.Recorded)
+	require.Equal(t, "2026-11-07", res.PeriodKey)
+}
+
+// 非法渠道必须被拒绝，且不写任何事实。
+func TestTaskRecordShare_InvalidChannel(t *testing.T) {
+	h := newTaskHarness(t)
+	h.fixNow(time.Date(2026, 11, 6, 10, 0, 0, 0, time.Local))
+	u := h.seedUser(t, "open-share-bad", 0)
+
+	_, err := h.svc.RecordShare(u.ID, "sms")
+	require.ErrorIs(t, err, gamification.ErrTaskShareChannelInvalid)
+
+	var count int64
+	require.NoError(t, h.db.Model(&model.TaskShare{}).Count(&count).Error)
+	require.Equal(t, int64(0), count)
 }
 
 func TestTaskClaim_ConcurrentDoubleClaimOnlyOneWins(t *testing.T) {

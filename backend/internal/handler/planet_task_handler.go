@@ -234,6 +234,38 @@ func (h *TaskHandler) UpdateTaskProgress(c *gin.Context) {
 	response.Error(c, http.StatusGone, "任务进度由系统按核销记录自动计算，客户端不能自行上报")
 }
 
+// RecordShare 记录一次真实分享动作 - POST /tasks/share。
+//
+// 分享只能由客户端在真实分享后上报；服务端按自然日去重（唯一索引），
+// 重复上报返回 recorded=false 而不是错误——同一天多点几次分享不是异常。
+func (h *TaskHandler) RecordShare(c *gin.Context) {
+	uid, ok := mustUserID(c)
+	if !ok {
+		return
+	}
+	if h.svc == nil {
+		response.InternalError(c, "task service unavailable")
+		return
+	}
+	var req struct {
+		Channel string `json:"channel"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "channel is required")
+		return
+	}
+	result, err := h.svc.RecordShare(uid, req.Channel)
+	if err != nil {
+		if errors.Is(err, gamification.ErrTaskShareChannelInvalid) {
+			response.BadRequest(c, "不支持的分享渠道")
+			return
+		}
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.Success(c, result)
+}
+
 // ClaimReward 完成领取：校验进度 → 插入领取事实 → 记积分流水，三步同事务。
 func (h *TaskHandler) ClaimReward(c *gin.Context) {
 	uid, ok := mustUserID(c)

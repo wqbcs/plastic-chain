@@ -13,7 +13,7 @@ package service
 //   - invite  ：周期内 invite_relations 数
 //   - planet  ：按累计减碳量已解锁的星球数
 //   - login   ：已登录用户恒为 1
-//   - share   ：没有任何埋点数据源 → metric_supported=false，不伪造进度
+//   - share   ：自然日内 task_shares 事实条数（客户端上报，服务端按日去重）
 
 import (
 	"fmt"
@@ -41,6 +41,8 @@ type TaskService interface {
 	GetProgress(userID uint64, taskID uint64) (*gamification.TaskProgress, error)
 	// ClaimReward completes a task claim and credits points in one transaction.
 	ClaimReward(userID uint64, taskID uint64) (*gamification.TaskClaimResult, error)
+	// RecordShare records one share action, deduplicated per natural day.
+	RecordShare(userID uint64, channel string) (*gamification.TaskShareRecordResult, error)
 }
 
 type taskService struct {
@@ -50,6 +52,7 @@ type taskService struct {
 	carbon  *repository.CarbonRepository
 	points  *repository.PointsTransactionRepository
 	claims  *repository.TaskClaimRepository
+	shares  *repository.TaskShareRepository
 	planets gamification.PlanetService
 	// now 可注入，用于验证「跨周期重置」等依赖时钟的行为；生产恒为 time.Now。
 	now func() time.Time
@@ -63,6 +66,7 @@ func NewTaskService(
 	carbon *repository.CarbonRepository,
 	points *repository.PointsTransactionRepository,
 	claims *repository.TaskClaimRepository,
+	shares *repository.TaskShareRepository,
 	planets gamification.PlanetService,
 ) TaskService {
 	return &taskService{
@@ -72,6 +76,7 @@ func NewTaskService(
 		carbon:  carbon,
 		points:  points,
 		claims:  claims,
+		shares:  shares,
 		planets: planets,
 		now:     time.Now,
 	}
@@ -208,6 +213,43 @@ func (s *taskService) ClaimReward(userID uint64, taskID uint64) (*gamification.T
 	}, nil
 }
 
+// RecordShare 记录一次分享行为。
+//
+// 分享任务的周期语义固定为 DAILY（目录中任务 5），因此去重键取当天日期：
+// 同一用户同一天无论点多少次分享，只产生一条事实、进度只 +1。渠道只允许
+// 白名单值，避免客户端把任意字符串写进审计表。
+func (s *taskService) RecordShare(userID uint64, channel string) (*gamification.TaskShareRecordResult, error) {
+	if !validShareChannel(channel) {
+		return nil, gamification.ErrTaskShareChannelInvalid
+	}
+	now := s.now()
+	period := taskPeriodOf("DAILY", now)
+	inserted, err := s.shares.Insert(&model.TaskShare{
+		UserID:    userID,
+		PeriodKey: period.key,
+		Channel:   channel,
+		SharedAt:  now,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &gamification.TaskShareRecordResult{
+		Recorded:  inserted,
+		PeriodKey: period.key,
+		Channel:   channel,
+	}, nil
+}
+
+// validShareChannel 是分享渠道白名单，与前端分享入口一一对应。
+func validShareChannel(channel string) bool {
+	switch channel {
+	case "wechat", "moments", "qzone", "link":
+		return true
+	default:
+		return false
+	}
+}
+
 // claimedMap loads the user's claims for every period key represented in the
 // task list, keyed by (task_id, period_key).
 func (s *taskService) claimedMap(userID uint64, tasks []gamification.Task, now time.Time) (map[string]bool, error) {
@@ -297,8 +339,14 @@ func (s *taskService) progressFor(
 	case "login":
 		// 走到这里的请求已经过鉴权中间件，用户必然存在。
 		current = 1
+	case "share":
+		n, err := s.shares.CountForUserInWindow(userID, period.start, now)
+		if err != nil {
+			return nil, err
+		}
+		current = float64(n)
 	default:
-		// share / points 等没有权威数据源：不编造，明确标记为不支持。
+		// points 等没有权威数据源：不编造，明确标记为不支持。
 		p.MetricSupported = false
 		current = 0
 	}

@@ -23,6 +23,8 @@ var (
 	ErrTaskNotCompleted = errors.New("gamification: task not completed")
 	// ErrTaskAlreadyClaimed 同一用户同一任务同一周期已领取过奖励。
 	ErrTaskAlreadyClaimed = errors.New("gamification: task already claimed")
+	// ErrTaskShareChannelInvalid 分享渠道不在允许的白名单内。
+	ErrTaskShareChannelInvalid = errors.New("gamification: invalid share channel")
 )
 
 // Task defines a reusable challenge for users.
@@ -52,6 +54,16 @@ type TaskProgress struct {
 	PeriodKey       string  `json:"period_key"`
 	PeriodEnd       string  `json:"period_end"`
 	RestartAt       string  `json:"restart_at,omitempty"`
+}
+
+// TaskShareRecordResult 是分享上报回执。
+//
+// Recorded=false 表示本自然日已有分享记录（重复上报被唯一索引忽略），
+// 不是失败：客户端无需重试，进度也不会因此增加。
+type TaskShareRecordResult struct {
+	Recorded  bool   `json:"recorded"`
+	PeriodKey string `json:"period_key"`
+	Channel   string `json:"channel"`
 }
 
 // TaskClaimResult 是领取成功后的回执：奖励多少、余额变成多少。

@@ -5,8 +5,9 @@
  * 进度与领取均来自后端真实实现（R18）：
  *   - 进度由服务端从核销/邀请事件派生，客户端不能上报进度；
  *   - 领取与积分流水同事务，重复领取返回 409。
- * metric_supported=false 的任务（如 share）没有权威数据源，页面必须显示
- * 「暂未开放」，不得用 0 冒充「没做」。
+ * metric_supported=false 的任务（如早期 share）没有权威数据源，页面必须显示
+ * 「暂未开放」，不得用 0 冒充「没做」。R19 起分享已接入 task_shares 事实表：
+ * 客户端在真实分享后调用 recordShare，服务端按自然日去重。
  */
 import api from '@/api'
 
@@ -97,6 +98,31 @@ export async function claimTask(taskId: number): Promise<TaskClaimResult> {
   const res = await api.request<TaskClaimResult>({
     url: `/tasks/${taskId}/claim`,
     method: 'POST',
+  })
+  return res.data
+}
+
+/** 分享渠道白名单，与后端 validShareChannel 保持一致。 */
+export type ShareChannel = 'wechat' | 'moments' | 'qzone' | 'link'
+
+/** 分享上报回执。recorded=false 表示当天已记录过，不是失败。 */
+export interface TaskShareResult {
+  recorded: boolean
+  period_key: string
+  channel: ShareChannel
+}
+
+/**
+ * 上报一次真实分享 - POST /api/v1/tasks/share
+ *
+ * 只能在分享动作真实发生（或链接真实复制）后调用；服务端按自然日去重，
+ * 同一天重复上报不会增加进度。下载海报不属于分享，不得上报。
+ */
+export async function recordShare(channel: ShareChannel): Promise<TaskShareResult> {
+  const res = await api.request<TaskShareResult>({
+    url: '/tasks/share',
+    method: 'POST',
+    data: { channel },
   })
   return res.data
 }

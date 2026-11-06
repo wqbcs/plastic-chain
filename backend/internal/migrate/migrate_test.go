@@ -45,7 +45,7 @@ func TestRun_IdempotentOnExistingDB(t *testing.T) {
 
 	var total int64
 	require.NoError(t, db.Raw("SELECT COUNT(*) FROM goose_db_version").Scan(&total).Error)
-	require.Equal(t, int64(5), total, "重放不应产生新的版本记录（0 初始化行 + 1 baseline + 2 supply_type + 3 contact_phone + 4 task_claims）")
+	require.Equal(t, int64(6), total, "重放不应产生新的版本记录（0 初始化行 + 1 baseline + 2 supply_type + 3 contact_phone + 4 task_claims + 5 task_shares）")
 
 	var supplyTypeApplied int64
 	require.NoError(t, db.Raw("SELECT COUNT(*) FROM goose_db_version WHERE version_id=2 AND is_applied=1").Scan(&supplyTypeApplied).Error)
@@ -62,4 +62,10 @@ func TestRun_IdempotentOnExistingDB(t *testing.T) {
 	require.Equal(t, int64(1), taskClaimsApplied, "00004（task_claims）必须被记录为已应用")
 	require.True(t, db.Migrator().HasTable("task_claims"),
 		"00004 之后必须有 task_claims 表（否则任务奖励无法防重复领取）")
+
+	var taskSharesApplied int64
+	require.NoError(t, db.Raw("SELECT COUNT(*) FROM goose_db_version WHERE version_id=5 AND is_applied=1").Scan(&taskSharesApplied).Error)
+	require.Equal(t, int64(1), taskSharesApplied, "00005（task_shares）必须被记录为已应用")
+	require.True(t, db.Migrator().HasTable("task_shares"),
+		"00005 之后必须有 task_shares 表（否则分享任务没有去重的事实来源）")
 }

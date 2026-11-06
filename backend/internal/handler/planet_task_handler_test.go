@@ -77,6 +77,7 @@ func newTaskHandler(t *testing.T) (*TaskHandler, *gorm.DB) {
 	require.NoError(t, db.AutoMigrate(
 		&model.User{}, &model.CarbonAccount{}, &model.RecyclingOrder{},
 		&model.InviteRelation{}, &model.PointsTransaction{}, &model.TaskClaim{},
+		&model.TaskShare{},
 	))
 	svc := service.NewTaskService(
 		gamification.NewTaskCatalog(),
@@ -85,6 +86,7 @@ func newTaskHandler(t *testing.T) (*TaskHandler, *gorm.DB) {
 		repository.NewCarbonRepository(db),
 		repository.NewPointsTransactionRepository(db),
 		repository.NewTaskClaimRepository(db),
+		repository.NewTaskShareRepository(db),
 		gamification.NewPlanetService(),
 	)
 	return NewTaskHandler(svc), db
@@ -236,4 +238,54 @@ func TestTaskHandler_ClaimReward_Success(t *testing.T) {
 	c.Params = []gin.Param{{Key: "id", Value: "1"}}
 	h.ClaimReward(c)
 	assert.Equal(t, http.StatusConflict, w.Code)
+}
+
+func TestTaskHandler_RecordShare_RequiresAuth(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h, _ := newTaskHandler(t)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/gamification/tasks/share", strings.NewReader(`{"channel":"wechat"}`))
+	c.Request.Header.Set("Content-Type", "application/json")
+	h.RecordShare(c)
+	assert.Equal(t, http.StatusUnauthorized, w.Code)
+}
+
+func TestTaskHandler_RecordShare_InvalidChannel(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h, db := newTaskHandler(t)
+	require.NoError(t, db.Create(&model.User{OpenID: "handler-share-bad"}).Error)
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Set("user_id", uint64(1))
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/gamification/tasks/share", strings.NewReader(`{"channel":"sms"}`))
+	c.Request.Header.Set("Content-Type", "application/json")
+	h.RecordShare(c)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+func TestTaskHandler_RecordShare_Success(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h, db := newTaskHandler(t)
+	require.NoError(t, db.Create(&model.User{OpenID: "handler-share-ok"}).Error)
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Set("user_id", uint64(1))
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/gamification/tasks/share", strings.NewReader(`{"channel":"wechat"}`))
+	c.Request.Header.Set("Content-Type", "application/json")
+	h.RecordShare(c)
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Body.String(), `"recorded":true`)
+
+	// 同一天再次上报：recorded=false，但不是错误。
+	w = httptest.NewRecorder()
+	c, _ = gin.CreateTestContext(w)
+	c.Set("user_id", uint64(1))
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/gamification/tasks/share", strings.NewReader(`{"channel":"moments"}`))
+	c.Request.Header.Set("Content-Type", "application/json")
+	h.RecordShare(c)
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Body.String(), `"recorded":false`)
 }

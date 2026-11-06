@@ -112,6 +112,7 @@ import { useMainStore } from '@/store'
 // api/index.ts 只导出默认对象（getInviteStats 是对象方法），没有同名具名导出。
 // 旧写法 `import { getInviteStats }` 会在构建期直接报 "is not exported"。
 import api from '@/api'
+import { recordShare } from '@/api/task'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 
@@ -163,6 +164,12 @@ function copyInviteCode() {
   setTimeout(() => { copied.value = false }, 2000)
 }
 
+// 分享任务进度上报：只有分享动作真实完成（或链接真实复制）后才调用。
+// 上报失败不影响分享本身——不能因为统计失败打断用户正在做的事。
+function reportShare(channel) {
+  recordShare(channel).catch(() => {})
+}
+
 function shareToWeChat() {
   if (typeof wx !== 'undefined' && wx && typeof wx.shareAppMessage === 'function') {
     const sharePath = `/pages/Home/Home?inviter=${store.userId}`
@@ -170,6 +177,7 @@ function shareToWeChat() {
       title: `我在塑链减碳，邀请你一起！我的邀请码: ${store.inviteCode}`,
       path: sharePath,
       imageUrl: '', // 使用默认封面
+      success: () => reportShare('wechat'),
     })
   } else {
     // Web fallback
@@ -179,14 +187,26 @@ function shareToWeChat() {
         title: '塑链 - 一起减碳',
         text: `我在塑链减碳，邀请你一起！我的邀请码: ${store.inviteCode}`,
         url: shareUrl,
-      }).catch(() => {})
+      })
+        .then(() => reportShare('link'))
+        .catch(() => {})
+    } else if (navigator.clipboard) {
+      // 之前这里只弹「已复制」却从未真正复制——链接并没有到剪贴板。
+      navigator.clipboard.writeText(shareUrl)
+        .then(() => {
+          Toast.success('链接已复制到剪贴板')
+          reportShare('link')
+        })
+        .catch(() => Toast.fail('复制失败，请手动复制邀请码'))
     } else {
-      Toast.success('链接已复制到剪贴板')
+      Toast.fail('当前环境不支持分享，请手动复制邀请码')
     }
   }
 }
 
 function shareToMoments() {
+  // updateAppMessageShareData 的 success 只代表「分享卡片数据设置成功」，
+  // 不代表用户真的发布了朋友圈。据此上报会变成假进度，故此处不上报。
   if (typeof wx !== 'undefined' && wx && typeof wx.updateAppMessageShareData === 'function') {
     wx.updateAppMessageShareData({
       title: '塑链 - 一起减碳',
@@ -206,6 +226,7 @@ function shareToQzone() {
       title: '塑链 - 一起减碳',
       content: `邀请码: ${store.inviteCode}`,
       imageUrl: '',
+      success: () => reportShare('qzone'),
     })
   } else {
     Toast.success('请在QQ小程序中分享')

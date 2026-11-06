@@ -273,6 +273,7 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 	carbonHubSvc := carbonhub.NewCarbonHubService()
 	// R18 任务中心：进度从核销/邀请等权威事件实时派生，领取与积分流水同事务。
 	taskClaimRepo := repository.NewTaskClaimRepository(db)
+	taskShareRepo := repository.NewTaskShareRepository(db)
 	taskSvc := service.NewTaskService(
 		gamification.NewTaskCatalog(),
 		recyclingRepo,
@@ -280,6 +281,7 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 		carbonRepo,
 		pointsRepo,
 		taskClaimRepo,
+		taskShareRepo,
 		planetSvc,
 	)
 
@@ -467,6 +469,7 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 			c.GET("/tasks/progress", taskHandler.ListProgress)
 			c.GET("/tasks/daily", taskHandler.GetDailyTasks)
 			c.GET("/tasks/weekly", taskHandler.GetWeeklyTasks)
+			c.POST("/tasks/share", taskHandler.RecordShare)
 			c.GET("/tasks/:id/progress", taskHandler.GetTaskProgress)
 			c.POST("/tasks/:id/progress", taskHandler.UpdateTaskProgress)
 			c.POST("/tasks/:id/claim", taskHandler.ClaimReward)

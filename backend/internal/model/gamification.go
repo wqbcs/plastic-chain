@@ -93,3 +93,20 @@ type TaskClaim struct {
 
 // TableName pins the physical table name.
 func (TaskClaim) TableName() string { return "task_claims" }
+
+// TaskShare 是用户「完成一次分享」的事实记录。
+//
+// 分享动作发生在客户端，只能由客户端上报；但服务端必须按自然日去重，否则
+// 同一次分享可以被反复上报，把「分享 1 次」变成无限刷分入口。因此唯一索引
+// 落在 (user_id, period_key)，重复上报只保留第一条事实，进度按事实计数。
+// Channel 仅用于审计与后续渠道分析，不参与进度口径。
+type TaskShare struct {
+	ID        uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
+	UserID    uint64    `gorm:"column:user_id;type:bigint unsigned;not null;index;uniqueIndex:uk_task_share_period" json:"user_id"`
+	PeriodKey string    `gorm:"column:period_key;type:varchar(32);not null;uniqueIndex:uk_task_share_period" json:"period_key"`
+	Channel   string    `gorm:"column:channel;type:varchar(16);not null" json:"channel"`
+	SharedAt  time.Time `gorm:"column:shared_at;autoCreateTime" json:"shared_at"`
+}
+
+// TableName pins the physical table name.
+func (TaskShare) TableName() string { return "task_shares" }
