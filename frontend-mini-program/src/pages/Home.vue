@@ -100,6 +100,7 @@ import api from '@/api'
 import { useMainStore } from '@/store'
 import { useNotificationStore } from '@/store/notification'
 import { ONBOARDING_STEPS } from '@/config/onboarding'
+import { HOME_CARDS } from '@/config/homeCards'
 import { NotifySocket, dispatchGameEvent } from '@/utils/ws'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
@@ -119,14 +120,8 @@ const carbonKg = ref(0)
 // 也不编造任何数字）。activities 为空时由模板展示如实空态。
 const feed = ref(null)
 
-// 三大功能入口：与 Home.test.js 约定的 /ai、/mall、/trace 路由对齐。
-const cards = [
-  { name: 'ai', title: 'AI 回收', desc: '拍照识别材质', icon: 'photograph-o', path: '/ai' },
-  { name: 'points', title: '积分商城', desc: '用积分兑换好物', icon: 'gift-o', path: '/mall' },
-  { name: 'trace', title: '溯源查询', desc: '扫码查循环履历', icon: 'scan', path: '/trace' },
-  { name: 'impact', title: '我的影响', desc: '个人碳足迹与分享', icon: 'chart-line', path: '/my-impact' },
-  { name: 'planet', title: '星球解锁', desc: '按减碳解锁星球', icon: 'like-o', path: '/gamification' },
-]
+// 功能入口：单一事实来源在 @/config/homeCards，测试会校验每个入口都能命中路由。
+const cards = HOME_CARDS
 
 // UX-1：引导步骤文案（来自可配置 onboarding 配置，缺省走默认 3 步）
 const onboardingSteps = ONBOARDING_STEPS

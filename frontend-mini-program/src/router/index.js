@@ -84,13 +84,13 @@ const routes = [
     path: '/team-leaderboard',
     name: 'team-leaderboard',
     component: TeamLeaderView,
-    meta: { title: '团队榜', subpackage: 'leaderboard' },
+    meta: { title: '团队榜', subpackage: 'leaderboard', requiresAuth: true },
   },
   {
     path: '/team-detail/:id',
     name: 'team-detail',
     component: TeamDetailView,
-    meta: { title: '团队详情', subpackage: 'leaderboard' },
+    meta: { title: '团队详情', subpackage: 'leaderboard', requiresAuth: true },
   },
   {
     path: '/gamification',
@@ -168,7 +168,7 @@ const routes = [
     path: '/points-ledger',
     name: 'points-ledger',
     component: PointsLedgerView,
-    meta: { title: '积分流水', subpackage: 'core' },
+    meta: { title: '积分流水', subpackage: 'core', requiresAuth: true },
   },
   {
     // R17 旗舰：C 端消费者扫码验证数字产品护照。
@@ -239,29 +239,16 @@ router.afterEach((to) => {
   if (name && PREFETCH_RULES[name]) schedulePrefetch(PREFETCH_RULES[name])
 })
 
-// SEC-3：路由守卫 — 受保护路径需登录态
-const AUTH_REQUIRED = [
-  '/ai',
-  '/mall',
-  '/exchange-orders',
-  '/certificate',
-  '/team',
-  '/gamification',
-  '/dashboard',
-  '/notifications',
-  '/verifier',
-  '/league',
-  '/points-ledger',
-  '/my-impact',
-]
-
-/**
- * P0-4：登录态判定不再读本地存储。
- *
- * access token 只在内存里，硬刷新后为空 —— 直接判 false 会把已登录用户误踢到
- * 登录页。所以先 `await api.bootstrap()`：它用 HttpOnly Cookie 静默换发一次
- * access token（幂等 + 并发去重，整个会话只会真正打一次网络）。
- */
+// SEC-3：路由守卫 — 受保护页面必须登录（由各路由的 meta.requiresAuth 声明）。
+//
+// 历史实现用路径前缀白名单判断，且写的是 '/notifications'（实际路由是
+// '/notification'），导致通知中心其实从未被保护；前缀匹配还会误伤
+// '/notification-settings' 这类公开页。改为读 meta 后，"哪些页面要登录"
+// 与路由定义在同一处声明，不会再出现清单漂移。
+//
+// P0-4：登录态判定不读本地存储。access token 只在内存里，硬刷新后为空 ——
+// 直接判 false 会把已登录用户误踢到登录页。所以先 `await api.bootstrap()`：
+// 它用 HttpOnly Cookie 静默换发一次 access token（幂等 + 并发去重）。
 async function isAuthenticated() {
   try {
     const { default: api } = await import('@/api')
@@ -273,7 +260,7 @@ async function isAuthenticated() {
 }
 
 router.beforeEach(async (to, from, next) => {
-  const requiresAuth = AUTH_REQUIRED.some((p) => to.path.startsWith(p))
+  const requiresAuth = to.matched.some((r) => r.meta && r.meta.requiresAuth)
   if (requiresAuth && !(await isAuthenticated())) {
     next({ path: '/login', query: { redirect: to.fullPath } })
   } else {
