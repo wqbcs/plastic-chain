@@ -4,9 +4,8 @@
     "updated_at": "2026-11-06",
     "metric": "注释以外的中文连续片段数（不含 src/locale、测试、静态资源）"
   },
-  "total": 772,
+  "total": 704,
   "by_file": {
-    "frontend-mini-program\\src\\pages\\DPPScan.vue": 68,
     "frontend-mini-program\\src\\pages\\ShareCode\\ShareCode.vue": 59,
     "frontend-mini-program\\src\\pages\\AICapture.vue": 47,
     "frontend-mini-program\\src\\pages\\TaskCenter\\TaskCenter.vue": 36,

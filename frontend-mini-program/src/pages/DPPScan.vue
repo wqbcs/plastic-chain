@@ -1,5 +1,5 @@
 <template>
-  <van-nav-bar :title="t('dpp.title')" left-text="返回" left-arrow @click-left="onBack" safe-area-inset-top />
+  <van-nav-bar :title="t('dpp.title')" :left-text="t('common.back')" left-arrow @click-left="onBack" safe-area-inset-top />
 
   <view class="dpp-page">
     <OfflineTip :show="offline" />
@@ -8,25 +8,25 @@
     <view v-if="!dpp && !loading && !error" class="entry">
       <view class="scan-zone" @click="onScan">
         <van-icon name="scan" size="72" class="scan-icon" />
-        <div class="scan-hint">点击扫码，验证产品数字护照</div>
-        <div class="scan-sub">支持 GS1 Digital Link 二维码 / 批次号</div>
+        <div class="scan-hint">{{ t('dpp.scan_hint') }}</div>
+        <div class="scan-sub">{{ t('dpp.scan_sub') }}</div>
       </view>
       <van-cell-group inset class="manual">
         <van-field
           v-model="manualInput"
-          label="批次号/链接"
-          placeholder="手动输入 batch_no 或 GS1 链接"
+          :label="t('dpp.batch_label')"
+          :placeholder="t('dpp.batch_placeholder')"
           :border="false"
         />
         <van-button size="small" type="primary" plain class="manual-btn" @click="onManual">
-          查询
+          {{ t('dpp.query') }}
         </van-button>
       </van-cell-group>
     </view>
 
     <!-- 加载态 -->
     <div v-if="loading" class="loading">
-      <van-loading size="24px" vertical>正在验证产品护照…</van-loading>
+      <van-loading size="24px" vertical>{{ t('dpp.loading') }}</van-loading>
     </div>
 
     <!-- 错误态 -->
@@ -41,14 +41,14 @@
     <!-- 护照展示 -->
     <div v-if="dpp && !loading" class="result">
       <!-- 信任徽章 — 顶部突出展示 -->
-      <van-cell-group inset class="badges" title="信任验证">
-        <van-cell title="防篡改印章 (HMAC)" :value="sealValidText" :icon="sealValid ? 'passed' : 'warning'" />
-        <van-cell title="eIDAS 电子签章" :value="eidasValidText" :icon="eidasValid ? 'passed' : 'warning'" />
-        <van-cell title="内容完整性" :value="contentValid ? '有效' : '异常'" :icon="contentValid ? 'passed' : 'warning'" />
+      <van-cell-group inset class="badges" :title="t('dpp.trust_verify')">
+        <van-cell :title="t('dpp.hmac_seal')" :value="sealValidText" :icon="sealValid ? 'passed' : 'warning'" />
+        <van-cell :title="t('dpp.eidas_seal')" :value="eidasValidText" :icon="eidasValid ? 'passed' : 'warning'" />
+        <van-cell :title="t('dpp.content_integrity')" :value="contentValid ? t('dpp.valid') : t('dpp.invalid')" :icon="contentValid ? 'passed' : 'warning'" />
       </van-cell-group>
 
       <!-- QR 码区域 — 点击加载，避免预请求 -->
-      <van-cell-group v-if="hasQrCode" inset class="qr-section" title="产品二维码">
+      <van-cell-group v-if="hasQrCode" inset class="qr-section" :title="t('dpp.product_qr')">
         <view class="qr-wrap" @click="loadQR">
           <van-loading v-if="!qrLoaded && !qrError" size="24px" class="qr-loading" />
           <image
@@ -60,53 +60,53 @@
           />
           <view v-else-if="qrError" class="qr-error">
             <van-icon name="warning" size="24" color="#ff9800" />
-            <div>QR 码生成失败</div>
+            <div>{{ t('dpp.qr_gen_failed') }}</div>
           </view>
-          <div class="qr-hint">点击加载二维码</div>
+          <div class="qr-hint">{{ t('dpp.click_load_qr') }}</div>
         </view>
         <van-cell
           v-if="qrUrl"
-          title="扫码验证"
-          label="用微信/任意扫码工具扫描上方二维码"
+          :title="t('dpp.scan_verify')"
+          :label="t('dpp.scan_hint2')"
           :icon="qrLoaded ? 'passed' : ''"
         />
       </van-cell-group>
 
       <!-- 产品信息 -->
-      <van-cell-group inset class="info" title="产品信息">
-        <van-cell title="产品名称" :value="str(dpp.product_name)" />
-        <van-cell title="物料类型" :value="str(dpp.material_type)" />
-        <van-cell title="再生产料占比" :value="pct(dpp.recycled_content_pct)" />
-        <van-cell title="碳足迹" :value="kg(dpp.carbon_footprint_kg)" />
-        <van-cell v-if="dpp.certified" title="认证" :value="certLabel" />
-        <van-cell title="批次号" :value="str(dpp.batch_no)" />
-        <van-cell v-if="dpp.product_id" title="产品标识 (GTIN)" :value="str(dpp.product_id)" />
-        <van-cell v-if="dpp.registry_id" title="注册编号" :value="str(dpp.registry_id)" />
+      <van-cell-group inset class="info" :title="t('dpp.product_info')">
+        <van-cell :title="t('dpp.product_name')" :value="str(dpp.product_name)" />
+        <van-cell :title="t('dpp.material_type')" :value="str(dpp.material_type)" />
+        <van-cell :title="t('dpp.recycled_content')" :value="pct(dpp.recycled_content_pct)" />
+        <van-cell :title="t('dpp.carbon_footprint')" :value="kg(dpp.carbon_footprint_kg)" />
+        <van-cell v-if="dpp.certified" :title="t('dpp.certified')" :value="certLabel" />
+        <van-cell :title="t('dpp.batch_no')" :value="str(dpp.batch_no)" />
+        <van-cell v-if="dpp.product_id" :title="t('dpp.product_id')" :value="str(dpp.product_id)" />
+        <van-cell v-if="dpp.registry_id" :title="t('dpp.registry_id')" :value="str(dpp.registry_id)" />
       </van-cell-group>
 
       <!-- GB/T 24067-2024 合规元数据（有则展示） -->
-      <van-cell-group v-if="hasGbt" inset class="gbt" title="GB/T 24067-2024 合规">
-        <van-cell v-if="dpp.standard_version" title="标准版本" :value="str(dpp.standard_version)" />
-        <van-cell v-if="dpp.boundary" title="系统边界" :value="str(dpp.boundary)" />
-        <van-cell v-if="dpp.primary_data_pct != null" title="一手数据占比" :value="pct(dpp.primary_data_pct)" />
-        <van-cell v-if="dpp.geo_scope" title="地理范围" :value="str(dpp.geo_scope)" />
-        <van-cell v-if="dpp.temporal_scope" title="时间范围" :value="str(dpp.temporal_scope)" />
+      <van-cell-group v-if="hasGbt" inset class="gbt" :title="t('dpp.gbt_compliance')">
+        <van-cell v-if="dpp.standard_version" :title="t('dpp.standard_version')" :value="str(dpp.standard_version)" />
+        <van-cell v-if="dpp.boundary" :title="t('dpp.system_boundary')" :value="str(dpp.boundary)" />
+        <van-cell v-if="dpp.primary_data_pct != null" :title="t('dpp.primary_data_pct')" :value="pct(dpp.primary_data_pct)" />
+        <van-cell v-if="dpp.geo_scope" :title="t('dpp.geo_scope')" :value="str(dpp.geo_scope)" />
+        <van-cell v-if="dpp.temporal_scope" :title="t('dpp.temporal_scope')" :value="str(dpp.temporal_scope)" />
       </van-cell-group>
 
       <!-- 印章透明化 -->
-      <van-cell-group inset class="seal" title="印章透明化">
-        <van-cell title="印章算法" :label="algoLabel" />
-        <van-cell v-if="dpp.seal_hash" title="HMAC 摘要" :label="shortHash(dpp.seal_hash)" />
-        <van-cell v-if="dpp.eidas_seal_hash" title="eIDAS 摘要" :label="shortHash(dpp.eidas_seal_hash)" />
+      <van-cell-group inset class="seal" :title="t('dpp.seal_transparency')">
+        <van-cell :title="t('dpp.seal_algo')" :label="algoLabel" />
+        <van-cell v-if="dpp.seal_hash" :title="t('dpp.hmac_digest')" :label="shortHash(dpp.seal_hash)" />
+        <van-cell v-if="dpp.eidas_seal_hash" :title="t('dpp.eidas_digest')" :label="shortHash(dpp.eidas_seal_hash)" />
       </van-cell-group>
 
       <!-- 操作按钮 — 移动优先，大触点 -->
       <view class="actions">
         <van-button block type="primary" class="action-btn share-btn" @click="copyBatchNo">
-          <van-icon name="passed" /> 复制批次号
+          <van-icon name="passed" /> {{ t('dpp.copy_batch_no') }}
         </van-button>
         <van-button block type="default" class="action-btn reset-btn" @click="reset">
-          <van-icon name="scan" /> 扫下一个
+          <van-icon name="scan" /> {{ t('dpp.scan_next') }}
         </van-button>
       </view>
     </div>
@@ -145,8 +145,8 @@ const qrUrl = ref('')
 const sealValid = computed(() => !!(verify.value && verify.value.seal_valid))
 const eidasValid = computed(() => !!(verify.value && verify.value.eidas_valid))
 const contentValid = computed(() => !!(verify.value && verify.value.content_valid))
-const sealValidText = computed(() => (sealValid.value ? '有效' : '无效'))
-const eidasValidText = computed(() => (eidasValid.value ? '有效' : '未配置/无效'))
+const sealValidText = computed(() => (sealValid.value ? t('dpp.valid') : t('dpp.invalid')))
+const eidasValidText = computed(() => (eidasValid.value ? t('dpp.valid') : `${t('dpp.not_configured')}/${t('dpp.invalid')}`))
 const certLabel = computed(() => `${str(dpp.value && dpp.value.cert_type)} ${str(dpp.value && dpp.value.cert_no)}`)
 const algoLabel = computed(() => {
   const a = (verify.value && verify.value.seal_algo) || (dpp.value && dpp.value.algo) || ''
@@ -178,17 +178,17 @@ function onScan() {
   if (typeof wx !== 'undefined' && wx && typeof wx.scanCode === 'function') {
     wx.scanCode({
       success: (res) => loadFromInput(res.result),
-      fail: () => Toast('扫码取消'),
+      fail: () => Toast(t('dpp.scan_cancelled')),
     })
   } else {
-    Toast('当前环境不支持扫码，请手动输入')
+    Toast(t('dpp.scan_unsupported'))
   }
 }
 
 function onManual() {
   const v = (manualInput.value || '').trim()
   if (!v) {
-    Toast('请输入批次号或链接')
+    Toast(t('dpp.enter_batch'))
     return
   }
   loadFromInput(v)
@@ -198,7 +198,7 @@ async function loadFromInput(raw) {
   const input = (raw || '').trim()
   lastInput.value = input
   if (!input) {
-    error.value = '未获取到有效输入'
+    error.value = t('dpp.no_valid_input')
     return
   }
   loading.value = true
@@ -219,17 +219,17 @@ async function loadFromInput(raw) {
       batchNo = input
     }
     if (!batchNo) {
-      error.value = '无法从输入解析出批次号'
+      error.value = t('dpp.parse_batch_failed')
       return
     }
     const v = await verifyDPP(batchNo)
     if (!dppData) dppData = await getDPP(batchNo)
     dpp.value = dppData
     verify.value = v
-    if (!dpp.value) error.value = '未找到该产品护照'
+    if (!dpp.value) error.value = t('dpp.no_dpp_data')
   } catch (e) {
     offline.value = !!(e && e.offline)
-    error.value = e && e.offline ? '网络已断开，请检查网络后重试' : (e && e.message) || '查询失败，请确认批次号或链接'
+    error.value = e && e.offline ? t('dpp.network_offline') : (e && e.message) || t('dpp.query_failed')
   } finally {
     loading.value = false
   }
@@ -242,7 +242,7 @@ function loadQR() {
   if (!batchNo) return
   qrLoaded.value = false
   qrError.value = false
-  showLoadingToast({ message: '加载中…', forbidClick: true, duration: 0 })
+  showLoadingToast({ message: t('common.loading'), forbidClick: true, duration: 0 })
   requestWithRetry({ url: `/open/cert/chain/dpp/${encodeURIComponent(batchNo)}/qr` })
     .then(() => {
       // requestWithRetry 返回信封，但 QR 端点返回原始 PNG
@@ -271,19 +271,19 @@ function copyBatchNo() {
   if (!batchNo) return
   if (navigator.clipboard) {
     navigator.clipboard.writeText(batchNo).then(() => {
-      Toast.success('批次号已复制')
+      Toast.success(t('dpp.batch_copied'))
     }).catch(() => {
-      Toast('复制失败，请手动复制')
+      Toast(t('dpp.copy_failed'))
     })
   } else {
     // Fallback for WeChat mini-program
     if (typeof wx !== 'undefined' && wx.setClipboardData) {
       wx.setClipboardData({
         data: batchNo,
-        success: () => Toast.success('批次号已复制'),
+        success: () => Toast.success(t('dpp.batch_copied')),
       })
     } else {
-      Toast('复制功能不可用')
+      Toast(t('dpp.copy_unavailable'))
     }
   }
 }

@@ -300,13 +300,16 @@ REGISTRATION_BONUS / WECHAT_LOGIN_BONUS`。后端按精确匹配过滤，因此 
 中文。本轮新增的 TaskCenter 文案即为硬编码。
 
 **已做（非阻断计量）**：新增 `scripts/scan_hardcoded_i18n.mjs`，统计 `.vue/.js/.ts`
-中**注释以外**的中文连续片段（排除 `src/locale`、测试、静态资源），当前存量
-**772 处 / 60 个文件**（TOP：`DPPScan.vue` 68、`ShareCode.vue` 59、`AICapture.vue` 47、
-`TaskCenter.vue` 36）。基线落在 `scripts/i18n_hardcoded_baseline.json`，`--check`
+中**注释以外**的中文连续片段（排除 `src/locale`、测试、静态资源）。
+**DPPScan 已全量迁移**（68 → 0：复用既有 `dpp.*` 键，新增 10 个交互/错误提示键，
+四语言齐平），总量由 **772 处 / 60 文件降到 704 处 / 59 文件**，基线已同步收敛。
+剩余 TOP：`ShareCode.vue` 59、`AICapture.vue` 47、`TaskCenter.vue` 36。
+基线落在 `scripts/i18n_hardcoded_baseline.json`，`--check`
 为「只减不增」棘轮，默认模式只报告不阻断。
 
-**待评估**：是否并入 CI 与 `vue-tsc` 硬门禁一起转阻断；迁移顺序按页面访问量从高到低
-（Home → TaskCenter → Mall），每次只迁一个页面并同步四种语言词条，避免一次性大改。
+**待评估**：是否并入 CI 与 `vue-tsc` 硬门禁一起转阻断；迁移顺序按存量从高到低
+（ShareCode → AICapture → TaskCenter），每次只迁一个页面并同步四种语言词条，
+避免一次性大改。
 
 ## 4. P2：清理与运维
 
@@ -367,13 +370,14 @@ REGISTRATION_BONUS / WECHAT_LOGIN_BONUS`。后端按精确匹配过滤，因此 
 9. ✅ P1-4 硬编码中文计量：扫描器 + 只减不增基线（772 处/60 文件），先非阻断。
 10. ✅ P2-1 孤儿端点处置：确认本站零调用后**保留 GET（只读、同 service、无法证实
     外部零调用）**，理由写入 handler 注释；POST 维持刻意 410（`471bf2b`）。
-11. ⏳ 下一批候选：SaaS 配额链路（P1-10，需先定 tenant 传播与计费口径）；
-    `points_cap_per_day` 等未被读取的配置项（需产品口径）；徽章 `badgeRules.js`
-    仅测试引用的清理由（受「禁删测试」约束，暂留）。
+11. ✅ 三项待拍板事项汇总为单页决策清单（`docs/plans/round19-decisions-2026-11-06.md`）：
+    SaaS 配额、积分配置、`badgeRules` 清理均保持现状，未改数值/公式。
+12. ⏳ 下一批候选：i18n 剩余重灾区（ShareCode → AICapture → TaskCenter）；
+    三项决策拍板后再落地；`points_cap_per_day` 等配置需产品口径。
 
 **当前门禁实测（第三批结束）**：后端 `go test -race ./...` 全绿；前端 58 文件
 529 用例通过、语句覆盖 90.02%；`pnpm build` 通过；契约 strict 0 缺口（孤儿 94 条
-仅告警）；i18n 0 缺键；硬编码中文棘轮 772/772；同形字 clean。
+仅告警）；i18n 0 缺键；硬编码中文棘轮 704/704（DPPScan 迁移后已收敛）；同形字 clean。
 
 ## 7. 对抗性审查记录
 
