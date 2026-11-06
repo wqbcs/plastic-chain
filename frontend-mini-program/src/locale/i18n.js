@@ -445,6 +445,13 @@ const translations = {
       empty: '今天还没有回收动态，完成第一次投递就能出现在这里',
     },
 
+    // 竞赛趋势图
+    competitionChart: {
+      orders: '订单数',
+      carbon: '减碳量',
+      orders_axis: '订单',
+    },
+
     // 竞赛
     competition: {
       title: '碳循未来竞赛',
@@ -1667,6 +1674,12 @@ const translations = {
       empty: 'No recycling activity yet today — your first drop-off will appear here',
     },
 
+    competitionChart: {
+      orders: 'Orders',
+      carbon: 'Carbon saved',
+      orders_axis: 'Orders',
+    },
+
     competition: {
       title: 'Carbon Future Competition',
       leaderboard: 'Leaderboard',
@@ -2825,6 +2838,13 @@ const translations = {
       empty: '本日はまだ回収動向がありません。初回の投入でここに表示されます',
     },
 
+    // コンペティション推移グラフ
+    competitionChart: {
+      orders: '注文数',
+      carbon: '削減量',
+      orders_axis: '注文',
+    },
+
     competition: {
       title: 'カーボンフューチャーコンテスト',
       leaderboard: 'リーダーボード',
@@ -3981,6 +4001,13 @@ const translations = {
       today_recycled: '오늘 회수량',
       week_carbon: '이번 주 감축량',
       empty: '오늘은 아직 수거 활동이 없습니다. 첫 투입부터 여기에 표시됩니다',
+    },
+
+    // 대회 추이 차트
+    competitionChart: {
+      orders: '주문 수',
+      carbon: '감축량',
+      orders_axis: '주문',
     },
 
     competition: {

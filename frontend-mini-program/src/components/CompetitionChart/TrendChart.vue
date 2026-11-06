@@ -11,6 +11,9 @@
 <script setup>
 import { ref, onMounted, onUnmounted, watch } from 'vue'
 import * as echarts from 'echarts'
+import { useI18nStore } from '@/locale/i18n'
+
+const { t } = useI18nStore()
 
 const props = defineProps({
   data: {
@@ -58,7 +61,7 @@ function updateChart() {
       axisPointer: { type: 'cross' },
     },
     legend: {
-      data: ['订单数', '减碳量'],
+      data: [t('competitionChart.orders'), t('competitionChart.carbon')],
       bottom: 0,
     },
     grid: {
@@ -73,18 +76,18 @@ function updateChart() {
       axisLabel: { color: '#6b7280', fontSize: 10 },
     },
     yAxis: [
-      { type: 'value', name: '订单', axisLabel: { color: '#6b7280' } },
+      { type: 'value', name: t('competitionChart.orders_axis'), axisLabel: { color: '#6b7280' } },
       { type: 'value', name: 'kg', axisLabel: { color: '#6b7280' } },
     ],
     series: [
       {
-        name: '订单数',
+        name: t('competitionChart.orders'),
         type: 'bar',
         data: props.data.map(d => d.orders),
         itemStyle: { color: '#3b82f6', borderRadius: [4, 4, 0, 0] },
       },
       {
-        name: '减碳量',
+        name: t('competitionChart.carbon'),
         type: 'line',
         yAxisIndex: 1,
         data: props.data.map(d => d.carbon),
