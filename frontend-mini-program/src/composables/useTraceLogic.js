@@ -3,33 +3,39 @@
  *
  * 提取自 Trace.vue，便于独立测试（不依赖 Vue 组件挂载）。
  * 核心职责：
- *   - 时间轴标签映射（stage → 中文）
- *   - 徽章等级映射（level → 中文名）
- *   - 审计动作映射（action → 中文）
+ *   - 时间轴标签映射（stage → 当前语言）
+ *   - 徽章等级映射（level → 当前语言名）
+ *   - 审计动作映射（action → 当前语言）
  *   - 媒体 URL 校验（isValidMediaURL）
  *   - 日期格式化（formatDateTime / formatDate）
  */
 import { ref } from 'vue'
+import { translate, getCurrentLocale } from '@/locale/i18n'
 
-// 溯源阶段中文标签映射
-const STAGE_LABEL_MAP = {
-  RECYCLING: '🗑️ 回收投放',
-  PRODUCTION: '♻️ 再生生产',
-  EXCHANGE: '🎁 兑换领取',
+// 溯源阶段标签：emoji 保持视觉识别，文字随当前语言。
+const STAGE_EMOJI = {
+  RECYCLING: '🗑️',
+  PRODUCTION: '♻️',
+  EXCHANGE: '🎁',
+}
+const STAGE_KEY_MAP = {
+  RECYCLING: 'trace.stage_recycling',
+  PRODUCTION: 'trace.stage_production',
+  EXCHANGE: 'trace.stage_exchange',
 }
 
-// 徽章等级中文映射
+// 徽章等级
 const BADGE_LEVEL_MAP = {
-  BRONZE: '青铜守护者',
-  SILVER: '银质环保者',
-  GOLD: '黄金循环家',
+  BRONZE: 'trace.badge_bronze',
+  SILVER: 'trace.badge_silver',
+  GOLD: 'trace.badge_gold',
 }
 
-// 审计动作中文映射
+// 审计动作
 const AUDIT_ACTION_MAP = {
-  MARK: '标记认证',
-  REVOKE: '撤销认证',
-  UPDATE: '更新认证',
+  MARK: 'trace.audit_mark',
+  REVOKE: 'trace.audit_revoke',
+  UPDATE: 'trace.audit_update',
 }
 
 /**
@@ -41,10 +47,12 @@ export function isValidMediaURL(url) {
 }
 
 /**
- * getStageLabel：溯源阶段 → 中文标签
+ * getStageLabel：溯源阶段 → 当前语言标签
  */
 export function getStageLabel(stage) {
-  return STAGE_LABEL_MAP[stage] || stage
+  const key = STAGE_KEY_MAP[stage]
+  if (!key) return stage
+  return `${STAGE_EMOJI[stage]} ${translate(key)}`
 }
 
 /**
@@ -57,35 +65,35 @@ export function getStageDescription(stage) {
 }
 
 /**
- * getBadgeLevelName：徽章等级 → 中文名称
+ * getBadgeLevelName：徽章等级 → 当前语言名称
  */
 export function getBadgeLevelName(level) {
-  return BADGE_LEVEL_MAP[level] || level
+  return BADGE_LEVEL_MAP[level] ? translate(BADGE_LEVEL_MAP[level]) : level
 }
 
 /**
- * auditActionLabel：审计动作 → 中文
+ * auditActionLabel：审计动作 → 当前语言
  */
 export function auditActionLabel(action) {
-  return AUDIT_ACTION_MAP[action] || action
+  return AUDIT_ACTION_MAP[action] ? translate(AUDIT_ACTION_MAP[action]) : action
 }
 
 /**
- * formatDateTime：完整日期时间格式化（ISO → 本地字符串）
+ * formatDateTime：完整日期时间格式化（ISO → 当前语言本地字符串）
  */
 export function formatDateTime(dateString) {
   if (!dateString) return ''
-  return new Date(dateString).toLocaleString('zh-CN')
+  return new Date(dateString).toLocaleString(getCurrentLocale())
 }
 
 /**
  * formatDate：认证有效期展示（空 → 长期有效，无效日期 → 长期有效）
  */
 export function formatDate(dateString) {
-  if (!dateString) return '长期有效'
+  if (!dateString) return translate('trace.valid_permanent')
   const d = new Date(dateString)
-  if (isNaN(d.getTime())) return '长期有效'
-  return d.toLocaleDateString('zh-CN')
+  if (isNaN(d.getTime())) return translate('trace.valid_permanent')
+  return d.toLocaleDateString(getCurrentLocale())
 }
 
 /**

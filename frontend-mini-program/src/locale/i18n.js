@@ -4535,6 +4535,16 @@ const translations = {
 const STORAGE_KEY = 'i18n:locale'
 
 /**
+ * 读取当前语言（本地缓存优先，非法值回退默认语言）。
+ * 供 Pinia 上下文之外、但仍需随当前语言格式化的纯函数使用。
+ * @returns {string}
+ */
+export function getCurrentLocale() {
+  const code = getCache(STORAGE_KEY, DEFAULT_LOCALE)
+  return SUPPORTED_LOCALES.includes(code) ? code : DEFAULT_LOCALE
+}
+
+/**
  * 模块级翻译函数（无 store 依赖）。
  * 供路由表 / 组合式 API 等 Pinia 上下文之外的位置直接取词条。
  * @param {string} key 点分键名，如 'route.home'
@@ -4543,7 +4553,7 @@ const STORAGE_KEY = 'i18n:locale'
  * @returns {string}
  */
 export function translate(key, params = {}, localeCode) {
-  let code = localeCode || getCache(STORAGE_KEY, DEFAULT_LOCALE)
+  let code = localeCode || getCurrentLocale()
   if (!SUPPORTED_LOCALES.includes(code)) code = DEFAULT_LOCALE
 
   const parts = key.split('.')
