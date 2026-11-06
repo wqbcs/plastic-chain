@@ -1,5 +1,5 @@
 <template>
-  <van-nav-bar :title="$t('certificate.title')" left-text="返回" left-arrow @click-left="router.back()" :border="false" fixed>
+  <van-nav-bar :title="$t('certificate.title')" :left-text="$t('common.back')" left-arrow @click-left="router.back()" :border="false" fixed>
     <template #right>
       <van-button size="small" type="primary" @click="showIssueModal = true">{{ $t('certificate.issue') }}</van-button>
     </template>
@@ -94,7 +94,7 @@
         <view class="detail-stats">
           <view class="detail-stat">
             <view class="detail-value">{{ selectedCert.carbon_kg.toFixed(1) }}</view>
-            <view class="detail-label">减碳量(kg)</view>
+            <view class="detail-label">{{ $t('certificate.carbon_amount') }}</view>
           </view>
           <view class="detail-stat">
             <view class="detail-value">{{ formatDate(selectedCert.issued_at) }}</view>
@@ -122,8 +122,10 @@ import { Toast } from 'vant'
 import { getMyCertificates, issueCertificate } from '@/api/certificate'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
+import { useI18nStore } from '@/locale/i18n'
 
 const router = useRouter()
+const { t, locale } = useI18nStore()
 const loading = ref(true)
 const refreshing = ref(false)
 const error = ref(null)
@@ -149,7 +151,7 @@ const filteredCertificates = computed(() => {
 
 function formatDate(dateStr) {
   if (!dateStr) return '-'
-  return new Date(dateStr).toLocaleDateString('zh-CN')
+  return new Date(dateStr).toLocaleDateString(locale.value)
 }
 
 function truncateHash(hash) {
@@ -174,7 +176,7 @@ async function load() {
     const result = await getMyCertificates()
     certificates.value = result.certificates || []
   } catch (e) {
-    error.value = e?.message || '加载失败'
+    error.value = e?.message || t('certificate.load_failed')
   } finally {
     loading.value = false
     refreshing.value = false
@@ -183,11 +185,11 @@ async function load() {
 
 async function submitIssue() {
   if (!issueForm.value.subjectType) {
-    Toast.fail('请选择证书类型')
+    Toast.fail(t('certificate.issue_select_type'))
     return
   }
   if (issueForm.value.subjectType === 'TEAM' && !issueForm.value.subjectId) {
-    Toast.fail('请输入团队ID')
+    Toast.fail(t('certificate.issue_team_id_required'))
     return
   }
   issuing.value = true
@@ -196,11 +198,11 @@ async function submitIssue() {
       subject_type: issueForm.value.subjectType,
       subject_id: issueForm.value.subjectType === 'TEAM' ? parseInt(issueForm.value.subjectId) : undefined,
     })
-    Toast.success('证书签发成功')
+    Toast.success(t('certificate.issue_success'))
     showIssueModal.value = false
     await load()
   } catch (e) {
-    Toast.fail(e?.message || '签发失败')
+    Toast.fail(e?.message || t('certificate.issue_failed'))
   } finally {
     issuing.value = false
   }
@@ -209,14 +211,14 @@ async function submitIssue() {
 function shareCertificate() {
   if (typeof wx !== 'undefined' && wx && typeof wx.shareAppMessage === 'function') {
     wx.shareAppMessage({
-      title: `我获得了塑链碳减排证书！减碳${selectedCert.value?.carbon_kg.toFixed(1)}kg`,
+      title: t('certificate.share_title', { value: selectedCert.value?.carbon_kg.toFixed(1) }),
       path: `/pages/CertificateView?cert_no=${selectedCert.value?.cert_no}`,
     })
   } else {
     // Web fallback: copy link
     const url = `${window.location.origin}/pages/CertificateView?cert_no=${selectedCert.value?.cert_no}`
     navigator.clipboard?.writeText(url)
-    Toast.success('链接已复制')
+    Toast.success(t('certificate.link_copied'))
   }
 }
 

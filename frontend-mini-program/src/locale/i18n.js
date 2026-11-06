@@ -300,6 +300,13 @@ const translations = {
       issued_date_label: '签发日期：{date}',
       hash_label: '防伪摘要：{hash}…',
       saved_image: '已生成图片',
+      carbon_amount: '减碳量(kg)',
+      issue_success: '证书签发成功',
+      issue_failed: '签发失败',
+      issue_select_type: '请选择证书类型',
+      issue_team_id_required: '请输入团队ID',
+      share_title: '我获得了塑链碳减排证书！减碳{value}kg',
+      link_copied: '链接已复制',
     },
 
     // 跨校联赛
@@ -1477,6 +1484,13 @@ const translations = {
       issued_date_label: 'Issued on: {date}',
       hash_label: 'Anti-counterfeit digest: {hash}…',
       saved_image: 'Image generated',
+      carbon_amount: 'Carbon reduction (kg)',
+      issue_success: 'Certificate issued',
+      issue_failed: 'Issue failed',
+      issue_select_type: 'Select a certificate type',
+      issue_team_id_required: 'Enter team ID',
+      share_title: 'I earned a Sulian carbon reduction certificate! {value}kg reduced',
+      link_copied: 'Link copied',
     },
 
     league: {
@@ -2574,6 +2588,13 @@ const translations = {
       issued_date_label: '発行日：{date}',
       hash_label: '改ざん防止摘要：{hash}…',
       saved_image: '画像を生成しました',
+      carbon_amount: '削減量(kg)',
+      issue_success: '証明書を発行しました',
+      issue_failed: '発行に失敗しました',
+      issue_select_type: '証明書タイプを選択してください',
+      issue_team_id_required: 'チームIDを入力してください',
+      share_title: '塑链のカーボン削減証明書を取得しました！{value}kg 削減',
+      link_copied: 'リンクをコピーしました',
     },
 
     // 学際リーグ
@@ -3677,6 +3698,13 @@ const translations = {
       issued_date_label: '발급일: {date}',
       hash_label: '위변조 방지 요약: {hash}…',
       saved_image: '이미지가 생성되었습니다',
+      carbon_amount: '감축량(kg)',
+      issue_success: '증서 발급 완료',
+      issue_failed: '발급 실패',
+      issue_select_type: '증서 유형을 선택하세요',
+      issue_team_id_required: '팀 ID를 입력하세요',
+      share_title: '플라체인 탄소 감축 증서를 받았습니다! {value}kg 감축',
+      link_copied: '링크가 복사되었습니다',
     },
 
     // 교내 리그

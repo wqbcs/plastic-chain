@@ -308,7 +308,7 @@ A11ySettings 28→0、TeamLeaderboard 25→0、CertificateView 19→0、League 1
 TeamDetail 16→0、UserProfile 16→0、SharePoster 15→0、NotificationCenter 15→0、
 NotificationSettings 13→0、MapNearby 12→0、ActivityHeatmap 11→0；首页配置族 Home 14、
 useHomeLogic 11、homeCards 12、homeMenu 10、onboarding 12 全清零。总量由
-**772 处 / 60 文件降到 106 处 / 33 文件**，基线已同步收敛。
+**772 处 / 60 文件降到 96 处 / 32 文件**，基线已同步收敛。
 迁移 Mall 时同时删除 zh-CN 中重复的 `mall` 键块（重复对象键后者覆盖前者，前者是死代码），
 并修正 ja-JP `mall.office` 误用中文的问题。迁移 VerifierHome 时删除页面内不可达的
 `submitReport`（上报入口实际在 VerifyReport 页）。
@@ -342,8 +342,10 @@ homeCards、homeMenu、onboarding 改为 `titleKey/descKey` + 惰性 getter，
 读屏播报等价文案统一走词条；测试循环内重建 Pinia 后补固定 `zh-CN`，断言未改。
 迁移 useTraceLogic 时复用 `trace.*` 词条（阶段/徽章/审计/长期有效），emoji 独立保留；
 新增 `getCurrentLocale()` 供 Pinia 外的纯函数按当前语言格式化日期。
-剩余 TOP：`CertificateCenter.vue` 10、`VerifyReport.vue` 10、`VerifyStock.vue` 10、
-`A11yToolbar.vue` 7、`PlanetUnlock.vue` 7。
+迁移 CertificateCenter 时扩展 `certificate.*` 7 键（四语）：签发校验/成功/失败提示、
+分享标题与链接复制提示；返回复用 `common.back`，日期随当前语言。
+剩余 TOP：`VerifyReport.vue` 10、`VerifyStock.vue` 10、`A11yToolbar.vue` 7、
+`PlanetUnlock.vue` 7、`HomeFeed.vue` 6。
 迁移 A11ySettings 时同步把组件测试固定为 `zh-CN`（jsdom 默认探测 en-US），断言未改。
 基线落在 `scripts/i18n_hardcoded_baseline.json`，`--check`
 为「只减不增」棘轮，默认模式只报告不阻断。
@@ -430,12 +432,13 @@ homeCards、homeMenu、onboarding 改为 `titleKey/descKey` + 惰性 getter，
 25. ✅ `ActivityHeatmap.vue` 11→0，新建 `activityHeatmap.*` 9 键（四语），轴标签与 tooltip 响应语言。
 26. ✅ `GameFx.vue` 11→0，新建 `gameFx.*` 8 键（四语），动画文案与读屏播报同源。
 27. ✅ `useTraceLogic.js` 11→0，复用 `trace.*` 词条，新增 `getCurrentLocale()` 支撑纯函数日期格式化。
-28. ⏳ 下一批候选：i18n 剩余重灾区（CertificateCenter → VerifyReport → VerifyStock）；
+28. ✅ `CertificateCenter.vue` 10→0，扩展 `certificate.*` 7 键（四语），返回复用 `common.back`。
+29. ⏳ 下一批候选：i18n 剩余重灾区（VerifyReport → VerifyStock → A11yToolbar）；
     三项决策拍板后再落地；`points_cap_per_day` 等配置需产品口径。
 
 **当前门禁实测（第三批结束）**：后端 `go test -race ./...` 全绿；前端 58 文件
 529 用例通过、语句覆盖 90.02%；`pnpm build` 通过；契约 strict 0 缺口（孤儿 94 条
-仅告警）；i18n 0 缺键；硬编码中文棘轮 106/106（useTraceLogic 迁移后已收敛）；同形字 clean。
+仅告警）；i18n 0 缺键；硬编码中文棘轮 96/96（CertificateCenter 迁移后已收敛）；同形字 clean。
 
 ## 7. 对抗性审查记录
 
