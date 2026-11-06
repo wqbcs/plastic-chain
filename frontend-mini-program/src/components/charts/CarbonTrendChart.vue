@@ -5,7 +5,7 @@
 <template>
   <view class="carbon-trend-chart">
     <!-- 无障碍标题：canvas 图表对读屏不可见，提供 DOM 文本（视觉隐藏） -->
-    <span class="sr-only">{{ title }}</span>
+    <span class="sr-only">{{ displayTitle }}</span>
     <canvas
       ref="canvasEl"
       type="2d"
@@ -17,8 +17,11 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import * as echarts from 'echarts'
+import { useI18nStore } from '@/locale/i18n'
+
+const { t } = useI18nStore()
 
 const props = defineProps({
   data: {
@@ -32,7 +35,7 @@ const props = defineProps({
   },
   title: {
     type: String,
-    default: '碳减排趋势',
+    default: '',
   },
   showArea: {
     type: Boolean,
@@ -47,6 +50,8 @@ const props = defineProps({
 const canvasId = ref(`carbon-trend-${Date.now()}`)
 const canvasEl = ref(null)
 let chart = null
+
+const displayTitle = computed(() => props.title || t('charts.carbon_trend_title'))
 
 function initChart() {
   // 小程序（uni-app）路径：保留原行为
@@ -96,7 +101,7 @@ function updateChart() {
   
   const option = {
     title: {
-      text: props.title,
+      text: displayTitle.value,
       left: 'center',
       textStyle: { fontSize: 14, color: '#666' },
     },
@@ -128,7 +133,7 @@ function updateChart() {
       axisLabel: { color: '#6b7280' },
     },
     series: [{
-      name: '碳减排',
+      name: t('charts.carbon_series'),
       type: 'line',
       data: values,
       smooth: true,

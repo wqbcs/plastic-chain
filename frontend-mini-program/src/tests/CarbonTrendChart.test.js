@@ -3,7 +3,9 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import CarbonTrendChart from '@/components/charts/CarbonTrendChart.vue'
+import { useI18nStore } from '@/locale/i18n'
 
 // 共享图表实例：组件拿到的实例就是断言检查的实例。
 // 原断言写法 expect(init().dispose) 检查的是「断言时又调一次 init 产生的新对象」，
@@ -30,6 +32,8 @@ describe('CarbonTrendChart', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    setActivePinia(createPinia())
+    useI18nStore().setLocale('zh-CN')
     // setup.js 的 afterEach resetAllMocks 会清空 vi.fn 实现，这里按用例重建。
     mockEcharts.init.mockImplementation(() => chartInstance)
   })

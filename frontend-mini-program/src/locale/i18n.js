@@ -476,6 +476,15 @@ const translations = {
       offline_recovering: '网络已断开，正在尝试恢复连接…',
     },
 
+    // 图表
+    charts: {
+      carbon_trend_title: '碳减排趋势',
+      carbon_series: '碳减排',
+      recycle_type_title: '回收类型统计',
+      recycle_volume: '回收量',
+      recycle_material: '回收材质',
+    },
+
     // 竞赛
     competition: {
       title: '碳循未来竞赛',
@@ -1735,6 +1744,14 @@ const translations = {
       offline_recovering: 'Network disconnected. Trying to reconnect…',
     },
 
+    charts: {
+      carbon_trend_title: 'Carbon Reduction Trend',
+      carbon_series: 'Carbon reduction',
+      recycle_type_title: 'Recycling by Type',
+      recycle_volume: 'Recycled amount',
+      recycle_material: 'Recycled material',
+    },
+
     competition: {
       title: 'Carbon Future Competition',
       leaderboard: 'Leaderboard',
@@ -2929,6 +2946,15 @@ const translations = {
       offline_recovering: 'ネットワークが切断されました。再接続を試みています…',
     },
 
+    // グラフ
+    charts: {
+      carbon_trend_title: 'カーボン削減推移',
+      carbon_series: 'カーボン削減',
+      recycle_type_title: '回収タイプ別統計',
+      recycle_volume: '回収量',
+      recycle_material: '回収材質',
+    },
+
     competition: {
       title: 'カーボンフューチャーコンテスト',
       leaderboard: 'リーダーボード',
@@ -4121,6 +4147,15 @@ const translations = {
       state_message: '불러오지 못했습니다. 잠시 후 다시 시도하세요',
       loading_suffix: ', 불러오는 중',
       offline_recovering: '네트워크가 끊겼습니다. 연결을 복구하는 중…',
+    },
+
+    // 차트
+    charts: {
+      carbon_trend_title: '탄소 감축 추이',
+      carbon_series: '탄소 감축',
+      recycle_type_title: '재활용 유형별 통계',
+      recycle_volume: '회수량',
+      recycle_material: '재활용 소재',
     },
 
     competition: {

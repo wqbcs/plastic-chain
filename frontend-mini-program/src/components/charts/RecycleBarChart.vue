@@ -15,6 +15,9 @@
 <script setup>
 import { ref, onMounted, onUnmounted, watch } from 'vue'
 import * as echarts from 'echarts'
+import { useI18nStore } from '@/locale/i18n'
+
+const { t } = useI18nStore()
 
 const props = defineProps({
   data: {
@@ -28,7 +31,7 @@ const props = defineProps({
   },
   title: {
     type: String,
-    default: '回收类型统计',
+    default: '',
   },
   orient: {
     type: String,
@@ -75,7 +78,7 @@ function updateChart() {
   
   const option = {
     title: {
-      text: props.title,
+      text: props.title || t('charts.recycle_type_title'),
       left: 'center',
       textStyle: { fontSize: 14, color: '#666' },
     },
@@ -119,7 +122,7 @@ function updateChart() {
       splitLine: { lineStyle: { color: '#f3f4f6' } },
     },
     series: [{
-      name: '回收量',
+      name: t('charts.recycle_volume'),
       type: 'bar',
       data: props.data.map(d => d.value),
       itemStyle: {

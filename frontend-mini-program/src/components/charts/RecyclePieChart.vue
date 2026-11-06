@@ -16,6 +16,9 @@
 <script setup>
 import { ref, onMounted, onUnmounted, watch } from 'vue'
 import * as echarts from 'echarts'
+import { useI18nStore } from '@/locale/i18n'
+
+const { t } = useI18nStore()
 
 const props = defineProps({
   data: {
@@ -112,7 +115,7 @@ function updateChart() {
       textStyle: { fontSize: 11, color: '#6b7280' },
     },
     series: [{
-      name: '回收材质',
+      name: t('charts.recycle_material'),
       type: 'pie',
       radius: props.radius,
       center: props.center,
