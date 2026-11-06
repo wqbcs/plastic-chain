@@ -19,8 +19,12 @@
       </van-cell>
     </van-cell-group>
 
+    <van-empty v-if="loadError" description="订阅目录加载失败，请稍后重试" />
+    <van-empty v-else-if="!types.length" description="暂无可订阅的通知类型" />
+
     <van-cell-group inset title="说明" class="note">
-      <van-cell title="订阅偏好保存于本机，换设备需重新设置（P2 将支持云端同步）。" />
+      <van-cell title="订阅偏好仅保存在本机；服务端按偏好过滤推送暂未开放。" />
+      <van-cell title="换设备需重新设置。" />
     </van-cell-group>
   </view>
 </template>
@@ -33,22 +37,17 @@ import { useNotificationStore } from '@/store/notification'
 const router = useRouter()
 const store = useNotificationStore()
 const types = ref([])
+const loadError = ref(false)
 
 onMounted(async () => {
   const settings = await store.loadSettings()
-  types.value = (settings && settings.types) || defaultTypes()
+  if (!settings || !Array.isArray(settings.types)) {
+    // 不伪造默认目录：目录必须来自服务端，否则会展示「永远不会到达的通知」。
+    loadError.value = true
+    return
+  }
+  types.value = settings.types
 })
-
-function defaultTypes() {
-  return [
-    { event_type: 'deposit_success', label: '投递成功' },
-    { event_type: 'points_credited', label: '积分到账' },
-    { event_type: 'rank_changed', label: '排名变化' },
-    { event_type: 'contest_start', label: '赛事开始' },
-    { event_type: 'verify_pass', label: '核验通过' },
-    { event_type: 'issue_reported', label: '异常上报' },
-  ]
-}
 
 function isOn(type) {
   if (store.subscriptions && type in store.subscriptions) {

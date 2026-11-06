@@ -1,0 +1,28 @@
+package service
+
+// NotificationEventOption 是 C 端「通知订阅」页面可展示的一类事件。
+//
+// 这里的每一项都必须有代码里真实发生的 Notify 调用，否则用户会订阅到一类
+// 永远不会到达的通知——这是对外承诺与实现不一致，比「暂未开放」更糟。
+// 管理端广播可以使用任意 event_type，不属于本目录（无法枚举）。
+type NotificationEventOption struct {
+	EventType string `json:"event_type"`
+	Label     string `json:"label"`
+}
+
+// notificationEventCatalog 是系统自动向用户发出的通知事件全集。
+//
+// 新增事件时先补这里、再补调用点；反之亦然。对应的守卫测试见
+// notification_catalog_test.go（扫描调用点，防止目录与实现漂移）。
+var notificationEventCatalog = []NotificationEventOption{
+	{EventType: "verify_pass", Label: "核验通过"},
+	{EventType: "streak_unlock", Label: "连续投放徽章"},
+	{EventType: "planet_unlock", Label: "星球解锁"},
+}
+
+// NotificationEventCatalog 返回目录副本，避免调用方修改共享切片。
+func NotificationEventCatalog() []NotificationEventOption {
+	out := make([]NotificationEventOption, len(notificationEventCatalog))
+	copy(out, notificationEventCatalog)
+	return out
+}

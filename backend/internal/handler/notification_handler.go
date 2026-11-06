@@ -58,19 +58,13 @@ func (h *NotificationHandler) Stats(c *gin.Context) {
 
 // Settings returns the notification event-type catalog the C-end can toggle.
 // Subscription persistence is client-side for R12 (no per-user preference row
-// yet); this endpoint documents the available types and the default.
+// yet); this endpoint documents the types the system actually emits, plus the
+// default. 目录由 service 层统一维护，避免 handler 与真实发通知的调用点漂移。
 //
 //	GET /api/v1/notifications/settings
 func (h *NotificationHandler) Settings(c *gin.Context) {
 	response.Success(c, gin.H{
-		"types": []gin.H{
-			{"event_type": "deposit_success", "label": "投递成功"},
-			{"event_type": "points_credited", "label": "积分到账"},
-			{"event_type": "rank_changed", "label": "排名变化"},
-			{"event_type": "contest_start", "label": "赛事开始"},
-			{"event_type": "verify_pass", "label": "核验通过"},
-			{"event_type": "issue_reported", "label": "异常上报"},
-		},
+		"types":      service.NotificationEventCatalog(),
 		"default_on": true,
 	})
 }
