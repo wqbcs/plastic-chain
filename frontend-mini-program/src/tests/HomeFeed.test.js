@@ -1,0 +1,72 @@
+/**
+ * HomeFeed.test.js - 首页「今日动态」真实性回归
+ *
+ * 守三件事：
+ *   1. 动态数字/列表必须原样来自 GET /feed/recent 的 data 块，前端不做任何放大；
+ *   2. 聚合为 0 时展示如实空态，不编造"XX 人参与"这类社交证明；
+ *   3. 接口没有数据（feed=null）时整块不渲染，不出现占位假数据。
+ */
+import { describe, it, expect } from 'vitest'
+import { mount } from '@vue/test-utils'
+import HomeFeed from '@/components/HomeFeed.vue'
+
+function render(feed) {
+  return mount(HomeFeed, { props: { feed } })
+}
+
+describe('HomeFeed · 今日动态只讲真实数据', () => {
+  it('按后端聚合原样展示今日回收量、本周减碳、参与人数与动态', () => {
+    const wrapper = render({
+      today_total_recycled_kg: 2.5,
+      this_week_carbon_reduction_kg: 1.2,
+      total_participants: 3,
+      recent_activities: [
+        { action: '投放了PET 塑料瓶', anonymous: true, time_ago: '3分钟前' },
+        { action: '兑换了Recycled Water Bottle', anonymous: true, time_ago: '1小时前' },
+      ],
+    })
+
+    expect(wrapper.find('.feed-section').exists()).toBe(true)
+    expect(wrapper.text()).toContain('2.5')
+    expect(wrapper.text()).toContain('1.2')
+    expect(wrapper.text()).toContain('3 人参与')
+    const items = wrapper.findAll('.feed-item')
+    expect(items.length).toBe(2)
+    expect(items[0].text()).toContain('投放了PET 塑料瓶')
+    expect(items[0].text()).toContain('3分钟前')
+  })
+
+  it('聚合为 0 时展示如实空态，不伪造参与人数之外的任何数字', () => {
+    const wrapper = render({
+      today_total_recycled_kg: 0,
+      this_week_carbon_reduction_kg: 0,
+      total_participants: 0,
+      recent_activities: [],
+    })
+
+    expect(wrapper.find('.feed-empty').exists()).toBe(true)
+    expect(wrapper.text()).toContain('今天还没有回收动态')
+    expect(wrapper.findAll('.feed-item').length).toBe(0)
+    expect(wrapper.text()).toContain('0 人参与')
+    expect(wrapper.text()).not.toMatch(/\d+%/)
+  })
+
+  it('没有 feed 数据时整块不渲染，首页也不会出现占位内容', () => {
+    const wrapper = render(null)
+
+    expect(wrapper.find('.feed-section').exists()).toBe(false)
+    expect(wrapper.text()).toBe('')
+  })
+
+  it('后端返回字符串数字或缺失字段时安全降级为 0，不抛异常', () => {
+    const wrapper = render({
+      today_total_recycled_kg: '1.5',
+      recent_activities: null,
+    })
+
+    expect(wrapper.text()).toContain('1.5')
+    expect(wrapper.text()).toContain('0.0')
+    expect(wrapper.text()).toContain('0 人参与')
+    expect(wrapper.find('.feed-empty').exists()).toBe(true)
+  })
+})

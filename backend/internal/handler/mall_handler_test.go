@@ -691,6 +691,86 @@ func TestMallGetRecentFeed(t *testing.T) {
 	require.NotContains(t, actions, "投放了PP 塑料盒", "未核销订单不得出现在动态中")
 }
 
+// 空库时必须是真实的 0 与空数组，而不是 null 或占位文案：
+// 前端据此渲染"今天还没有回收动态"，如果后端给 null，前端就分不清"没数据"和"接口坏了"。
+func TestMallGetRecentFeed_EmptyDB(t *testing.T) {
+	_, db := setupMallApp(t)
+	h := newMallHandler(db)
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/mall/feed", nil)
+	h.GetRecentFeed(c)
+
+	require.Equal(t, http.StatusOK, w.Code)
+
+	var body struct {
+		Code int `json:"code"`
+		Data struct {
+			TodayTotalRecycledKg      float64     `json:"today_total_recycled_kg"`
+			ThisWeekCarbonReductionKg float64     `json:"this_week_carbon_reduction_kg"`
+			TotalParticipants         int64       `json:"total_participants"`
+			RecentActivities          []feedItem  `json:"recent_activities"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	require.Equal(t, 0, body.Code)
+	require.Zero(t, body.Data.TodayTotalRecycledKg)
+	require.Zero(t, body.Data.ThisWeekCarbonReductionKg)
+	require.Zero(t, body.Data.TotalParticipants)
+	require.NotNil(t, body.Data.RecentActivities, "空态必须是空数组，不能是 null")
+	require.Empty(t, body.Data.RecentActivities)
+}
+
+// 跨日边界：昨天 23:59（东八区）核销的投递不能算进"今日回收"，但参与人数是
+// 全时段口径，仍应计入。这条用例守的是「时区换算回服务器本地时区」那段逻辑——
+// 直接拿 +08 字符串去比会因时区后缀不同而假空。
+func TestMallGetRecentFeed_CrossDayBoundary(t *testing.T) {
+	_, db := setupMallApp(t)
+	h := newMallHandler(db)
+
+	loc := time.FixedZone("CST", 8*3600)
+	now := time.Now().In(loc)
+	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
+	// 生产写入统一走 time.Now()，落库时区 = 服务器本地时区；这里按同一口径写入，
+	// 否则会变成"用 +08 文本和服务器本地文本做字符串比较"，测的就不是业务语义了。
+	justBeforeToday := dayStart.Add(-time.Minute).In(time.Now().Location())
+
+	require.NoError(t, db.Create(&model.RecyclingOrder{
+		UserId: 3, RecoveryPointID: 1, MaterialType: "HDPE",
+		WeightKg: 5.0, CarbonReductionKg: 2.0, Status: "VERIFIED",
+		VerifyCode: "V3", VerifyCodeExpiresAt: now,
+		VerifiedAt: &justBeforeToday,
+	}).Error)
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/mall/feed", nil)
+	h.GetRecentFeed(c)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	var body struct {
+		Data struct {
+			TodayTotalRecycledKg float64    `json:"today_total_recycled_kg"`
+			TotalParticipants    int64      `json:"total_participants"`
+			RecentActivities     []feedItem `json:"recent_activities"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+
+	require.Zero(t, body.Data.TodayTotalRecycledKg, "昨天 23:59 的核销不得计入今日回收")
+	require.EqualValues(t, 1, body.Data.TotalParticipants, "参与人数是全时段口径")
+	require.Len(t, body.Data.RecentActivities, 1)
+	require.Equal(t, "投放了HDPE 塑料桶", body.Data.RecentActivities[0].Action)
+}
+
+// feedItem 与 handler 内 feedActivity 的 JSON 形状一一对应，用于本文件的响应断言。
+type feedItem struct {
+	Action    string `json:"action"`
+	Anonymous bool   `json:"anonymous"`
+	TimeAgo   string `json:"time_ago"`
+}
+
 // 虚拟权益不需要自提点：不下传 pickup_point_id 也能真实下单。
 // 这条用例是「虚拟权益不得靠伪造点位通过」的反向证明：没有点位、订单照样成立。
 func TestMallCreateOrder_VirtualWithoutPickupPoint(t *testing.T) {

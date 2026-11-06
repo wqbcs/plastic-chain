@@ -4,7 +4,7 @@
       <view class="nav-icons">
         <view class="nav-bell" @click="go('/notification')">
           <van-icon name="bell" size="22" />
-          <view v-if="notify.unreadCount > 0" class="bell-badge">{{ badgeText }}</view>
+          <view v-if="notify.unreadCount" class="bell-badge">{{ badgeText }}</view>
         </view>
         <van-icon name="user-o" size="22" class="nav-user" @click="openUserDrawer" />
       </view>
@@ -33,6 +33,9 @@
             <div class="summary-label">累计碳减排</div>
           </div>
         </section>
+
+        <!-- 今日动态：只吃 GET /feed/recent 的真实已核销聚合，无数据时如实空态 -->
+        <HomeFeed :feed="feed" />
 
         <!-- 三大功能入口 -->
         <section class="feature-grid">
@@ -101,6 +104,7 @@ import { NotifySocket, dispatchGameEvent } from '@/utils/ws'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import OnboardingGuide from '@/components/OnboardingGuide.vue'
+import HomeFeed from '@/components/HomeFeed.vue'
 
 const router = useRouter()
 const store = useMainStore()
@@ -111,6 +115,9 @@ const error = ref(null)
 const nickname = ref('')
 const pointsBalance = ref(0)
 const carbonKg = ref(0)
+// 今日动态：仅承载 GET /feed/recent 返回的真实聚合；请求失败保持 null（不展示，
+// 也不编造任何数字）。activities 为空时由模板展示如实空态。
+const feed = ref(null)
 
 // 三大功能入口：与 Home.test.js 约定的 /ai、/mall、/trace 路由对齐。
 const cards = [
@@ -187,7 +194,10 @@ async function load() {
   loading.value = true
   error.value = null
   try {
-    const me = await api.getUserMe().catch(() => null)
+    const [me, carbon] = await Promise.all([
+      api.getUserMe().catch(() => null),
+      api.getCarbonAccount().catch(() => null),
+    ])
     // GET /users/me 的响应是 { user: {...} }，不是扁平对象。
     const meUser = me && me.user
     if (meUser) {
@@ -198,7 +208,6 @@ async function load() {
       // 后端若已标记引导完成（二次进入），以后端为准
       if (typeof meUser.onboarded === 'boolean') store.setOnboarded(meUser.onboarded)
     }
-    const carbon = await api.getCarbonAccount().catch(() => null)
     // GET /carbon-accounts/me 同样包一层 { account }。
     const carbonAccount = carbon && carbon.account
     if (carbonAccount) {
@@ -208,6 +217,17 @@ async function load() {
     error.value = err
   } finally {
     loading.value = false
+  }
+  // 动态是次要信息，失败不阻断首页；但绝不填伪造值。
+  loadFeed()
+}
+
+async function loadFeed() {
+  try {
+    // 原样保存后端 data 块，格式化与空态由 HomeFeed 组件负责；不在此处派生。
+    feed.value = (await api.getRecentFeed()) || null
+  } catch (e) {
+    feed.value = null
   }
 }
 
