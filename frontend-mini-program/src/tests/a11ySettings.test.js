@@ -21,9 +21,12 @@ import {
 } from '@/utils/a11yPrefs'
 import { getAnnouncer, resetAnnouncer } from '@/utils/a11y'
 import { clearCache } from '@/utils/cache'
+import { useI18nStore } from '@/locale/i18n'
 
 beforeEach(() => {
   setActivePinia(createPinia())
+  // 断言使用中文文案；jsdom 默认探测 en-US，这里固定 zh-CN
+  useI18nStore().setLocale('zh-CN')
   __resetA11yPrefs()
   resetAnnouncer()
   clearCache('a11y:')

@@ -1,13 +1,13 @@
 <template>
   <section class="a11y-settings" aria-labelledby="a11y-settings-title">
-    <h2 id="a11y-settings-title" class="a11y-settings__title">无障碍与适老化</h2>
+    <h2 id="a11y-settings-title" class="a11y-settings__title">{{ t('a11ySettings.title') }}</h2>
 
     <!-- 字号档位。
          刻意用原生 <input type="radio">：单选组的方向键漫游、
          读屏「第 N 项，共 M 项」计数、表单语义全部免费获得，
          比自造 role="radiogroup" 的 div 稳得多。 -->
     <fieldset class="a11y-settings__group">
-      <legend class="a11y-settings__legend">字体大小</legend>
+      <legend class="a11y-settings__legend">{{ t('a11ySettings.font_size') }}</legend>
       <label
         v-for="opt in profileOptions"
         :key="opt.value"
@@ -23,15 +23,15 @@
           @change="onProfile(opt.value)"
         />
         <span class="a11y-settings__label" :style="{ fontSize: opt.previewPx + 'px' }">
-          {{ opt.label }}
+          {{ t(opt.labelKey) }}
         </span>
-        <span class="a11y-settings__hint">{{ opt.hint }}</span>
+        <span class="a11y-settings__hint">{{ t(opt.hintKey) }}</span>
       </label>
     </fieldset>
 
     <!-- 动效强度（WCAG 2.3.3 交互动画） -->
     <fieldset class="a11y-settings__group">
-      <legend class="a11y-settings__legend">动画效果</legend>
+      <legend class="a11y-settings__legend">{{ t('a11ySettings.motion_section') }}</legend>
       <label
         v-for="opt in motionOptions"
         :key="opt.value"
@@ -46,51 +46,55 @@
           :checked="motion === opt.value"
           @change="onMotion(opt.value)"
         />
-        <span class="a11y-settings__label">{{ opt.label }}</span>
-        <span class="a11y-settings__hint">{{ opt.hint }}</span>
+        <span class="a11y-settings__label">{{ t(opt.labelKey) }}</span>
+        <span class="a11y-settings__hint">{{ t(opt.hintKey) }}</span>
       </label>
       <p v-if="motion === 'auto'" class="a11y-settings__resolved">
-        当前跟随系统：{{ resolvedMotion === 'reduced' ? '已减弱' : '完整动效' }}
+        {{ t('a11ySettings.follow_system', {
+          mode: t(resolvedMotion === 'reduced' ? 'a11ySettings.resolved_reduced' : 'a11ySettings.resolved_full'),
+        }) }}
       </p>
     </fieldset>
 
     <!-- 实时预览：让用户在按下之前就看见效果，避免「选完再退出去看」 -->
     <div class="a11y-settings__preview" aria-live="off">
-      <span class="a11y-settings__preview-tag">预览</span>
-      <p class="a11y-settings__preview-text">本次投放可获得 120 积分，减碳 0.86 kg。</p>
+      <span class="a11y-settings__preview-tag">{{ t('a11ySettings.preview_tag') }}</span>
+      <p class="a11y-settings__preview-text">{{ t('a11ySettings.preview_text') }}</p>
     </div>
   </section>
 </template>
 
 <script setup>
 import { useA11yPrefs, useAnnouncer } from '@/composables/useA11y'
+import { useI18nStore } from '@/locale/i18n'
 
 const { profile, motion, resolvedMotion, setProfile, setMotion } = useA11yPrefs()
 const { polite } = useAnnouncer()
+const { t } = useI18nStore()
 
 const profileOptions = [
-  { value: 'standard', label: '标准', hint: '默认字号', previewPx: 16 },
-  { value: 'large', label: '大字号', hint: '放大 25%', previewPx: 20 },
-  { value: 'elderly', label: '特大（适老）', hint: '放大 50%', previewPx: 24 },
+  { value: 'standard', labelKey: 'a11ySettings.font_standard', hintKey: 'a11ySettings.font_standard_hint', previewPx: 16 },
+  { value: 'large', labelKey: 'a11ySettings.font_large', hintKey: 'a11ySettings.font_large_hint', previewPx: 20 },
+  { value: 'elderly', labelKey: 'a11ySettings.font_elderly', hintKey: 'a11ySettings.font_elderly_hint', previewPx: 24 },
 ]
 
 const motionOptions = [
-  { value: 'auto', label: '跟随系统', hint: '读取系统「减弱动态效果」设置' },
-  { value: 'full', label: '完整动效', hint: '保留积分烟花等庆祝动画' },
-  { value: 'reduced', label: '减弱动效', hint: '关闭动画，改为文字提示' },
+  { value: 'auto', labelKey: 'a11ySettings.motion_auto', hintKey: 'a11ySettings.motion_auto_hint' },
+  { value: 'full', labelKey: 'a11ySettings.motion_full', hintKey: 'a11ySettings.motion_full_hint' },
+  { value: 'reduced', labelKey: 'a11ySettings.motion_reduced', hintKey: 'a11ySettings.motion_reduced_hint' },
 ]
 
 function onProfile(value) {
   setProfile(value)
   const opt = profileOptions.find((o) => o.value === value)
   // 改字号是「看得见但读屏用户看不见」的变化，必须补播报（WCAG 4.1.3）
-  polite(`字体大小已切换为${opt ? opt.label : value}`)
+  polite(t('a11ySettings.profile_announce', { label: opt ? t(opt.labelKey) : value }))
 }
 
 function onMotion(value) {
   setMotion(value)
   const opt = motionOptions.find((o) => o.value === value)
-  polite(`动画效果已切换为${opt ? opt.label : value}`)
+  polite(t('a11ySettings.motion_announce', { label: opt ? t(opt.labelKey) : value }))
 }
 </script>
 
