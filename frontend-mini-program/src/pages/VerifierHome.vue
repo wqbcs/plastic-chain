@@ -1,8 +1,8 @@
 <template>
-  <van-nav-bar title="核验员工作台" safe-area-inset-top>
+  <van-nav-bar :title="t('verifierHome.title')" safe-area-inset-top>
     <template #right>
       <van-button v-if="store.isLoggedIn()" size="small" type="default" plain @click="onLogout">
-        退出
+        {{ t('verifierHome.logout') }}
       </van-button>
     </template>
   </van-nav-bar>
@@ -12,15 +12,15 @@
     <van-cell-group v-if="!store.isLoggedIn()" inset class="login-card">
       <van-field
         v-model="phone"
-        label="手机号"
-        placeholder="回收点联系手机号"
+        :label="t('verifierHome.phone_label')"
+        :placeholder="t('verifierHome.phone_placeholder')"
         type="tel"
         :border="false"
       />
       <van-field
         v-model="password"
-        label="密码"
-        placeholder="登录密码"
+        :label="t('verifierHome.password_label')"
+        :placeholder="t('verifierHome.password_placeholder')"
         type="password"
         :border="false"
       />
@@ -32,32 +32,32 @@
         :loading="store.loading"
         @click="onLogin"
       >
-        登录
+        {{ t('verifierHome.login') }}
       </van-button>
     </van-cell-group>
 
     <!-- 已登录：功能入口 -->
     <template v-else>
       <van-cell-group inset class="welcome">
-        <van-cell title="核准身份" :value="roleLabel" />
-        <van-cell v-if="lastVerifyText" :title="'最近核验'" :label="lastVerifyText" />
+        <van-cell :title="t('verifierHome.role_label')" :value="roleLabel" />
+        <van-cell v-if="lastVerifyText" :title="t('verifierHome.recent_verify')" :label="lastVerifyText" />
       </van-cell-group>
 
       <section class="action-grid">
         <div class="action-card primary" @click="goScan">
           <van-icon name="scan" size="36" />
-          <div class="action-name">扫码核验</div>
-          <div class="action-desc">扫描用户投递码</div>
+          <div class="action-name">{{ t('verifierHome.action_scan') }}</div>
+          <div class="action-desc">{{ t('verifierHome.action_scan_desc') }}</div>
         </div>
         <div class="action-card" @click="goStock">
           <van-icon name="records" size="36" />
-          <div class="action-name">登记库存</div>
-          <div class="action-desc">回收重量入库</div>
+          <div class="action-name">{{ t('verifierHome.action_stock') }}</div>
+          <div class="action-desc">{{ t('verifierHome.action_stock_desc') }}</div>
         </div>
         <div class="action-card warn" @click="goReport">
           <van-icon name="warning-o" size="36" />
-          <div class="action-name">异常上报</div>
-          <div class="action-desc">上报现场问题</div>
+          <div class="action-name">{{ t('verifierHome.action_report') }}</div>
+          <div class="action-desc">{{ t('verifierHome.action_report_desc') }}</div>
         </div>
       </section>
     </template>
@@ -69,35 +69,38 @@ import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { Toast } from 'vant'
 import { useVerifierStore } from '@/store/verifier'
-import { reportIssue } from '@/api/verifier'
+import { useI18nStore } from '@/locale/i18n'
 
 const router = useRouter()
 const store = useVerifierStore()
+const { t } = useI18nStore()
 const phone = ref('')
 const password = ref('')
-const reportDesc = ref('')
-const reportPointId = ref(0)
 
-const roleLabel = computed(() => (store.role === 'manager' ? '回收点管理员' : store.role || '-'))
+const roleLabel = computed(() =>
+  store.role === 'manager' ? t('verifierHome.role_manager') : store.role || '-'
+)
 
 const lastVerifyText = computed(() => {
   const r = store.lastResult
   if (!r) return ''
-  if (r.status === 'VERIFIED') return `订单 #${r.order_id} 已核验 +${r.points || 0} 分`
-  if (r.status === 'REJECTED') return `订单已拒绝`
-  return `订单 #${r.order_id || '-'}`
+  if (r.status === 'VERIFIED') {
+    return t('verifierHome.verify_ok', { order: r.order_id, points: r.points || 0 })
+  }
+  if (r.status === 'REJECTED') return t('verifierHome.verify_rejected')
+  return t('verifierHome.verify_order', { order: r.order_id || '-' })
 })
 
 async function onLogin() {
   if (!phone.value || !password.value) {
-    Toast('请填写手机号和密码')
+    Toast(t('verifierHome.missing_credentials'))
     return
   }
   try {
     await store.login(phone.value, password.value)
-    Toast('登录成功')
+    Toast(t('verifierHome.login_success'))
   } catch (e) {
-    Toast('登录失败：账号或密码错误')
+    Toast(t('verifierHome.login_failed'))
   }
 }
 
@@ -111,23 +114,9 @@ function goReport() {
   router.push('/verify-report')
 }
 
-async function submitReport() {
-  if (!reportPointId.value || !reportDesc.value) {
-    Toast('请填写回收点与描述')
-    return
-  }
-  try {
-    await reportIssue(reportPointId.value, reportDesc.value)
-    Toast('异常已上报')
-    reportDesc.value = ''
-  } catch (e) {
-    Toast('上报失败')
-  }
-}
-
 function onLogout() {
   store.logout()
-  Toast('已退出')
+  Toast(t('verifierHome.logged_out'))
 }
 </script>
 

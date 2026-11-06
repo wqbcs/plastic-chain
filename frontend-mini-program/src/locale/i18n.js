@@ -750,6 +750,33 @@ const translations = {
       reject_failed: '拒绝失败',
     },
 
+    // 核验员工作台
+    verifierHome: {
+      title: '核验员工作台',
+      logout: '退出',
+      phone_label: '手机号',
+      phone_placeholder: '回收点联系手机号',
+      password_label: '密码',
+      password_placeholder: '登录密码',
+      login: '登录',
+      role_label: '核准身份',
+      role_manager: '回收点管理员',
+      recent_verify: '最近核验',
+      action_scan: '扫码核验',
+      action_scan_desc: '扫描用户投递码',
+      action_stock: '登记库存',
+      action_stock_desc: '回收重量入库',
+      action_report: '异常上报',
+      action_report_desc: '上报现场问题',
+      verify_ok: '订单 #{order} 已核验 +{points} 分',
+      verify_rejected: '订单已拒绝',
+      verify_order: '订单 #{order}',
+      missing_credentials: '请填写手机号和密码',
+      login_success: '登录成功',
+      login_failed: '登录失败：账号或密码错误',
+      logged_out: '已退出',
+    },
+
     // 错误信息
     errors: {
       network_error: '网络连接失败，请检查网络',
@@ -1755,6 +1782,33 @@ const translations = {
       reject_failed: 'Rejection failed',
     },
 
+    // Verifier workstation
+    verifierHome: {
+      title: 'Verifier Workstation',
+      logout: 'Log out',
+      phone_label: 'Phone',
+      phone_placeholder: 'Recycling point phone',
+      password_label: 'Password',
+      password_placeholder: 'Login password',
+      login: 'Log in',
+      role_label: 'Role',
+      role_manager: 'Recycling Point Manager',
+      recent_verify: 'Latest verification',
+      action_scan: 'Scan & Verify',
+      action_scan_desc: 'Scan user drop-off code',
+      action_stock: 'Register Stock',
+      action_stock_desc: 'Record recycled weight',
+      action_report: 'Report Issue',
+      action_report_desc: 'Report on-site problems',
+      verify_ok: 'Order #{order} verified, +{points} pts',
+      verify_rejected: 'Order rejected',
+      verify_order: 'Order #{order}',
+      missing_credentials: 'Please enter phone and password',
+      login_success: 'Logged in',
+      login_failed: 'Login failed: wrong account or password',
+      logged_out: 'Logged out',
+    },
+
     // Satisfaction survey (NPS · CSAT)
     satisfaction: {
       thanks_title: 'Thank you for your feedback!',
@@ -2614,6 +2668,33 @@ const translations = {
       reject_failed: '拒否に失敗しました',
     },
 
+    // 検証員ワークステーション
+    verifierHome: {
+      title: '検証員ワークステーション',
+      logout: 'ログアウト',
+      phone_label: '電話番号',
+      phone_placeholder: '回収拠点の連絡先電話番号',
+      password_label: 'パスワード',
+      password_placeholder: 'ログインパスワード',
+      login: 'ログイン',
+      role_label: '承認済み身分',
+      role_manager: '回収拠点管理者',
+      recent_verify: '最近の検証',
+      action_scan: 'スキャン検証',
+      action_scan_desc: 'ユーザーの投函コードをスキャン',
+      action_stock: '在庫登録',
+      action_stock_desc: '回収重量を入庫',
+      action_report: '異常報告',
+      action_report_desc: '現場の問題を報告',
+      verify_ok: '注文 #{order} を検証済み、+{points} ポイント',
+      verify_rejected: '注文は拒否されました',
+      verify_order: '注文 #{order}',
+      missing_credentials: '電話番号とパスワードを入力してください',
+      login_success: 'ログインしました',
+      login_failed: 'ログイン失敗：アカウントまたはパスワードが正しくありません',
+      logged_out: 'ログアウトしました',
+    },
+
     // 満足度調査（NPS · CSAT）
     satisfaction: {
       thanks_title: 'ご回答ありがとうございます！',
@@ -3471,6 +3552,33 @@ const translations = {
       rejected_title: '거절됨',
       rejected_text: '이 주문은 거절됨으로 표시되었습니다',
       reject_failed: '거절에 실패했습니다',
+    },
+
+    // 검증원 워크스테이션
+    verifierHome: {
+      title: '검증원 워크스테이션',
+      logout: '로그아웃',
+      phone_label: '휴대폰 번호',
+      phone_placeholder: '수거점 연락처',
+      password_label: '비밀번호',
+      password_placeholder: '로그인 비밀번호',
+      login: '로그인',
+      role_label: '승인된 신분',
+      role_manager: '수거점 관리자',
+      recent_verify: '최근 검증',
+      action_scan: '스캔 검증',
+      action_scan_desc: '사용자 투입 코드 스캔',
+      action_stock: '재고 등록',
+      action_stock_desc: '수거 중량 입고',
+      action_report: '이상 신고',
+      action_report_desc: '현장 문제 신고',
+      verify_ok: '주문 #{order} 검증 완료, +{points} 포인트',
+      verify_rejected: '주문이 거절되었습니다',
+      verify_order: '주문 #{order}',
+      missing_credentials: '휴대폰 번호와 비밀번호를 입력해 주세요',
+      login_success: '로그인했습니다',
+      login_failed: '로그인 실패: 계정 또는 비밀번호가 올바르지 않습니다',
+      logged_out: '로그아웃했습니다',
     },
 
     // 만족도 조사 (NPS · CSAT)
