@@ -11,7 +11,7 @@
     />
 
     <div v-else class="cert-canvas-wrap">
-      <div v-if="loading" class="cert-loading">证书生成中…</div>
+      <div v-if="loading" class="cert-loading">{{ t('certificate.generating') }}</div>
       <canvas
         v-show="!loading && cert"
         ref="canvasRef"
@@ -28,7 +28,7 @@
         class="cert-save"
         @click="saveImage"
       >
-        保存图片
+        {{ t('certificate.save_image') }}
       </van-button>
     </div>
   </div>
@@ -41,8 +41,10 @@ import { requestWithRetry } from '@/utils/request'
 import { getCertificate } from '@/api/certificate'
 import ErrorState from '@/components/ErrorState.vue'
 import OfflineTip from '@/components/OfflineTip.vue'
+import { useI18nStore } from '@/locale/i18n'
 
 const route = useRoute()
+const { t, locale } = useI18nStore()
 const canvasRef = ref(null)
 const cert = ref(null)
 const loading = ref(false)
@@ -59,7 +61,7 @@ onMounted(load)
 
 async function load() {
   if (!certNo.value) {
-    error.value = '缺少证书编号'
+    error.value = t('certificate.missing_cert_no')
     return
   }
   loading.value = true
@@ -79,10 +81,10 @@ async function load() {
       // 等待 canvas 渲染后绘制
       requestAnimationFrame(() => drawCertificate())
     } else {
-      error.value = (env && env.message) || '证书加载失败'
+      error.value = (env && env.message) || t('certificate.load_failed')
     }
   } catch (e) {
-    error.value = e && e.offline ? '网络已断开，请检查网络后重试' : '证书加载失败'
+    error.value = e && e.offline ? t('certificate.network_offline') : t('certificate.load_failed')
   } finally {
     loading.value = false
   }
@@ -101,9 +103,9 @@ function drawCertificate() {
   ctx.scale(dpr, dpr)
 
   const c = cert.value || {}
-  const subjectLabel = c.subject_type === 'TEAM' ? '团队' : '个人'
+  const subjectLabel = c.subject_type === 'TEAM' ? t('certificate.team') : t('certificate.user')
   const carbon = (Number(c.carbon_kg) || 0).toFixed(2)
-  const issuedAt = c.issued_at ? new Date(c.issued_at).toLocaleDateString('zh-CN') : ''
+  const issuedAt = c.issued_at ? new Date(c.issued_at).toLocaleDateString(locale.value) : ''
 
   // 背景
   ctx.fillStyle = '#0f7a4d'
@@ -115,7 +117,7 @@ function drawCertificate() {
   ctx.fillStyle = '#0f7a4d'
   ctx.font = 'bold 28px sans-serif'
   ctx.textAlign = 'center'
-  ctx.fillText('塑链 · 碳减排证书', canvasWidth / 2, 70)
+  ctx.fillText(t('certificate.canvas_title'), canvasWidth / 2, 70)
 
   // 分隔线
   ctx.strokeStyle = '#0f7a4d'
@@ -129,20 +131,20 @@ function drawCertificate() {
   ctx.textAlign = 'left'
   ctx.fillStyle = '#333333'
   ctx.font = '18px sans-serif'
-  ctx.fillText(`持证主体：${subjectLabel}`, 48, 140)
-  ctx.fillText(`名称：${c.subject_name || '—'}`, 48, 172)
-  ctx.fillText(`累计减排量：${carbon} kg CO₂e`, 48, 204)
+  ctx.fillText(t('certificate.subject_label', { type: subjectLabel }), 48, 140)
+  ctx.fillText(t('certificate.name_label', { name: c.subject_name || '—' }), 48, 172)
+  ctx.fillText(t('certificate.carbon_label', { value: carbon }), 48, 204)
 
   ctx.fillStyle = '#0f7a4d'
   ctx.font = 'bold 22px sans-serif'
-  ctx.fillText(`等级：${c.level || '—'}`, 48, 244)
+  ctx.fillText(t('certificate.level_label', { level: c.level || '—' }), 48, 244)
 
   // 证书编号 + 日期
   ctx.fillStyle = '#666666'
   ctx.font = '14px sans-serif'
-  ctx.fillText(`证书编号：${c.cert_no || '—'}`, 48, 300)
-  ctx.fillText(`签发日期：${issuedAt}`, 48, 326)
-  ctx.fillText(`防伪摘要：${(c.payload_hash || '').slice(0, 24)}…`, 48, 352)
+  ctx.fillText(t('certificate.cert_no_label', { no: c.cert_no || '—' }), 48, 300)
+  ctx.fillText(t('certificate.issued_date_label', { date: issuedAt }), 48, 326)
+  ctx.fillText(t('certificate.hash_label', { hash: (c.payload_hash || '').slice(0, 24) }), 48, 352)
 }
 
 function saveImage() {
@@ -157,7 +159,7 @@ function saveImage() {
       wx.canvasToTempFilePath({
         canvas,
         success: () => {
-          if (wx.showToast) wx.showToast({ title: '已生成图片', icon: 'success' })
+          if (wx.showToast) wx.showToast({ title: t('certificate.saved_image'), icon: 'success' })
         },
         fail: () => {},
         complete: done,

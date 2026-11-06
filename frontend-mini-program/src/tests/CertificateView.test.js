@@ -7,8 +7,10 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import CertificateView from '@/pages/CertificateView.vue'
 import ErrorState from '@/components/ErrorState.vue'
+import { useI18nStore } from '@/locale/i18n'
 
 // 可断言的 2D Context mock。
 const ctxMock = {
@@ -37,6 +39,9 @@ import { requestWithRetry } from '@/utils/request'
 
 beforeEach(() => {
   vi.clearAllMocks()
+  setActivePinia(createPinia())
+  // 断言使用中文文案；jsdom 默认探测 en-US，这里固定 zh-CN
+  useI18nStore().setLocale('zh-CN')
   HTMLCanvasElement.prototype.getContext = vi.fn(() => ctxMock)
   HTMLCanvasElement.prototype.toDataURL = vi.fn(() => 'data:image/png;base64,xxx')
   global.requestAnimationFrame = (cb) => cb(0)
