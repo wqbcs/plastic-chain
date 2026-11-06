@@ -286,8 +286,10 @@ function toFixed(num, digits = 2) {
 // 点击流水项
 function onItemClick(item) {
   if (item.source_type === 'RECYCLE' && item.ref_id) {
-    // 跳转到订单详情
-    router.push({ path: '/recycling-order', query: { id: item.ref_id } })
+    // 订单详情页与 GET /recycling-orders/:id 都不存在，旧代码跳 /recycling-order
+    // 会命中兜底路由，把用户静默弹回首页（看起来像"点了没反应"）。
+    // 能力没落地就如实告知，不做假跳转。
+    Toast(t('points_ledger.detail_unavailable'))
   }
 }
 

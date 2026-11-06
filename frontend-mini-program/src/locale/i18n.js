@@ -498,6 +498,7 @@ const translations = {
       title: '积分流水',
       balance_label: '当前积分',
       empty: '暂无流水记录',
+      detail_unavailable: '订单详情暂未开放',
     },
 
     // 实时看板
@@ -1225,6 +1226,7 @@ const translations = {
       title: 'Points History',
       balance_label: 'Current Points',
       empty: 'No transactions yet',
+      detail_unavailable: 'Order details are not available yet',
     },
 
     errors: {
@@ -1856,6 +1858,7 @@ const translations = {
       title: 'ポイント履歴',
       balance_label: '現在のポイント',
       empty: '履歴がありません',
+      detail_unavailable: '注文明細はまだご利用いただけません',
     },
 
     errors: {
@@ -2487,6 +2490,7 @@ const translations = {
       title: '포인트 내역',
       balance_label: '현재 포인트',
       empty: '내역이 없습니다',
+      detail_unavailable: '주문 상세는 아직 제공되지 않습니다',
     },
 
     errors: {

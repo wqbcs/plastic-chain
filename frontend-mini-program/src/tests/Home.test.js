@@ -11,6 +11,7 @@ import { describe, it, expect, vi } from 'vitest'
 vi.mock('vue-router', async () => await vi.importActual('vue-router'))
 
 import { HOME_CARDS } from '@/config/homeCards'
+import { HOME_MENU } from '@/config/homeMenu'
 import router from '@/router'
 
 describe('首页功能入口', () => {
@@ -43,5 +44,35 @@ describe('首页功能入口', () => {
 
   it('「附近回收点」页面已有入口，不再是不可达页面', () => {
     expect(HOME_CARDS.map((c) => c.path)).toContain('/map-nearby')
+  })
+})
+
+describe('「我的」抽屉二级入口', () => {
+  it('每条入口都能命中真实路由，不出现静默回首页的死链', () => {
+    for (const item of HOME_MENU) {
+      const resolved = router.resolve(item.path)
+      expect(resolved.matched[0]?.path, `${item.path} 落到了兜底路由`).not.toBe(
+        '/:pathMatch(.*)*'
+      )
+      expect(resolved.name, `${item.path} 没有命名路由`).toBeTruthy()
+    }
+  })
+
+  it('已完成的排行榜 / 证书 / 联赛 / 积分流水 / 护照都有入口', () => {
+    const paths = HOME_MENU.map((m) => m.path)
+    for (const expected of [
+      '/leaderboard',
+      '/certificate',
+      '/league',
+      '/points-ledger',
+      '/dpp-scan',
+    ]) {
+      expect(paths, `缺少 ${expected} 的入口`).toContain(expected)
+    }
+  })
+
+  it('入口 path 唯一，避免同一入口重复出现', () => {
+    const paths = HOME_MENU.map((m) => m.path)
+    expect(new Set(paths).size).toBe(paths.length)
   })
 })

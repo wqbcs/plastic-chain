@@ -78,6 +78,16 @@
           <van-cell title="我的积分" :value="String(pointsBalance)" />
           <van-cell :title="$t('mall.orders.title')" is-link @click="goExchangeOrders" />
         </van-cell-group>
+        <!-- 二级入口：这些页面此前无任何导航入口，用户无法到达 -->
+        <van-cell-group inset class="drawer-menu">
+          <van-cell
+            v-for="m in menu"
+            :key="m.name"
+            :title="m.title"
+            is-link
+            @click="openMenu(m.path)"
+          />
+        </van-cell-group>
         <van-button
           type="danger"
           block
@@ -101,6 +111,7 @@ import { useMainStore } from '@/store'
 import { useNotificationStore } from '@/store/notification'
 import { ONBOARDING_STEPS } from '@/config/onboarding'
 import { HOME_CARDS } from '@/config/homeCards'
+import { HOME_MENU } from '@/config/homeMenu'
 import { NotifySocket, dispatchGameEvent } from '@/utils/ws'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
@@ -122,6 +133,8 @@ const feed = ref(null)
 
 // 功能入口：单一事实来源在 @/config/homeCards，测试会校验每个入口都能命中路由。
 const cards = HOME_CARDS
+// 抽屉里的二级入口，同样由配置驱动、同样受路由一致性测试保护。
+const menu = HOME_MENU
 
 // UX-1：引导步骤文案（来自可配置 onboarding 配置，缺省走默认 3 步）
 const onboardingSteps = ONBOARDING_STEPS
@@ -238,6 +251,12 @@ function openUserDrawer() {
 function goExchangeOrders() {
   store.showUserDrawer = false
   router.push('/exchange-orders')
+}
+
+// 抽屉二级入口：同样先收起抽屉，避免从目标页返回时抽屉仍展开。
+function openMenu(path) {
+  store.showUserDrawer = false
+  router.push(path)
 }
 
 function copyInvite() {
@@ -386,5 +405,8 @@ onMounted(() => {
 }
 .logout-btn {
   margin-top: 24px;
+}
+.drawer-menu {
+  margin-top: 16px;
 }
 </style>
