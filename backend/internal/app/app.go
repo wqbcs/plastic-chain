@@ -267,7 +267,17 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 	// S43-S47: 碳普惠平台互通、游戏化激励
 	carbonHubSvc := carbonhub.NewCarbonHubService()
 	planetSvc := gamification.NewPlanetService()
-	taskSvc := gamification.NewTaskService()
+	// R18 任务中心：进度从核销/邀请等权威事件实时派生，领取与积分流水同事务。
+	taskClaimRepo := repository.NewTaskClaimRepository(db)
+	taskSvc := service.NewTaskService(
+		gamification.NewTaskCatalog(),
+		recyclingRepo,
+		inviteRepo,
+		carbonRepo,
+		pointsRepo,
+		taskClaimRepo,
+		planetSvc,
+	)
 
 	// ADR-025 §3 C 通道：scenario / carbon_asset / marketplace / treeproject
 	// 四域为 v3 已砍扩展面（零调用方、纯攻击面），路由与 handler 一并移除；
@@ -449,6 +459,8 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 			c.GET("/planets/progress", planetHandler.CalculateProgress)
 			c.GET("/tasks", taskHandler.ListActive)
 			// ADR-025 §3 C 通道：trees/scenarios 两组路由已移除（零调用方，v3 裁定砍掉）。
+			// 批量进度必须注册在 /tasks/:id/... 之前（静态段优先，避免被参数路由吞掉）。
+			c.GET("/tasks/progress", taskHandler.ListProgress)
 			c.GET("/tasks/daily", taskHandler.GetDailyTasks)
 			c.GET("/tasks/weekly", taskHandler.GetWeeklyTasks)
 			c.GET("/tasks/:id/progress", taskHandler.GetTaskProgress)

@@ -66,6 +66,17 @@ func (r *InviteRelationRepository) MarkRewarded(inviteeID uint64, points int) er
 		}).Error
 }
 
+// CountByInviterInWindow counts invite relations created by the inviter within
+// [start, end]. Used by the weekly "邀请2位好友" task — counting relations
+// created in the window (not lifetime) is what makes a weekly task resettable.
+func (r *InviteRelationRepository) CountByInviterInWindow(inviterID uint64, start, end time.Time) (int64, error) {
+	var count int64
+	err := r.db.Model(&model.InviteRelation{}).
+		Where("inviter_id = ? AND created_at >= ? AND created_at <= ?", inviterID, start, end).
+		Count(&count).Error
+	return count, err
+}
+
 // SumRewardPoints returns the total points an inviter has earned from referrals
 // that have already been rewarded.
 func (r *InviteRelationRepository) SumRewardPoints(inviterID uint64) (int, error) {

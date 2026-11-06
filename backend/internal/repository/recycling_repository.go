@@ -183,6 +183,54 @@ func (r *RecyclingOrderRepository) CountByUserAndStatus(userID uint64, status st
 	return count, err
 }
 
+// VerifiedOrderStatsForUser returns the count of the user's VERIFIED orders
+// created within [start, end] and the carbon reduction those orders represent.
+// Coalesce keeps an empty window at (0, 0) rather than (0, NULL).
+//
+// 窗口口径与证据包一致：按 created_at（投递时间）而非 verified_at。否则同一
+// 批订单会因为核销时间不同而落在不同任务周期，用户看到的进度就和"本周期
+// 投了多少"对不上。
+func (r *RecyclingOrderRepository) VerifiedOrderStatsForUser(userID uint64, start, end time.Time) (int64, float64, error) {
+	var orders int64
+	var carbonKg float64
+	row := r.db.Model(&model.RecyclingOrder{}).
+		Where("user_id = ? AND status = ? AND created_at >= ? AND created_at <= ?", userID, "VERIFIED", start, end).
+		Select("COUNT(*), COALESCE(SUM(carbon_reduction_kg), 0)").
+		Row()
+	if err := row.Scan(&orders, &carbonKg); err != nil {
+		return 0, 0, err
+	}
+	return orders, carbonKg, nil
+}
+
+// verifiedDayRow is the raw scan target for DistinctVerifiedDaysForUser.
+// Day-bucketing stays in Go because DATE()/strftime()/DATE_FORMAT() disagree
+// between sqlite (tests) and MySQL (production).
+type verifiedDayRow struct {
+	CreatedAt time.Time `gorm:"column:created_at"`
+}
+
+// DistinctVerifiedDaysForUser returns the timestamps of the user's VERIFIED
+// orders created within [start, end]. The caller buckets them into local days
+// (and deduplicates) — the repository deliberately returns facts, not streak
+// semantics.
+func (r *RecyclingOrderRepository) DistinctVerifiedDaysForUser(userID uint64, start, end time.Time) ([]time.Time, error) {
+	var rows []verifiedDayRow
+	err := r.db.Model(&model.RecyclingOrder{}).
+		Select("created_at").
+		Where("user_id = ? AND status = ? AND created_at >= ? AND created_at <= ?", userID, "VERIFIED", start, end).
+		Order("created_at ASC").
+		Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	out := make([]time.Time, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, row.CreatedAt)
+	}
+	return out, nil
+}
+
 // CountByDateRange returns the number of recycling orders created within
 // [start, end]. Used by the competition evidence-package export (SP-6).
 func (r *RecyclingOrderRepository) CountByDateRange(start, end time.Time) (int64, error) {

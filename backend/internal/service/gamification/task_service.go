@@ -1,8 +1,28 @@
 package gamification
 
-import (
-	"fmt"
-	"time"
+import "errors"
+
+// 任务中心领域定义（纯静态目录，无 I/O）。
+//
+// 这里只回答「有哪些任务」。任务进度、领取与发奖是真实业务行为，位于
+// internal/service/task_service.go —— 它们必须读核销记录、写领取表并和积分
+// 流水同事务，不能留在这个无外部依赖的领域包里。
+//
+// 历史教训：本文件原先把 GetProgress/UpdateProgress/ClaimReward 写成恒 0 /
+// 空实现的假方法，handler 却把它们当真实结果返回。现在把「定义」与「执行」
+// 分开后，任何缺失的实现都会在编译期暴露，而不是变成对外撒谎的 200。
+
+// 任务领域的可判定错误。handler 依据这些哨兵值映射 HTTP 状态码。
+var (
+	// ErrTaskNotFound 任务 ID 不在目录中。
+	ErrTaskNotFound = errors.New("gamification: task not found")
+	// ErrTaskMetricUnsupported 该任务的进度口径没有权威数据源（如 share），
+	// 不允许编造进度，也不允许领取。
+	ErrTaskMetricUnsupported = errors.New("gamification: task metric not supported")
+	// ErrTaskNotCompleted 当前周期进度尚未达到目标。
+	ErrTaskNotCompleted = errors.New("gamification: task not completed")
+	// ErrTaskAlreadyClaimed 同一用户同一任务同一周期已领取过奖励。
+	ErrTaskAlreadyClaimed = errors.New("gamification: task already claimed")
 )
 
 // Task defines a reusable challenge for users.
@@ -11,46 +31,57 @@ type Task struct {
 	Title        string  `json:"title"`
 	Description  string  `json:"description"`
 	TaskType     string  `json:"task_type"` // DAILY, WEEKLY, MONTHLY, ONCE
-	Metric       string  `json:"metric"`    // carbon, points, orders
+	Metric       string  `json:"metric"`    // carbon, orders, streak, invite, planet, login, share
 	Target       float64 `json:"target"`
 	RewardPoints int     `json:"reward_points"`
 	IsActive     bool    `json:"is_active"`
 }
 
-// TaskProgress tracks a user's progress on a task.
+// TaskProgress 是「某任务在某周期内对某用户的真实进度」。
+//
+// MetricSupported=false 表示该任务的度量口径没有权威数据源（share 至今没有
+// 任何埋点）。此时 Current 恒为 0 且不得渲染成「0% 进度」——前端必须显示
+// 「暂未开放」，否则就是把「没数据」伪装成「没做」。
 type TaskProgress struct {
-	Task        *Task     `json:"task"`
-	Current     float64   `json:"current"`
-	Completed   bool      `json:"completed"`
-	Claimed     bool      `json:"claimed"`
-	Percent     float64   `json:"percent"`
-	PeriodEnd   string    `json:"period_end"`
-	RestartAt   string    `json:"restart_at,omitempty"`
+	Task            *Task   `json:"task"`
+	Current         float64 `json:"current"`
+	Completed       bool    `json:"completed"`
+	Claimed         bool    `json:"claimed"`
+	Percent         float64 `json:"percent"`
+	MetricSupported bool    `json:"metric_supported"`
+	PeriodKey       string  `json:"period_key"`
+	PeriodEnd       string  `json:"period_end"`
+	RestartAt       string  `json:"restart_at,omitempty"`
 }
 
-// TaskService manages task-based challenges.
-type TaskService interface {
+// TaskClaimResult 是领取成功后的回执：奖励多少、余额变成多少。
+type TaskClaimResult struct {
+	TaskID       uint64 `json:"task_id"`
+	PeriodKey    string `json:"period_key"`
+	RewardPoints int    `json:"reward_points"`
+	BalanceAfter int    `json:"balance_after"`
+	Claimed      bool   `json:"claimed"`
+}
+
+// TaskCatalog 是任务定义的只读目录。
+type TaskCatalog interface {
 	// ListActive returns all active tasks.
 	ListActive() ([]Task, error)
-	// GetProgress returns a user's progress on a task.
-	GetProgress(userID uint64, taskID uint64, periodStart, periodEnd time.Time) (*TaskProgress, error)
-	// UpdateProgress updates a user's progress and checks for completion.
-	UpdateProgress(userID uint64, taskID uint64, increment float64) (*TaskProgress, error)
-	// ClaimReward claims the reward for a completed task.
-	ClaimReward(userID uint64, taskID uint64) error
 	// GetDailyTasks returns tasks with DAILY type.
 	GetDailyTasks() ([]Task, error)
 	// GetWeeklyTasks returns tasks with WEEKLY type.
 	GetWeeklyTasks() ([]Task, error)
+	// ByID returns a task definition, or ErrTaskNotFound.
+	ByID(taskID uint64) (*Task, error)
 }
 
-type taskService struct {
+type taskCatalog struct {
 	tasks []Task
 }
 
-// NewTaskService creates a task service with default tasks.
-func NewTaskService() TaskService {
-	s := &taskService{
+// NewTaskCatalog creates a task catalog with the built-in task definitions.
+func NewTaskCatalog() TaskCatalog {
+	return &taskCatalog{
 		tasks: []Task{
 			// Daily tasks
 			{ID: 1, Title: "首次回收", Description: "完成第一次塑料回收", TaskType: "DAILY", Metric: "orders", Target: 1, RewardPoints: 50, IsActive: true},
@@ -75,10 +106,9 @@ func NewTaskService() TaskService {
 			{ID: 32, Title: "减碳100kg", Description: "累计减碳达到100公斤", TaskType: "ONCE", Metric: "carbon", Target: 100, RewardPoints: 1000, IsActive: true},
 		},
 	}
-	return s
 }
 
-func (s *taskService) ListActive() ([]Task, error) {
+func (s *taskCatalog) ListActive() ([]Task, error) {
 	result := make([]Task, 0, len(s.tasks))
 	for _, t := range s.tasks {
 		if t.IsActive {
@@ -88,69 +118,30 @@ func (s *taskService) ListActive() ([]Task, error) {
 	return result, nil
 }
 
-func (s *taskService) GetProgress(userID uint64, taskID uint64, periodStart, periodEnd time.Time) (*TaskProgress, error) {
-	// In production, query user_task_progress table.
-	// For now, return a placeholder.
-	_ = userID
-	_ = periodStart
-	_ = periodEnd
-
-	for _, t := range s.tasks {
-		if t.ID == taskID {
-			return &TaskProgress{
-				Task:      &t,
-				Current:   0,
-				Percent:   0,
-				PeriodEnd: periodEnd.Format("2006-01-02"),
-			}, nil
-		}
-	}
-	return nil, fmt.Errorf("gamification: task not found: %d", taskID)
+func (s *taskCatalog) GetDailyTasks() ([]Task, error) {
+	return s.byType("DAILY"), nil
 }
 
-func (s *taskService) UpdateProgress(userID uint64, taskID uint64, increment float64) (*TaskProgress, error) {
-	// In production, this would update the database and check completion.
-	_ = userID
-	_ = increment
+func (s *taskCatalog) GetWeeklyTasks() ([]Task, error) {
+	return s.byType("WEEKLY"), nil
+}
 
+func (s *taskCatalog) ByID(taskID uint64) (*Task, error) {
 	for i := range s.tasks {
 		if s.tasks[i].ID == taskID {
-			s.tasks[i].IsActive = true // Keep active
-			return &TaskProgress{
-				Task:      &s.tasks[i],
-				Current:   increment,
-				Percent:   float64(increment) / s.tasks[i].Target * 100,
-				Completed: increment >= s.tasks[i].Target,
-				Claimed:   false,
-			}, nil
+			t := s.tasks[i]
+			return &t, nil
 		}
 	}
-	return nil, fmt.Errorf("gamification: task not found: %d", taskID)
+	return nil, ErrTaskNotFound
 }
 
-func (s *taskService) ClaimReward(userID uint64, taskID uint64) error {
-	// In production, credit points and mark task as claimed.
-	_ = userID
-	_ = taskID
-	return nil
-}
-
-func (s *taskService) GetDailyTasks() ([]Task, error) {
+func (s *taskCatalog) byType(taskType string) []Task {
 	result := make([]Task, 0)
 	for _, t := range s.tasks {
-		if t.TaskType == "DAILY" && t.IsActive {
+		if t.TaskType == taskType && t.IsActive {
 			result = append(result, t)
 		}
 	}
-	return result, nil
-}
-
-func (s *taskService) GetWeeklyTasks() ([]Task, error) {
-	result := make([]Task, 0)
-	for _, t := range s.tasks {
-		if t.TaskType == "WEEKLY" && t.IsActive {
-			result = append(result, t)
-		}
-	}
-	return result, nil
+	return result
 }

@@ -1,8 +1,8 @@
 package gamification
 
 import (
+	"errors"
 	"testing"
-	"time"
 )
 
 func TestNewPlanetService(t *testing.T) {
@@ -75,25 +75,25 @@ func TestGetNextPlanet_AllUnlocked(t *testing.T) {
 
 func TestCalculateProgress(t *testing.T) {
 	svc := NewPlanetService()
-	
+
 	// 50% progress
 	progress := svc.CalculateProgress(50, 100)
 	if progress != 50 {
 		t.Errorf("expected 50%%, got %f", progress)
 	}
-	
+
 	// 100% progress
 	progress = svc.CalculateProgress(100, 100)
 	if progress != 100 {
 		t.Errorf("expected 100%%, got %f", progress)
 	}
-	
+
 	// Over 100% (should be clamped)
 	progress = svc.CalculateProgress(150, 100)
 	if progress != 100 {
 		t.Errorf("expected 100%% (clamped), got %f", progress)
 	}
-	
+
 	// Zero target
 	progress = svc.CalculateProgress(10, 0)
 	if progress != 100 {
@@ -107,7 +107,7 @@ func TestPlanet_Weights(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	
+
 	// Earth should be unlocked at 50kg
 	earthFound := false
 	for _, p := range state.Planets {
@@ -132,12 +132,12 @@ func TestPlanet_Order(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	
+
 	// Check that planets are ordered correctly
 	if len(state.Planets) != 8 {
 		t.Errorf("expected 8 planets, got %d", len(state.Planets))
 	}
-	
+
 	for i, p := range state.Planets {
 		if p.Order != i+1 {
 			t.Errorf("planet %d: expected order %d, got %d", i, i+1, p.Order)
@@ -145,15 +145,15 @@ func TestPlanet_Order(t *testing.T) {
 	}
 }
 
-func TestNewTaskService(t *testing.T) {
-	svc := NewTaskService()
+func TestNewTaskCatalog(t *testing.T) {
+	svc := NewTaskCatalog()
 	if svc == nil {
-		t.Fatal("expected non-nil service")
+		t.Fatal("expected non-nil catalog")
 	}
 }
 
 func TestListActiveTasks(t *testing.T) {
-	svc := NewTaskService()
+	svc := NewTaskCatalog()
 	tasks, err := svc.ListActive()
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -164,7 +164,7 @@ func TestListActiveTasks(t *testing.T) {
 }
 
 func TestGetDailyTasks(t *testing.T) {
-	svc := NewTaskService()
+	svc := NewTaskCatalog()
 	tasks, err := svc.GetDailyTasks()
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -180,7 +180,7 @@ func TestGetDailyTasks(t *testing.T) {
 }
 
 func TestGetWeeklyTasks(t *testing.T) {
-	svc := NewTaskService()
+	svc := NewTaskCatalog()
 	tasks, err := svc.GetWeeklyTasks()
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -195,39 +195,25 @@ func TestGetWeeklyTasks(t *testing.T) {
 	}
 }
 
-func TestUpdateProgress_Completed(t *testing.T) {
-	svc := NewTaskService()
-	progress, err := svc.UpdateProgress(1, 1, 1)
+// 任务目录只回答「有哪些任务」；进度/领取由 internal/service.TaskService 的
+// 真实实现负责（见 internal/service/task_service_test.go）。这里不再测试已
+// 删除的假 UpdateProgress —— 它从未落库，测试它等于给谎言发合格证。
+
+func TestTaskCatalog_ByID(t *testing.T) {
+	svc := NewTaskCatalog()
+	task, err := svc.ByID(1)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if !progress.Completed {
-		t.Error("expected task to be completed")
+	if task.ID != 1 || task.Metric != "orders" {
+		t.Fatalf("unexpected task: %+v", task)
 	}
 }
 
-func TestUpdateProgress_NotCompleted(t *testing.T) {
-	svc := NewTaskService()
-	progress, err := svc.UpdateProgress(1, 2, 0.5)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+func TestTaskCatalog_ByID_NotFound(t *testing.T) {
+	svc := NewTaskCatalog()
+	_, err := svc.ByID(999)
+	if !errors.Is(err, ErrTaskNotFound) {
+		t.Fatalf("expected ErrTaskNotFound, got %v", err)
 	}
-	if progress.Completed {
-		t.Error("expected task not to be completed")
-	}
-	if progress.Percent != 50 {
-		t.Errorf("expected 50%%, got %f", progress.Percent)
-	}
-}
-
-func TestGetProgress_NotFound(t *testing.T) {
-	svc := NewTaskService()
-	_, err := svc.GetProgress(1, 999, now(), now())
-	if err == nil {
-		t.Fatal("expected error for nonexistent task")
-	}
-}
-
-func now() time.Time {
-	return time.Now()
 }

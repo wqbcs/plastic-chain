@@ -1,16 +1,26 @@
 package handler
 
-// Planet/Task 游戏化端点测试（真实无依赖服务 + carbonOf 注入）。
-// 由原 stub_handlers_test.go 按域拆分而来（纯机械移动，零行为变化）。
+// Planet/Task 游戏化端点测试。
+// Planet 域为真实 PlanetService + carbonOf 注入；Task 域为真实 service 实现
+// + sqlite（覆盖进度派生与领取事务的完整链路）。
 import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/plastic-chain/backend/internal/service/gamification"
+	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+
+	"github.com/plastic-chain/backend/internal/model"
+	"github.com/plastic-chain/backend/internal/repository"
+	"github.com/plastic-chain/backend/internal/service"
+	"github.com/plastic-chain/backend/internal/service/gamification"
 )
 
 // ADR-025 批次二：Planet 域改为真实规格——真实 PlanetService（无外部依赖）
@@ -54,10 +64,35 @@ func TestPlanetHandler_CalculateProgress(t *testing.T) {
 	assert.Contains(t, w.Body.String(), "progress")
 }
 
-// ADR-025 批次二：Task 域改为真实规格——真实 TaskService（静态任务表，无外部依赖）。
+// newTaskHandler builds the real task center over an in-memory sqlite DB.
+func newTaskHandler(t *testing.T) (*TaskHandler, *gorm.DB) {
+	t.Helper()
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Silent),
+	})
+	require.NoError(t, err)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	sqlDB.SetMaxOpenConns(1)
+	require.NoError(t, db.AutoMigrate(
+		&model.User{}, &model.CarbonAccount{}, &model.RecyclingOrder{},
+		&model.InviteRelation{}, &model.PointsTransaction{}, &model.TaskClaim{},
+	))
+	svc := service.NewTaskService(
+		gamification.NewTaskCatalog(),
+		repository.NewRecyclingOrderRepository(db),
+		repository.NewInviteRelationRepository(db),
+		repository.NewCarbonRepository(db),
+		repository.NewPointsTransactionRepository(db),
+		repository.NewTaskClaimRepository(db),
+		gamification.NewPlanetService(),
+	)
+	return NewTaskHandler(svc), db
+}
+
 func TestTaskHandler_ListActive(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := NewTaskHandler(gamification.NewTaskService())
+	h, _ := newTaskHandler(t)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/gamification/tasks", nil)
@@ -68,7 +103,7 @@ func TestTaskHandler_ListActive(t *testing.T) {
 
 func TestTaskHandler_GetDailyTasks(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := NewTaskHandler(gamification.NewTaskService())
+	h, _ := newTaskHandler(t)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/gamification/tasks/daily", nil)
@@ -79,7 +114,7 @@ func TestTaskHandler_GetDailyTasks(t *testing.T) {
 
 func TestTaskHandler_GetWeeklyTasks(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := NewTaskHandler(gamification.NewTaskService())
+	h, _ := newTaskHandler(t)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/gamification/tasks/weekly", nil)
@@ -88,22 +123,54 @@ func TestTaskHandler_GetWeeklyTasks(t *testing.T) {
 	assert.Contains(t, w.Body.String(), "WEEKLY")
 }
 
-func TestTaskHandler_GetTaskProgress(t *testing.T) {
+func TestTaskHandler_ListProgress(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := NewTaskHandler(gamification.NewTaskService())
+	h, db := newTaskHandler(t)
+	require.NoError(t, db.Create(&model.User{OpenID: "handler-open-1", PointsBalance: 0}).Error)
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Set("user_id", uint64(1))
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/gamification/tasks/progress", nil)
+	h.ListProgress(c)
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Body.String(), "metric_supported")
+	assert.Contains(t, w.Body.String(), "period_key")
+}
+
+func TestTaskHandler_GetTaskProgress_UnknownTask(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h, db := newTaskHandler(t)
+	require.NoError(t, db.Create(&model.User{OpenID: "handler-open-2"}).Error)
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Set("user_id", uint64(1))
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/gamification/tasks/999/progress", nil)
+	c.Params = []gin.Param{{Key: "id", Value: "999"}}
+	h.GetTaskProgress(c)
+	assert.Equal(t, http.StatusNotFound, w.Code)
+}
+
+func TestTaskHandler_GetTaskProgress_RealZero(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h, db := newTaskHandler(t)
+	require.NoError(t, db.Create(&model.User{OpenID: "handler-open-3"}).Error)
+
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Set("user_id", uint64(1))
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/gamification/tasks/1/progress", nil)
 	c.Params = []gin.Param{{Key: "id", Value: "1"}}
 	h.GetTaskProgress(c)
-	// 进度未落库前必须显式 501，不能用恒零冒充真实进度。
-	assertNotImplemented501(t, w, "TaskHandler.GetTaskProgress")
+	// 没有核销记录 → 真实进度 0（这是事实，不是占位符）。
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Body.String(), `"current":0`)
 }
 
-func TestTaskHandler_UpdateTaskProgress(t *testing.T) {
+func TestTaskHandler_UpdateTaskProgress_Gone(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := NewTaskHandler(gamification.NewTaskService())
+	h, _ := newTaskHandler(t)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Set("user_id", uint64(1))
@@ -112,19 +179,61 @@ func TestTaskHandler_UpdateTaskProgress(t *testing.T) {
 	c.Request.Header.Set("Content-Type", "application/json")
 	c.Params = []gin.Param{{Key: "id", Value: "1"}}
 	h.UpdateTaskProgress(c)
-	// 写接口未落库时不得返回 2xx，否则调用方会以为进度已被记住。
-	assertNotImplemented501(t, w, "TaskHandler.UpdateTaskProgress")
+	// 客户端自行上报进度 = 刷分洞；该能力已被产品性移除，410 而非 501。
+	assert.Equal(t, http.StatusGone, w.Code)
 }
 
-func TestTaskHandler_ClaimReward(t *testing.T) {
+func TestTaskHandler_ClaimReward_RequiresAuth(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := NewTaskHandler(gamification.NewTaskService())
+	h, _ := newTaskHandler(t)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/gamification/tasks/1/claim", nil)
+	c.Params = []gin.Param{{Key: "id", Value: "1"}}
+	h.ClaimReward(c)
+	assert.Equal(t, http.StatusUnauthorized, w.Code)
+}
+
+func TestTaskHandler_ClaimReward_NotCompleted(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h, db := newTaskHandler(t)
+	require.NoError(t, db.Create(&model.User{OpenID: "handler-open-4"}).Error)
+
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Set("user_id", uint64(1))
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/gamification/tasks/1/claim", nil)
 	c.Params = []gin.Param{{Key: "id", Value: "1"}}
 	h.ClaimReward(c)
-	// 发奖未与积分流水同事务落地前，禁止返回"领取成功"。
-	assertNotImplemented501(t, w, "TaskHandler.ClaimReward")
+	assert.Equal(t, http.StatusPreconditionFailed, w.Code)
+}
+
+func TestTaskHandler_ClaimReward_Success(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h, db := newTaskHandler(t)
+	require.NoError(t, db.Create(&model.User{OpenID: "handler-open-5", PointsBalance: 0}).Error)
+	now := time.Now()
+	require.NoError(t, db.Create(&model.RecyclingOrder{
+		UserId: 1, MaterialType: "PET", WeightKg: 1, CarbonReductionKg: 1,
+		VerifyCode: "handler-vc", VerifyCodeExpiresAt: now.Add(time.Hour),
+		Status: "VERIFIED", CreatedAt: now, UpdatedAt: now,
+	}).Error)
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Set("user_id", uint64(1))
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/gamification/tasks/1/claim", nil)
+	c.Params = []gin.Param{{Key: "id", Value: "1"}}
+	h.ClaimReward(c)
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Body.String(), `"reward_points":50`)
+
+	// 第二次领取 → 409。
+	w = httptest.NewRecorder()
+	c, _ = gin.CreateTestContext(w)
+	c.Set("user_id", uint64(1))
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/gamification/tasks/1/claim", nil)
+	c.Params = []gin.Param{{Key: "id", Value: "1"}}
+	h.ClaimReward(c)
+	assert.Equal(t, http.StatusConflict, w.Code)
 }

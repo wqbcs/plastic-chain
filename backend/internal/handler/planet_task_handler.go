@@ -4,9 +4,12 @@ package handler
 // mustUserID 为包内共享的登录态提取助手（同包 ShareToken 域也用）。
 // 本文件由 stub_handlers.go 按域拆分而来（纯机械移动，零行为变化）。
 import (
+	"errors"
+	"net/http"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/plastic-chain/backend/internal/service"
 	"github.com/plastic-chain/backend/internal/service/gamification"
 	"github.com/plastic-chain/backend/pkg/response"
 )
@@ -115,11 +118,11 @@ func (h *PlanetHandler) CalculateProgress(c *gin.Context) {
 
 // TaskHandler manages gamification tasks.
 type TaskHandler struct {
-	svc gamification.TaskService
+	svc service.TaskService
 }
 
 // NewTaskHandler creates a new TaskHandler.
-func NewTaskHandler(svc gamification.TaskService) *TaskHandler {
+func NewTaskHandler(svc service.TaskService) *TaskHandler {
 	return &TaskHandler{svc: svc}
 }
 
@@ -172,55 +175,96 @@ func (h *TaskHandler) GetWeeklyTasks(c *gin.Context) {
 	response.Success(c, gin.H{"tasks": tasks})
 }
 
-// GetTaskProgress 明确返回 501。
+// ListProgress 返回全部活跃任务 + 当前周期进度。
 //
-// TaskService.GetProgress 目前固定返回 0（未接 user_task_progress 表）。如果把
-// 这个 0 当作真实进度返回 200，用户会看到"所有任务都没进展"——而真实回收行为
-// 其实已经发生。这同样是对外撒谎，只是从"随机数"换成了"恒零"。在进度真正
-// 落库之前，唯一诚实的状态是"未实现"。
+// 批量接口是为了避免前端为 14 个任务发 14 次请求；数据来源与单条接口完全
+// 相同（同一 service），不会出现两套口径。
+func (h *TaskHandler) ListProgress(c *gin.Context) {
+	uid, ok := mustUserID(c)
+	if !ok {
+		return
+	}
+	if h.svc == nil {
+		response.InternalError(c, "task service unavailable")
+		return
+	}
+	progresses, err := h.svc.ListProgress(uid)
+	if err != nil {
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.Success(c, gin.H{"tasks": progresses})
+}
+
 func (h *TaskHandler) GetTaskProgress(c *gin.Context) {
 	uid, ok := mustUserID(c)
 	if !ok {
 		return
 	}
-	if _, ok := taskIDFromParam(c); !ok {
-		return
-	}
-	_ = uid
-	response.NotImplemented(c, "TaskHandler.GetTaskProgress")
-}
-
-// UpdateTaskProgress 明确返回 501。
-//
-// 当前实现既不落库也不校验周期窗口：同一个 increment 可以被无限重放，直接
-// 返回 200 会让人误以为进度已被系统记住。写接口比读接口更不能"假装成功"。
-func (h *TaskHandler) UpdateTaskProgress(c *gin.Context) {
-	uid, ok := mustUserID(c)
+	taskID, ok := taskIDFromParam(c)
 	if !ok {
 		return
 	}
-	if _, ok := taskIDFromParam(c); !ok {
+	if h.svc == nil {
+		response.InternalError(c, "task service unavailable")
 		return
 	}
-	_ = uid
-	response.NotImplemented(c, "TaskHandler.UpdateTaskProgress")
+	progress, err := h.svc.GetProgress(uid, taskID)
+	if err != nil {
+		if errors.Is(err, gamification.ErrTaskNotFound) {
+			response.NotFound(c, "task not found")
+			return
+		}
+		response.InternalError(c, err.Error())
+		return
+	}
+	response.Success(c, progress)
 }
 
-// ClaimReward 明确返回 501。
+// UpdateTaskProgress 永久返回 410 Gone。
 //
-// TaskService.ClaimReward 是空实现：不校验完成状态、不发积分、不记账。此前
-// 返回 {"claimed": true} 会让前端弹出"领取成功"，而用户余额一分未动——这是
-// 最直接的资金级谎报。发奖必须与积分流水同事务落地后才允许返回 2xx。
+// 进度只能由服务端从核销/邀请事件派生。允许客户端上报 increment，等于允许
+// 用户自己给自己发进度，再由 claim 接口兑换成积分——这是一个直接的刷分洞。
+// 因此这里不是"暂未实现"，而是"该能力已被产品性移除"：410 比 403 更能让
+// 客户端知道不该重试。
+func (h *TaskHandler) UpdateTaskProgress(c *gin.Context) {
+	if _, ok := mustUserID(c); !ok {
+		return
+	}
+	response.Error(c, http.StatusGone, "任务进度由系统按核销记录自动计算，客户端不能自行上报")
+}
+
+// ClaimReward 完成领取：校验进度 → 插入领取事实 → 记积分流水，三步同事务。
 func (h *TaskHandler) ClaimReward(c *gin.Context) {
 	uid, ok := mustUserID(c)
 	if !ok {
 		return
 	}
-	if _, ok := taskIDFromParam(c); !ok {
+	taskID, ok := taskIDFromParam(c)
+	if !ok {
 		return
 	}
-	_ = uid
-	response.NotImplemented(c, "TaskHandler.ClaimReward")
+	if h.svc == nil {
+		response.InternalError(c, "task service unavailable")
+		return
+	}
+	result, err := h.svc.ClaimReward(uid, taskID)
+	if err != nil {
+		switch {
+		case errors.Is(err, gamification.ErrTaskNotFound):
+			response.NotFound(c, "task not found")
+		case errors.Is(err, gamification.ErrTaskAlreadyClaimed):
+			response.Error(c, http.StatusConflict, "该周期奖励已领取")
+		case errors.Is(err, gamification.ErrTaskNotCompleted):
+			response.Error(c, http.StatusPreconditionFailed, "任务尚未完成，暂不能领取")
+		case errors.Is(err, gamification.ErrTaskMetricUnsupported):
+			response.Error(c, http.StatusUnprocessableEntity, "该任务的进度口径暂未开放")
+		default:
+			response.InternalError(c, err.Error())
+		}
+		return
+	}
+	response.Success(c, result)
 }
 
 // ADR-025 §3 C 通道：ScenarioHandler / CarbonAssetHandler / MarketplaceHandler /

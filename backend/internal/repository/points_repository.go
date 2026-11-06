@@ -109,31 +109,45 @@ func (r *PointsTransactionRepository) CountUsersWithPointsAbove(threshold int64)
 // from concurrent AddEarn calls. We read the current balance, compute the
 // new balance, and write it all within a single transaction.
 func (r *PointsTransactionRepository) AddEarn(userID uint64, amount int, sourceType, sourceID string, desc string) error {
-	return r.db.Transaction(func(txdb *gorm.DB) error {
-		// Read current balance inside the transaction to avoid race condition.
-		var user model.User
-		if err := txdb.Where("id = ?", userID).First(&user).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return errcode.ErrNotFound
-			}
-			return err
+	_, err := r.AddEarnTx(r.db, userID, amount, sourceType, sourceID, desc)
+	return err
+}
+
+// AddEarnTx 在调用方给定的连接/事务内完成「读余额 → 写流水 → 更新余额」，
+// 并返回更新后的余额。
+//
+// 抽出 Tx 版本的原因：任务奖励领取必须先插入 task_claims 唯一行、再记积分
+// 流水，两者必须在同一个事务里提交。否则并发重复领取时可能出现「领取记录
+// 已写入但流水没写」或反过来的半截状态。AddEarn 保持原有行为，仅委托给它。
+func (r *PointsTransactionRepository) AddEarnTx(
+	txdb *gorm.DB, userID uint64, amount int, sourceType, sourceID, desc string,
+) (int, error) {
+	// Read current balance inside the transaction to avoid race condition.
+	var user model.User
+	if err := txdb.Where("id = ?", userID).First(&user).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return 0, errcode.ErrNotFound
 		}
-		balanceAfter := user.PointsBalance + amount
-		tx := &model.PointsTransaction{
-			UserID:       userID,
-			Amount:       amount,
-			BalanceAfter: balanceAfter,
-			Type:         "EARN",
-			SourceType:   sourceType,
-			SourceID:     sourceID,
-			Description:  desc,
-			Status:       "AWAITING",
-		}
-		if err := txdb.Create(tx).Error; err != nil {
-			return err
-		}
-		return txdb.Model(&model.User{}).Where("id = ?", userID).Update("points_balance", balanceAfter).Error
-	})
+		return 0, err
+	}
+	balanceAfter := user.PointsBalance + amount
+	entry := &model.PointsTransaction{
+		UserID:       userID,
+		Amount:       amount,
+		BalanceAfter: balanceAfter,
+		Type:         "EARN",
+		SourceType:   sourceType,
+		SourceID:     sourceID,
+		Description:  desc,
+		Status:       "AWAITING",
+	}
+	if err := txdb.Create(entry).Error; err != nil {
+		return 0, err
+	}
+	if err := txdb.Model(&model.User{}).Where("id = ?", userID).Update("points_balance", balanceAfter).Error; err != nil {
+		return 0, err
+	}
+	return balanceAfter, nil
 }
 
 // SumAbsAmount returns the sum of absolute point amounts moved across all
