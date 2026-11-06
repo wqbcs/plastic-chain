@@ -75,7 +75,7 @@
               <view class="stat-label">{{ $t('profile.total_recycled') }}</view>
             </view>
             <view class="stat-item">
-              <view class="stat-value">{{ stats.carbon_kg.toFixed(1) }}</view>
+              <view class="stat-value">{{ carbonStatText }}</view>
               <view class="stat-label">{{ $t('profile.carbon_kg') }}</view>
             </view>
             <view class="stat-item">
@@ -83,10 +83,16 @@
               <view class="stat-label">{{ $t('profile.points') }}</view>
             </view>
             <view class="stat-item">
-              <view class="stat-value">{{ stats.certificates }}</view>
+              <view class="stat-value">{{ certStatText }}</view>
               <view class="stat-label">{{ $t('profile.certificates') }}</view>
             </view>
           </view>
+
+          <van-notice-bar
+            v-if="carbonFailed || certsFailed"
+            left-icon="info-o"
+            text="部分数据加载失败，已用 -- 标记；徽章与里程碑保留上一次结果"
+          />
 
           <!-- 操作入口 -->
           <view class="action-grid">
@@ -128,6 +134,10 @@ const store = useI18nStore()
 const loading = ref(true)
 const refreshing = ref(false)
 const error = ref(null)
+const carbonFailed = ref(false)
+const certsFailed = ref(false)
+const carbonStatText = computed(() => (carbonFailed.value ? '--' : stats.value.carbon_kg.toFixed(1)))
+const certStatText = computed(() => (certsFailed.value ? '--' : String(stats.value.certificates)))
 const showA11yPanel = ref(false)
 const user = ref({})
 const stats = ref({
@@ -171,6 +181,8 @@ async function load() {
   loading.value = true
   refreshing.value = false
   error.value = null
+  carbonFailed.value = false
+  certsFailed.value = false
   try {
     const me = await api.getUserMe().catch(() => null)
     // GET /users/me 返回 { user }；用户字段都在这层里面。
@@ -181,8 +193,14 @@ async function load() {
       // 证书同理来自 GET /certificates/me。读 user 上的同名字段恒为 undefined，
       // 会让「减碳 0kg / 0 张证书」这种假数字长期挂展示。
       const [carbon, certs] = await Promise.all([
-        api.getCarbonAccount().catch(() => null),
-        getMyCertificates().catch(() => null),
+        api.getCarbonAccount().catch(() => {
+          carbonFailed.value = true
+          return null
+        }),
+        getMyCertificates().catch(() => {
+          certsFailed.value = true
+          return null
+        }),
       ])
       const carbonAccount = carbon && carbon.account
       stats.value = {
@@ -193,8 +211,11 @@ async function load() {
         points: Number(meUser.points_balance) || 0,
         certificates: Array.isArray(certs && certs.certificates) ? certs.certificates.length : 0,
       }
-      // Update badges based on stats
-      updateBadges()
+      // 碳量与证书接口失败时不能按 0 重算徽章：那会把已获得的徽章翻成未获得。
+      // 失败侧只展示 --，并保留上一次的徽章/里程碑状态。
+      if (!carbonFailed.value && !certsFailed.value) {
+        updateBadges()
+      }
     }
   } catch (e) {
     error.value = e?.message || '加载失败'
