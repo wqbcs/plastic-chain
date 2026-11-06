@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
@@ -34,6 +35,7 @@ func setupMallApp(t *testing.T) (*gin.Engine, *gorm.DB) {
 		&model.ExchangeItem{},
 		&model.ExchangeOrder{},
 		&model.RecoveryPoint{},
+		&model.RecyclingOrder{},
 	))
 
 	// 真实点位：1 号 ACTIVE（兑换必须挂在真实存在的点上）、2 号 INACTIVE（应被拒绝）。
@@ -622,9 +624,34 @@ func TestMallGetRecoveryPoints(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code)
 }
 
+// 首页动态必须来自真实已核销数据，而不是固定 message。同时验证：
+//   - 未核销（PENDING_VERIFY）的投递不计入"今日回收"；
+//   - 已核销回收单与已完成兑换单都会进入 activities；
+//   - 响应字段与 api_spec §11.2 对齐。
 func TestMallGetRecentFeed(t *testing.T) {
 	_, db := setupMallApp(t)
 	h := newMallHandler(db)
+
+	now := time.Now()
+	verifiedAt := now
+	require.NoError(t, db.Create(&model.RecyclingOrder{
+		UserId: 1, RecoveryPointID: 1, MaterialType: "PET",
+		WeightKg: 2.5, CarbonReductionKg: 1.2, Status: "VERIFIED",
+		VerifyCode: "V1", VerifyCodeExpiresAt: now,
+		VerifiedAt: &verifiedAt,
+	}).Error)
+	// 未核销订单：不得计入聚合与动态
+	require.NoError(t, db.Create(&model.RecyclingOrder{
+		UserId: 2, RecoveryPointID: 1, MaterialType: "PP",
+		WeightKg: 9.0, CarbonReductionKg: 4.0, Status: "PENDING_VERIFY",
+		VerifyCode: "V2", VerifyCodeExpiresAt: now,
+	}).Error)
+	completedAt := now
+	require.NoError(t, db.Create(&model.ExchangeOrder{
+		OrderNo: "FEED-1", UserID: 1, ItemID: 1, Quantity: 1, TotalPoints: 500,
+		PickupPointID: 1, Status: "COMPLETED", SelfPickupCode: "SP1",
+		CompletedAt: &completedAt,
+	}).Error)
 
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
@@ -632,6 +659,36 @@ func TestMallGetRecentFeed(t *testing.T) {
 	h.GetRecentFeed(c)
 
 	require.Equal(t, http.StatusOK, w.Code)
+
+	var body struct {
+		Code int `json:"code"`
+		Data struct {
+			TodayTotalRecycledKg      float64 `json:"today_total_recycled_kg"`
+			ThisWeekCarbonReductionKg float64 `json:"this_week_carbon_reduction_kg"`
+			TotalParticipants         int64   `json:"total_participants"`
+			RecentActivities          []struct {
+				Action    string `json:"action"`
+				Anonymous bool   `json:"anonymous"`
+				TimeAgo   string `json:"time_ago"`
+			} `json:"recent_activities"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+
+	require.Equal(t, 0, body.Code)
+	require.InDelta(t, 2.5, body.Data.TodayTotalRecycledKg, 0.001, "只有 VERIFIED 才计入今日回收")
+	require.InDelta(t, 1.2, body.Data.ThisWeekCarbonReductionKg, 0.001)
+	require.EqualValues(t, 1, body.Data.TotalParticipants)
+	require.Len(t, body.Data.RecentActivities, 2)
+	actions := make([]string, 0, len(body.Data.RecentActivities))
+	for _, a := range body.Data.RecentActivities {
+		actions = append(actions, a.Action)
+		require.True(t, a.Anonymous)
+		require.NotEmpty(t, a.TimeAgo)
+	}
+	require.Contains(t, actions, "投放了PET 塑料瓶")
+	require.Contains(t, actions, "兑换了Recycled Water Bottle")
+	require.NotContains(t, actions, "投放了PP 塑料盒", "未核销订单不得出现在动态中")
 }
 
 // 虚拟权益不需要自提点：不下传 pickup_point_id 也能真实下单。

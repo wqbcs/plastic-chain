@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/glebarez/sqlite"
@@ -31,7 +32,7 @@ func setupTestDB(t *testing.T) *gorm.DB {
 		&model.SourceRecord{}, &model.SysConfig{}, &model.RefreshToken{},
 		&model.InviteRelation{}, &model.Challenge{},
 		&model.Team{}, &model.TeamMember{},
-		&model.VerifyEffect{}, // S12 P0-B 核销效果账本
+		&model.VerifyEffect{},      // S12 P0-B 核销效果账本
 		&model.CarbonEquivalence{}, // F5 个人影响面板等价物参考表
 	); err != nil {
 		t.Fatalf("failed to migrate: %v", err)
@@ -169,6 +170,18 @@ func TestWechatLogin_DemoIdentityIsStable(t *testing.T) {
 	}
 	if idOf(first) == idOf(other) {
 		t.Fatalf("different guest codes must map to different users, both got %d", idOf(first))
+	}
+
+	userRepo := repository.NewUserRepository(db)
+	user, err := userRepo.FindByOpenID("demo:guest-device-A")
+	if err != nil || user == nil {
+		t.Fatalf("expected demo user persisted, got user=%v err=%v", user, err)
+	}
+	if strings.Contains(user.Nickname, "WeChat User") {
+		t.Fatalf("new user must not show the English placeholder nickname, got %q", user.Nickname)
+	}
+	if !strings.HasPrefix(user.Nickname, "塑链用户") {
+		t.Fatalf("expected readable default nickname, got %q", user.Nickname)
 	}
 }
 

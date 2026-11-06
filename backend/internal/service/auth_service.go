@@ -115,6 +115,17 @@ func (s *authService) resolveOpenID(code string) (string, error) {
 	return "demo:" + code, nil
 }
 
+// defaultNickname 为新用户生成可读昵称。真实微信昵称需要用户主动授权
+// （getUserProfile 已受限），在拿到授权前不要把英文占位符直接展示给用户。
+// openid 是稳定标识，取末四位既避免重名，也不泄露完整 openid。
+func defaultNickname(openid string) string {
+	suffix := openid
+	if len(suffix) > 4 {
+		suffix = suffix[len(suffix)-4:]
+	}
+	return "塑链用户" + strings.ToUpper(suffix)
+}
+
 // hashToken returns the hex-encoded SHA-256 of a raw token. Only this hash is
 // persisted, never the raw token.
 func hashToken(token string) string {
@@ -163,7 +174,7 @@ func (s *authService) WechatLogin(code string) (string, string, error) {
 		// New user from WeChat
 		user = &model.User{
 			OpenID:        openid,
-			Nickname:      "WeChat User",
+			Nickname:      defaultNickname(openid),
 			PointsBalance: 50, // Login bonus
 			Status:        "ACTIVE",
 			CreatedAt:     time.Now(),

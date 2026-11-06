@@ -1,10 +1,12 @@
 package handler
 
 import (
+	"context"
 	"crypto/rand"
 	"errors"
 	"fmt"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -516,9 +518,177 @@ func paginate[T any](items []T, page, pageSize int) []T {
 	return items[start:end]
 }
 
-// GetRecentFeed retrieves recent activity feed
+// GetRecentFeed 返回真实聚合的首页动态。
+//
+// 该接口曾长期返回 {"message":"recent feed endpoint"}，与 api_spec §11.2 承诺
+// 的字段完全不符。这里按文档字段实现，且只统计已核销的回收单 / 已完成的兑换单：
+// 未核销的投递不能算作"已回收"，否则就是另一种刷量。
+//
+// 时间窗口固定使用东八区：用户看到的"今天/本周"是本地日历语义，容器默认 UTC
+// 会让每天 00:00-08:00 的投递落到"昨天"。
 func (h *MallHandler) GetRecentFeed(c *gin.Context) {
-	response.Success(c, gin.H{"message": "recent feed endpoint"})
+	loc := time.FixedZone("CST", 8*3600)
+	now := time.Now().In(loc)
+	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
+	weekdayFromMonday := (int(now.Weekday()) + 6) % 7
+	weekStart := dayStart.AddDate(0, 0, -weekdayFromMonday)
+	// 库内时间由各写入点用「服务器本地时区」落库（time.Now()），因此比较阈值
+	// 必须换算回服务器本地时区再下发。直接拿 +08 的字符串去比会因时区后缀
+	// 不同而出现「同一时刻却比不过」的假空结果。
+	serverLoc := time.Now().Location()
+	dayThreshold := dayStart.In(serverLoc)
+	weekThreshold := weekStart.In(serverLoc)
+
+	var todayKg float64
+	row := h.db.WithContext(c.Request.Context()).Model(&model.RecyclingOrder{}).
+		Where("status = ? AND verified_at >= ?", "VERIFIED", dayThreshold).
+		Select("COALESCE(SUM(weight_kg), 0)").Row()
+	if err := row.Scan(&todayKg); err != nil {
+		response.InternalError(c, "failed to load feed")
+		return
+	}
+
+	var weekCarbonKg float64
+	row = h.db.WithContext(c.Request.Context()).Model(&model.RecyclingOrder{}).
+		Where("status = ? AND verified_at >= ?", "VERIFIED", weekThreshold).
+		Select("COALESCE(SUM(carbon_reduction_kg), 0)").Row()
+	if err := row.Scan(&weekCarbonKg); err != nil {
+		response.InternalError(c, "failed to load feed")
+		return
+	}
+
+	var participants int64
+	err := h.db.WithContext(c.Request.Context()).Model(&model.RecyclingOrder{}).
+		Where("status = ?", "VERIFIED").
+		Distinct("user_id").Count(&participants).Error
+	if err != nil {
+		response.InternalError(c, "failed to load feed")
+		return
+	}
+
+	activities, err := h.recentActivities(c.Request.Context(), loc)
+	if err != nil {
+		response.InternalError(c, "failed to load feed")
+		return
+	}
+
+	response.Success(c, gin.H{
+		"today_total_recycled_kg":       todayKg,
+		"this_week_carbon_reduction_kg": weekCarbonKg,
+		"total_participants":            participants,
+		"recent_activities":             activities,
+	})
+}
+
+type feedActivity struct {
+	Action    string `json:"action"`
+	Anonymous bool   `json:"anonymous"`
+	TimeAgo   string `json:"time_ago"`
+}
+
+type timedActivity struct {
+	at       time.Time
+	activity feedActivity
+}
+
+func (h *MallHandler) recentActivities(ctx context.Context, loc *time.Location) ([]feedActivity, error) {
+	// 两类活动各取最近 8 条，合并排序后截断 10 条，避免为"动态"做全表扫描。
+	orders := make([]model.RecyclingOrder, 0, 8)
+	err := h.db.WithContext(ctx).
+		Where("status = ?", "VERIFIED").
+		Order("verified_at DESC").
+		Limit(8).
+		Find(&orders).Error
+	if err != nil {
+		return nil, err
+	}
+
+	exchanges := make([]model.ExchangeOrder, 0, 8)
+	err = h.db.WithContext(ctx).
+		Where("status = ?", "COMPLETED").
+		Order("completed_at DESC").
+		Limit(8).
+		Find(&exchanges).Error
+	if err != nil {
+		return nil, err
+	}
+
+	merged := make([]timedActivity, 0, len(orders)+len(exchanges))
+	for _, o := range orders {
+		at := o.CreatedAt
+		if o.VerifiedAt != nil {
+			at = *o.VerifiedAt
+		}
+		merged = append(merged, timedActivity{
+			at: at,
+			activity: feedActivity{
+				Action:    "投放了" + materialDisplayName(o.MaterialType),
+				Anonymous: true,
+				TimeAgo:   timeAgo(at),
+			},
+		})
+	}
+	for _, o := range exchanges {
+		at := o.CreatedAt
+		if o.CompletedAt != nil {
+			at = *o.CompletedAt
+		}
+		name := "积分好物"
+		if item, ierr := h.itemRepo.FindByID(o.ItemID); ierr == nil && item != nil && item.Name != "" {
+			name = item.Name
+		}
+		merged = append(merged, timedActivity{
+			at: at,
+			activity: feedActivity{
+				Action:    "兑换了" + name,
+				Anonymous: true,
+				TimeAgo:   timeAgo(at),
+			},
+		})
+	}
+
+	sort.Slice(merged, func(i, j int) bool { return merged[i].at.After(merged[j].at) })
+	if len(merged) > 10 {
+		merged = merged[:10]
+	}
+	out := make([]feedActivity, 0, len(merged))
+	for _, m := range merged {
+		out = append(out, m.activity)
+	}
+	return out, nil
+}
+
+func materialDisplayName(materialType string) string {
+	switch strings.ToUpper(strings.TrimSpace(materialType)) {
+	case "PET":
+		return "PET 塑料瓶"
+	case "HDPE":
+		return "HDPE 塑料桶"
+	case "LDPE":
+		return "LDPE 气泡膜"
+	case "PP":
+		return "PP 塑料盒"
+	case "PS":
+		return "PS 泡沫"
+	case "PVC":
+		return "PVC 制品"
+	default:
+		return "塑料制品"
+	}
+}
+
+func timeAgo(at time.Time) string {
+	delta := time.Since(at)
+	if delta < time.Minute {
+		return "刚刚"
+	}
+	if delta < time.Hour {
+		return strconv.Itoa(int(delta/time.Minute)) + "分钟前"
+	}
+	if delta < 24*time.Hour {
+		return strconv.Itoa(int(delta/time.Hour)) + "小时前"
+	}
+	return strconv.Itoa(int(delta/(24*time.Hour))) + "天前"
 }
 
 // buildOrderNo 生成订单号。
