@@ -43,22 +43,22 @@
               </view>
               <view class="item-desc">{{ getItemDescription(item) }}</view>
               <view class="item-footer">
-                <text class="item-balance">余额 {{ toFixed(item.balance_after, 0) }}</text>
+                <text class="item-balance">{{ t('points_ledger.balance_after', { balance: toFixed(item.balance_after, 0) }) }}</text>
                 <text class="item-time">{{ formatTime(item.created_at) }}</text>
               </view>
             </view>
             <!-- 碳流水详情 -->
             <view v-if="item.source_type === 'RECYCLE'" class="item-detail">
               <view class="detail-row">
-                <text class="detail-label">重量</text>
+                <text class="detail-label">{{ t('points_ledger.weight') }}</text>
                 <text class="detail-value">{{ toFixed(item.weight_kg, 2) }} kg</text>
               </view>
               <view class="detail-row">
-                <text class="detail-label">因子</text>
+                <text class="detail-label">{{ t('points_ledger.factor') }}</text>
                 <text class="detail-value">{{ toFixed(item.factor_value, 2) }} {{ item.factor_unit }}</text>
               </view>
               <view class="detail-row">
-                <text class="detail-label">版本</text>
+                <text class="detail-label">{{ t('points_ledger.version') }}</text>
                 <text class="detail-value">{{ item.factor_version }}</text>
               </view>
               <view class="formula-text">{{ item.formula_text }}</view>
@@ -74,7 +74,7 @@
       <van-list
         v-model:loading="listLoading"
         :finished="finished"
-        finished-text="没有更多了"
+        :finished-text="t('points_ledger.no_more')"
         @load="onLoadMore"
       >
         <view />
@@ -88,8 +88,10 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Toast } from 'vant'
 import api from '@/api'
+import { useI18nStore } from '@/locale/i18n'
 
 const router = useRouter()
+const { t } = useI18nStore()
 
 // 状态
 const balance = ref(0)
@@ -106,18 +108,18 @@ const total = ref(0)
 // 筛选值必须与后端真实写入的 source_type 完全一致（后端按精确匹配过滤）。
 // 历史选项 RECYCLE / VERIFY / ADMIN / INVITE / CHALLENGE 后端从未写入，
 // 选中后会永远显示空列表；这里改为实际来源，并配结构测试防止再次漂移。
-const typeOptions = [
-  { label: '全部', value: '' },
-  { label: '回收核验', value: 'RECYCLE_VERIFY' },
-  { label: '每日首投加倍', value: 'DAILY_BONUS' },
-  { label: '任务奖励', value: 'TASK_REWARD' },
-  { label: '星球解锁', value: 'PLANET_UNLOCK' },
-  { label: '邀请奖励', value: 'INVITE_REWARD' },
-  { label: '兑换支出', value: 'EXCHANGE' },
-  { label: '管理员调整', value: 'ADMIN_ADJUST' },
-  { label: '新人奖励', value: 'REGISTRATION_BONUS' },
-  { label: '微信登录奖励', value: 'WECHAT_LOGIN_BONUS' },
-]
+const typeOptions = computed(() => [
+  { label: t('common.all'), value: '' },
+  { label: t('points_ledger.filter_recycle_verify'), value: 'RECYCLE_VERIFY' },
+  { label: t('points_ledger.filter_daily_bonus'), value: 'DAILY_BONUS' },
+  { label: t('points_ledger.filter_task_reward'), value: 'TASK_REWARD' },
+  { label: t('points_ledger.filter_planet_unlock'), value: 'PLANET_UNLOCK' },
+  { label: t('points_ledger.filter_invite_reward'), value: 'INVITE_REWARD' },
+  { label: t('points_ledger.filter_exchange'), value: 'EXCHANGE' },
+  { label: t('points_ledger.filter_admin_adjust'), value: 'ADMIN_ADJUST' },
+  { label: t('points_ledger.filter_registration_bonus'), value: 'REGISTRATION_BONUS' },
+  { label: t('points_ledger.filter_wechat_login_bonus'), value: 'WECHAT_LOGIN_BONUS' },
+])
 const typeIndex = ref(0)
 const currentType = ref('')
 
@@ -131,7 +133,7 @@ async function loadUserProfile() {
       balance.value = Number(user.points_balance)
     }
   } catch (e) {
-    console.error('加载用户信息失败:', e)
+    console.error('[PointsLedger] load user profile failed:', e)
   }
 }
 
@@ -167,8 +169,8 @@ async function loadTransactions(reset = false) {
       finished.value = true
     }
   } catch (e) {
-    console.error('加载流水失败:', e)
-    Toast('加载失败，请重试')
+    console.error('[PointsLedger] load transactions failed:', e)
+    Toast(t('points_ledger.load_failed'))
   } finally {
     loading.value = false
     listLoading.value = false
@@ -192,16 +194,16 @@ async function onLoadMore() {
 // 类型筛选
 function onTypeChange(e) {
   typeIndex.value = e.detail.value
-  currentType.value = typeOptions[typeIndex.value].value
+  currentType.value = typeOptions.value[typeIndex.value].value
   loadTransactions(true)
 }
 
 // 分组：今天/昨天/更早
 const groupedTransactions = computed(() => {
   const groups = {
-    today: { label: '今天', items: [] },
-    yesterday: { label: '昨天', items: [] },
-    earlier: { label: '更早', items: [] },
+    today: { label: t('time.today'), items: [] },
+    yesterday: { label: t('time.yesterday'), items: [] },
+    earlier: { label: t('time.earlier'), items: [] },
   }
 
   const now = new Date()
@@ -253,12 +255,12 @@ function getItemIconClass(sourceType) {
 // 获取类型标签
 function getItemTypeLabel(sourceType) {
   const map = {
-    RECYCLE: '回收投放',
-    VERIFY: '核验奖励',
-    EXCHANGE: '积分兑换',
-    ADMIN: '管理员调整',
-    INVITE: '邀请奖励',
-    CHALLENGE: '挑战奖励',
+    RECYCLE: t('points_ledger.type_recycle'),
+    VERIFY: t('points_ledger.type_verify'),
+    EXCHANGE: t('points_ledger.type_exchange'),
+    ADMIN: t('points_ledger.type_admin'),
+    INVITE: t('points_ledger.type_invite'),
+    CHALLENGE: t('points_ledger.type_challenge'),
   }
   return map[sourceType] || sourceType
 }
@@ -266,10 +268,10 @@ function getItemTypeLabel(sourceType) {
 // 获取描述
 function getItemDescription(item) {
   if (item.source_type === 'RECYCLE') {
-    return `回收 ${item.weight_kg}kg 塑料`
+    return t('points_ledger.description_recycle', { weight: item.weight_kg })
   }
   if (item.ref_id) {
-    return `订单 ${item.ref_id}`
+    return t('points_ledger.description_order', { order: item.ref_id })
   }
   return ''
 }

@@ -301,11 +301,10 @@ REGISTRATION_BONUS / WECHAT_LOGIN_BONUS`。后端按精确匹配过滤，因此 
 
 **已做（非阻断计量）**：新增 `scripts/scan_hardcoded_i18n.mjs`，统计 `.vue/.js/.ts`
 中**注释以外**的中文连续片段（排除 `src/locale`、测试、静态资源）。
-**六个重灾区已全量迁移**：DPPScan 68→0、ShareCode 59→0、AICapture 47→0、
-TaskCenter 36→0、VerifyScan 34→1（仅剩后端请求参数）、SatisfactionSurvey 34→0。
-总量由 **772 处 / 60 文件降到 495 处 / 55 文件**，基线已同步收敛。
-剩余 TOP：`PointsLedger.vue` 31、`router/index.js` 30、`Mall.vue` 29、
-`VerifierHome.vue` 29。
+**七个重灾区已全量迁移**：DPPScan 68→0、ShareCode 59→0、AICapture 47→0、
+TaskCenter 36→0、VerifyScan 34→1（仅剩后端请求参数）、SatisfactionSurvey 34→0、
+PointsLedger 31→0。总量由 **772 处 / 60 文件降到 464 处 / 54 文件**，基线已同步收敛。
+剩余 TOP：`router/index.js` 30、`Mall.vue` 29、`VerifierHome.vue` 29、`A11ySettings.vue` 28。
 基线落在 `scripts/i18n_hardcoded_baseline.json`，`--check`
 为「只减不增」棘轮，默认模式只报告不阻断。
 
@@ -374,12 +373,12 @@ TaskCenter 36→0、VerifyScan 34→1（仅剩后端请求参数）、Satisfacti
     外部零调用）**，理由写入 handler 注释；POST 维持刻意 410（`471bf2b`）。
 11. ✅ 三项待拍板事项汇总为单页决策清单（`docs/plans/round19-decisions-2026-11-06.md`）：
     SaaS 配额、积分配置、`badgeRules` 清理均保持现状，未改数值/公式。
-12. ⏳ 下一批候选：i18n 剩余重灾区（PointsLedger → router/index.js → Mall →
-    VerifierHome）；三项决策拍板后再落地；`points_cap_per_day` 等配置需产品口径。
+12. ⏳ 下一批候选：i18n 剩余重灾区（router/index.js → Mall → VerifierHome →
+    A11ySettings）；三项决策拍板后再落地；`points_cap_per_day` 等配置需产品口径。
 
 **当前门禁实测（第三批结束）**：后端 `go test -race ./...` 全绿；前端 58 文件
 529 用例通过、语句覆盖 90.02%；`pnpm build` 通过；契约 strict 0 缺口（孤儿 94 条
-仅告警）；i18n 0 缺键；硬编码中文棘轮 495/495（六个重灾区迁移后已收敛）；同形字 clean。
+仅告警）；i18n 0 缺键；硬编码中文棘轮 464/464（七个重灾区迁移后已收敛）；同形字 clean。
 
 ## 7. 对抗性审查记录
 
