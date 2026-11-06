@@ -48,7 +48,9 @@
                 <van-icon :name="badge.icon" size="24" />
               </view>
               <view class="badge-name">{{ badge.name }}</view>
-              <view v-if="badge.earned" class="badge-date">{{ formatDate(badge.earned_at) }}</view>
+            </view>
+            <view v-if="!badges.length" class="badge-empty">
+              {{ badgesFailed ? '徽章加载失败，请稍后重试' : '暂无徽章' }}
             </view>
           </view>
 
@@ -127,7 +129,6 @@ import LanguageToggle from '@/components/i18n/LanguageToggle.vue'
 import A11yPanel from '@/components/i18n/A11yPanel.vue'
 import { useI18nStore } from '@/locale/i18n'
 import { getA11yPrefs, setProfile, isReducedMotion } from '@/utils/a11yPrefs'
-import { evaluateBadges } from '@/utils/badgeRules'
 
 const router = useRouter()
 const store = useI18nStore()
@@ -136,6 +137,7 @@ const refreshing = ref(false)
 const error = ref(null)
 const carbonFailed = ref(false)
 const certsFailed = ref(false)
+const badgesFailed = ref(false)
 const carbonStatText = computed(() => (carbonFailed.value ? '--' : stats.value.carbon_kg.toFixed(1)))
 const certStatText = computed(() => (certsFailed.value ? '--' : String(stats.value.certificates)))
 const showA11yPanel = ref(false)
@@ -147,14 +149,15 @@ const stats = ref({
   points: 0,
   certificates: 0,
 })
-const badges = ref([
-  { key: 'first_recycle', name: '首次回收', icon: 'success', type: 'achievement', earned: false },
-  { key: 'recycle_10', name: '回收10次', icon: 'medal-o', type: 'achievement', earned: false },
-  { key: 'recycle_100', name: '回收100次', icon: 'checked', type: 'achievement', earned: false },
-  { key: 'carbon_10kg', name: '减碳10kg', icon: 'leaf', type: 'carbon', earned: false },
-  { key: 'carbon_100kg', name: '减碳100kg', icon: 'fire', type: 'carbon', earned: false },
-  { key: 'cert_1', name: '获得证书', icon: 'award', type: 'certificate', earned: false },
-])
+// 徽章以 GET /profile/badges 为唯一事实来源；前端只负责展示样式映射，
+// 不再本地推导 earned（本地推导会与后端规则漂移，接口失败时还会误判）。
+const BADGE_STYLES = {
+  first_recycle: { icon: 'success', type: 'achievement' },
+  heavy_recycler: { icon: 'medal-o', type: 'achievement' },
+  top_ten: { icon: 'star-o', type: 'carbon' },
+  inviter: { icon: 'friends-o', type: 'certificate' },
+}
+const badges = ref([])
 const milestones = ref([
   { carbon_kg: 10, label: '减塑新星', reached: false },
   { carbon_kg: 50, label: '环保达人', reached: false },
@@ -183,6 +186,7 @@ async function load() {
   error.value = null
   carbonFailed.value = false
   certsFailed.value = false
+  badgesFailed.value = false
   try {
     const me = await api.getUserMe().catch(() => null)
     // GET /users/me 返回 { user }；用户字段都在这层里面。
@@ -192,7 +196,7 @@ async function load() {
       // 减碳量不在 /users/me 上：真实来源是 GET /carbon-accounts/me 的 account 层；
       // 证书同理来自 GET /certificates/me。读 user 上的同名字段恒为 undefined，
       // 会让「减碳 0kg / 0 张证书」这种假数字长期挂展示。
-      const [carbon, certs] = await Promise.all([
+      const [carbon, certs, badgeData] = await Promise.all([
         api.getCarbonAccount().catch(() => {
           carbonFailed.value = true
           return null
@@ -201,20 +205,32 @@ async function load() {
           certsFailed.value = true
           return null
         }),
+        api.getBadges().catch(() => {
+          badgesFailed.value = true
+          return null
+        }),
       ])
       const carbonAccount = carbon && carbon.account
       stats.value = {
         total_recycled: Number(meUser.total_recycled_kg) || 0,
-        // 徽章 recycle_10/100 的唯一判据：服务端核验通过时原子累加的次数。
+        // 回收次数：服务端核验通过时原子累加，仅用于展示。
         recycled_count: Number(meUser.total_recycled_count) || 0,
         carbon_kg: Number(carbonAccount && carbonAccount.total_carbon_reduction_kg) || 0,
         points: Number(meUser.points_balance) || 0,
         certificates: Array.isArray(certs && certs.certificates) ? certs.certificates.length : 0,
       }
-      // 碳量与证书接口失败时不能按 0 重算徽章：那会把已获得的徽章翻成未获得。
-      // 失败侧只展示 --，并保留上一次的徽章/里程碑状态。
-      if (!carbonFailed.value && !certsFailed.value) {
-        updateBadges()
+      // 徽章以服务端返回为准，前端只映射图标；失败时不重算、不伪造。
+      if (Array.isArray(badgeData && badgeData.badges)) {
+        badges.value = badgeData.badges.map((b) => ({
+          key: b.key,
+          name: b.name,
+          earned: Boolean(b.earned),
+          ...(BADGE_STYLES[b.key] || { icon: 'medal-o', type: 'achievement' }),
+        }))
+      }
+      // 里程碑是纯本地展示（由真实减碳量派生），碳量失败时保留上一次结果。
+      if (!carbonFailed.value) {
+        updateMilestones()
       }
     }
   } catch (e) {
@@ -225,17 +241,8 @@ async function load() {
   }
 }
 
-function updateBadges() {
+function updateMilestones() {
   const carbon = stats.value.carbon_kg
-
-  // 次数徽章按 recycled_count 判定，重量只用于里程碑展示（见 utils/badgeRules.js）。
-  badges.value = evaluateBadges(badges.value, {
-    recycledCount: stats.value.recycled_count,
-    carbonKg: carbon,
-    certificates: stats.value.certificates,
-  })
-
-  // Update milestones
   milestones.value = milestones.value.map(m => ({
     ...m,
     reached: carbon >= m.carbon_kg,
