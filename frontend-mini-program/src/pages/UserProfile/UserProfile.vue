@@ -1,5 +1,5 @@
 <template>
-  <van-nav-bar :title="$t('profile.title')" left-text="返回" left-arrow @click-left="router.back()" :border="false" fixed>
+  <van-nav-bar :title="$t('profile.title')" :left-text="$t('profile.back')" left-arrow @click-left="router.back()" :border="false" fixed>
     <template #right>
       <LanguageToggle :compact="true" />
     </template>
@@ -29,9 +29,9 @@
               <van-icon v-if="!user.avatar" name="user-o" size="40" color="#fff" />
             </view>
             <view class="user-info">
-              <view class="nickname">{{ user.nickname || '塑链用户' }}</view>
+              <view class="nickname">{{ user.nickname || $t('profile.default_name') }}</view>
               <view class="user-id">ID: {{ user.id || '-' }}</view>
-              <view class="join-date">加入时间: {{ formatDate(user.created_at) }}</view>
+              <view class="join-date">{{ $t('profile.joined_at', { date: formatDate(user.created_at) }) }}</view>
             </view>
           </view>
 
@@ -50,7 +50,7 @@
               <view class="badge-name">{{ badge.name }}</view>
             </view>
             <view v-if="!badges.length" class="badge-empty">
-              {{ badgesFailed ? '徽章加载失败，请稍后重试' : '暂无徽章' }}
+              {{ badgesFailed ? $t('profile.badge_load_failed') : $t('profile.badge_empty') }}
             </view>
           </view>
 
@@ -64,7 +64,7 @@
               :class="{ reached: m.reached }"
             >
               <van-icon :name="m.reached ? 'success' : 'clock-o'" />
-              <view class="milestone-label">{{ m.label }}</view>
+              <view class="milestone-label">{{ $t(m.labelKey) }}</view>
               <view class="milestone-carbon">{{ m.carbon_kg }}kg</view>
             </view>
           </view>
@@ -93,7 +93,7 @@
           <van-notice-bar
             v-if="carbonFailed || certsFailed"
             left-icon="info-o"
-            text="部分数据加载失败，已用 -- 标记；徽章与里程碑保留上一次结果"
+            :text="$t('profile.partial_failed')"
           />
 
           <!-- 操作入口 -->
@@ -131,7 +131,7 @@ import { useI18nStore } from '@/locale/i18n'
 import { getA11yPrefs, setProfile, isReducedMotion } from '@/utils/a11yPrefs'
 
 const router = useRouter()
-const store = useI18nStore()
+const { t, locale } = useI18nStore()
 const loading = ref(true)
 const refreshing = ref(false)
 const error = ref(null)
@@ -159,16 +159,16 @@ const BADGE_STYLES = {
 }
 const badges = ref([])
 const milestones = ref([
-  { carbon_kg: 10, label: '减塑新星', reached: false },
-  { carbon_kg: 50, label: '环保达人', reached: false },
-  { carbon_kg: 100, label: '绿色先锋', reached: false },
-  { carbon_kg: 500, label: '减碳专家', reached: false },
-  { carbon_kg: 1000, label: '地球卫士', reached: false },
+  { carbon_kg: 10, labelKey: 'profile.milestone_10', reached: false },
+  { carbon_kg: 50, labelKey: 'profile.milestone_50', reached: false },
+  { carbon_kg: 100, labelKey: 'profile.milestone_100', reached: false },
+  { carbon_kg: 500, labelKey: 'profile.milestone_500', reached: false },
+  { carbon_kg: 1000, labelKey: 'profile.milestone_1000', reached: false },
 ])
 
 function formatDate(dateStr) {
   if (!dateStr) return '-'
-  return new Date(dateStr).toLocaleDateString('zh-CN')
+  return new Date(dateStr).toLocaleDateString(locale.value)
 }
 
 function badgeColor(type) {
@@ -234,7 +234,7 @@ async function load() {
       }
     }
   } catch (e) {
-    error.value = e?.message || '加载失败'
+    error.value = e?.message || t('profile.load_failed')
   } finally {
     loading.value = false
     refreshing.value = false

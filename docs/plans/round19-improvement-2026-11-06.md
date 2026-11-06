@@ -301,12 +301,12 @@ REGISTRATION_BONUS / WECHAT_LOGIN_BONUS`。后端按精确匹配过滤，因此 
 
 **已做（非阻断计量）**：新增 `scripts/scan_hardcoded_i18n.mjs`，统计 `.vue/.js/.ts`
 中**注释以外**的中文连续片段（排除 `src/locale`、测试、静态资源）。
-**十五个重灾区已全量迁移**：DPPScan 68→0、ShareCode 59→0、AICapture 47→0、
+**十六个重灾区已全量迁移**：DPPScan 68→0、ShareCode 59→0、AICapture 47→0、
 TaskCenter 36→0、VerifyScan 34→1（仅剩后端请求参数）、SatisfactionSurvey 34→0、
 PointsLedger 31→0、router/index.js 30→0、Mall 29→0、VerifierHome 29→0、
 A11ySettings 28→0、TeamLeaderboard 25→0、CertificateView 19→0、League 19→0、
-TeamDetail 16→0。总量由
-**772 处 / 60 文件降到 269 处 / 46 文件**，基线已同步收敛。
+TeamDetail 16→0、UserProfile 16→0。总量由
+**772 处 / 60 文件降到 253 处 / 45 文件**，基线已同步收敛。
 迁移 Mall 时同时删除 zh-CN 中重复的 `mall` 键块（重复对象键后者覆盖前者，前者是死代码），
 并修正 ja-JP `mall.office` 误用中文的问题。迁移 VerifierHome 时删除页面内不可达的
 `submitReport`（上报入口实际在 VerifyReport 页）。
@@ -321,7 +321,9 @@ scope 下拉改为惰性 `computed`，语言切换即时生效。
 迁移 TeamDetail 时扩展 `teamGoal.*` 7 键（四语），复用已有 title/not_configured/
 members_contributed/total_members，以及 leaderboard 的 back/rank_prefix/my_label/
 members_count；分享海报日期随当前语言。
-剩余 TOP：`UserProfile.vue` 16、`SharePoster.vue` 15、`NotificationCenter.vue` 15。
+迁移 UserProfile 时扩展 `profile.*` 12 键（四语）：里程碑由 `label` 改为 `labelKey`，
+按当前语言渲染；加入日期随当前语言。
+剩余 TOP：`SharePoster.vue` 15、`NotificationCenter.vue` 15、`Home.vue` 14。
 迁移 A11ySettings 时同步把组件测试固定为 `zh-CN`（jsdom 默认探测 en-US），断言未改。
 基线落在 `scripts/i18n_hardcoded_baseline.json`，`--check`
 为「只减不增」棘轮，默认模式只报告不阻断。
@@ -398,12 +400,13 @@ members_count；分享海报日期随当前语言。
 16. ✅ `CertificateView.vue` 19→0，扩展 `certificate.*` 14 键（四语），canvas 文案插值化。
 17. ✅ `League.vue` 19→0，新建 `league.*` 12 键（四语），复用 leaderboard scope/back。
 18. ✅ `TeamDetail.vue` 16→0，扩展 `teamGoal.*` 7 键（四语），复用 leaderboard 通用词条。
-19. ⏳ 下一批候选：i18n 剩余重灾区（UserProfile → SharePoster → NotificationCenter）；
+19. ✅ `UserProfile.vue` 16→0，扩展 `profile.*` 12 键（四语），里程碑改 labelKey。
+20. ⏳ 下一批候选：i18n 剩余重灾区（SharePoster → NotificationCenter → Home）；
     三项决策拍板后再落地；`points_cap_per_day` 等配置需产品口径。
 
 **当前门禁实测（第三批结束）**：后端 `go test -race ./...` 全绿；前端 58 文件
 529 用例通过、语句覆盖 90.02%；`pnpm build` 通过；契约 strict 0 缺口（孤儿 94 条
-仅告警）；i18n 0 缺键；硬编码中文棘轮 269/269（十五个重灾区迁移后已收敛）；同形字 clean。
+仅告警）；i18n 0 缺键；硬编码中文棘轮 253/253（十六个重灾区迁移后已收敛）；同形字 clean。
 
 ## 7. 对抗性审查记录
 
