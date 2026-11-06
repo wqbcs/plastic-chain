@@ -310,8 +310,12 @@ REGISTRATION_BONUS / WECHAT_LOGIN_BONUS`。后端按精确匹配过滤，因此 
 
 ## 4. P2：清理与运维
 
-- **P2-1 孤儿端点**：`GET/POST /tasks/:id/progress` 前端已改用批量接口；POST 是
-  刻意保留的 410。若确认无第三方调用，可删除 GET 并保留 POST 作为明确拒绝。
+- **P2-1 孤儿端点（已处置：保留 GET + 说明）**：`GET/POST /tasks/:id/progress`
+  前端已改用批量接口，静态检索确认本站零调用（`api/task.ts` 只调 `/tasks/progress`）。
+  处置结论是**保留而非删除**：GET 只读、鉴权后仅返回本人数据，无刷分/越权面，且与
+  批量接口共用同一 service，不存在两套口径；无法证实外部调用方为零，单方面删除等于
+  静默破坏兼容。POST 维持刻意 410（客户端自报进度等于刷分洞）。留待 API 弃用窗口
+  （先 `Deprecation` 标记、后删除）再清理。理由已写入 handler 注释，避免下一轮重复讨论。
 - **P2-2 app.json 漂移（已修复）**：原清单登记了 `mall`/`trace`/… 前缀，但其中
   `carbon`（`pages/CarbonHub/CarbonHub`、`pages/EnterpriseCarbon/EnterpriseCarbon`）
   与 `saas`（`pages/SaaSDashboard/SaaSDashboard`）**源码中根本不存在**，只对应后端

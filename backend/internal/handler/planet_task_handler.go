@@ -196,6 +196,15 @@ func (h *TaskHandler) ListProgress(c *gin.Context) {
 	response.Success(c, gin.H{"tasks": progresses})
 }
 
+// GetTaskProgress 返回单个任务的当前周期进度。
+//
+// 前端已统一改用批量接口 GET /tasks/progress，因此该端点当前没有本站调用方。
+// 它被刻意保留而不是删除（R19 P2-1）：
+//   - 只读、鉴权后仅能读自己的数据，没有刷分或越权面；
+//   - 与批量接口走同一个 service，口径一致，不存在两套算法；
+//   - 无法证实外部没有调用方（历史版本曾对外提供），单方面删除等于静默破坏兼容。
+//
+// 若将来确立 API 弃用窗口，再按「先标记 Deprecation、后删除」的流程处置。
 func (h *TaskHandler) GetTaskProgress(c *gin.Context) {
 	uid, ok := mustUserID(c)
 	if !ok {
