@@ -1,5 +1,5 @@
 <template>
-  <van-nav-bar :title="teamName" left-text="返回" left-arrow @click-left="goBack" :border="false" fixed />
+  <van-nav-bar :title="teamName" :left-text="t('leaderboard.back')" left-arrow @click-left="goBack" :border="false" fixed />
 
   <view class="detail-page">
     <ErrorBoundary :error="error" @retry="load">
@@ -18,12 +18,12 @@
               <TierTag v-if="entry" :tier="entry.tier" />
             </view>
             <view class="overview-meta">
-              <span>排名 #{{ entry ? entry.rank : '-' }}</span>
-              <span>{{ memberCount }} 人</span>
+              <span>{{ t('leaderboard.rank_prefix') }} #{{ entry ? entry.rank : '-' }}</span>
+              <span>{{ t('leaderboard.members_count', { count: memberCount }) }}</span>
             </view>
             <view class="overview-scores">
-              <span>碳减排 {{ entry ? entry.total_carbon_reduction_kg.toFixed(1) : '0' }} kg</span>
-              <span>积分 {{ entry ? entry.total_points.toFixed(0) : '0' }}</span>
+              <span>{{ t('teamGoal.carbon_value', { value: entry ? entry.total_carbon_reduction_kg.toFixed(1) : '0' }) }}</span>
+              <span>{{ t('teamGoal.points_value', { value: entry ? entry.total_points.toFixed(0) : '0' }) }}</span>
             </view>
           </view>
         </view>
@@ -50,13 +50,13 @@
         </view>
 
         <!-- 队内个人排名 -->
-        <van-cell-group title="队内个人排名">
+        <van-cell-group :title="t('teamGoal.member_rank_title')">
           <van-cell
             v-for="m in members"
             :key="m.user_id"
             :class="{ 'rank-current': m.is_current_user }"
-            :title="`#${m.rank} ${m.nickname}${m.is_captain ? '（队长）' : ''}${m.is_current_user ? '（我）' : ''}`"
-            :label="`碳减排 ${m.carbon_reduction_kg.toFixed(1)} kg`"
+            :title="`#${m.rank} ${m.nickname}${m.is_captain ? t('teamGoal.captain_label') : ''}${m.is_current_user ? t('leaderboard.my_label') : ''}`"
+            :label="t('teamGoal.carbon_value', { value: m.carbon_reduction_kg.toFixed(1) })"
           >
             <template #icon>
               <view v-if="m.avatar_url" class="avatar-wrap-sm">
@@ -67,11 +67,11 @@
               </view>
             </template>
           </van-cell>
-          <van-empty v-if="!loading && !members.length" description="暂无成员" />
+          <van-empty v-if="!loading && !members.length" :description="t('teamGoal.empty_members')" />
         </van-cell-group>
 
         <!-- F4 团队集体目标：进度条 + 阶梯解锁 + 参与广度 -->
-        <van-cell-group title="团队目标">
+        <van-cell-group :title="t('teamGoal.title')">
           <!-- 未配置占位 -->
           <view v-if="goalView && !goalView.configured" class="goal-empty">
             {{ goalEmptyText }}
@@ -120,15 +120,15 @@
             <view class="goal-stats">
               <view class="goal-stat">
                 <span class="goal-stat-val">{{ goalView.progress ? goalView.progress.members_contributed : 0 }}</span>
-                <span class="goal-stat-label">参与成员</span>
+                <span class="goal-stat-label">{{ t('teamGoal.members_contributed') }}</span>
               </view>
               <view class="goal-stat">
                 <span class="goal-stat-val">{{ goalView.progress ? goalView.progress.total_members : 0 }}</span>
-                <span class="goal-stat-label">总成员</span>
+                <span class="goal-stat-label">{{ t('teamGoal.total_members') }}</span>
               </view>
               <view v-if="goalView.progress && goalView.progress.milestone_unlocked" class="goal-stat goal-stat-milestone">
                 <van-icon name="trophy" />
-                <span>新解锁：{{ goalView.progress.milestone_unlocked }}</span>
+                <span>{{ t('teamGoal.milestone_new', { name: goalView.progress.milestone_unlocked }) }}</span>
               </view>
             </view>
           </view>
@@ -148,7 +148,7 @@ import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { useI18nStore } from '@/locale/i18n'
 
-const { t } = useI18nStore()
+const { t, locale } = useI18nStore()
 const TIER_COLOR = { S: '#f5a623', A: '#ee0a24', B: '#1989fa', C: '#07c160', D: '#969799' }
 function TierTag(props) {
   const color = TIER_COLOR[props.tier] || TIER_COLOR.D
@@ -158,7 +158,7 @@ function TierTag(props) {
 const route = useRoute()
 const router = useRouter()
 const teamId = Number(route.params.id)
-const teamName = ref(`团队 #${teamId}`)
+const teamName = ref(t('teamGoal.team_default_name', { id: teamId }))
 const entry = ref(null)
 const members = ref([])
 const memberCount = ref(0)
@@ -232,7 +232,7 @@ const teamSharePosterData = computed(() => {
     members: memberCount.value,
     rank: e.rank || null,
     tier: e.tier || '',
-    date: new Date().toLocaleDateString('zh-CN'),
+    date: new Date().toLocaleDateString(locale.value),
   }
 })
 
@@ -289,7 +289,7 @@ const goalWindowText = computed(() => {
 const goalEmptyText = computed(() => {
   const g = goalView.value
   if (!g || g.configured) return ''
-  return '暂未配置团队目标'
+  return t('teamGoal.not_configured')
 })
 
 /** 判断某阶梯是否已达到（基于 progress.value）。 */

@@ -723,6 +723,13 @@ const translations = {
       share_failed: '分享卡生成失败',
       share_copied: '已生成分享卡',
       load_failed: '团队详情加载失败',
+      carbon_value: '碳减排 {value} kg',
+      points_value: '积分 {value}',
+      member_rank_title: '队内个人排名',
+      captain_label: '（队长）',
+      empty_members: '暂无成员',
+      team_default_name: '团队 #{id}',
+      milestone_new: '新解锁：{name}',
     },
 
     // 个人影响面板（F5）
@@ -1880,6 +1887,13 @@ const translations = {
       share_failed: 'Failed to generate share card',
       share_copied: 'Share card generated',
       load_failed: 'Failed to load team details',
+      carbon_value: 'Carbon {value} kg',
+      points_value: 'Points {value}',
+      member_rank_title: 'Member Ranking',
+      captain_label: ' (Captain)',
+      empty_members: 'No members yet',
+      team_default_name: 'Team #{id}',
+      milestone_new: 'Newly unlocked: {name}',
     },
 
     // Personal impact panel (F5)
@@ -2844,6 +2858,13 @@ const translations = {
       share_failed: '共有カード生成に失敗',
       share_copied: '共有カードを生成しました',
       load_failed: 'チーム詳細の読み込みに失敗',
+      carbon_value: '削減 {value} kg',
+      points_value: 'ポイント {value}',
+      member_rank_title: 'チーム内個人ランキング',
+      captain_label: '（キャプテン）',
+      empty_members: 'メンバーなし',
+      team_default_name: 'チーム #{id}',
+      milestone_new: '新規解除：{name}',
     },
 
     // 個人インパクトパネル（F5）
@@ -3808,6 +3829,13 @@ const translations = {
       share_failed: '공유 카드 생성 실패',
       share_copied: '공유 카드 생성됨',
       load_failed: '팀 세부 정보 불러오기 실패',
+      carbon_value: '감축 {value} kg',
+      points_value: '포인트 {value}',
+      member_rank_title: '팀 내 개인 순위',
+      captain_label: ' (팀장)',
+      empty_members: '멤버 없음',
+      team_default_name: '팀 #{id}',
+      milestone_new: '새로 해제: {name}',
     },
 
     // 개인 임팩트 패널 (F5)
