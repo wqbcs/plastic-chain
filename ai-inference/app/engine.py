@@ -305,6 +305,10 @@ class PlasticRecognitionEngine:
     ):
         self.model_path = model_path
         self.model_config_path = model_config_path
+        # 保留请求时的设备值（可能是 "auto"）。self.device 是解析后的实际设备
+        # （"cpu"/"cuda"）；单例复用必须比较 requested_device，否则 "auto" 每次
+        # 都会被判定为变化而重建模型（秒级加载直接打穿延迟）。
+        self.requested_device = device
         self.allow_mock = bool(allow_mock)
         self.conf_threshold = float(conf_threshold)
         self.inference_threads = int(inference_threads)
@@ -716,7 +720,7 @@ def get_shared_engine(
         if (_shared_engine is not None
                 and _shared_engine.model_path == model_path
                 and _shared_engine.model_config_path == model_config_path
-                and _shared_engine.device == device
+                and _shared_engine.requested_device == device
                 and _shared_engine.allow_mock == allow_mock
                 and _shared_engine.inference_threads == inference_threads):
             return _shared_engine
