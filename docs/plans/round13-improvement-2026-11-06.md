@@ -20,15 +20,28 @@
 
 ---
 
-## 2. 本轮落地（3 个提交）
+## 2. 本轮落地（4 个提交）
 
 | 提交 | 内容 | 验收 |
 | --- | --- | --- |
 | `5c66c74` | 首页接入真实 `/feed/recent`，抽出 `HomeFeed.vue`；后端补空库与跨日边界用例 | vitest `HomeFeed.test.js` 4 例；`TestMallGetRecentFeed_EmptyDB`、`_CrossDayBoundary` 通过 |
 | `5033227` | 补齐二级入口（`@/config/homeMenu`）+ 修复积分流水死链（如实提示"订单详情暂未开放"，补 4 语言） | `Home.test.js` 入口-路由一致性 7 例；i18n 513 键缺 0 |
 | `e50536b` | 打通 `/profile` 路由与入口，修复 `A11yPanel` 的 prop v-model、`LanguageToggle` 注释内标签字面量导致的 SFC 自定义块错误 | `pnpm build` 通过（此前这两个组件从未被编译）；vitest 512 例绿 |
+| `81d8a19` | 打通 `/certificates`、`/planets`、`/share` 三个路由与抽屉入口；首页星球卡片改指 `/planets`、邀请行为改为跳转分享页；修复 `ShareCode` 具名导入报错与"统计失败兜底 0" | `pnpm build` 成功 10.28s；vitest 55 文件 **515 用例全绿** |
 
-门禁实测：契约缺口 0 / AUTHZ 0 / 孤儿 95（仅告警）；i18n 缺键 0；vitest 55 文件 512 用例；`pnpm build` 成功；`vue-tsc` 0 报错。
+门禁实测：契约缺口 0 / AUTHZ 0 / 孤儿 95（仅告警）；i18n 缺键 0；vitest 55 文件 515 用例；`pnpm build` 成功；`vue-tsc` 0 报错。
+
+### 2.1 本批暴露的三个"从未被编译"缺陷
+
+这三个页面此前从未被任何路由引用，因此从未进入构建，缺陷一直潜伏：
+
+| 页面 | 构建期报错 | 根因 |
+| --- | --- | --- |
+| `ShareCode.vue` | `"getInviteStats" is not exported by "src/api/index.ts"` | `api/index.ts` 只导出默认对象，方法挂在对象上；旧写法用具名导入 |
+| `A11yPanel.vue` | `v-model cannot be used on a prop` | 自定义组件的 `show` 是 prop，不能用 `v-model:show` |
+| `LanguageToggle.vue` | `type=van-button ... "default" is not exported` | 文件顶部 JSDoc 写了真实标签字面量，SFC 解析器把它当成自定义块 |
+
+同类风险仍然存在：只要页面无人引用，`vue-tsc` 也扫不到它。这是 D7（`vue-tsc` 处于 `continue-on-error`）与"无引用页面不编译"叠加产生的系统性盲区。
 
 ---
 
