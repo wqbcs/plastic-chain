@@ -25,14 +25,21 @@
         <!-- 概览：积分 + 碳减排双卡 -->
         <section class="summary">
           <div class="summary-card">
-            <div class="summary-value">{{ pointsBalance }}</div>
+            <div class="summary-value">{{ pointsText }}</div>
             <div class="summary-label">我的积分</div>
           </div>
           <div class="summary-card">
-            <div class="summary-value">{{ carbonKg }}<span class="unit">kg</span></div>
+            <div class="summary-value">{{ carbonText }}<span v-if="!carbonFailed" class="unit">kg</span></div>
             <div class="summary-label">累计碳减排</div>
           </div>
         </section>
+
+        <!-- 数据加载失败时如实提示，不把默认 0 当成真实余额 -->
+        <van-notice-bar
+          v-if="summaryFailed"
+          left-icon="info-o"
+          text="部分数据加载失败，已用 -- 标记，下拉或重试可恢复"
+        />
 
         <!-- 今日动态：只吃 GET /feed/recent 的真实已核销聚合，无数据时如实空态 -->
         <HomeFeed :feed="feed" />
@@ -75,7 +82,7 @@
         <van-cell-group inset>
           <van-cell title="用户 ID" :value="String(store.userId || '-')" />
           <van-cell title="邀请码" :value="store.inviteCode || '-'" />
-          <van-cell title="我的积分" :value="String(pointsBalance)" />
+          <van-cell title="我的积分" :value="pointsText" />
           <van-cell :title="$t('mall.orders.title')" is-link @click="goExchangeOrders" />
         </van-cell-group>
         <!-- 二级入口：这些页面此前无任何导航入口，用户无法到达 -->
@@ -126,6 +133,11 @@ const error = ref(null)
 const nickname = ref('')
 const pointsBalance = ref(0)
 const carbonKg = ref(0)
+const meFailed = ref(false)
+const carbonFailed = ref(false)
+const pointsText = computed(() => (meFailed.value ? '--' : String(pointsBalance.value)))
+const carbonText = computed(() => (carbonFailed.value ? '--' : carbonKg.value))
+const summaryFailed = computed(() => meFailed.value || carbonFailed.value)
 // 今日动态：仅承载 GET /feed/recent 返回的真实聚合；请求失败保持 null（不展示，
 // 也不编造任何数字）。activities 为空时由模板展示如实空态。
 const feed = ref(null)
@@ -200,10 +212,18 @@ const initial = computed(() =>
 async function load() {
   loading.value = true
   error.value = null
+  meFailed.value = false
+  carbonFailed.value = false
   try {
     const [me, carbon] = await Promise.all([
-      api.getUserMe().catch(() => null),
-      api.getCarbonAccount().catch(() => null),
+      api.getUserMe().catch(() => {
+        meFailed.value = true
+        return null
+      }),
+      api.getCarbonAccount().catch(() => {
+        carbonFailed.value = true
+        return null
+      }),
     ])
     // GET /users/me 的响应是 { user: {...} }，不是扁平对象。
     const meUser = me && me.user
