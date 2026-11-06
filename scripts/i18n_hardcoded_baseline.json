@@ -4,9 +4,8 @@
     "updated_at": "2026-11-06",
     "metric": "注释以外的中文连续片段数（不含 src/locale、测试、静态资源）"
   },
-  "total": 128,
+  "total": 117,
   "by_file": {
-    "frontend-mini-program\\src\\components\\GameFx.vue": 11,
     "frontend-mini-program\\src\\composables\\useTraceLogic.js": 11,
     "frontend-mini-program\\src\\pages\\CertificateCenter\\CertificateCenter.vue": 10,
     "frontend-mini-program\\src\\pages\\VerifyReport.vue": 10,

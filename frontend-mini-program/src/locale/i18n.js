@@ -385,6 +385,18 @@ const translations = {
       active: '活跃数',
     },
 
+    // 游戏化微动画
+    gameFx: {
+      points_credited_fx: '+{amount} 积分',
+      points_credited_aria: '积分到账 {amount} 分',
+      daily_bonus: '今日首投加倍',
+      streak: '连续投放达成',
+      milestone: '里程碑达成',
+      milestone_celebrate: '里程碑达成 🎉',
+      level_up: '等级提升',
+      level_up_with: '等级提升：{level}',
+    },
+
     // 竞赛
     competition: {
       title: '碳循未来竞赛',
@@ -1545,6 +1557,17 @@ const translations = {
       active: 'Active users',
     },
 
+    gameFx: {
+      points_credited_fx: '+{amount} pts',
+      points_credited_aria: '{amount} points credited',
+      daily_bonus: 'First drop today doubled',
+      streak: 'Streak achieved',
+      milestone: 'Milestone reached',
+      milestone_celebrate: 'Milestone reached 🎉',
+      level_up: 'Level up',
+      level_up_with: 'Level up: {level}',
+    },
+
     competition: {
       title: 'Carbon Future Competition',
       leaderboard: 'Leaderboard',
@@ -2636,6 +2659,18 @@ const translations = {
       active: 'アクティブ数',
     },
 
+    // ゲーム化マイクロアニメーション
+    gameFx: {
+      points_credited_fx: '+{amount} ポイント',
+      points_credited_aria: 'ポイント入帳 {amount} 分',
+      daily_bonus: '本日の初回投入は2倍',
+      streak: '連続投入達成',
+      milestone: 'マイルストーン達成',
+      milestone_celebrate: 'マイルストーン達成 🎉',
+      level_up: 'レベルアップ',
+      level_up_with: 'レベルアップ：{level}',
+    },
+
     competition: {
       title: 'カーボンフューチャーコンテスト',
       leaderboard: 'リーダーボード',
@@ -3725,6 +3760,18 @@ const translations = {
       day_6: '토요일',
       hour: '{hour}시',
       active: '활성 수',
+    },
+
+    // 게임화 마이크로 애니메이션
+    gameFx: {
+      points_credited_fx: '+{amount} 포인트',
+      points_credited_aria: '포인트 입금 {amount}점',
+      daily_bonus: '오늘 첫 투입 2배',
+      streak: '연속 투입 달성',
+      milestone: '이정표 달성',
+      milestone_celebrate: '이정표 달성 🎉',
+      level_up: '레벨 상승',
+      level_up_with: '레벨 상승: {level}',
     },
 
     competition: {

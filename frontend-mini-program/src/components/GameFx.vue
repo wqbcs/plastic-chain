@@ -16,14 +16,14 @@
         <view class="fx-spark fx-spark-3" />
         <view class="fx-spark fx-spark-4" />
       </template>
-      <view class="fx-amount">+{{ activeFx.data.amount || 0 }} 积分</view>
+      <view class="fx-amount">{{ t('gameFx.points_credited_fx', { amount: activeFx.data.amount || 0 }) }}</view>
     </view>
 
     <!-- 每日首投加倍 / 连续徽章：徽章微光 -->
     <view v-else-if="activeFx.sub === 'DAILY_BONUS' || activeFx.sub === 'STREAK'" class="fx-badge-glow">
       <van-icon name="medal" class="fx-badge-icon" />
       <view class="fx-badge-text">
-        {{ activeFx.sub === 'STREAK' ? '连续投放达成' : '今日首投加倍' }}
+        {{ activeFx.sub === 'STREAK' ? t('gameFx.streak') : t('gameFx.daily_bonus') }}
       </view>
     </view>
 
@@ -31,7 +31,7 @@
     <view v-else-if="activeFx.sub === 'LEVEL_UP' || activeFx.sub === 'MILESTONE'" class="fx-levelup">
       <view class="fx-level-band" />
       <view class="fx-level-text">
-        {{ activeFx.sub === 'MILESTONE' ? '里程碑达成 🎉' : '等级提升：' + (activeFx.data.level || '') }}
+        {{ activeFx.sub === 'MILESTONE' ? t('gameFx.milestone_celebrate') : t('gameFx.level_up_with', { level: activeFx.data.level || '' }) }}
       </view>
     </view>
   </view>
@@ -41,7 +41,9 @@
 import { ref, watch } from 'vue'
 import { useGamificationStore } from '@/store/gamification'
 import { useA11yPrefs, useAnnouncer } from '@/composables/useA11y'
+import { useI18nStore } from '@/locale/i18n'
 
+const { t } = useI18nStore()
 const gamificationStore = useGamificationStore()
 const { reducedMotion } = useA11yPrefs()
 const { polite } = useAnnouncer()
@@ -55,11 +57,13 @@ const REDUCED_MS = 1500
 /** 把一条特效翻译成读屏/减弱动效下的等价文案（信息不因关动画而丢失）。 */
 function fxText(fx) {
   if (!fx) return ''
-  if (fx.sub === 'POINTS_CREDITED') return `积分到账 ${fx.data?.amount || 0} 分`
-  if (fx.sub === 'DAILY_BONUS') return '今日首投加倍'
-  if (fx.sub === 'STREAK') return '连续投放达成'
-  if (fx.sub === 'MILESTONE') return '里程碑达成'
-  if (fx.sub === 'LEVEL_UP') return `等级提升${fx.data?.level ? '：' + fx.data.level : ''}`
+  if (fx.sub === 'POINTS_CREDITED') return t('gameFx.points_credited_aria', { amount: fx.data?.amount || 0 })
+  if (fx.sub === 'DAILY_BONUS') return t('gameFx.daily_bonus')
+  if (fx.sub === 'STREAK') return t('gameFx.streak')
+  if (fx.sub === 'MILESTONE') return t('gameFx.milestone')
+  if (fx.sub === 'LEVEL_UP') {
+    return fx.data?.level ? t('gameFx.level_up_with', { level: fx.data.level }) : t('gameFx.level_up')
+  }
   return ''
 }
 

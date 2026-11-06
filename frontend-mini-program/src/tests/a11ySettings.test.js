@@ -185,6 +185,7 @@ describe('GameFx.vue · UX-7 减弱动效契约', () => {
     ]
     for (const [payload, expected] of cases) {
       setActivePinia(createPinia())
+      useI18nStore().setLocale('zh-CN')
       resetAnnouncer()
       const w = mount(GameFx)
       const store = useGamificationStore()
