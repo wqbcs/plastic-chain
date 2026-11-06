@@ -1,15 +1,15 @@
 <template>
-  <van-nav-bar title="通知中心" left-text="返回" left-arrow @click-left="onBack" safe-area-inset-top>
+  <van-nav-bar :title="t('notify.title')" :left-text="t('notify.back')" left-arrow @click-left="onBack" safe-area-inset-top>
     <template #right>
       <van-button v-if="store.unreadCount > 0" size="small" type="primary" plain @click="onReadAll">
-        全部已读
+        {{ t('notify.read_all') }}
       </van-button>
     </template>
   </van-nav-bar>
 
   <view class="notify-page">
     <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
-      <van-empty v-if="!store.loading && store.list.length === 0" description="暂无通知" />
+      <van-empty v-if="!store.loading && store.list.length === 0" :description="t('notify.empty')" />
 
       <van-cell-group v-else inset>
         <van-cell
@@ -41,7 +41,7 @@
     </van-pull-refresh>
 
     <van-button class="sub-entry" size="small" plain type="default" @click="goSettings">
-      通知订阅设置
+      {{ t('notify.settings_entry') }}
     </van-button>
   </view>
 </template>
@@ -52,22 +52,22 @@ import { useRouter } from 'vue-router'
 import { Toast } from 'vant'
 import { useNotificationStore } from '@/store/notification'
 import { markNotificationRead, markAllNotificationsRead } from '@/api/notification'
+import { useI18nStore } from '@/locale/i18n'
 
 const router = useRouter()
 const store = useNotificationStore()
+const { t } = useI18nStore()
 const refreshing = ref(false)
 
+// 与服务端 NotificationEventCatalog 对齐：真实会投递的用户事件只有这 3 类
 const EVENT_LABELS = {
-  deposit_success: '投递成功',
-  points_credited: '积分到账',
-  rank_changed: '排名变化',
-  contest_start: '赛事开始',
-  verify_pass: '核验通过',
-  issue_reported: '异常上报',
+  verify_pass: 'notify.event_verify_pass',
+  streak_unlock: 'notify.event_streak_unlock',
+  planet_unlock: 'notify.event_planet_unlock',
 }
 
 onMounted(() => {
-  store.loadList().catch(() => Toast('加载失败'))
+  store.loadList().catch(() => Toast(t('notify.load_failed')))
   store.refreshStats()
 })
 
@@ -102,9 +102,9 @@ async function onReadAll() {
   try {
     await markAllNotificationsRead()
     store.applyReadAll()
-    Toast('已全部标为已读')
+    Toast(t('notify.all_read'))
   } catch (e) {
-    Toast('操作失败')
+    Toast(t('notify.op_failed'))
   }
 }
 
@@ -113,11 +113,11 @@ function goSettings() {
 }
 
 function eventLabel(type) {
-  return EVENT_LABELS[type] || type || '通知'
+  return EVENT_LABELS[type] ? t(EVENT_LABELS[type]) : (type || t('notify.generic'))
 }
 function tagType(type) {
-  if (type === 'contest_start' || type === 'rank_changed') return 'warning'
-  if (type === 'verify_pass' || type === 'points_credited') return 'success'
+  if (type === 'streak_unlock') return 'warning'
+  if (type === 'verify_pass') return 'success'
   return 'primary'
 }
 function formatBody(item) {

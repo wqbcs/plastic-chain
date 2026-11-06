@@ -4,9 +4,8 @@
     "updated_at": "2026-11-06",
     "metric": "注释以外的中文连续片段数（不含 src/locale、测试、静态资源）"
   },
-  "total": 238,
+  "total": 223,
   "by_file": {
-    "frontend-mini-program\\src\\pages\\NotificationCenter.vue": 15,
     "frontend-mini-program\\src\\pages\\Home.vue": 14,
     "frontend-mini-program\\src\\pages\\NotificationSettings.vue": 13,
     "frontend-mini-program\\src\\config\\homeCards.js": 12,

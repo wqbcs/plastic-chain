@@ -292,6 +292,22 @@ const translations = {
       brand: '塑链 · 循环再生',
     },
 
+    // 通知中心
+    notify: {
+      title: '通知中心',
+      back: '返回',
+      read_all: '全部已读',
+      empty: '暂无通知',
+      settings_entry: '通知订阅设置',
+      event_verify_pass: '核验通过',
+      event_streak_unlock: '连续投放徽章',
+      event_planet_unlock: '星球解锁',
+      generic: '通知',
+      load_failed: '加载失败',
+      all_read: '已全部标为已读',
+      op_failed: '操作失败',
+    },
+
     // 竞赛
     competition: {
       title: '碳循未来竞赛',
@@ -1362,6 +1378,21 @@ const translations = {
       brand: '塑链 · Circular Recycling',
     },
 
+    notify: {
+      title: 'Notifications',
+      back: 'Back',
+      read_all: 'Mark all read',
+      empty: 'No notifications',
+      settings_entry: 'Notification settings',
+      event_verify_pass: 'Verification passed',
+      event_streak_unlock: 'Streak badge unlocked',
+      event_planet_unlock: 'Planet unlocked',
+      generic: 'Notification',
+      load_failed: 'Load failed',
+      all_read: 'All marked as read',
+      op_failed: 'Operation failed',
+    },
+
     competition: {
       title: 'Carbon Future Competition',
       leaderboard: 'Leaderboard',
@@ -2360,6 +2391,22 @@ const translations = {
       brand: '塑链 · 循環再生',
     },
 
+    // 通知センター
+    notify: {
+      title: '通知センター',
+      back: '戻る',
+      read_all: 'すべて既読',
+      empty: '通知なし',
+      settings_entry: '通知購読設定',
+      event_verify_pass: '検証済み',
+      event_streak_unlock: '連続投入バッジ',
+      event_planet_unlock: '惑星のロック解除',
+      generic: '通知',
+      load_failed: '読み込み失敗',
+      all_read: 'すべて既読にしました',
+      op_failed: '操作に失敗しました',
+    },
+
     competition: {
       title: 'カーボンフューチャーコンテスト',
       leaderboard: 'リーダーボード',
@@ -3356,6 +3403,22 @@ const translations = {
       points: '{points} 포인트 획득',
       generated_at: '생성 시간: {date}',
       brand: '塑链 · 순환 재생',
+    },
+
+    // 알림 센터
+    notify: {
+      title: '알림 센터',
+      back: '뒤로',
+      read_all: '모두 읽음',
+      empty: '알림 없음',
+      settings_entry: '알림 구독 설정',
+      event_verify_pass: '검증 통과',
+      event_streak_unlock: '연속 투입 배지',
+      event_planet_unlock: '행성 잠금 해제',
+      generic: '알림',
+      load_failed: '로드 실패',
+      all_read: '모두 읽음 처리했습니다',
+      op_failed: '작업 실패',
     },
 
     competition: {
