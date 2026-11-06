@@ -10,31 +10,37 @@
     <!-- 感谢态 -->
     <div v-if="done" class="sat-thanks">
       <van-icon name="checked" class="sat-thanks-icon" />
-      <div class="sat-thanks-title">感谢您的反馈！</div>
-      <div class="sat-thanks-sub">您的声音会帮助我们把塑链做得更好 ♻</div>
+      <div class="sat-thanks-title">{{ t('satisfaction.thanks_title') }}</div>
+      <div class="sat-thanks-sub">{{ t('satisfaction.thanks_sub') }}</div>
     </div>
 
     <!-- 调研态 -->
     <div v-else class="sat-body">
       <div class="sat-header">
         <div>
-          <div class="sat-title">帮我们做得更好</div>
-          <div class="sat-sub">30 秒，告诉我们您的真实感受</div>
+          <div class="sat-title">{{ t('satisfaction.title') }}</div>
+          <div class="sat-sub">{{ t('satisfaction.subtitle') }}</div>
         </div>
-        <van-icon name="cross" class="sat-close" role="button" aria-label="稍后再说" @click="onSkip" />
+        <van-icon
+          name="cross"
+          class="sat-close"
+          role="button"
+          :aria-label="t('satisfaction.skip_later')"
+          @click="onSkip"
+        />
       </div>
 
       <!-- NPS：0-10 推荐意愿 -->
       <div class="sat-section">
-        <div class="sat-q">您有多大可能将「塑链」推荐给朋友或同学？</div>
-        <div class="sat-nps" role="radiogroup" aria-label="推荐意愿 0 到 10 分">
+        <div class="sat-q">{{ t('satisfaction.nps_question') }}</div>
+        <div class="sat-nps" role="radiogroup" :aria-label="t('satisfaction.nps_group_label')">
           <button
             v-for="n in 11"
             :key="n - 1"
             type="button"
             class="sat-nps-btn"
             :class="[zoneOf(n - 1), { active: npsScore === n - 1 }]"
-            :aria-label="`推荐意愿 ${n - 1} 分`"
+            :aria-label="t('satisfaction.nps_score_label', { score: n - 1 })"
             :aria-pressed="npsScore === n - 1"
             @click="onPickNps(n - 1)"
           >
@@ -42,19 +48,19 @@
           </button>
         </div>
         <div class="sat-nps-legend">
-          <span class="detractor">贬损者</span>
-          <span class="passive">被动者</span>
-          <span class="promoter">推荐者</span>
+          <span class="detractor">{{ t('satisfaction.detractor') }}</span>
+          <span class="passive">{{ t('satisfaction.passive') }}</span>
+          <span class="promoter">{{ t('satisfaction.promoter') }}</span>
         </div>
         <div class="sat-nps-scale">
-          <span>非常不可能</span>
-          <span>非常可能</span>
+          <span>{{ t('satisfaction.scale_min') }}</span>
+          <span>{{ t('satisfaction.scale_max') }}</span>
         </div>
       </div>
 
       <!-- CSAT：1-5 满意度 -->
       <div class="sat-section">
-        <div class="sat-q">您对本次回收 / 兑换体验的满意度？</div>
+        <div class="sat-q">{{ t('satisfaction.csat_question') }}</div>
         <van-rate
           v-model="csatScore"
           :count="5"
@@ -75,7 +81,7 @@
           rows="2"
           maxlength="200"
           show-word-limit
-          placeholder="还有什么想对我们说的？（选填）"
+          :placeholder="t('satisfaction.comment_placeholder')"
           class="sat-comment"
         />
       </div>
@@ -89,9 +95,9 @@
           :disabled="!canSubmit"
           @click="onSubmit"
         >
-          提交反馈
+          {{ t('satisfaction.submit_feedback') }}
         </van-button>
-        <div class="sat-later" role="button" @click="onSkip">暂不反馈</div>
+        <div class="sat-later" role="button" @click="onSkip">{{ t('satisfaction.not_now') }}</div>
       </div>
     </div>
   </van-popup>
@@ -115,6 +121,9 @@ import { ref, computed, onMounted } from 'vue'
 import { Toast } from 'vant'
 import api from '@/api'
 import { canSubmit, submitSatisfaction } from '@/api/satisfaction'
+import { useI18nStore } from '@/locale/i18n'
+
+const { t } = useI18nStore()
 
 const DISMISS_KEY = 'satisfaction_dismissed_at'
 const DISMISS_WINDOW = 30 * 24 * 3600 * 1000
@@ -128,10 +137,9 @@ const comment = ref('')
 
 const canSubmitBtn = computed(() => npsScore.value !== null || csatScore.value !== null)
 
-const csatLabel = computed(() => {
-  const map = { 1: '很不满意', 2: '不满意', 3: '一般', 4: '满意', 5: '非常满意' }
-  return csatScore.value ? map[csatScore.value] : ''
-})
+const csatLabel = computed(() =>
+  csatScore.value ? t(`satisfaction.csat_${csatScore.value}`) : ''
+)
 
 function zoneOf(n) {
   if (n <= 6) return 'detractor'
@@ -175,9 +183,9 @@ function storeSet(key, val) {
   }
 }
 function isDismissedRecently() {
-  const t = Number(storeGet(DISMISS_KEY) || 0)
-  if (!t) return false
-  return Date.now() - t < DISMISS_WINDOW
+  const dismissedAt = Number(storeGet(DISMISS_KEY) || 0)
+  if (!dismissedAt) return false
+  return Date.now() - dismissedAt < DISMISS_WINDOW
 }
 function markDismissed() {
   storeSet(DISMISS_KEY, String(Date.now()))
@@ -211,7 +219,7 @@ async function onSubmit() {
       comment: comment.value || '',
     })
     if (result && result.throttled) {
-      Toast(result.message || '您最近已参与调研，感谢支持')
+      Toast(result.message || t('satisfaction.throttled'))
       markDismissed()
       visible.value = false
       return
@@ -221,7 +229,7 @@ async function onSubmit() {
       visible.value = false
     }, 1600)
   } catch (e) {
-    Toast('提交失败，请稍后再试')
+    Toast(t('satisfaction.submit_failed'))
   } finally {
     submitting.value = false
   }
