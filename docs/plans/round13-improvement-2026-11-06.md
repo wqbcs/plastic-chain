@@ -83,3 +83,66 @@
 以下两点低于报告门槛，仅作加固记录：
 - 演示登录（`demo:` + code）只在 `APP_ENV != production` 生效；若部署方漏配 `APP_ENV`，会以演示态运行。属配置信任边界，非漏洞，但建议部署脚本显式 `APP_ENV=production`。
 - H5 演示身份在 `crypto.getRandomValues` 不可用时回退 `Math.random`；现网浏览器均具备 crypto，且演示态不承载真实资产，暂不处理。
+
+---
+
+## 6. R18 落地：任务中心闭环（P0 完成）
+
+### 6.1 问题与第一性原理
+
+上一轮遗留的 P0 是「任务进度/领取全为 501」。诊断确认：
+
+- `TaskService.GetProgress` 恒返 0、`ClaimReward` 是空实现（`backend/internal/service/gamification/task_service.go` 原实现）；
+- 若把恒 0 当真实进度返回 200，用户会看到「所有任务都没做」——而核销其实已经发生；若把空领取返回 200，就是资金级谎报；
+- 根本问题不是「缺一张进度表」，而是把「进度」误当成需要单独维护的状态。**进度是对权威事件的投影**（订单、减碳、邀请、连续天数、星球），冗余落库必然与事实漂移。
+
+因此本轮只持久化「领取」这一不可重放的副作用，进度全部实时派生。
+
+### 6.2 改动
+
+| 层 | 改动 |
+| --- | --- |
+| 领域 | `gamification` 包收敛为纯任务目录（`TaskCatalog`），删除 GetProgress/UpdateProgress/ClaimReward 三个假方法；新增 `TaskClaim` 模型与四个哨兵错误 |
+| 迁移 | `00004_task_claims.go` 新建 `task_claims`，唯一索引 `(user_id, task_id, period_key)`；`migrate_test` 版本行数 4→5 并新增表断言 |
+| 仓储 | `VerifiedOrderStatsForUser`、`DistinctVerifiedDaysForUser`、`CountByInviterInWindow`、`TaskClaimRepository`；`points` 抽出 `AddEarnTx` 供事务复用 |
+| 服务 | 新增 `internal/service/task_service.go`：周期窗口（日/ISO 周/月/ONCE）、6 种指标派生、streak 连续天数、领取单事务 |
+| 接口 | 新增 `GET /tasks/progress`；`GET /tasks/:id/progress` 返回真实进度；`POST /tasks/:id/progress` → **410**（禁止客户端自报进度）；`POST /tasks/:id/claim` 返回奖励与余额 |
+| 前端 | `/tasks` 路由 + 抽屉入口；批量进度一次拉取；`metric_supported=false` 显示「暂未开放」；领取状态机与 409/412/422 可读提示 |
+
+月度任务分组也一并展示——后端一直有 3 个月度任务，旧页面却只渲染日/周/特别，属于「数据在但用户看不到」。
+
+### 6.3 对抗性审查
+
+| 提议 | 挑刺方反驳 | 裁定 |
+| --- | --- | --- |
+| 建 `user_task_progress` 表存进度 | 「核销写入时忘了同步进度怎么办？补数据、改口径时会不会漂移？」 | **否决**。投影不应持久化；改为实时派生，单一事实源 |
+| 保留 `POST /tasks/:id/progress` 供离线补报 | 「客户端能自增进度，就能自己领奖，等于刷分接口」 | **否决**，改 410。进度只能来自服务端核销 |
+| 前端逐任务请求 14 次 | 「弱网下 14 个请求会让页面转很久，且部分失败会显示半套数据」 | **改成批量接口**，一次成功/一次失败，状态一致 |
+| share 任务先按 0 进度展示 | 「用户会以为分享没生效，实际是根本没统计」 | **如实标注 metric_supported=false**；该任务目前不可完成的问题转入下一轮处理 |
+| 领取失败自动重试 | 「412/422 是确定性失败，自动重试只会放大无效请求」 | **不重试**，按状态码给可读文案 |
+
+### 6.4 实测门禁
+
+| 门禁 | 结果 |
+| --- | --- |
+| `go test -race ./...` | 全绿（日志 `docs/plans/round13-go-test.log`） |
+| 契约审计 `audit_contract.py --strict` | 缺口 0 / AUTHZ 0 / 孤儿 94（新接口被前端调用，孤儿少 1） |
+| i18n 键检查 | 缺键 0 |
+| `check_git_refs.py` / `check_homoglyphs.py` | 通过 |
+| C 端 `vitest --coverage` | 55 文件 **518 用例全绿**，覆盖率阈值通过 |
+| C 端 `pnpm build` | 成功 9.29s |
+| 管理端 `vitest` + `build` | 53 用例全绿，构建成功 |
+| `vue-tsc --noEmit` | 0 报错 |
+| `docker compose config` | **环境无 docker，跳过**（记入 backlog，非代码问题） |
+
+### 6.5 提交
+
+- `be65321` 后端：进度派生 + 领取事务 + 迁移 + 测试
+- `46d2d45` 前端：真实进度/领取 + 路由入口 + 测试
+
+### 6.6 本轮新发现（下一轮输入）
+
+- **P1 share 任务不可完成**：目录里仍挂着一个没有埋点、永远无法完成的任务，用户会一直看到「暂未开放」。要么接分享事件（前端分享动作 → 服务端记账），要么先把该任务下线。不能长期展示一个不可完成任务。
+- **P1 任务语义冲突**：`22 解锁第一颗星球` 标成 MONTHLY，但星球解锁是累计减碳的 ONCE 事实，按月重置没有意义；应改为 ONCE。`1 首次回收（DAILY）` 与 `31 完成首次回收（ONCE）` 奖励叠加，需产品确认是否重复激励。
+- **P2 孤儿端点**：`GET/POST /tasks/:id/progress` 前端已不再调用（批量接口替代），POST 是刻意保留的 410。若确认无第三方调用，可删除并同步契约清单。
+- **P2 部署门禁环境缺失**：docker 未安装，本环境无法验证 compose 配置；需在 CI 或部署机补跑。
