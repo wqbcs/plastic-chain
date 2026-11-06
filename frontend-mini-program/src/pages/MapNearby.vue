@@ -1,17 +1,17 @@
 <template>
-  <van-nav-bar title="附近回收点" left-text="返回" left-arrow @click-left="goBack" :border="false" fixed />
+  <van-nav-bar :title="t('mapNearby.title')" :left-text="t('common.back')" left-arrow @click-left="goBack" :border="false" fixed />
 
   <view class="map-page">
     <ErrorBoundary :error="error" @retry="locateThenLoad">
       <view v-if="!hasLocation && !loading" class="locate-tip">
         <van-icon name="location-o" size="40" />
-        <view class="tip-text">需要定位权限以查找附近回收点</view>
-        <van-button type="primary" size="small" @click="locateThenLoad">获取我的位置</van-button>
+        <view class="tip-text">{{ t('mapNearby.permission') }}</view>
+        <van-button type="primary" size="small" @click="locateThenLoad">{{ t('mapNearby.get_location') }}</van-button>
       </view>
 
       <van-pull-refresh v-else :model-value="loading" @refresh="onRefresh">
         <SkeletonLoader :loading="loading" :row="6">
-          <view class="origin-tip">我的位置：{{ originText }}</view>
+          <view class="origin-tip">{{ t('mapNearby.origin', { value: originText }) }}</view>
           <van-list>
             <van-cell
               v-for="p in points"
@@ -28,7 +28,7 @@
               </template>
             </van-cell>
           </van-list>
-          <van-empty v-if="!loading && !points.length" description="附近暂无回收点" />
+          <van-empty v-if="!loading && !points.length" :description="t('mapNearby.empty')" />
         </SkeletonLoader>
       </van-pull-refresh>
     </ErrorBoundary>
@@ -40,8 +40,10 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Toast } from 'vant'
 import { getNearby, openNavigation } from '@/api/map'
+import { useI18nStore } from '@/locale/i18n'
 
 const router = useRouter()
+const { t } = useI18nStore()
 
 const loading = ref(false)
 const error = ref(null)
@@ -68,9 +70,9 @@ function formatDist(m) {
 function pointLabel(p) {
   const parts = []
   if (p.address) parts.push(p.address)
-  if (p.status === 'ACTIVE') parts.push('营业中')
+  if (p.status === 'ACTIVE') parts.push(t('mapNearby.active'))
   else if (p.status) parts.push(p.status)
-  if (p.capacity != null) parts.push(`容量 ${p.capacity}`)
+  if (p.capacity != null) parts.push(t('mapNearby.capacity', { value: p.capacity }))
   return parts.join(' · ')
 }
 
@@ -92,7 +94,7 @@ function locateThenLoad() {
     fail: () => {
       // 拒绝授权：降级为「无定位列表」提示，仍可手动查看全部回收点。
       hasLocation.value = false
-      error.value = '定位失败，可稍后在投放页手动选择回收点'
+      error.value = t('mapNearby.locate_failed')
       origin.value = { lat: 0, lng: 0 }
       load()
     },
@@ -107,7 +109,7 @@ async function load() {
     const data = await getNearby(origin.value.lat, origin.value.lng, 20)
     points.value = Array.isArray(data.points) ? data.points : []
   } catch (e) {
-    error.value = (e && e.message) || '加载失败'
+    error.value = (e && e.message) || t('mapNearby.load_failed')
   } finally {
     loading.value = false
   }
@@ -115,7 +117,7 @@ async function load() {
 
 async function onRefresh() {
   await load()
-  Toast('已刷新')
+  Toast(t('mapNearby.refreshed'))
 }
 
 function onNavigate(p) {

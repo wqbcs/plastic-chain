@@ -357,6 +357,20 @@ const translations = {
       settings_save_failed: '保存失败，请稍后重试',
     },
 
+    // 附近回收点
+    mapNearby: {
+      title: '附近回收点',
+      permission: '需要定位权限以查找附近回收点',
+      get_location: '获取我的位置',
+      origin: '我的位置：{value}',
+      empty: '附近暂无回收点',
+      active: '营业中',
+      capacity: '容量 {value}',
+      locate_failed: '定位失败，可稍后在投放页手动选择回收点',
+      load_failed: '加载失败',
+      refreshed: '已刷新',
+    },
+
     // 竞赛
     competition: {
       title: '碳循未来竞赛',
@@ -1491,6 +1505,19 @@ const translations = {
       settings_save_failed: 'Save failed. Please retry later',
     },
 
+    mapNearby: {
+      title: 'Nearby Drop-off Points',
+      permission: 'Location permission is required to find nearby drop-off points',
+      get_location: 'Get my location',
+      origin: 'My location: {value}',
+      empty: 'No drop-off points nearby',
+      active: 'Open',
+      capacity: 'Capacity {value}',
+      locate_failed: 'Location failed. You can pick a drop-off point manually on the drop-off page later',
+      load_failed: 'Load failed',
+      refreshed: 'Refreshed',
+    },
+
     competition: {
       title: 'Carbon Future Competition',
       leaderboard: 'Leaderboard',
@@ -2554,6 +2581,20 @@ const translations = {
       settings_save_failed: '保存に失敗しました。後でもう一度お試しください',
     },
 
+    // 近くの回収拠点
+    mapNearby: {
+      title: '近くの回収拠点',
+      permission: '近くの回収拠点を探すには位置情報の許可が必要です',
+      get_location: '現在地を取得',
+      origin: '現在地：{value}',
+      empty: '近くに回収拠点がありません',
+      active: '営業中',
+      capacity: '容量 {value}',
+      locate_failed: '位置情報の取得に失敗しました。後で投入ページから手動で回収拠点を選択できます',
+      load_failed: '読み込み失敗',
+      refreshed: '更新しました',
+    },
+
     competition: {
       title: 'カーボンフューチャーコンテスト',
       leaderboard: 'リーダーボード',
@@ -3615,6 +3656,20 @@ const translations = {
       settings_note_sync: '구독 설정은 계정에 저장되어 다른 기기에서 자동 동기화됩니다.',
       settings_note_off: '끄면 서버가 해당 알림을 전송하지 않습니다.',
       settings_save_failed: '저장 실패. 잠시 후 다시 시도하세요',
+    },
+
+    // 근처 회수 거점
+    mapNearby: {
+      title: '근처 회수 거점',
+      permission: '근처 회수 거점을 찾으려면 위치 권한이 필요합니다',
+      get_location: '내 위치 가져오기',
+      origin: '내 위치: {value}',
+      empty: '근처에 회수 거점이 없습니다',
+      active: '영업 중',
+      capacity: '용량 {value}',
+      locate_failed: '위치 확인 실패. 나중에 투입 페이지에서 회수 거점을 직접 선택할 수 있습니다',
+      load_failed: '로드 실패',
+      refreshed: '새로고침됨',
     },
 
     competition: {
