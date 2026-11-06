@@ -74,6 +74,10 @@ services:
       # 轮换须知：换 key 后**历史证书的印章将无法校验**。轮换前请先取
       # /api/v1/open/cert/chain/checkpoint 的链头并公示留档。
       CERT_SEAL_KEY: ${CERT_SEAL_KEY:?CERT_SEAL_KEY is required, generate via - openssl rand -base64 48}
+      # 微信小程序登录凭证（APP_ENV=production 时必填，缺失则启动失败）。
+      # 开发/测试可留空，登录会走显式标注的本机访客身份。
+      WECHAT_APPID: ${WECHAT_APPID:-}
+      WECHAT_SECRET: ${WECHAT_SECRET:-}
       AI_SERVICE_URL: ${AI_SERVICE_URL:-http://ai-inference:8000}
       AI_TIMEOUT: ${AI_TIMEOUT:-3}
       # SEC-5 诊断面: pprof 默认关闭；开启后仅监听容器内 127.0.0.1(PPROF_PORT)，

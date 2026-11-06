@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -108,16 +109,25 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 // WechatLogin handles WeChat mini-program code-to-user login and returns a dual-token pair.
 func (h *AuthHandler) WechatLogin(c *gin.Context) {
 	var req struct {
-		Code string `json:"code" binding:"required"`
+		Code string `json:"code" binding:"required,max=128"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "missing code parameter")
+		response.BadRequest(c, "missing or invalid code parameter")
 		return
 	}
 
 	accessToken, refreshToken, err := h.authService.WechatLogin(req.Code)
 	if err != nil {
-		response.InternalError(c, "wechat login failed")
+		switch {
+		case errors.Is(err, service.ErrWechatUnavailable):
+			// 未配置真实微信登录（或交换服务不可达）：明确告诉调用方"不可用"，
+			// 而不是用 500 掩盖，更不能退化成"任意 code 都能登录"。
+			response.Error(c, 503, "wechat login unavailable")
+		case errors.Is(err, service.ErrWechatCodeInvalid):
+			response.Unauthorized(c, "invalid wechat login code")
+		default:
+			response.InternalError(c, "wechat login failed")
+		}
 		return
 	}
 

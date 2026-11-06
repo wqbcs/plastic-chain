@@ -30,6 +30,7 @@ import (
 	"github.com/plastic-chain/backend/pkg/carbonhub"
 	"github.com/plastic-chain/backend/pkg/eidas"
 	"github.com/plastic-chain/backend/pkg/jwt"
+	wechatlogin "github.com/plastic-chain/backend/pkg/wechat"
 	"github.com/plastic-chain/backend/internal/service/gamification"
 	"github.com/plastic-chain/backend/internal/service/saas"
 	"github.com/plastic-chain/backend/internal/service/supplier"
@@ -113,7 +114,14 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 	inviteService := service.NewInviteService(inviteRepo, userRepo, pointsRepo)
 	leaderboardService := service.NewLeaderboardService(userRepo, pointsRepo, carbonRepo)
 
-	authService := service.NewAuthService(userRepo, carbonRepo, pointsRepo, refreshRepo, inviteService)
+	// WeChat login: 配置了真实凭证就走官方 code2session；否则只有非生产环境
+	// 才允许演示身份。生产环境的凭证缺失会在 config.Load 阶段直接启动失败。
+	var wechatExchanger service.WechatCodeExchanger
+	if cfg.Wechat.AppID != "" && cfg.Wechat.AppSecret != "" {
+		wechatExchanger = wechatlogin.NewClient(cfg.Wechat.AppID, cfg.Wechat.AppSecret)
+	}
+	allowDemoLogin := cfg.Server.Env != "production"
+	authService := service.NewAuthService(userRepo, carbonRepo, pointsRepo, refreshRepo, inviteService, wechatExchanger, allowDemoLogin)
 	userService := service.NewUserService(userRepo, carbonRepo, pointsRepo, inviteService)
 	teamService := service.NewTeamService(teamRepo, userRepo, carbonRepo, pointsRepo)
 	// AI material-recognition client (R7). Only contacted at runtime.

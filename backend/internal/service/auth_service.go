@@ -1,8 +1,10 @@
 package service
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"strings"
 	"time"
 
@@ -11,7 +13,20 @@ import (
 	"github.com/plastic-chain/backend/pkg/crypto"
 	"github.com/plastic-chain/backend/pkg/errcode"
 	"github.com/plastic-chain/backend/pkg/jwt"
+	"github.com/plastic-chain/backend/pkg/wechat"
 )
+
+// WechatCodeExchanger 抽象微信 code2session，便于在测试中替换。
+type WechatCodeExchanger interface {
+	Exchange(ctx context.Context, code string) (*wechat.Session, error)
+}
+
+// ErrWechatUnavailable 表示服务端未配置微信登录（或交换服务不可达）。
+// 调用方应映射为 503，而不是 401/500。
+var ErrWechatUnavailable = errors.New("wechat login is unavailable")
+
+// ErrWechatCodeInvalid 表示 code 无效/过期/已被使用。
+var ErrWechatCodeInvalid = errors.New("wechat login code is invalid")
 
 // AuthService handles authentication and registration business logic.
 type AuthService interface {
@@ -34,16 +49,70 @@ type AuthService interface {
 }
 
 type authService struct {
-	userRepo      *repository.UserRepository
-	carbonRepo    *repository.CarbonRepository
-	pointsRepo    *repository.PointsTransactionRepository
-	refreshRepo   *repository.RefreshTokenRepository
-	inviteService InviteService
+	userRepo        *repository.UserRepository
+	carbonRepo      *repository.CarbonRepository
+	pointsRepo      *repository.PointsTransactionRepository
+	refreshRepo     *repository.RefreshTokenRepository
+	inviteService   InviteService
+	wechatExchanger WechatCodeExchanger
+	// allowDemoLogin 只在非生产环境为 true。演示通道必须显式开启，
+	// 绝不因为"没配凭证"而自动生效于生产。
+	allowDemoLogin bool
 }
 
 // NewAuthService builds an AuthService backed by real repositories.
-func NewAuthService(userRepo *repository.UserRepository, carbonRepo *repository.CarbonRepository, pointsRepo *repository.PointsTransactionRepository, refreshRepo *repository.RefreshTokenRepository, inviteService InviteService) AuthService {
-	return &authService{userRepo: userRepo, carbonRepo: carbonRepo, pointsRepo: pointsRepo, refreshRepo: refreshRepo, inviteService: inviteService}
+//
+// wechatExchanger 为 nil 时不会自动降级：只有 allowDemoLogin=true 才接受
+// 演示 code。生产环境由 config.Load 保证 exchanger 非 nil（缺凭证直接启动失败）。
+func NewAuthService(
+	userRepo *repository.UserRepository,
+	carbonRepo *repository.CarbonRepository,
+	pointsRepo *repository.PointsTransactionRepository,
+	refreshRepo *repository.RefreshTokenRepository,
+	inviteService InviteService,
+	wechatExchanger WechatCodeExchanger,
+	allowDemoLogin bool,
+) AuthService {
+	return &authService{
+		userRepo:        userRepo,
+		carbonRepo:      carbonRepo,
+		pointsRepo:      pointsRepo,
+		refreshRepo:     refreshRepo,
+		inviteService:   inviteService,
+		wechatExchanger: wechatExchanger,
+		allowDemoLogin:  allowDemoLogin,
+	}
+}
+
+// resolveOpenID 把一次性登录 code 换成稳定用户标识。
+//
+// 旧实现直接把 code 拼进 openid，而 code 是一次性临时凭证：同一设备每次登录
+// 都会得到新 openid，进而新建账号、重新发放登录积分，历史订单与碳资产全部
+// "消失"。这里区分三种情况：
+//  1. 已配置微信客户端 → 官方 code2session；
+//  2. 未配置且允许演示 → demo:<code>（前端使用本机持久化的 guest code）；
+//  3. 未配置且不允许演示 → ErrWechatUnavailable（fail-closed）。
+func (s *authService) resolveOpenID(code string) (string, error) {
+	code = strings.TrimSpace(code)
+	if code == "" {
+		return "", ErrWechatCodeInvalid
+	}
+	if s.wechatExchanger != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		session, err := s.wechatExchanger.Exchange(ctx, code)
+		if err != nil {
+			if errors.Is(err, wechat.ErrInvalidCode) {
+				return "", ErrWechatCodeInvalid
+			}
+			return "", ErrWechatUnavailable
+		}
+		return session.OpenID, nil
+	}
+	if !s.allowDemoLogin {
+		return "", ErrWechatUnavailable
+	}
+	return "demo:" + code, nil
 }
 
 // hashToken returns the hex-encoded SHA-256 of a raw token. Only this hash is
@@ -80,9 +149,10 @@ func (s *authService) issueTokens(userID uint64, role string) (string, string, e
 // WechatLogin exchanges a WeChat code for a user, creating one if needed, and
 // returns a real access + refresh token pair.
 func (s *authService) WechatLogin(code string) (string, string, error) {
-	// In production: exchange code for openid via WeChat API.
-	// For now: derive a deterministic openid from the code.
-	openid := "wechat_open_" + code
+	openid, err := s.resolveOpenID(code)
+	if err != nil {
+		return "", "", err
+	}
 
 	user, err := s.userRepo.FindByOpenID(openid)
 	if err != nil && err != errcode.ErrNotFound {

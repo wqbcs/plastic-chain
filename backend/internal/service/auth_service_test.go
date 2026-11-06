@@ -1,6 +1,8 @@
 package service
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	"github.com/glebarez/sqlite"
@@ -8,6 +10,7 @@ import (
 	"github.com/plastic-chain/backend/internal/repository"
 	"github.com/plastic-chain/backend/pkg/crypto"
 	"github.com/plastic-chain/backend/pkg/jwt"
+	"github.com/plastic-chain/backend/pkg/wechat"
 	"gorm.io/gorm"
 )
 
@@ -39,13 +42,27 @@ func setupTestDB(t *testing.T) *gorm.DB {
 // newTestAuthService wires an AuthService with all repositories for tests.
 func newTestAuthService(t *testing.T, db *gorm.DB) AuthService {
 	t.Helper()
+	return newTestAuthServiceWith(t, db, nil, true)
+}
+
+func newTestAuthServiceWith(t *testing.T, db *gorm.DB, exchanger WechatCodeExchanger, allowDemo bool) AuthService {
+	t.Helper()
 	userRepo := repository.NewUserRepository(db)
 	carbonRepo := repository.NewCarbonRepository(db)
 	pointsRepo := repository.NewPointsTransactionRepository(db)
 	refreshRepo := repository.NewRefreshTokenRepository(db)
 	inviteRepo := repository.NewInviteRelationRepository(db)
 	inviteSvc := NewInviteService(inviteRepo, userRepo, pointsRepo)
-	return NewAuthService(userRepo, carbonRepo, pointsRepo, refreshRepo, inviteSvc)
+	return NewAuthService(userRepo, carbonRepo, pointsRepo, refreshRepo, inviteSvc, exchanger, allowDemo)
+}
+
+type fakeExchanger struct {
+	session *wechat.Session
+	err     error
+}
+
+func (f fakeExchanger) Exchange(context.Context, string) (*wechat.Session, error) {
+	return f.session, f.err
 }
 
 func TestAdminLogin(t *testing.T) {
@@ -114,6 +131,103 @@ func TestWechatLogin(t *testing.T) {
 	}
 	if rt == rt2 {
 		t.Fatal("expected a newly issued refresh token on repeated login")
+	}
+}
+
+// 演示身份必须由 code 稳定映射：同一台设备的 guest code 重复登录只能是
+// 同一个 user_id，不同 code 才是不同账号。旧实现把一次性 code 直接当 openid，
+// 每次登录都新建账号、重发登录积分。
+func TestWechatLogin_DemoIdentityIsStable(t *testing.T) {
+	if err := jwt.Init("test-secret-key-for-jwt-signing-at-least-32-chars!!"); err != nil {
+		t.Fatalf("jwt.Init failed: %v", err)
+	}
+	db := setupTestDB(t)
+	svc := newTestAuthService(t, db)
+
+	first, _, err := svc.WechatLogin("guest-device-A")
+	if err != nil {
+		t.Fatalf("first login: %v", err)
+	}
+	second, _, err := svc.WechatLogin("guest-device-A")
+	if err != nil {
+		t.Fatalf("second login: %v", err)
+	}
+	other, _, err := svc.WechatLogin("guest-device-B")
+	if err != nil {
+		t.Fatalf("other device login: %v", err)
+	}
+
+	idOf := func(token string) uint64 {
+		claims, err := jwt.ParseAccessToken(token)
+		if err != nil {
+			t.Fatalf("parse token: %v", err)
+		}
+		return claims.UserID
+	}
+	if idOf(first) != idOf(second) {
+		t.Fatalf("same guest code must map to the same user: %d vs %d", idOf(first), idOf(second))
+	}
+	if idOf(first) == idOf(other) {
+		t.Fatalf("different guest codes must map to different users, both got %d", idOf(first))
+	}
+}
+
+func TestWechatLogin_FailsClosedWithoutExchangerOrDemo(t *testing.T) {
+	if err := jwt.Init("test-secret-key-for-jwt-signing-at-least-32-chars!!"); err != nil {
+		t.Fatalf("jwt.Init failed: %v", err)
+	}
+	db := setupTestDB(t)
+	svc := newTestAuthServiceWith(t, db, nil, false)
+
+	_, _, err := svc.WechatLogin("any-code")
+	if !errors.Is(err, ErrWechatUnavailable) {
+		t.Fatalf("expected ErrWechatUnavailable, got %v", err)
+	}
+}
+
+func TestWechatLogin_UsesExchangedOpenID(t *testing.T) {
+	if err := jwt.Init("test-secret-key-for-jwt-signing-at-least-32-chars!!"); err != nil {
+		t.Fatalf("jwt.Init failed: %v", err)
+	}
+	db := setupTestDB(t)
+	exchanger := fakeExchanger{session: &wechat.Session{OpenID: "o-real-openid"}}
+	svc := newTestAuthServiceWith(t, db, exchanger, false)
+
+	_, _, err := svc.WechatLogin("one-time-code")
+	if err != nil {
+		t.Fatalf("login with real exchanger: %v", err)
+	}
+
+	userRepo := repository.NewUserRepository(db)
+	user, err := userRepo.FindByOpenID("o-real-openid")
+	if err != nil || user == nil {
+		t.Fatalf("expected user persisted with exchanged openid, got user=%v err=%v", user, err)
+	}
+}
+
+func TestWechatLogin_MapsInvalidCode(t *testing.T) {
+	if err := jwt.Init("test-secret-key-for-jwt-signing-at-least-32-chars!!"); err != nil {
+		t.Fatalf("jwt.Init failed: %v", err)
+	}
+	db := setupTestDB(t)
+	svc := newTestAuthServiceWith(t, db, fakeExchanger{err: wechat.ErrInvalidCode}, false)
+
+	_, _, err := svc.WechatLogin("expired-code")
+	if !errors.Is(err, ErrWechatCodeInvalid) {
+		t.Fatalf("expected ErrWechatCodeInvalid, got %v", err)
+	}
+}
+
+func TestWechatLogin_MapsExchangeOutageToUnavailable(t *testing.T) {
+	if err := jwt.Init("test-secret-key-for-jwt-signing-at-least-32-chars!!"); err != nil {
+		t.Fatalf("jwt.Init failed: %v", err)
+	}
+	db := setupTestDB(t)
+	svc := newTestAuthServiceWith(t, db, fakeExchanger{err: errors.New("network down")}, false)
+
+	_, _, err := svc.WechatLogin("some-code")
+	if !errors.Is(err, ErrWechatUnavailable) {
+		t.Fatalf("expected ErrWechatUnavailable for exchange outage, got %v", err)
 	}
 }
 

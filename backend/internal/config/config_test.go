@@ -69,6 +69,9 @@ func TestLoad_Overrides(t *testing.T) {
 	os.Setenv("PPROF_PORT", "6061")
 	// S10: production 下 CERT_SEAL_KEY 是硬性要求（见 TestLoad_CertSealKeyRequiredInProduction）。
 	os.Setenv("CERT_SEAL_KEY", "prod-cert-seal-key-32-characters!!")
+	// 生产环境必须配置真实微信登录凭证，否则无法区分用户。
+	os.Setenv("WECHAT_APPID", "wx-appid-test")
+	os.Setenv("WECHAT_SECRET", "wx-secret-test")
 	defer func() {
 		os.Unsetenv("SERVER_PORT")
 		os.Unsetenv("DB_HOST")
@@ -77,6 +80,8 @@ func TestLoad_Overrides(t *testing.T) {
 		os.Unsetenv("ENABLE_PPROF")
 		os.Unsetenv("PPROF_PORT")
 		os.Unsetenv("CERT_SEAL_KEY")
+		os.Unsetenv("WECHAT_APPID")
+		os.Unsetenv("WECHAT_SECRET")
 	}()
 
 	cfg, err := Load()
@@ -107,12 +112,16 @@ func setBaseEnv(t *testing.T) func() {
 		os.Unsetenv("DB_PASSWORD")
 		os.Unsetenv("APP_ENV")
 		os.Unsetenv("CERT_SEAL_KEY")
+		os.Unsetenv("WECHAT_APPID")
+		os.Unsetenv("WECHAT_SECRET")
 	}
 }
 
 func TestLoad_CertSealKeyRequiredInProduction(t *testing.T) {
 	defer setBaseEnv(t)()
 	os.Setenv("APP_ENV", "production")
+	os.Setenv("WECHAT_APPID", "wx-appid-test")
+	os.Setenv("WECHAT_SECRET", "wx-secret-test")
 	os.Unsetenv("CERT_SEAL_KEY")
 
 	_, err := Load()
@@ -158,6 +167,59 @@ func TestLoad_CertSealKeyAcceptedWhenStrong(t *testing.T) {
 	cfg, err := Load()
 	require.NoError(t, err)
 	assert.Equal(t, "a-perfectly-fine-seal-key-with-enough-entropy", cfg.CertSeal.Key)
+}
+
+// ===== 微信登录：生产 fail-closed 契约 =====
+//
+// 没有真实凭证时，服务端无法区分微信用户；此时若"默默降级为演示身份"，
+// 任何人传任意 code 都能创建账号并领取登录积分。因此生产环境必须启动失败。
+
+func TestLoad_WechatCredentialsRequiredInProduction(t *testing.T) {
+	defer setBaseEnv(t)()
+	os.Setenv("APP_ENV", "production")
+	os.Setenv("CERT_SEAL_KEY", "prod-cert-seal-key-32-characters!!")
+	os.Unsetenv("WECHAT_APPID")
+	os.Unsetenv("WECHAT_SECRET")
+
+	_, err := Load()
+	require.Error(t, err, "生产环境缺少微信登录凭证必须启动失败，而不是退化成任意 code 可登录")
+	assert.Contains(t, err.Error(), "WECHAT_APPID")
+}
+
+func TestLoad_WechatPartialConfigRejected(t *testing.T) {
+	defer setBaseEnv(t)()
+	os.Setenv("APP_ENV", "development")
+	os.Setenv("WECHAT_APPID", "only-appid")
+	os.Unsetenv("WECHAT_SECRET")
+
+	_, err := Load()
+	require.Error(t, err, "只配一半凭证会在运行期才失败，配置层应提前拒绝")
+	assert.Contains(t, err.Error(), "WECHAT_SECRET")
+}
+
+func TestLoad_WechatParsedWhenConfigured(t *testing.T) {
+	defer setBaseEnv(t)()
+	os.Setenv("APP_ENV", "development")
+	os.Setenv("WECHAT_APPID", "wx-appid-123")
+	os.Setenv("WECHAT_SECRET", "wx-secret-456")
+
+	cfg, err := Load()
+	require.NoError(t, err)
+	assert.Equal(t, "wx-appid-123", cfg.Wechat.AppID)
+	assert.Equal(t, "wx-secret-456", cfg.Wechat.AppSecret)
+}
+
+func TestLoad_RejectsShortJWTSecretInProduction(t *testing.T) {
+	defer setBaseEnv(t)()
+	os.Setenv("APP_ENV", "production")
+	os.Setenv("JWT_SECRET", "short-secret")
+	os.Setenv("CERT_SEAL_KEY", "prod-cert-seal-key-32-characters!!")
+	os.Setenv("WECHAT_APPID", "wx-appid-123")
+	os.Setenv("WECHAT_SECRET", "wx-secret-456")
+
+	_, err := Load()
+	require.Error(t, err, "HS256 密钥短于 256 bit 时可被离线爆破，生产环境必须拒绝启动")
+	assert.Contains(t, err.Error(), "32")
 }
 
 func TestGetEnv(t *testing.T) {

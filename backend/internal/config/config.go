@@ -17,6 +17,18 @@ type Config struct {
 	CertSeal      CertSealConfig
 	Eidas         EidasConfig
 	Sharing       SharingConfig
+	Wechat        WechatConfig
+}
+
+// WechatConfig holds the mini-program credentials used to exchange a
+// wx.login() code for an openid via the official code2session API.
+//
+// 生产环境两者都必须存在：没有它们就无法完成真实登录，而"静默降级为演示
+// 身份"意味着任何人都能创建账号。开发/测试环境允许为空，此时登录走显式
+// 标注的演示通道（见 service/auth_service.go）。
+type WechatConfig struct {
+	AppID     string
+	AppSecret string
 }
 
 // CertSealConfig holds the server-side key that makes certificate
@@ -47,6 +59,9 @@ type CertSealConfig struct {
 // 破解，而一个能被破解的印章比没有印章更糟——它会让人相信一个假的保证。
 // 这正是 S10 要修的那类错误（过度承诺），所以这里选择启动失败而不是打印警告。
 const minCertSealKeyLen = 32
+
+// minJWTSecretLen 对应 OWASP JWT Cheat Sheet 对 HS256 的 256-bit 下限。
+const minJWTSecretLen = 32
 
 // ObservabilityConfig controls the runtime diagnostics surface (SEC-5).
 //   - EnablePprof: when true, a pprof diagnostic server is started bound to
@@ -112,10 +127,19 @@ func Load() (*Config, error) {
 	enablePprof := getEnvBool("ENABLE_PPROF", false)
 	pprofPort := getEnv("PPROF_PORT", "6060")
 
-	// Critical: JWT_SECRET must be set in production - no fallback allowed
+	env := getEnv("APP_ENV", "development")
+
+	// Critical: JWT_SECRET must be set in production - no fallback allowed.
+	// HS256 的签名强度上限就是密钥熵：OWASP 要求密钥至少与哈希输出等长
+	// （256 bit / 32 字节）。短密钥可离线爆破，等同于没有鉴权。开发环境保留
+	// 短密钥以免阻塞本地调试，但生产必须 fail-closed。
 	jwtSecret := os.Getenv("JWT_SECRET")
 	if jwtSecret == "" {
 		return nil, errors.New("JWT_SECRET environment variable is required for security")
+	}
+	if env == "production" && len(jwtSecret) < minJWTSecretLen {
+		return nil, errors.New("JWT_SECRET must be at least 32 characters in production: " +
+			"HS256 strength is bounded by key entropy, and a brute-forceable secret is equivalent to no authentication")
 	}
 
 	// Check database credentials too
@@ -129,7 +153,6 @@ func Load() (*Config, error) {
 	//   未设置 + 生产 → 启动失败（生产环境签发不可验证的证书，等于对外说谎）
 	//   未设置 + 非生产 → 允许，印章降级为 NONE 且随数据落盘，降级永远可见
 	//   已设置但太短/与 JWT 复用 → 启动失败（弱保证比无保证更危险）
-	env := getEnv("APP_ENV", "development")
 	certSealKey := os.Getenv("CERT_SEAL_KEY")
 	switch {
 	case certSealKey == "" && env == "production":
@@ -142,6 +165,20 @@ func Load() (*Config, error) {
 	case certSealKey != "" && certSealKey == jwtSecret:
 		return nil, errors.New("CERT_SEAL_KEY must differ from JWT_SECRET: " +
 			"reusing the JWT key drags certificate integrity down to the exposure surface of every issued token")
+	}
+
+	// 微信小程序登录凭证。只配一半必然跑不通（code2session 需要 appid+secret），
+	// 因此按"要么都配、要么都不配"处理；生产环境缺凭证时启动失败，而不是
+	// 悄悄退化成"任意 code 都能创建账号"的演示模式。
+	wechatAppID := os.Getenv("WECHAT_APPID")
+	wechatSecret := os.Getenv("WECHAT_SECRET")
+	if (wechatAppID == "") != (wechatSecret == "") {
+		return nil, errors.New("WECHAT_APPID and WECHAT_SECRET must be configured together: " +
+			"code2session needs both, and a half-configured login would fail only at request time")
+	}
+	if env == "production" && wechatAppID == "" {
+		return nil, errors.New("WECHAT_APPID and WECHAT_SECRET are required in production: " +
+			"without real code2session the API cannot distinguish WeChat users, and a demo fallback would let anyone create accounts")
 	}
 
 	// S25: eIDAS Qualified Electronic Seal configuration. When Eidas.Enabled is
@@ -189,6 +226,10 @@ func Load() (*Config, error) {
 		Eidas: eidasConfig,
 		Sharing: SharingConfig{
 			TraceBaseURL: getEnv("TRACE_BASE_URL", "https://trace.sulian.app"),
+		},
+		Wechat: WechatConfig{
+			AppID:     wechatAppID,
+			AppSecret: wechatSecret,
 		},
 	}, nil
 }
