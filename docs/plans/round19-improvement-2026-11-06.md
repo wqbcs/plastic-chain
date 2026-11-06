@@ -28,7 +28,7 @@ R18 之后任务中心已打通：进度实时派生、领取同事务、前端�
 | P1-3 积分经济测算 | 文档已产出 | [round19-points-economy-2026-11-06.md](round19-points-economy-2026-11-06.md) |
 | P1-5 分享页承诺与实现不符 | 已纠偏 | 邀请奖励/首投加倍/徽章门槛三条文案按代码事实修正 |
 | P1-6 邀请明细永远为空 | 已修复 | `GET /invite/stats` 返回脱敏邀请明细；前端此前从未赋值 `invitedUsers` |
-| P1-4 i18n 硬编码 | 技术债，未动 | 见 §3 P1-4 |
+| P1-4 i18n 硬编码 | 已加非阻断计量 | `scripts/scan_hardcoded_i18n.mjs` + 基线（772 处/60 文件） |
 | P1-7 通知订阅目录与实现漂移 | 已修复 | `Settings` 只返回真实 Notify 事件；前端不再自造默认目录；守卫测试防漂移 |
 | P2-2 app.json 登记不存在的页面 | 已修复 | 删除 `carbon`/`saas` 虚构分包；新增「登记页面必须存在」结构测试 |
 | P1-8 订阅开关只在本地生效 | 已修复 | 迁移 `00006` + `Notify` 偏好过滤 + `GET/PUT /notifications/preferences` + 前端服务端持久化 |
@@ -287,9 +287,10 @@ REGISTRATION_BONUS / WECHAT_LOGIN_BONUS`。后端按精确匹配过滤，因此 
 `src/tests/pointsLedgerFilters.test.js`，静态扫描 `backend/internal` 非测试源码，
 断言每个筛选值都在后端真实出现，防止再次登记幽灵来源。
 
-**未完成**：`source_type` 目前是散落在各发放方的字符串字面量，没有单一常量清单。
-彻底解法是收敛为共享常量（Go 端 + 前端读取），但需要改动回收、任务、星球、邀请、
-商城等多处发放点，列入后续批次。
+**常量收敛（已完成，`dd449eb`）**：新增 `backend/internal/domain/points/sources.go`
+作为 `source_type` 唯一事实来源，9 个发放点全部改为引用常量（取值不变，历史数据
+无需迁移）；游戏化事件常量复用同一组值。前端守卫改为解析 `sources.go` 常量清单，
+要求与筛选项**双向相等**：既禁止幽灵项，后端新增来源时也强制同步前端。
 
 **验收**：筛选器不再包含后端从未写入的值；守卫测试通过。
 
@@ -298,8 +299,14 @@ REGISTRATION_BONUS / WECHAT_LOGIN_BONUS`。后端按精确匹配过滤，因此 
 **现状证据**：`check_i18n_keys` 只校验「已登记的 key 是否缺失」，不校验页面硬编码
 中文。本轮新增的 TaskCenter 文案即为硬编码。
 
-**建议做法**：先记录为技术债；待 `vue-tsc` 转硬门禁时一并评估「硬编码文案扫描」
-（正则匹配模板中的中文），避免一次性大改。
+**已做（非阻断计量）**：新增 `scripts/scan_hardcoded_i18n.mjs`，统计 `.vue/.js/.ts`
+中**注释以外**的中文连续片段（排除 `src/locale`、测试、静态资源），当前存量
+**772 处 / 60 个文件**（TOP：`DPPScan.vue` 68、`ShareCode.vue` 59、`AICapture.vue` 47、
+`TaskCenter.vue` 36）。基线落在 `scripts/i18n_hardcoded_baseline.json`，`--check`
+为「只减不增」棘轮，默认模式只报告不阻断。
+
+**待评估**：是否并入 CI 与 `vue-tsc` 硬门禁一起转阻断；迁移顺序按页面访问量从高到低
+（Home → TaskCenter → Mall），每次只迁一个页面并同步四种语言词条，避免一次性大改。
 
 ## 4. P2：清理与运维
 
@@ -352,8 +359,10 @@ REGISTRATION_BONUS / WECHAT_LOGIN_BONUS`。后端按精确匹配过滤，因此 
 7. ✅ 横向复诊并落地第二批：通知订阅目录（P1-7）→ app.json 幽灵分包（P2-2）→
    通知偏好服务端持久化（P1-8）→ 积分流水筛选器（P1-9）→ 首页失败态（P1-11）→
    个人页徽章失败态（P1-12）。
-8. ⏳ 下一批候选：`source_type` 共享常量收敛（P1-9 未完成项）；徽章改为服务端权威
-   （P1-12 未完成项）；i18n 硬编码扫描（P1-4）；SaaS 配额链路（P1-10，需架构决策）。
+8. ✅ `source_type` 收敛为 `domain/points` 常量清单，前端守卫改双向校验（`dd449eb`）。
+9. ✅ P1-4 硬编码中文计量：扫描器 + 只减不增基线（772 处/60 文件），先非阻断。
+10. ⏳ 下一批候选：徽章服务端权威收尾（P1-12 未完成项）；P2-1 孤儿端点处置；
+    SaaS 配额链路（P1-10，需架构决策）。
 
 **当前门禁实测（第二批结束）**：后端 `go test -race ./...` 全绿；前端 57 文件
 524 用例通过、语句覆盖 90.02%；`pnpm build` 通过；契约 strict 0 缺口；i18n 0 缺键；
