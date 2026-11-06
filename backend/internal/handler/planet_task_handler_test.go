@@ -97,7 +97,8 @@ func TestTaskHandler_GetTaskProgress(t *testing.T) {
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/gamification/tasks/1/progress", nil)
 	c.Params = []gin.Param{{Key: "id", Value: "1"}}
 	h.GetTaskProgress(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	// 进度未落库前必须显式 501，不能用恒零冒充真实进度。
+	assertNotImplemented501(t, w, "TaskHandler.GetTaskProgress")
 }
 
 func TestTaskHandler_UpdateTaskProgress(t *testing.T) {
@@ -111,8 +112,8 @@ func TestTaskHandler_UpdateTaskProgress(t *testing.T) {
 	c.Request.Header.Set("Content-Type", "application/json")
 	c.Params = []gin.Param{{Key: "id", Value: "1"}}
 	h.UpdateTaskProgress(c)
-	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Contains(t, w.Body.String(), "current")
+	// 写接口未落库时不得返回 2xx，否则调用方会以为进度已被记住。
+	assertNotImplemented501(t, w, "TaskHandler.UpdateTaskProgress")
 }
 
 func TestTaskHandler_ClaimReward(t *testing.T) {
@@ -124,5 +125,6 @@ func TestTaskHandler_ClaimReward(t *testing.T) {
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/gamification/tasks/1/claim", nil)
 	c.Params = []gin.Param{{Key: "id", Value: "1"}}
 	h.ClaimReward(c)
-	assert.Equal(t, http.StatusOK, w.Code)
+	// 发奖未与积分流水同事务落地前，禁止返回"领取成功"。
+	assertNotImplemented501(t, w, "TaskHandler.ClaimReward")
 }

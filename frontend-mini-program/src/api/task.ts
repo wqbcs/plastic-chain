@@ -1,6 +1,10 @@
 /**
- * 任务中心 - API（S44 游戏化激励系统升级）
+ * 任务中心 - API
  * 端点：GET /api/v1/tasks
+ *
+ * 注意：任务进度/领取接口在后端尚未落库（GET/POST progress、POST claim 均返回
+ * 501 CodeNotImplemented）。在 user_task_progress 表与发奖事务落地前，前端不提供
+ * 进度与领取入口，避免把"未实现"渲染成"0 进度/已领取"。
  */
 import api from '@/api'
 
@@ -16,24 +20,9 @@ export interface Task {
   is_active: boolean
 }
 
-/** 任务进度（backend gamification.TaskProgress）。 */
-export interface TaskProgress {
-  task: Task
-  current: number
-  completed: boolean
-  claimed: boolean
-  percent: number
-  period_end: string
-}
-
 /** 任务列表响应。 */
 export interface TaskListResult {
   tasks: Task[]
-}
-
-/** 任务进度响应。 */
-export interface TaskProgressResult {
-  progress: TaskProgress
 }
 
 /**
@@ -42,37 +31,6 @@ export interface TaskProgressResult {
 export async function getTasks(): Promise<Task[]> {
   const res = await api.request<TaskListResult>({ url: '/tasks' })
   return res.data.tasks || []
-}
-
-/**
- * 获取单个任务进度 - GET /api/v1/tasks/:id/progress
- */
-export async function getTaskProgress(taskId: number | string): Promise<TaskProgress> {
-  const res = await api.request<TaskProgressResult>({ url: `/tasks/${taskId}/progress` })
-  return res.data.progress
-}
-
-/**
- * 更新任务进度 - POST /api/v1/tasks/:id/progress
- */
-export async function updateTaskProgress(taskId: number | string, increment: number): Promise<TaskProgress> {
-  const res = await api.request<TaskProgressResult>({
-    url: `/tasks/${taskId}/progress`,
-    method: 'POST',
-    data: { increment }
-  })
-  return res.data.progress
-}
-
-/**
- * 领取任务奖励 - POST /api/v1/tasks/:id/claim
- */
-export async function claimTaskReward(taskId: number | string): Promise<{ success: boolean; points: number }> {
-  const res = await api.request<{ success: boolean; points: number }>({
-    url: `/tasks/${taskId}/claim`,
-    method: 'POST'
-  })
-  return res.data
 }
 
 /**

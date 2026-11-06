@@ -10,6 +10,17 @@
     />
 
     <view class="task-content">
+      <!-- 诚实空态：进度尚未落库，不渲染任何伪造百分比 -->
+      <view class="task-notice">
+        <van-icon name="info-o" color="#ff9800" />
+        <text>当前展示的是任务规则；进度统计暂未开放，完成情况以实际回收与兑换记录为准。</text>
+      </view>
+
+      <view v-if="errorMessage" class="task-error" role="alert">
+        <text class="task-error-text">{{ errorMessage }}</text>
+        <van-button size="small" plain type="primary" @click="loadTasks">重试</van-button>
+      </view>
+
       <!-- 每日任务 -->
       <view class="task-section">
         <view class="section-header">
@@ -17,32 +28,16 @@
           <text class="section-sub">{{ dailyTasks.length }} 个任务</text>
         </view>
         <view class="task-list">
-          <view
-            v-for="task in dailyTasks"
-            :key="task.id"
-            class="task-item"
-            :class="{ 'task-completed': task.completed }"
-          >
+          <view v-for="task in dailyTasks" :key="task.id" class="task-item">
             <view class="task-icon">
-              <van-icon
-                :name="task.completed ? 'success' : 'clock-o'"
-                :color="task.completed ? '#4caf50' : '#ff9800'"
-              />
+              <van-icon name="clock-o" color="#ff9800" />
             </view>
             <view class="task-info">
               <text class="task-title">{{ task.title }}</text>
               <text class="task-desc">{{ task.description }}</text>
-              <view class="task-progress">
-                <van-progress
-                  :percentage="task.percent"
-                  :show-pivot="false"
-                  stroke-width="4"
-                  color="#4caf50"
-                  track-color="#e8f5e9"
-                />
-                <text class="task-reward">{{ task.reward_points }} 积分</text>
-              </view>
+              <text class="task-target">目标：{{ formatTarget(task) }}</text>
             </view>
+            <text class="task-reward">{{ task.reward_points }} 积分</text>
           </view>
         </view>
       </view>
@@ -54,32 +49,16 @@
           <text class="section-sub">{{ weeklyTasks.length }} 个任务</text>
         </view>
         <view class="task-list">
-          <view
-            v-for="task in weeklyTasks"
-            :key="task.id"
-            class="task-item"
-            :class="{ 'task-completed': task.completed }"
-          >
+          <view v-for="task in weeklyTasks" :key="task.id" class="task-item">
             <view class="task-icon">
-              <van-icon
-                :name="task.completed ? 'success' : 'clock-o'"
-                :color="task.completed ? '#4caf50' : '#2196f3'"
-              />
+              <van-icon name="clock-o" color="#2196f3" />
             </view>
             <view class="task-info">
               <text class="task-title">{{ task.title }}</text>
               <text class="task-desc">{{ task.description }}</text>
-              <view class="task-progress">
-                <van-progress
-                  :percentage="task.percent"
-                  :show-pivot="false"
-                  stroke-width="4"
-                  color="#2196f3"
-                  track-color="#e3f2fd"
-                />
-                <text class="task-reward">{{ task.reward_points }} 积分</text>
-              </view>
+              <text class="task-target">目标：{{ formatTarget(task) }}</text>
             </view>
+            <text class="task-reward">{{ task.reward_points }} 积分</text>
           </view>
         </view>
       </view>
@@ -91,23 +70,16 @@
           <text class="section-sub">{{ onceTasks.length }} 个任务</text>
         </view>
         <view class="task-list">
-          <view
-            v-for="task in onceTasks"
-            :key="task.id"
-            class="task-item"
-            :class="{ 'task-completed': task.completed }"
-          >
+          <view v-for="task in onceTasks" :key="task.id" class="task-item">
             <view class="task-icon">
-              <van-icon
-                :name="task.completed ? 'success' : 'fire'"
-                :color="task.completed ? '#4caf50' : '#f44336'"
-              />
+              <van-icon name="fire" color="#f44336" />
             </view>
             <view class="task-info">
               <text class="task-title">{{ task.title }}</text>
               <text class="task-desc">{{ task.description }}</text>
-              <text class="task-reward">{{ task.reward_points }} 积分</text>
+              <text class="task-target">目标：{{ formatTarget(task) }}</text>
             </view>
+            <text class="task-reward">{{ task.reward_points }} 积分</text>
           </view>
         </view>
       </view>
@@ -116,26 +88,33 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { getTasks, getDailyTasks, getWeeklyTasks } from '@/api/task'
 import type { Task } from '@/api/task'
 
-// 展示层额外字段：completed / percent 不在后端 Task 定义里，
-// 由本地 taskProgress 模拟进度提供。这里只补类型可空字段，不改变业务语义
-// （模板对 undefined 仍按未完成/0 处理）。
-type TaskView = Task & { completed?: boolean; percent?: number }
-
 const router = useRouter()
 
-const dailyTasks = ref<TaskView[]>([])
-const weeklyTasks = ref<TaskView[]>([])
-const onceTasks = ref<TaskView[]>([])
-const allTasks = ref<TaskView[]>([])
+const dailyTasks = ref<Task[]>([])
+const weeklyTasks = ref<Task[]>([])
+const onceTasks = ref<Task[]>([])
 const loading = ref(false)
+const errorMessage = ref('')
 
-// 模拟任务进度（实际应从API获取）
-const taskProgress = ref<Record<number, { current: number; percent: number; completed: boolean }>>({})
+const METRIC_UNITS: Record<string, string> = {
+  orders: '次回收',
+  carbon: 'kg 减碳',
+  invite: '位好友',
+  share: '次分享',
+  login: '次登录',
+  streak: '天连续投放',
+  planet: '颗星球',
+}
+
+function formatTarget(task: Task): string {
+  const unit = METRIC_UNITS[task.metric] || task.metric
+  return `${task.target} ${unit}`
+}
 
 function goBack() {
   if (typeof wx !== 'undefined' && wx.navigateBack) {
@@ -147,6 +126,7 @@ function goBack() {
 
 async function loadTasks() {
   loading.value = true
+  errorMessage.value = ''
   try {
     const [daily, weekly, once] = await Promise.all([
       getDailyTasks(),
@@ -155,35 +135,19 @@ async function loadTasks() {
     ])
     dailyTasks.value = daily
     weeklyTasks.value = weekly
-    // Filter once tasks (not daily or weekly)
+    // 特别任务 = 全量里既非每日也非每周的部分
     const dailyIds = new Set(daily.map(t => t.id))
     const weeklyIds = new Set(weekly.map(t => t.id))
     onceTasks.value = once.filter(t => !dailyIds.has(t.id) && !weeklyIds.has(t.id))
-    allTasks.value = [...daily, ...weekly, ...onceTasks.value]
   } catch (e) {
     console.error('Failed to load tasks:', e)
+    errorMessage.value = '任务加载失败，请检查网络后重试'
   } finally {
     loading.value = false
   }
 }
 
-// 模拟进度更新（实际应由后端推送）
-function simulateProgress() {
-  allTasks.value.forEach(task => {
-    const randomProgress = Math.random() * 100
-    taskProgress.value[task.id] = {
-      current: randomProgress,
-      percent: Math.round(randomProgress),
-      completed: randomProgress >= task.target
-    }
-  })
-}
-
-onMounted(() => {
-  loadTasks()
-  // 模拟进度更新（测试用）
-  setTimeout(simulateProgress, 500)
-})
+onMounted(loadTasks)
 </script>
 
 <style scoped>
@@ -195,6 +159,37 @@ onMounted(() => {
 
 .task-content {
   padding: 12px;
+}
+
+.task-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  background: #fff7e6;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #8a5a00;
+}
+
+.task-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  background: #ffebee;
+  border-radius: 10px;
+}
+
+.task-error-text {
+  flex: 1;
+  font-size: 12px;
+  color: #c62828;
+  line-height: 1.5;
 }
 
 .task-section {
@@ -237,10 +232,6 @@ onMounted(() => {
   border-bottom: none;
 }
 
-.task-item.task-completed {
-  opacity: 0.6;
-}
-
 .task-icon {
   flex-shrink: 0;
 }
@@ -264,11 +255,11 @@ onMounted(() => {
   margin-top: 2px;
 }
 
-.task-progress {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 6px;
+.task-target {
+  font-size: 12px;
+  color: #666;
+  display: block;
+  margin-top: 4px;
 }
 
 .task-reward {

@@ -5,7 +5,6 @@ package handler
 // 本文件由 stub_handlers.go 按域拆分而来（纯机械移动，零行为变化）。
 import (
 	"strconv"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/plastic-chain/backend/internal/service/gamification"
@@ -173,76 +172,55 @@ func (h *TaskHandler) GetWeeklyTasks(c *gin.Context) {
 	response.Success(c, gin.H{"tasks": tasks})
 }
 
+// GetTaskProgress 明确返回 501。
+//
+// TaskService.GetProgress 目前固定返回 0（未接 user_task_progress 表）。如果把
+// 这个 0 当作真实进度返回 200，用户会看到"所有任务都没进展"——而真实回收行为
+// 其实已经发生。这同样是对外撒谎，只是从"随机数"换成了"恒零"。在进度真正
+// 落库之前，唯一诚实的状态是"未实现"。
 func (h *TaskHandler) GetTaskProgress(c *gin.Context) {
 	uid, ok := mustUserID(c)
 	if !ok {
 		return
 	}
-	taskID, ok := taskIDFromParam(c)
-	if !ok {
+	if _, ok := taskIDFromParam(c); !ok {
 		return
 	}
-	if h.svc == nil {
-		response.InternalError(c, "task service unavailable")
-		return
-	}
-	// 统计窗口取「当日 UTC」：服务层当前按周期无关实现，窗口语义显式留给调用方可见。
-	now := time.Now().UTC()
-	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
-	progress, err := h.svc.GetProgress(uid, taskID, dayStart, dayStart.Add(24*time.Hour))
-	if err != nil {
-		response.NotFound(c, err.Error())
-		return
-	}
-	response.Success(c, progress)
+	_ = uid
+	response.NotImplemented(c, "TaskHandler.GetTaskProgress")
 }
 
+// UpdateTaskProgress 明确返回 501。
+//
+// 当前实现既不落库也不校验周期窗口：同一个 increment 可以被无限重放，直接
+// 返回 200 会让人误以为进度已被系统记住。写接口比读接口更不能"假装成功"。
 func (h *TaskHandler) UpdateTaskProgress(c *gin.Context) {
 	uid, ok := mustUserID(c)
 	if !ok {
 		return
 	}
-	taskID, ok := taskIDFromParam(c)
-	if !ok {
+	if _, ok := taskIDFromParam(c); !ok {
 		return
 	}
-	var req struct {
-		Increment float64 `json:"increment" binding:"required"`
-	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "invalid request body: increment is required")
-		return
-	}
-	if h.svc == nil {
-		response.InternalError(c, "task service unavailable")
-		return
-	}
-	progress, err := h.svc.UpdateProgress(uid, taskID, req.Increment)
-	if err != nil {
-		response.NotFound(c, err.Error())
-		return
-	}
-	response.Success(c, progress)
+	_ = uid
+	response.NotImplemented(c, "TaskHandler.UpdateTaskProgress")
 }
 
+// ClaimReward 明确返回 501。
+//
+// TaskService.ClaimReward 是空实现：不校验完成状态、不发积分、不记账。此前
+// 返回 {"claimed": true} 会让前端弹出"领取成功"，而用户余额一分未动——这是
+// 最直接的资金级谎报。发奖必须与积分流水同事务落地后才允许返回 2xx。
 func (h *TaskHandler) ClaimReward(c *gin.Context) {
 	uid, ok := mustUserID(c)
 	if !ok {
 		return
 	}
-	taskID, ok := taskIDFromParam(c)
-	if !ok {
+	if _, ok := taskIDFromParam(c); !ok {
 		return
 	}
-	if h.svc == nil {
-		response.InternalError(c, "task service unavailable")
-		return
-	}
-	if err := h.svc.ClaimReward(uid, taskID); err != nil {
-		response.InternalError(c, err.Error())
-		return
-	}
-	response.Success(c, gin.H{"claimed": true})
+	_ = uid
+	response.NotImplemented(c, "TaskHandler.ClaimReward")
 }
 
 // ADR-025 §3 C 通道：ScenarioHandler / CarbonAssetHandler / MarketplaceHandler /
