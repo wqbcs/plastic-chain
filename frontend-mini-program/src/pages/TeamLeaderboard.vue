@@ -1,38 +1,38 @@
 <template>
-  <van-nav-bar title="团队榜" left-text="返回" left-arrow @click-left="goBack" :border="false" fixed />
+  <van-nav-bar :title="t('leaderboard.team_rank')" :left-text="t('leaderboard.back')" left-arrow @click-left="goBack" :border="false" fixed />
 
   <view class="team-page">
     <ErrorBoundary :error="error" @retry="load">
       <!-- 我的团队卡片 / 加入团队入口 -->
       <view v-if="myTeam" class="my-team-card" @click="goDetail(myTeam.team_id)">
         <view class="my-team-head">
-          <span class="my-team-title">我的团队</span>
+          <span class="my-team-title">{{ t('leaderboard.my_team') }}</span>
           <TierTag :tier="myTeam.entry ? myTeam.entry.tier : 'D'" />
         </view>
         <view class="my-team-name">{{ teamName(myTeam) }}</view>
         <view class="my-team-meta">
-          <span v-if="myTeam.entry">排名 #{{ myTeam.entry.rank }}</span>
-          <span>{{ myTeam.role === 'captain' ? '队长' : '成员' }}</span>
-          <span class="my-team-link">查看详情 ›</span>
+          <span v-if="myTeam.entry">{{ t('leaderboard.rank_prefix') }} #{{ myTeam.entry.rank }}</span>
+          <span>{{ myTeam.role === 'captain' ? t('leaderboard.captain') : t('leaderboard.member') }}</span>
+          <span class="my-team-link">{{ t('leaderboard.view_detail') }} ›</span>
         </view>
       </view>
 
       <view v-else class="join-card">
         <van-field
           v-model="inviteCode"
-          placeholder="输入团队邀请码加入"
+          :placeholder="t('leaderboard.join_placeholder')"
           :border="false"
           class="join-field"
         />
-        <van-button type="primary" size="small" :loading="joining" @click="onJoin">加入</van-button>
+        <van-button type="primary" size="small" :loading="joining" @click="onJoin">{{ t('leaderboard.join') }}</van-button>
       </view>
 
       <van-pull-refresh :model-value="refreshing" @update:model-value="refreshing = $event" @refresh="onRefresh">
         <SkeletonLoader :loading="loading" :row="6">
           <!-- 指标切换：碳减排 / 积分 -->
           <van-tabs v-model:active="metric" @change="onMetricChange">
-            <van-tab title="碳减排榜" name="carbon" />
-            <van-tab title="积分榜" name="points" />
+            <van-tab :title="t('leaderboard.carbon_rank')" name="carbon" />
+            <van-tab :title="t('leaderboard.points_rank')" name="points" />
           </van-tabs>
 
           <!-- scope 下拉：总 / 周 / 月 / 赛季 -->
@@ -45,7 +45,7 @@
               v-for="e in entries"
               :key="e.team_id"
               :class="{ 'rank-current': isMyTeam(e) }"
-              :title="`#${e.rank} ${e.team_name}${isMyTeam(e) ? '（我的团队）' : ''}`"
+              :title="`#${e.rank} ${e.team_name}${isMyTeam(e) ? t('leaderboard.my_team_label') : ''}`"
               :label="scoreLabel(e)"
               @click="goDetail(e.team_id)"
             >
@@ -62,7 +62,7 @@
               </template>
             </van-cell>
           </van-list>
-          <van-empty v-if="!loading && !entries.length" description="暂无团队排名数据" />
+          <van-empty v-if="!loading && !entries.length" :description="t('leaderboard.empty_team')" />
         </SkeletonLoader>
       </van-pull-refresh>
     </ErrorBoundary>
@@ -70,12 +70,13 @@
 </template>
 
 <script setup>
-import { ref, onMounted, h } from 'vue'
+import { ref, computed, onMounted, h } from 'vue'
 import { useRouter } from 'vue-router'
 import { Toast } from 'vant'
 import teamApi from '@/api/team'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
+import { useI18nStore } from '@/locale/i18n'
 
 // Tier 徽章（S/A/B/C/D），颜色与等级对应。定义在本文件以贴合架构文件清单（不新增组件文件）。
 const TIER_COLOR = { S: '#f5a623', A: '#ee0a24', B: '#1989fa', C: '#07c160', D: '#969799' }
@@ -85,14 +86,15 @@ function TierTag(props) {
 }
 
 const router = useRouter()
+const { t } = useI18nStore()
 
 const scope = ref('all')
-const scopeOptions = [
-  { text: '总榜', value: 'all' },
-  { text: '本周', value: 'week' },
-  { text: '本月', value: 'month' },
-  { text: '赛季', value: 'season' },
-]
+const scopeOptions = computed(() => [
+  { text: t('leaderboard.scope_all'), value: 'all' },
+  { text: t('leaderboard.scope_week'), value: 'week' },
+  { text: t('leaderboard.scope_month'), value: 'month' },
+  { text: t('leaderboard.scope_season'), value: 'season' },
+])
 const metric = ref('carbon')
 const entries = ref([])
 const myTeam = ref(null)
@@ -103,16 +105,19 @@ const refreshing = ref(false)
 const error = ref(null)
 
 function teamName(mt) {
-  return mt && mt.entry && mt.entry.team_name ? mt.entry.team_name : '未命名团队'
+  return mt && mt.entry && mt.entry.team_name ? mt.entry.team_name : t('leaderboard.unnamed_team')
 }
 function isMyTeam(e) {
   return myTeam.value != null && e.team_id === myTeam.value.team_id
 }
 function scoreLabel(e) {
-  const score = metric.value === 'carbon' ? e.total_carbon_reduction_kg : e.total_points
-  const unit = metric.value === 'carbon' ? ' kg CO₂' : ' 分'
-  const parts = [score + unit, `${e.member_count} 人`]
-  if (e.delta_vs_prev && e.delta_vs_prev > 0) parts.push(`领先 ${e.delta_vs_prev.toFixed(1)}`)
+  const isCarbon = metric.value === 'carbon'
+  const score = isCarbon ? e.total_carbon_reduction_kg : e.total_points
+  const unit = isCarbon ? ' kg CO₂' : ` ${t('leaderboard.unit_points')}`
+  const parts = [score + unit, t('leaderboard.members_count', { count: e.member_count })]
+  if (e.delta_vs_prev && e.delta_vs_prev > 0) {
+    parts.push(t('leaderboard.ahead', { value: e.delta_vs_prev.toFixed(1) }))
+  }
   return parts.join(' · ')
 }
 // Q7 首字母色块兜底：头像缺失时用 team_name 首字符 + 由 team_id 派生的稳定色相。
@@ -141,7 +146,7 @@ async function loadLeaderboard(force = false) {
     entries.value = (data && data.entries) || []
   } catch (err) {
     error.value = err
-    Toast('团队榜加载失败')
+    Toast(t('leaderboard.load_failed_team'))
   } finally {
     loading.value = false
   }
@@ -163,17 +168,17 @@ async function onRefresh() {
 async function onJoin() {
   const code = inviteCode.value.trim()
   if (!code) {
-    Toast('请输入邀请码')
+    Toast(t('leaderboard.invite_required'))
     return
   }
   joining.value = true
   try {
     await teamApi.joinTeam(code)
-    Toast('已加入团队')
+    Toast(t('leaderboard.join_success'))
     inviteCode.value = ''
     await load()
   } catch (err) {
-    Toast((err && err.response && err.response.data && err.response.data.message) || '加入失败')
+    Toast((err && err.response && err.response.data && err.response.data.message) || t('leaderboard.join_failed'))
   } finally {
     joining.value = false
   }
