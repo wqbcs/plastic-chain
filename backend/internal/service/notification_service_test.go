@@ -21,6 +21,7 @@ func setupNotificationDB(t *testing.T) *gorm.DB {
 	require.NoError(t, db.AutoMigrate(
 		&model.User{},
 		&model.Notification{},
+		&model.NotificationPreference{},
 	))
 	return db
 }
@@ -28,7 +29,7 @@ func setupNotificationDB(t *testing.T) *gorm.DB {
 func newNotificationService(t *testing.T, db *gorm.DB) NotificationService {
 	t.Helper()
 	repo := repository.NewNotificationRepository(db)
-	return NewNotificationService(repo, nil)
+	return NewNotificationService(repo, repository.NewNotificationPreferenceRepository(db), nil)
 }
 
 func TestNotificationService_Notify(t *testing.T) {
@@ -157,4 +158,56 @@ func TestNotificationService_GlobalStats(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(3), stats.Total)
 	assert.Equal(t, int64(1), stats.Read)
+}
+
+// 关闭某类订阅后，服务端必须真的不再落库——否则 C 端开关只是装饰。
+func TestNotificationService_Notify_SkipsDisabledEvent(t *testing.T) {
+	db := setupNotificationDB(t)
+	svc := newNotificationService(t, db)
+
+	require.NoError(t, svc.SetPreference(1, "planet_unlock", false))
+	require.NoError(t, svc.Notify(1, "planet_unlock", "星球解锁", "水星", "planet", 0))
+
+	list, total, err := svc.ListForUser(1, 1, 10)
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), total)
+	assert.Empty(t, list)
+
+	// 其它事件类型不受影响（默认开启）。
+	require.NoError(t, svc.Notify(1, "verify_pass", "核验通过", "订单已核验", "order", 1))
+	_, total, err = svc.ListForUser(1, 1, 10)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), total)
+}
+
+// 没有偏好记录时默认开启；再次打开后恢复投递。
+func TestNotificationService_Preferences_UpsertAndDefaultOn(t *testing.T) {
+	db := setupNotificationDB(t)
+	svc := newNotificationService(t, db)
+
+	// 新用户：显式偏好为空，但 Notify 仍然投递。
+	prefs, err := svc.Preferences(2)
+	require.NoError(t, err)
+	assert.Empty(t, prefs)
+
+	require.NoError(t, svc.Notify(2, "streak_unlock", "徽章解锁", "连续 3 天", "badge", 0))
+	_, total, err := svc.ListForUser(2, 1, 10)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), total)
+
+	require.NoError(t, svc.SetPreference(2, "streak_unlock", false))
+	prefs, err = svc.Preferences(2)
+	require.NoError(t, err)
+	assert.False(t, prefs["streak_unlock"])
+
+	// 再次打开：同一唯一键应就地更新，而不是插入第二行。
+	require.NoError(t, svc.SetPreference(2, "streak_unlock", true))
+	prefs, err = svc.Preferences(2)
+	require.NoError(t, err)
+	assert.True(t, prefs["streak_unlock"])
+
+	var count int64
+	require.NoError(t, db.Model(&model.NotificationPreference{}).
+		Where("user_id = ? AND event_type = ?", 2, "streak_unlock").Count(&count).Error)
+	assert.Equal(t, int64(1), count)
 }

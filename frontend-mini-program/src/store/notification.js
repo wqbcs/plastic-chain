@@ -8,7 +8,13 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { getCache, setCache } from '@/utils/cache'
-import { getNotifications, getNotificationStats } from '@/api/notification'
+import {
+  getNotifications,
+  getNotificationStats,
+  getNotificationSettings,
+  getNotificationPreferences,
+  updateNotificationPreference,
+} from '@/api/notification'
 
 const UNREAD_CACHE_KEY = 'notify_unread_count'
 const SUBS_CACHE_KEY = 'notify_subscriptions'
@@ -46,31 +52,51 @@ export const useNotificationStore = defineStore('notification', () => {
     }
   }
 
-  /** 拉取订阅目录（首次访问设置页） */
+  /** 拉取订阅目录 + 服务端偏好（首次访问设置页） */
   async function loadSettings() {
     if (settings.value) return settings.value
     try {
-      const { fetchNotificationSettings } = await import('@/api/notification')
-      const data = await fetchNotificationSettings()
+      const data = await getNotificationSettings()
       settings.value = data
-      // 初始化默认订阅（若本地未存）
-      if (!subscriptions.value && Array.isArray(data.types)) {
+    } catch (e) {
+      return null
+    }
+
+    // 偏好以服务端为唯一事实来源；未出现的键 = 默认开启。
+    // 拉取失败时才退回本机缓存，且不伪造目录。
+    try {
+      const { preferences } = await getNotificationPreferences()
+      const init = {}
+      for (const t of settings.value.types || []) {
+        init[t.event_type] = !(preferences && preferences[t.event_type] === false)
+      }
+      subscriptions.value = init
+      setCache(SUBS_CACHE_KEY, init)
+    } catch (e) {
+      if (!subscriptions.value) {
         const init = {}
-        for (const t of data.types) init[t.event_type] = data.default_on !== false
+        for (const t of settings.value.types || []) init[t.event_type] = settings.value.default_on !== false
         subscriptions.value = init
         setCache(SUBS_CACHE_KEY, init)
       }
-    } catch (e) {
-      /* 静默 */
     }
     return settings.value
   }
 
-  /** 切换某事件类型订阅开关（本地持久化） */
-  function toggleSubscription(eventType, on) {
-    if (!subscriptions.value) subscriptions.value = {}
-    subscriptions.value = { ...subscriptions.value, [eventType]: Boolean(on) }
+  /** 切换某事件类型订阅开关（服务端持久化；失败时回滚本地状态） */
+  async function toggleSubscription(eventType, on) {
+    const next = Boolean(on)
+    const prev = subscriptions.value ? { ...subscriptions.value } : {}
+    subscriptions.value = { ...prev, [eventType]: next }
     setCache(SUBS_CACHE_KEY, subscriptions.value)
+    try {
+      await updateNotificationPreference(eventType, next)
+    } catch (e) {
+      // 不能假装保存成功：恢复上一个值并让调用方感知失败。
+      subscriptions.value = prev
+      setCache(SUBS_CACHE_KEY, prev)
+      throw e
+    }
   }
 
   /** 收到实时推送：插入头部 + 红点 +1 */

@@ -45,7 +45,7 @@ func TestRun_IdempotentOnExistingDB(t *testing.T) {
 
 	var total int64
 	require.NoError(t, db.Raw("SELECT COUNT(*) FROM goose_db_version").Scan(&total).Error)
-	require.Equal(t, int64(6), total, "重放不应产生新的版本记录（0 初始化行 + 1 baseline + 2 supply_type + 3 contact_phone + 4 task_claims + 5 task_shares）")
+	require.Equal(t, int64(7), total, "重放不应产生新的版本记录（0 初始化行 + 1 baseline + 2 supply_type + 3 contact_phone + 4 task_claims + 5 task_shares + 6 notification_preferences）")
 
 	var supplyTypeApplied int64
 	require.NoError(t, db.Raw("SELECT COUNT(*) FROM goose_db_version WHERE version_id=2 AND is_applied=1").Scan(&supplyTypeApplied).Error)

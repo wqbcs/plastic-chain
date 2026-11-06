@@ -77,7 +77,7 @@ func TestQAVerifyStateMachine(t *testing.T) {
 	// notification service wired to a real (no-op hub) for Notify path
 	hub := newTestHub()
 	notiRepo := repository.NewNotificationRepository(db)
-	notiSvc := service.NewNotificationService(notiRepo, hub)
+	notiSvc := service.NewNotificationService(notiRepo, repository.NewNotificationPreferenceRepository(db), hub)
 
 	svc := service.NewRecyclingService(recyclingRepo, userRepo, carbonRepo, recoveryRepo, pointsRepo, notiSvc, nil, nil, nil, nil, nil, nil, nil, db)
 
@@ -173,7 +173,7 @@ func TestQANotificationCRUD(t *testing.T) {
 	r12SeedUser(t, db, 2)
 	repo := repository.NewNotificationRepository(db)
 	hub := newTestHub()
-	svc := service.NewNotificationService(repo, hub)
+	svc := service.NewNotificationService(repo, repository.NewNotificationPreferenceRepository(db), hub)
 
 	// broadcast to all
 	n, err := svc.Broadcast(nil, "contest_start", "开赛", "校园赛开始", "contest", 0)

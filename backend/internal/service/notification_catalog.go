@@ -26,3 +26,14 @@ func NotificationEventCatalog() []NotificationEventOption {
 	copy(out, notificationEventCatalog)
 	return out
 }
+
+// IsKnownNotificationEventType 判断事件类型是否属于系统真实发出的事件。
+// 写订阅偏好时用它做白名单校验，避免把拼写错误或任意字符串落库。
+func IsKnownNotificationEventType(eventType string) bool {
+	for _, opt := range notificationEventCatalog {
+		if opt.EventType == eventType {
+			return true
+		}
+	}
+	return false
+}

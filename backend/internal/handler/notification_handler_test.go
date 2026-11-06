@@ -23,6 +23,8 @@ type mockNotificationService struct {
 	unreadFunc    func(userID uint64) (int64, error)
 	statsFunc     func(userID uint64) (service.NotificationStats, error)
 	globalFunc    func() (service.NotificationGlobalStats, error)
+	prefsFunc     func(userID uint64) (map[string]bool, error)
+	setPrefFunc   func(userID uint64, eventType string, enabled bool) error
 }
 
 func (m *mockNotificationService) Notify(userID uint64, eventType, title, body, refType string, refID uint64) error {
@@ -79,6 +81,76 @@ func (m *mockNotificationService) GlobalStats() (service.NotificationGlobalStats
 		return m.globalFunc()
 	}
 	return service.NotificationGlobalStats{Total: 0, Read: 0}, nil
+}
+
+func (m *mockNotificationService) Preferences(userID uint64) (map[string]bool, error) {
+	if m.prefsFunc != nil {
+		return m.prefsFunc(userID)
+	}
+	return map[string]bool{}, nil
+}
+
+func (m *mockNotificationService) SetPreference(userID uint64, eventType string, enabled bool) error {
+	if m.setPrefFunc != nil {
+		return m.setPrefFunc(userID, eventType, enabled)
+	}
+	return nil
+}
+
+func TestNotificationHandler_Preferences(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := &mockNotificationService{prefsFunc: func(uint64) (map[string]bool, error) {
+		return map[string]bool{"planet_unlock": false}, nil
+	}}
+	h := NewNotificationHandler(svc)
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/notifications/preferences", nil)
+	c.Set("user_id", uint64(1))
+
+	h.Preferences(c)
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Body.String(), "planet_unlock")
+}
+
+func TestNotificationHandler_SetPreference_RejectsUnknownEvent(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := &mockNotificationService{}
+	h := NewNotificationHandler(svc)
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/notifications/preferences",
+		strings.NewReader(`{"event_type":"typo_event","enabled":false}`))
+	c.Request.Header.Set("Content-Type", "application/json")
+	c.Set("user_id", uint64(1))
+
+	h.SetPreference(c)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+func TestNotificationHandler_SetPreference_OK(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	var gotEvent string
+	var gotEnabled bool
+	svc := &mockNotificationService{setPrefFunc: func(_ uint64, eventType string, enabled bool) error {
+		gotEvent, gotEnabled = eventType, enabled
+		return nil
+	}}
+	h := NewNotificationHandler(svc)
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/notifications/preferences",
+		strings.NewReader(`{"event_type":"planet_unlock","enabled":false}`))
+	c.Request.Header.Set("Content-Type", "application/json")
+	c.Set("user_id", uint64(1))
+
+	h.SetPreference(c)
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, "planet_unlock", gotEvent)
+	assert.False(t, gotEnabled)
 }
 
 func TestNotificationHandler_List(t *testing.T) {

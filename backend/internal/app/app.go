@@ -135,7 +135,7 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 	// per-user "user:{id}" rooms used for notification pushes.
 	realtimeHub := ws.NewHub(leaderboardProvider, 3*time.Second, "board:live")
 	go realtimeHub.Run()
-	notificationService := service.NewNotificationService(notificationRepo, realtimeHub)
+	notificationService := service.NewNotificationService(notificationRepo, repository.NewNotificationPreferenceRepository(db), realtimeHub)
 	carbonService := service.NewCarbonService(carbonRepo)
 
 	challengeService := service.NewChallengeService(challengeRepo, pointsRepo, carbonRepo)
@@ -496,6 +496,8 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 			c.GET("/notifications", notificationHandler.List)
 			c.GET("/notifications/stats", notificationHandler.Stats)
 			c.GET("/notifications/settings", notificationHandler.Settings)
+			c.GET("/notifications/preferences", notificationHandler.Preferences)
+			c.PUT("/notifications/preferences", notificationHandler.SetPreference)
 			c.POST("/notifications/:id/read", notificationHandler.Read)
 			c.POST("/notifications/read-all", notificationHandler.ReadAll)
 

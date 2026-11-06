@@ -2,6 +2,7 @@ package service
 
 import (
 	"encoding/json"
+	"log"
 	"time"
 
 	"github.com/plastic-chain/backend/internal/model"
@@ -32,6 +33,11 @@ type NotificationService interface {
 	Stats(userID uint64) (NotificationStats, error)
 	// GlobalStats returns the platform-wide delivered + read counts (admin).
 	GlobalStats() (NotificationGlobalStats, error)
+	// Preferences returns the user's explicitly stored switches (eventType ->
+	// enabled). Missing entries mean "default on" and are not included.
+	Preferences(userID uint64) (map[string]bool, error)
+	// SetPreference stores one subscription switch for the user.
+	SetPreference(userID uint64, eventType string, enabled bool) error
 }
 
 // NotificationStats is the compact payload for the C-end unread badge.
@@ -54,19 +60,32 @@ type NotificationEnvelope struct {
 }
 
 type notificationService struct {
-	repo *repository.NotificationRepository
-	hub  *ws.Hub
+	repo  *repository.NotificationRepository
+	prefs *repository.NotificationPreferenceRepository
+	hub   *ws.Hub
 }
 
 // NewNotificationService builds a NotificationService backed by the repo and the
-// realtime hub. hub may be nil (tests); in that case Notify persists but does
-// not push.
-func NewNotificationService(repo *repository.NotificationRepository, hub *ws.Hub) NotificationService {
-	return &notificationService{repo: repo, hub: hub}
+// realtime hub. hub may be nil (tests); in that case Notify persists but does not
+// push. prefs may be nil (tests / legacy wiring); then every event type is treated
+// as subscribed.
+func NewNotificationService(repo *repository.NotificationRepository, prefs *repository.NotificationPreferenceRepository, hub *ws.Hub) NotificationService {
+	return &notificationService{repo: repo, prefs: prefs, hub: hub}
 }
 
 // Notify persists a notification and pushes it to the user's realtime room.
+// Events the user has explicitly switched off are dropped before persistence:
+// otherwise the C-end toggles would be decorative.
 func (s *notificationService) Notify(userID uint64, eventType, title, body, refType string, refID uint64) error {
+	if s.prefs != nil {
+		enabled, err := s.prefs.IsEnabled(userID, eventType)
+		if err != nil {
+			// 读偏好失败时不阻断业务通知：丢一条通知比丢整个核销链路更糟。
+			log.Printf("[notification] read preference failed user=%d event=%s err=%v", userID, eventType, err)
+		} else if !enabled {
+			return nil
+		}
+	}
 	n := &model.Notification{
 		UserID:    userID,
 		EventType: eventType,
@@ -137,6 +156,22 @@ func (s *notificationService) GlobalStats() (NotificationGlobalStats, error) {
 		return NotificationGlobalStats{}, err
 	}
 	return NotificationGlobalStats{Total: total, Read: read}, nil
+}
+
+// Preferences returns the user's explicit switches; absent keys mean default on.
+func (s *notificationService) Preferences(userID uint64) (map[string]bool, error) {
+	if s.prefs == nil {
+		return map[string]bool{}, nil
+	}
+	return s.prefs.EnabledMap(userID)
+}
+
+// SetPreference stores one subscription switch for the user.
+func (s *notificationService) SetPreference(userID uint64, eventType string, enabled bool) error {
+	if s.prefs == nil {
+		return nil
+	}
+	return s.prefs.SetEnabled(userID, eventType, enabled)
 }
 
 // push marshals the notification envelope and delivers it to the user's room.

@@ -69,6 +69,54 @@ func (h *NotificationHandler) Settings(c *gin.Context) {
 	})
 }
 
+// Preferences returns the caller's explicitly stored subscription switches.
+// Missing keys mean "default on"; the C-end merges them over the catalog.
+//
+//	GET /api/v1/notifications/preferences
+func (h *NotificationHandler) Preferences(c *gin.Context) {
+	userID, ok := requireUserID(c)
+	if !ok {
+		response.Unauthorized(c, "unauthorized")
+		return
+	}
+	prefs, err := h.svc.Preferences(userID)
+	if err != nil {
+		response.InternalError(c, "failed to load notification preferences")
+		return
+	}
+	response.Success(c, gin.H{"preferences": prefs})
+}
+
+// SetPreference stores one subscription switch for the caller. Only event types
+// in the real catalog are accepted, so a typo cannot silently create a row that
+// matches nothing.
+//
+//	PUT /api/v1/notifications/preferences
+func (h *NotificationHandler) SetPreference(c *gin.Context) {
+	userID, ok := requireUserID(c)
+	if !ok {
+		response.Unauthorized(c, "unauthorized")
+		return
+	}
+	var req struct {
+		EventType string `json:"event_type" binding:"required"`
+		Enabled   *bool  `json:"enabled" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || req.Enabled == nil {
+		response.BadRequest(c, "event_type and enabled are required")
+		return
+	}
+	if !service.IsKnownNotificationEventType(req.EventType) {
+		response.BadRequest(c, "unknown event_type")
+		return
+	}
+	if err := h.svc.SetPreference(userID, req.EventType, *req.Enabled); err != nil {
+		response.InternalError(c, "failed to save notification preference")
+		return
+	}
+	response.Success(c, gin.H{"ok": true})
+}
+
 // Read marks a single notification read (ownership-checked by the service).
 //
 //	POST /api/v1/notifications/:id/read

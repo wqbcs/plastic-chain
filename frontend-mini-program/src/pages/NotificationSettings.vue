@@ -23,8 +23,8 @@
     <van-empty v-else-if="!types.length" description="暂无可订阅的通知类型" />
 
     <van-cell-group inset title="说明" class="note">
-      <van-cell title="订阅偏好仅保存在本机；服务端按偏好过滤推送暂未开放。" />
-      <van-cell title="换设备需重新设置。" />
+      <van-cell title="订阅偏好保存到账号，换设备自动同步。" />
+      <van-cell title="关闭后，服务端不再投递该类通知。" />
     </van-cell-group>
   </view>
 </template>
@@ -32,6 +32,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { Toast } from 'vant'
 import { useNotificationStore } from '@/store/notification'
 
 const router = useRouter()
@@ -56,8 +57,13 @@ function isOn(type) {
   return true // 默认开启
 }
 
-function onToggle(type, val) {
-  store.toggleSubscription(type, val)
+async function onToggle(type, val) {
+  try {
+    await store.toggleSubscription(type, val)
+  } catch (e) {
+    // 保存失败时 store 已回滚本地值，这里只需如实提示。
+    Toast('保存失败，请稍后重试')
+  }
 }
 
 function onBack() {

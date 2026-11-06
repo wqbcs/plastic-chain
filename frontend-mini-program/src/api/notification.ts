@@ -69,6 +69,11 @@ export interface MarkAllReadResult {
   count: number
 }
 
+/** 当前用户显式设置过的订阅开关（未出现的键 = 默认开启）。 */
+export interface NotificationPreferencesResult {
+  preferences: Record<string, boolean>
+}
+
 /**
  * 拉取当前用户通知列表（分页，最新优先）。
  * 后端 response.Paginated 返回 { items, pagination: { page, page_size, total, total_pages } }。
@@ -96,6 +101,25 @@ export async function getNotificationSettings(): Promise<NotificationSettings> {
   return res.data
 }
 
+/** 拉取当前用户已保存的订阅开关（未出现的键按默认开启处理） */
+export async function getNotificationPreferences(): Promise<NotificationPreferencesResult> {
+  const res = await api.request<NotificationPreferencesResult>({ url: '/notifications/preferences' })
+  return res.data
+}
+
+/** 保存单个事件的订阅开关；只接受后端目录内的 event_type */
+export async function updateNotificationPreference(
+  eventType: string,
+  enabled: boolean
+): Promise<MarkReadResult> {
+  const res = await api.request<MarkReadResult>({
+    url: '/notifications/preferences',
+    method: 'PUT',
+    data: { event_type: eventType, enabled },
+  })
+  return res.data
+}
+
 /** 标记单条通知已读 */
 export async function markNotificationRead(id: number | string): Promise<MarkReadResult> {
   const res = await api.request<MarkReadResult>({
@@ -118,6 +142,8 @@ export default {
   getNotifications,
   getNotificationStats,
   getNotificationSettings,
+  getNotificationPreferences,
+  updateNotificationPreference,
   markNotificationRead,
   markAllNotificationsRead,
 }
