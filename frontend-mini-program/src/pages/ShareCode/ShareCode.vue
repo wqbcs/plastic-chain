@@ -163,6 +163,8 @@ function copyInviteCode() {
     navigator.clipboard.writeText(code)
     copied.value = true
     Toast.success('邀请码已复制')
+  } else {
+    Toast.fail('当前环境不支持复制，请手动记录邀请码')
   }
   setTimeout(() => { copied.value = false }, 2000)
 }
@@ -209,13 +211,13 @@ function shareToWeChat() {
 
 function shareToMoments() {
   // updateAppMessageShareData 的 success 只代表「分享卡片数据设置成功」，
-  // 不代表用户真的发布了朋友圈。据此上报会变成假进度，故此处不上报。
+  // 不代表用户真的发布了朋友圈；因此如实提示，且不上报分享任务进度。
   if (typeof wx !== 'undefined' && wx && typeof wx.updateAppMessageShareData === 'function') {
     wx.updateAppMessageShareData({
       title: '塑链 - 一起减碳',
       desc: `邀请码: ${store.inviteCode}`,
       link: `/pages/Home/Home?inviter=${store.userId}`,
-      success: () => Toast.success('已分享到朋友圈'),
+      success: () => Toast.success('分享卡片已设置，请在朋友圈发布'),
     })
   } else {
     Toast.success('请在微信小程序中分享')
@@ -237,16 +239,9 @@ function shareToQzone() {
 }
 
 function downloadPoster() {
-  // Save poster to album
-  if (typeof wx !== 'undefined' && wx && typeof wx.saveImageToPhotosAlbum === 'function') {
-    wx.saveImageToPhotosAlbum({
-      filePath: '', // 海报临时路径
-      success: () => Toast.success('海报已保存'),
-      fail: () => Toast.fail('保存失败'),
-    })
-  } else {
-    Toast.success('请在微信小程序中下载')
-  }
+  // 海报生成尚未接入：此前传空 filePath 调保存相册，必然失败并提示
+  // 「保存失败」，让用户误以为是自己操作问题。桩能力如实标注暂未开放。
+  Toast('海报生成暂未开放')
 }
 
 onMounted(load)
