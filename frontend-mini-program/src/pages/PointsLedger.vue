@@ -103,14 +103,20 @@ const pageSize = ref(20)
 const total = ref(0)
 
 // 筛选
+// 筛选值必须与后端真实写入的 source_type 完全一致（后端按精确匹配过滤）。
+// 历史选项 RECYCLE / VERIFY / ADMIN / INVITE / CHALLENGE 后端从未写入，
+// 选中后会永远显示空列表；这里改为实际来源，并配结构测试防止再次漂移。
 const typeOptions = [
   { label: '全部', value: '' },
-  { label: '投放', value: 'RECYCLE' },
-  { label: '核验', value: 'VERIFY' },
-  { label: '兑换', value: 'EXCHANGE' },
-  { label: '管理员调整', value: 'ADMIN' },
-  { label: '邀请', value: 'INVITE' },
-  { label: '挑战', value: 'CHALLENGE' },
+  { label: '回收核验', value: 'RECYCLE_VERIFY' },
+  { label: '每日首投加倍', value: 'DAILY_BONUS' },
+  { label: '任务奖励', value: 'TASK_REWARD' },
+  { label: '星球解锁', value: 'PLANET_UNLOCK' },
+  { label: '邀请奖励', value: 'INVITE_REWARD' },
+  { label: '兑换支出', value: 'EXCHANGE' },
+  { label: '管理员调整', value: 'ADMIN_ADJUST' },
+  { label: '新人奖励', value: 'REGISTRATION_BONUS' },
+  { label: '微信登录奖励', value: 'WECHAT_LOGIN_BONUS' },
 ]
 const typeIndex = ref(0)
 const currentType = ref('')

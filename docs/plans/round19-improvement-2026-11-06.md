@@ -32,6 +32,7 @@ R18 之后任务中心已打通：进度实时派生、领取同事务、前端�
 | P1-7 通知订阅目录与实现漂移 | 已修复 | `Settings` 只返回真实 Notify 事件；前端不再自造默认目录；守卫测试防漂移 |
 | P2-2 app.json 登记不存在的页面 | 已修复 | 删除 `carbon`/`saas` 虚构分包；新增「登记页面必须存在」结构测试 |
 | P1-8 订阅开关只在本地生效 | 已修复 | 迁移 `00006` + `Notify` 偏好过滤 + `GET/PUT /notifications/preferences` + 前端服务端持久化 |
+| P1-9 积分流水筛选器多数永远为空 | 已修复 | 6 个历史筛选项只保留 1 个真实值；改为 9 个实际 source_type + 静态守卫测试 |
 
 ### 1.2 横向复诊：假数据 / 永远为空 / 桩能力（2026-11-06）
 
@@ -196,6 +197,28 @@ share 任务的 `metric_supported` 变为 true。
 **验收**：关闭 `planet_unlock` 后 Notify 不落库、其他事件不受影响；无偏好记录时
 默认投递；重复写同一键只更新不新增；未知 event_type 返回 400。后端 `-race` 全绿。
 
+
+### P1-9 积分流水筛选器一半以上永远为空
+
+**现状证据**：`PointsLedger.vue` 的筛选项为 `RECYCLE / VERIFY / EXCHANGE / ADMIN /
+INVITE / CHALLENGE`；后端实际写入的 `source_type` 是 `RECYCLE_VERIFY / DAILY_BONUS /
+TASK_REWARD / PLANET_UNLOCK / INVITE_REWARD / EXCHANGE / ADMIN_ADJUST /
+REGISTRATION_BONUS / WECHAT_LOGIN_BONUS`。后端按精确匹配过滤，因此 6 个选项里只有
+`EXCHANGE` 能筛出数据，选中其它选项都会得到空列表；同时任务、星球、邀请等主要收入
+来源没有入口。
+
+**问题本质**：与 P1-7 同一类——枚举清单与真实写入方漂移，界面提供了一条永远走不通
+的路径，用户会把它理解成「我没有这类记录」。
+
+**修复**：筛选器改为 9 个真实来源并给出准确中文标签；新增
+`src/tests/pointsLedgerFilters.test.js`，静态扫描 `backend/internal` 非测试源码，
+断言每个筛选值都在后端真实出现，防止再次登记幽灵来源。
+
+**未完成**：`source_type` 目前是散落在各发放方的字符串字面量，没有单一常量清单。
+彻底解法是收敛为共享常量（Go 端 + 前端读取），但需要改动回收、任务、星球、邀请、
+商城等多处发放点，列入后续批次。
+
+**验收**：筛选器不再包含后端从未写入的值；守卫测试通过。
 
 ### P1-4 文案 i18n 覆盖仍靠人工自觉
 

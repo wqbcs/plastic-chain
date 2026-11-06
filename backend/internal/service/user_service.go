@@ -175,8 +175,12 @@ func (s *UserService) CreatePointsTransaction(userID uint64, amount int, txType,
 }
 
 // ListPointsTransactions returns the authenticated user's points ledger with
-// pagination. sourceType may be empty (all types) or a single value like
-// "RECYCLE" / "VERIFY" / "EXCHANGE" / "ADJUST" / "INVITE" / "CHALLENGE".
+// pagination. sourceType may be empty (all types) or a single exact value.
+// 积分流水的 source_type 由各发放方写入，当前实际值包括
+// REGISTRATION_BONUS / WECHAT_LOGIN_BONUS / RECYCLE_VERIFY / DAILY_BONUS /
+// TASK_REWARD / PLANET_UNLOCK / INVITE_REWARD / EXCHANGE / ADMIN_ADJUST。
+// 前端筛选器必须与这些值精确一致（见 PointsLedger.vue 与
+// frontend-mini-program/src/tests/pointsLedgerFilters.test.js）。
 func (s *UserService) ListPointsTransactions(userID uint64, page, pageSize int, sourceType string) ([]model.PointsTransaction, int64, error) {
 	return s.pointsRepo.ListByUser(userID, page, pageSize, sourceType)
 }
