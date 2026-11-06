@@ -942,6 +942,39 @@ const translations = {
       throttled: '您最近已参与调研，感谢支持',
       submit_failed: '提交失败，请稍后再试',
     },
+
+    // 路由导航标题
+    route: {
+      home: '塑链 · 循环再生',
+      ai_capture: 'AI 回收',
+      mall: '积分商城',
+      exchange_orders: '我的兑换订单',
+      share: '邀请好友',
+      trace: '溯源查询',
+      leaderboard: '排行榜',
+      challenges: '挑战',
+      team_leaderboard: '团队榜',
+      team_detail: '团队详情',
+      gamification: '游戏化中心',
+      planets: '星球解锁',
+      certificate: '碳减排证书',
+      certificates: '我的证书',
+      map_nearby: '附近回收点',
+      league: '跨校联赛',
+      dashboard: '实时看板',
+      login: '登录',
+      notification: '通知中心',
+      notification_settings: '通知订阅',
+      verifier: '核验员工作台',
+      verify_scan: '扫码核验',
+      verify_stock: '登记库存',
+      verify_report: '异常上报',
+      points_ledger: '积分流水',
+      profile: '我的主页',
+      dpp_scan: '数字产品护照',
+      my_impact: '我的影响',
+      tasks: '任务中心',
+    },
   },
 
   'en-US': {
@@ -1758,6 +1791,39 @@ const translations = {
       not_now: 'Not now',
       throttled: 'You have already taken this survey recently. Thanks for your support!',
       submit_failed: 'Submission failed. Please try again later.',
+    },
+
+    // Route navigation titles
+    route: {
+      home: 'PlastiChain · Circular Recycling',
+      ai_capture: 'AI Recycling',
+      mall: 'Points Mall',
+      exchange_orders: 'My Redemption Orders',
+      share: 'Invite Friends',
+      trace: 'Traceability',
+      leaderboard: 'Leaderboard',
+      challenges: 'Challenges',
+      team_leaderboard: 'Team Leaderboard',
+      team_detail: 'Team Details',
+      gamification: 'Gamification Hub',
+      planets: 'Planet Unlock',
+      certificate: 'Carbon Reduction Certificate',
+      certificates: 'My Certificates',
+      map_nearby: 'Nearby Recycling Points',
+      league: 'Inter-School League',
+      dashboard: 'Live Dashboard',
+      login: 'Log In',
+      notification: 'Notification Center',
+      notification_settings: 'Notification Subscriptions',
+      verifier: 'Verifier Workspace',
+      verify_scan: 'Scan to Verify',
+      verify_stock: 'Register Inventory',
+      verify_report: 'Report an Issue',
+      points_ledger: 'Points History',
+      profile: 'My Profile',
+      dpp_scan: 'Digital Product Passport',
+      my_impact: 'My Impact',
+      tasks: 'Task Center',
     },
   },
 
@@ -2576,6 +2642,39 @@ const translations = {
       throttled: '最近このアンケートに参加済みです。ご協力ありがとうございます',
       submit_failed: '送信に失敗しました。しばらくしてから再試行してください',
     },
+
+    // ルートのナビゲーションタイトル
+    route: {
+      home: '塑鏈 · 循環再生',
+      ai_capture: 'AI リサイクル',
+      mall: 'ポイントモール',
+      exchange_orders: '交換注文履歴',
+      share: '友達を招待',
+      trace: 'トレーサビリティ検索',
+      leaderboard: 'ランキング',
+      challenges: 'チャレンジ',
+      team_leaderboard: 'チームランキング',
+      team_detail: 'チーム詳細',
+      gamification: 'ゲーミフィケーションセンター',
+      planets: '惑星アンロック',
+      certificate: '炭素削減証明書',
+      certificates: 'マイ証明書',
+      map_nearby: '近くの回収拠点',
+      league: '学際リーグ',
+      dashboard: 'リアルタイムダッシュボード',
+      login: 'ログイン',
+      notification: '通知センター',
+      notification_settings: '通知購読',
+      verifier: '検証員ワークスペース',
+      verify_scan: 'スキャン検証',
+      verify_stock: '在庫登録',
+      verify_report: '異常報告',
+      points_ledger: 'ポイント履歴',
+      profile: 'マイページ',
+      dpp_scan: 'デジタル製品パスポート',
+      my_impact: 'マイインパクト',
+      tasks: 'タスクセンター',
+    },
   },
 
   'ko-KR': {
@@ -3393,6 +3492,39 @@ const translations = {
       throttled: '최근에 이미 설문에 참여하셨습니다. 응원해 주셔서 감사합니다',
       submit_failed: '전송에 실패했습니다. 잠시 후 다시 시도해 주세요',
     },
+
+    // 라우트 탐색 제목
+    route: {
+      home: '플라스틱체인 · 순환 재생',
+      ai_capture: 'AI 리사이클',
+      mall: '포인트 몰',
+      exchange_orders: '내 교환 주문',
+      share: '친구 초대',
+      trace: '이력 추적 조회',
+      leaderboard: '리더보드',
+      challenges: '챌린지',
+      team_leaderboard: '팀 리더보드',
+      team_detail: '팀 상세',
+      gamification: '게이미피케이션 센터',
+      planets: '행성 잠금 해제',
+      certificate: '탄소 감축 인증서',
+      certificates: '내 인증서',
+      map_nearby: '주변 수거 장소',
+      league: '학교 간 리그',
+      dashboard: '실시간 대시보드',
+      login: '로그인',
+      notification: '알림 센터',
+      notification_settings: '알림 구독',
+      verifier: '검증원 워크스페이스',
+      verify_scan: '스캔 검증',
+      verify_stock: '재고 등록',
+      verify_report: '이상 신고',
+      points_ledger: '포인트 내역',
+      profile: '내 프로필',
+      dpp_scan: '디지털 제품 여권',
+      my_impact: '나의 영향력',
+      tasks: '태스크 센터',
+    },
   },
 }
 
@@ -3401,6 +3533,42 @@ const translations = {
 /* ------------------------------------------------------------------ */
 
 const STORAGE_KEY = 'i18n:locale'
+
+/**
+ * 模块级翻译函数（无 store 依赖）。
+ * 供路由表 / 组合式 API 等 Pinia 上下文之外的位置直接取词条。
+ * @param {string} key 点分键名，如 'route.home'
+ * @param {object} [params] 插值参数
+ * @param {string} [localeCode] 目标语言；缺省时读取本地缓存
+ * @returns {string}
+ */
+export function translate(key, params = {}, localeCode) {
+  let code = localeCode || getCache(STORAGE_KEY, DEFAULT_LOCALE)
+  if (!SUPPORTED_LOCALES.includes(code)) code = DEFAULT_LOCALE
+
+  const parts = key.split('.')
+  let value = translations[code]
+
+  for (const part of parts) {
+    if (value == null || typeof value !== 'object') {
+      console.warn(`[i18n] Missing translation: ${key}`)
+      return key
+    }
+    value = value[part]
+  }
+
+  if (typeof value !== 'string') {
+    console.warn(`[i18n] Not a string: ${key}`)
+    return key
+  }
+
+  // 插值替换 { key }
+  Object.keys(params).forEach((paramKey) => {
+    value = value.replace(new RegExp(`\\{${paramKey}\\}`, 'g'), String(params[paramKey]))
+  })
+
+  return value
+}
 
 export const useI18nStore = defineStore('i18n', () => {
   // 当前语言（优先从本地缓存读取）
@@ -3419,28 +3587,7 @@ export const useI18nStore = defineStore('i18n', () => {
    * @returns {string}
    */
   function t(key, params = {}) {
-    const parts = key.split('.')
-    let value = translations[locale.value]
-
-    for (const part of parts) {
-      if (value == null || typeof value !== 'object') {
-        console.warn(`[i18n] Missing translation: ${key}`)
-        return key
-      }
-      value = value[part]
-    }
-
-    if (typeof value !== 'string') {
-      console.warn(`[i18n] Not a string: ${key}`)
-      return key
-    }
-
-    // 插值替换 { key }
-    Object.keys(params).forEach((paramKey) => {
-      value = value.replace(new RegExp(`\\{${paramKey}\\}`, 'g'), String(params[paramKey]))
-    })
-
-    return value
+    return translate(key, params, locale.value)
   }
 
   /**

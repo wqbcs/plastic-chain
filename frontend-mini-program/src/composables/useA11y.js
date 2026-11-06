@@ -8,6 +8,7 @@
  * 详见 docs/R15-a11y-ARCHITECTURE.md
  */
 import { onMounted, onBeforeUnmount, watch, unref, ref, computed, getCurrentInstance } from 'vue'
+import { translate } from '@/locale/i18n'
 import {
   getAnnouncer,
   announce as rawAnnounce,
@@ -112,7 +113,15 @@ export function useRouteAnnouncer(router, options = {}) {
   const suffix = options.suffix || ''
   const resolveTitle =
     options.resolveTitle ||
-    ((to) => (to && to.meta && to.meta.title) || (to && to.name) || (to && to.path) || '')
+    ((to) => {
+      const meta = (to && to.meta) || {}
+      return (
+        (meta.titleKey ? translate(meta.titleKey) : meta.title) ||
+        (to && to.name) ||
+        (to && to.path) ||
+        ''
+      )
+    })
 
   return router.afterEach((to) => {
     const title = String(resolveTitle(to) || '').trim()

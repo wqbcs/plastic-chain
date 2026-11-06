@@ -14,8 +14,9 @@
 </template>
 
 <script setup>
-import { onMounted, onErrorCaptured } from 'vue'
+import { onMounted, onErrorCaptured, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { translate, useI18nStore } from '@/locale/i18n'
 import api from './api'
 import { captureError } from '@/utils/errorBoundary'
 import GameFx from '@/components/GameFx.vue'
@@ -32,6 +33,23 @@ const { assertive } = useAnnouncer()
 // UX-6：SPA 切路由时页面不重载，读屏不会自动播报新标题，必须手动补
 // （WCAG 4.1.3 状态消息 / 国标「页面有标题」）。
 useRouteAnnouncer(router, { suffix: '塑链' })
+
+// 语言切换后立即刷新当前页标题（afterEach 不会因 setLocale 再次触发）。
+const i18nStore = useI18nStore()
+watch(
+  () => i18nStore.locale,
+  () => {
+    const to = router.currentRoute.value
+    const meta = (to && to.meta) || {}
+    const title = meta.titleKey ? translate(meta.titleKey) : meta.title
+    if (!title) return
+    if (typeof wx !== 'undefined' && wx && typeof wx.setNavigationBarTitle === 'function') {
+      wx.setNavigationBarTitle({ title })
+    } else if (typeof document !== 'undefined') {
+      document.title = title
+    }
+  }
+)
 
 // 把后端 game_event 转发到 gamification store 的动画队列（OP-3 解耦）。
 setGameEventHandler((evt) => gamificationStore.pushFx(evt))

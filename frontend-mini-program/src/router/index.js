@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { translate } from '@/locale/i18n'
 
 /**
  * 路由表 — 与 backend/app.go 的 gin 路由及 api_spec.md 前端入口保持一致。
@@ -46,26 +47,26 @@ const routes = [
     path: '/',
     name: 'home',
     component: HomeView,
-    meta: { title: '塑链 · 循环再生', subpackage: 'core' },
+    meta: { titleKey: 'route.home', subpackage: 'core' },
   },
   {
     path: '/ai',
     name: 'ai',
     component: AICaptureView,
-    meta: { title: 'AI 回收', subpackage: 'ai', requiresAuth: true },
+    meta: { titleKey: 'route.ai_capture', subpackage: 'ai', requiresAuth: true },
   },
   {
     path: '/mall',
     name: 'mall',
     component: MallView,
-    meta: { title: '积分商城', subpackage: 'mall', requiresAuth: true },
+    meta: { titleKey: 'route.mall', subpackage: 'mall', requiresAuth: true },
   },
   {
     // 我的兑换订单：复用 GET /exchange-orders 与 POST /exchange-orders/:id/cancel。
     path: '/exchange-orders',
     name: 'exchange-orders',
     component: ExchangeOrdersView,
-    meta: { title: '我的兑换订单', subpackage: 'mall', requiresAuth: true },
+    meta: { titleKey: 'route.exchange_orders', subpackage: 'mall', requiresAuth: true },
   },
   {
     // 邀请分享（GET /invite/stats + 邀请码复制/海报）。页面完整实现过，
@@ -73,43 +74,43 @@ const routes = [
     path: '/share',
     name: 'share',
     component: ShareCodeView,
-    meta: { title: '邀请好友', subpackage: 'core', requiresAuth: true },
+    meta: { titleKey: 'route.share', subpackage: 'core', requiresAuth: true },
   },
   {
     path: '/trace',
     name: 'trace',
     component: TraceView,
-    meta: { title: '溯源查询', subpackage: 'trace' },
+    meta: { titleKey: 'route.trace', subpackage: 'trace' },
   },
   {
     path: '/leaderboard',
     name: 'leaderboard',
     component: LeaderboardView,
-    meta: { title: '排行榜', subpackage: 'leaderboard' },
+    meta: { titleKey: 'route.leaderboard', subpackage: 'leaderboard' },
   },
   {
     path: '/challenges',
     name: 'challenges',
     component: ChallengesView,
-    meta: { title: '挑战', subpackage: 'social' },
+    meta: { titleKey: 'route.challenges', subpackage: 'social' },
   },
   {
     path: '/team-leaderboard',
     name: 'team-leaderboard',
     component: TeamLeaderView,
-    meta: { title: '团队榜', subpackage: 'leaderboard', requiresAuth: true },
+    meta: { titleKey: 'route.team_leaderboard', subpackage: 'leaderboard', requiresAuth: true },
   },
   {
     path: '/team-detail/:id',
     name: 'team-detail',
     component: TeamDetailView,
-    meta: { title: '团队详情', subpackage: 'leaderboard', requiresAuth: true },
+    meta: { titleKey: 'route.team_detail', subpackage: 'leaderboard', requiresAuth: true },
   },
   {
     path: '/gamification',
     name: 'gamification',
     component: GamificationCenterView,
-    meta: { title: '游戏化中心', subpackage: 'social', requiresAuth: true },
+    meta: { titleKey: 'route.gamification', subpackage: 'social', requiresAuth: true },
   },
   {
     // 星球解锁（GET /planets）。页面已实现但从未被路由引用；首页「星球解锁」
@@ -117,13 +118,13 @@ const routes = [
     path: '/planets',
     name: 'planets',
     component: PlanetUnlockView,
-    meta: { title: '星球解锁', subpackage: 'social', requiresAuth: true },
+    meta: { titleKey: 'route.planets', subpackage: 'social', requiresAuth: true },
   },
   {
     path: '/certificate/:cert_no?',
     name: 'certificate',
     component: CertificateView,
-    meta: { title: '碳减排证书', subpackage: 'cert', requiresAuth: true },
+    meta: { titleKey: 'route.certificate', subpackage: 'cert', requiresAuth: true },
   },
   {
     // 证书中心（列表 + 筛选 + 签发）。页面早已实现，但从未被路由引用；
@@ -132,73 +133,73 @@ const routes = [
     path: '/certificates',
     name: 'certificates',
     component: CertificateCenterView,
-    meta: { title: '我的证书', subpackage: 'cert', requiresAuth: true },
+    meta: { titleKey: 'route.certificates', subpackage: 'cert', requiresAuth: true },
   },
   {
     path: '/map-nearby',
     name: 'map-nearby',
     component: MapNearbyView,
-    meta: { title: '附近回收点', subpackage: 'map' },
+    meta: { titleKey: 'route.map_nearby', subpackage: 'map' },
   },
   {
     path: '/league',
     name: 'league',
     component: LeagueView,
-    meta: { title: '跨校联赛', subpackage: 'leaderboard', requiresAuth: true },
+    meta: { titleKey: 'route.league', subpackage: 'leaderboard', requiresAuth: true },
   },
   {
     path: '/dashboard',
     name: 'dashboard',
     component: DashboardView,
-    meta: { title: '实时看板', subpackage: 'social', requiresAuth: true },
+    meta: { titleKey: 'route.dashboard', subpackage: 'social', requiresAuth: true },
   },
   {
     path: '/login',
     name: 'login',
     component: LoginView,
-    meta: { title: '登录', subpackage: 'core' },
+    meta: { titleKey: 'route.login', subpackage: 'core' },
   },
   {
     path: '/notification',
     name: 'notification',
     component: NotificationCenterView,
-    meta: { title: '通知中心', subpackage: 'notify', requiresAuth: true },
+    meta: { titleKey: 'route.notification', subpackage: 'notify', requiresAuth: true },
   },
   {
     path: '/notification-settings',
     name: 'notification-settings',
     component: NotificationSettingsView,
-    meta: { title: '通知订阅', subpackage: 'notify' },
+    meta: { titleKey: 'route.notification_settings', subpackage: 'notify' },
   },
   {
     path: '/verifier',
     name: 'verifier',
     component: VerifierHomeView,
-    meta: { title: '核验员工作台', subpackage: 'verifier', requiresAuth: true },
+    meta: { titleKey: 'route.verifier', subpackage: 'verifier', requiresAuth: true },
   },
   {
     path: '/verify-scan',
     name: 'verify-scan',
     component: VerifyScanView,
-    meta: { title: '扫码核验', subpackage: 'verifier' },
+    meta: { titleKey: 'route.verify_scan', subpackage: 'verifier' },
   },
   {
     path: '/verify-stock',
     name: 'verify-stock',
     component: VerifyStockView,
-    meta: { title: '登记库存', subpackage: 'verifier' },
+    meta: { titleKey: 'route.verify_stock', subpackage: 'verifier' },
   },
   {
     path: '/verify-report',
     name: 'verify-report',
     component: VerifyReportView,
-    meta: { title: '异常上报', subpackage: 'verifier' },
+    meta: { titleKey: 'route.verify_report', subpackage: 'verifier' },
   },
   {
     path: '/points-ledger',
     name: 'points-ledger',
     component: PointsLedgerView,
-    meta: { title: '积分流水', subpackage: 'core', requiresAuth: true },
+    meta: { titleKey: 'route.points_ledger', subpackage: 'core', requiresAuth: true },
   },
   {
     // 个人主页：徽章 / 里程碑 / 无障碍偏好。页面早已实现但一直没有路由与入口，
@@ -206,7 +207,7 @@ const routes = [
     path: '/profile',
     name: 'profile',
     component: UserProfileView,
-    meta: { title: '我的主页', subpackage: 'core', requiresAuth: true },
+    meta: { titleKey: 'route.profile', subpackage: 'core', requiresAuth: true },
   },
   {
     // R17 旗舰：C 端消费者扫码验证数字产品护照。
@@ -214,14 +215,14 @@ const routes = [
     path: '/dpp-scan',
     name: 'dpp-scan',
     component: DPPScanView,
-    meta: { title: '数字产品护照', subpackage: 'dpp' },
+    meta: { titleKey: 'route.dpp_scan', subpackage: 'dpp' },
   },
   {
     // F5 个人影响面板（用户级可分享/可审计影响）。
     path: '/my-impact',
     name: 'my-impact',
     component: MyImpactView,
-    meta: { title: '我的影响', subpackage: 'social', requiresAuth: true },
+    meta: { titleKey: 'route.my_impact', subpackage: 'social', requiresAuth: true },
   },
   {
     // R18 任务中心：页面早已实现但一直没有路由与入口（典型「做完了没接通」）。
@@ -230,7 +231,7 @@ const routes = [
     path: '/tasks',
     name: 'tasks',
     component: TaskCenterView,
-    meta: { title: '任务中心', subpackage: 'social', requiresAuth: true },
+    meta: { titleKey: 'route.tasks', subpackage: 'social', requiresAuth: true },
   },
   // 兜底：未知路径回到首页
   { path: '/:pathMatch(.*)*', redirect: '/' },
@@ -273,7 +274,8 @@ function schedulePrefetch(views) {
 }
 
 router.afterEach((to) => {
-  const title = to.meta && to.meta.title
+  // 优先按 i18n 键解析；未迁移的路由仍可回落到字面量 title
+  const title = to.meta && (to.meta.titleKey ? translate(to.meta.titleKey) : to.meta.title)
   if (title) {
     if (typeof wx !== 'undefined' && wx && typeof wx.setNavigationBarTitle === 'function') {
       wx.setNavigationBarTitle({ title })
