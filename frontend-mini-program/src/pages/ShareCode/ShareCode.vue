@@ -38,15 +38,15 @@
           <view class="rules-list">
             <view class="rule-item">
               <van-icon name="success" color="#10b981" />
-              <span>邀请1人：双方各得50积分</span>
+              <span>邀请1人：邀请人得50积分</span>
             </view>
             <view class="rule-item">
               <van-icon name="success" color="#10b981" />
-              <span>被邀请人首投双倍积分奖励</span>
+              <span>每日首投双倍积分</span>
             </view>
             <view class="rule-item">
               <van-icon name="success" color="#10b981" />
-              <span>累计邀请10人解锁专属徽章</span>
+              <span>累计邀请3人解锁邀请达人徽章</span>
             </view>
             <view class="rule-item">
               <van-icon name="success" color="#10b981" />
