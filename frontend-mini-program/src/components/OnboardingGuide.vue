@@ -2,7 +2,7 @@
   <!-- 新手引导浮层：覆盖全屏，点击遮罩或「跳过」可中断（不阻断主流程） -->
   <van-overlay :show="true" class="onboarding-overlay" @click="onSkip">
     <div class="onboarding-card" @click.stop>
-      <div class="onboarding-skip" role="button" @click="onSkip">跳过</div>
+      <div class="onboarding-skip" role="button" @click="onSkip">{{ t('common.skip') }}</div>
 
       <div class="onboarding-icon">
         <van-icon :name="current.icon" size="52" />
@@ -21,7 +21,7 @@
       </div>
 
       <van-button type="primary" block round class="onboarding-next" @click="next">
-        {{ isLast ? '完成' : '下一步' }}
+        {{ isLast ? t('common.finish') : t('common.next') }}
       </van-button>
     </div>
   </van-overlay>
@@ -34,6 +34,9 @@
  * 负责写入本地标记（store.setOnboarded）与后端标记（api.markOnboarded）。
  */
 import { ref, computed } from 'vue'
+import { useI18nStore } from '@/locale/i18n'
+
+const { t } = useI18nStore()
 
 const props = defineProps({
   steps: {

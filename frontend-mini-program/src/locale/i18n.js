@@ -43,11 +43,19 @@ export const DEFAULT_LOCALE = 'zh-CN'
 const translations = {
   'zh-CN': {
     // 通用
+    // 应用级文案
+    app: {
+      name: '塑链',
+      page_error: '页面出现错误，请稍后重试',
+    },
+
     common: {
       confirm: '确认',
       cancel: '取消',
       back: '返回',
       next: '下一步',
+      skip: '跳过',
+      finish: '完成',
       submit: '提交',
       save: '保存',
       delete: '删除',
@@ -574,6 +582,8 @@ const translations = {
       share: '分享足迹',
       reset: '重新查询',
       enter_code: '请输入溯源码查询',
+      scan_placeholder: '输入溯源码或点击扫码',
+      user_fallback: '塑链用户',
       stage_recycling: '回收投放',
       stage_production: '再生生产',
       stage_exchange: '兑换领取',
@@ -1231,6 +1241,8 @@ const translations = {
       share: '分享足迹',
       reset: '重新查询',
       enter_code: '请输入溯源码查询',
+      scan_placeholder: '输入溯源码或点击扫码',
+      user_fallback: '塑链用户',
       stage_recycling: '回收投放',
       stage_production: '再生生产',
       stage_exchange: '兑换领取',
@@ -1309,11 +1321,18 @@ const translations = {
   },
 
   'en-US': {
+    app: {
+      name: 'Sulian',
+      page_error: 'Page error. Please try again later',
+    },
+
     common: {
       confirm: 'Confirm',
       cancel: 'Cancel',
       back: 'Back',
       next: 'Next',
+      skip: 'Skip',
+      finish: 'Finish',
       submit: 'Submit',
       save: 'Save',
       delete: 'Delete',
@@ -1971,6 +1990,8 @@ const translations = {
       share: 'Share',
       reset: 'Reset',
       enter_code: 'Enter trace code',
+      scan_placeholder: 'Enter trace code or tap to scan',
+      user_fallback: 'Sulian user',
       stage_recycling: 'Recycling',
       stage_production: 'Production',
       stage_exchange: 'Exchange',
@@ -2480,11 +2501,19 @@ const translations = {
   },
 
   'ja-JP': {
+    // アプリ共通文言
+    app: {
+      name: '塑链',
+      page_error: 'ページでエラーが発生しました。後でもう一度お試しください',
+    },
+
     common: {
       confirm: '確認',
       cancel: 'キャンセル',
       back: '戻る',
       next: '次へ',
+      skip: 'スキップ',
+      finish: '完了',
       submit: '送信',
       save: '保存',
       delete: '削除',
@@ -3155,6 +3184,8 @@ const translations = {
       share: 'シェア',
       reset: 'リセット',
       enter_code: '溯源码を入力',
+      scan_placeholder: '溯源码を入力またはスキャン',
+      user_fallback: '塑链ユーザー',
       stage_recycling: '回収',
       stage_production: '生産',
       stage_exchange: '交換',
@@ -3664,11 +3695,19 @@ const translations = {
   },
 
   'ko-KR': {
+    // 앱 공통 문구
+    app: {
+      name: '플라체인',
+      page_error: '페이지 오류가 발생했습니다. 잠시 후 다시 시도하세요',
+    },
+
     common: {
       confirm: '확인',
       cancel: '취소',
       back: '뒤로',
       next: '다음',
+      skip: '건너뛰기',
+      finish: '완료',
       submit: '제출',
       save: '저장',
       delete: '삭제',
@@ -4339,6 +4378,8 @@ const translations = {
       share: '공유',
       reset: '재설정',
       enter_code: '溯源码 입력',
+      scan_placeholder: '추적 코드 입력 또는 스캔 탭',
+      user_fallback: '플라체인 사용자',
       stage_recycling: '수거',
       stage_production: '생산',
       stage_exchange: '교환',

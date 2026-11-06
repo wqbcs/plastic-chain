@@ -32,7 +32,7 @@ const { assertive } = useAnnouncer()
 
 // UX-6：SPA 切路由时页面不重载，读屏不会自动播报新标题，必须手动补
 // （WCAG 4.1.3 状态消息 / 国标「页面有标题」）。
-useRouteAnnouncer(router, { suffix: '塑链' })
+useRouteAnnouncer(router, { suffix: translate('app.name') })
 
 // 语言切换后立即刷新当前页标题（afterEach 不会因 setLocale 再次触发）。
 const i18nStore = useI18nStore()
@@ -59,7 +59,7 @@ setGameEventHandler((evt) => gamificationStore.pushFx(evt))
 onErrorCaptured((err, instance, info) => {
   captureError(err, { phase: 'page.onError', info })
   // UX-6：错误对读屏用户必须可感知，走 assertive 通道打断当前播报
-  assertive('页面出现错误，请稍后重试')
+  assertive(translate('app.page_error'))
   return false
 })
 

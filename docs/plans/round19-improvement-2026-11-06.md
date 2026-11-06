@@ -308,7 +308,7 @@ A11ySettings 28→0、TeamLeaderboard 25→0、CertificateView 19→0、League 1
 TeamDetail 16→0、UserProfile 16→0、SharePoster 15→0、NotificationCenter 15→0、
 NotificationSettings 13→0、MapNearby 12→0、ActivityHeatmap 11→0；首页配置族 Home 14、
 useHomeLogic 11、homeCards 12、homeMenu 10、onboarding 12 全清零。总量由
-**772 处 / 60 文件降到 32 处 / 20 文件**，基线已同步收敛。
+**772 处 / 60 文件降到 20 处 / 16 文件**，基线已同步收敛。
 迁移 Mall 时同时删除 zh-CN 中重复的 `mall` 键块（重复对象键后者覆盖前者，前者是死代码），
 并修正 ja-JP `mall.office` 误用中文的问题。迁移 VerifierHome 时删除页面内不可达的
 `submitReport`（上报入口实际在 VerifyReport 页）。
@@ -359,8 +359,10 @@ props 默认值改为空串、渲染时回退词条，调用方定制文案仍�
 返回复用 `common.back`。
 迁移 OP-2 三态组件族时新建 `errorState.*` 5 键（四语）：错误边界文案、重试、
 加载失败、加载中后缀与离线恢复提示；props 默认值改空串、渲染期回退词条。
-剩余 TOP：`App.vue` 3、`A11yPanel.vue` 3、`OnboardingGuide.vue` 3、
-`Trace.vue` 3、`CarbonTrendChart.vue` 2。
+迁移无障碍面板/新手引导/溯源页/应用壳时新建 `app.*` 2 键 + `common.skip/finish`、
+`trace.scan_placeholder/user_fallback`（均四语）；A11yPanel 字号标签复用 `a11y.short_*`。
+剩余 TOP：`CarbonTrendChart.vue` 2、`RecycleBarChart.vue` 2、`Dashboard.vue` 2、
+`loginIdentity.js` 2，其余 12 个文件各 1 处。
 迁移 A11ySettings 时同步把组件测试固定为 `zh-CN`（jsdom 默认探测 en-US），断言未改。
 基线落在 `scripts/i18n_hardcoded_baseline.json`，`--check`
 为「只减不增」棘轮，默认模式只报告不阻断。
@@ -458,12 +460,14 @@ props 默认值改为空串、渲染时回退词条，调用方定制文案仍�
 36. ✅ `Leaderboard.vue` 4→0，扩展 `leaderboard.*` 3 键（四语），匿名/本人/积分随语言。
 37. ✅ OP-2 三态组件族 11→0（ErrorBoundary 3 / ErrorState 3 / RetryButton 3 / OfflineTip 2），
     新建 `errorState.*` 5 键（四语），默认值改为渲染期回退。
-38. ⏳ 下一批候选：i18n 收尾（A11yPanel → OnboardingGuide → Trace/App → 图表三件套）；
+38. ✅ A11yPanel 3 / OnboardingGuide 3 / Trace 3 / App 3 → 0，共 12 处；
+    新增 `app.*`、`common.skip/finish`、`trace.scan_placeholder/user_fallback`（四语）。
+39. ⏳ 下一批候选：i18n 收尾（图表三件套 → Dashboard/loginIdentity → 12 个单点文件）；
     三项决策拍板后再落地；`points_cap_per_day` 等配置需产品口径。
 
 **当前门禁实测（第三批结束）**：后端 `go test -race ./...` 全绿；前端 58 文件
 529 用例通过、语句覆盖 90.02%；`pnpm build` 通过；契约 strict 0 缺口（孤儿 94 条
-仅告警）；i18n 0 缺键；硬编码中文棘轮 32/32（OP-2 三态组件族迁移后已收敛）；同形字 clean。
+仅告警）；i18n 0 缺键；硬编码中文棘轮 20/20（无障碍面板/引导/溯源/应用壳迁移后已收敛）；同形字 clean。
 
 ## 7. 对抗性审查记录
 

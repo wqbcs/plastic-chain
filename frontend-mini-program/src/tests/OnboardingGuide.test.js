@@ -1,10 +1,17 @@
 /**
  * OnboardingGuide.test.js - 新手 3 步引导组件单测
  */
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import OnboardingGuide from '@/components/OnboardingGuide.vue'
 import { DEFAULT_ONBOARDING_STEPS } from '@/config/onboarding'
+import { useI18nStore } from '@/locale/i18n'
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  useI18nStore().setLocale('zh-CN')
+})
 
 describe('OnboardingGuide.vue', () => {
   it('✓ 渲染第 1 步文案与步数圆点', () => {

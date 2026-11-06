@@ -88,6 +88,7 @@ import {
 import { LOCALES } from '@/locale/i18n'
 
 const store = useI18nStore()
+const { t } = store
 
 const props = defineProps({
   show: {
@@ -103,12 +104,8 @@ const currentProfile = computed(() => getA11yPrefs().profile)
 const availableLocales = store.availableLocales
 
 function getProfileLabel(profile) {
-  const labels = {
-    standard: '标准',
-    large: '大',
-    elderly: '超大',
-  }
-  return labels[profile] || profile
+  const key = { standard: 'a11y.short_standard', large: 'a11y.short_large', elderly: 'a11y.short_elderly' }[profile]
+  return key ? t(key) : profile
 }
 
 function setProfile(profile) {

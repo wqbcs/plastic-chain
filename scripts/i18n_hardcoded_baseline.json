@@ -4,12 +4,8 @@
     "updated_at": "2026-11-06",
     "metric": "注释以外的中文连续片段数（不含 src/locale、测试、静态资源）"
   },
-  "total": 32,
+  "total": 20,
   "by_file": {
-    "frontend-mini-program\\src\\App.vue": 3,
-    "frontend-mini-program\\src\\components\\i18n\\A11yPanel.vue": 3,
-    "frontend-mini-program\\src\\components\\OnboardingGuide.vue": 3,
-    "frontend-mini-program\\src\\pages\\Trace.vue": 3,
     "frontend-mini-program\\src\\components\\charts\\CarbonTrendChart.vue": 2,
     "frontend-mini-program\\src\\components\\charts\\RecycleBarChart.vue": 2,
     "frontend-mini-program\\src\\pages\\Dashboard.vue": 2,

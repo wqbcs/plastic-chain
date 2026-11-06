@@ -6,7 +6,7 @@
     <van-view class="scanner-section">
       <van-field
         v-model="scanInput"
-        placeholder="输入溯源码或点击扫码"
+        :placeholder="t('trace.scan_placeholder')"
         clearable
       >
         <template #button>
@@ -158,7 +158,7 @@
                客户端把 poster 载荷合成到 canvas type=2d（平台最优分工）。
                jsdom 下 toDataURL 为安全 no-op，导出失败仅 Toast，不阻断查询流。 -->
           <view v-if="sharePosterPayload" class="share-poster-section">
-            <view class="section-title">分享足迹</view>
+            <view class="section-title">{{ t('trace.share') }}</view>
             <SharePoster
               :data="posterData"
               ref="posterRef"
@@ -184,7 +184,7 @@ import { captureError } from '@/utils/errorBoundary'
 import { useI18nStore } from '@/locale/i18n'
 
 const router = useRouter()
-const { t } = useI18nStore()
+const { t, locale } = useI18nStore()
 const scanInput = ref('')
 const traceResult = ref(getCache('trace.last', null))
 const showScanner = ref(false)
@@ -254,11 +254,11 @@ const posterData = computed(() => {
   const p = sharePosterPayload.value || {}
   const prod = traceResult.value && traceResult.value.product ? traceResult.value.product : {}
   return {
-    nickname: p.nickname || '塑链用户',
+    nickname: p.nickname || t('trace.user_fallback'),
     carbon_kg: Number(p.carbon_reduction_kg || prod.carbon_reduction_kg || 0),
     recycles: Number(p.cycles_completed || prod.cycles_completed || 0),
     points: Number(p.points || 0),
-    date: p.date || new Date().toLocaleDateString('zh-CN'),
+    date: p.date || new Date().toLocaleDateString(locale.value),
   }
 })
 
