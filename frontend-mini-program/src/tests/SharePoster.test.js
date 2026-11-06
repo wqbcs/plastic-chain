@@ -12,7 +12,9 @@
  */
 import { describe, it, expect, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import SharePoster from '@/components/SharePoster/SharePoster.vue'
+import { useI18nStore } from '@/locale/i18n'
 
 // 伪造 2d context：记录所有 fillText 调用，供断言。
 function makeFakeContext() {
@@ -88,6 +90,9 @@ async function mountPoster(props) {
 describe('SharePoster 组件测试', () => {
   beforeEach(() => {
     delete global.uni
+    setActivePinia(createPinia())
+    // 断言使用中文文案；jsdom 默认探测 en-US，这里固定 zh-CN
+    useI18nStore().setLocale('zh-CN')
   })
 
   it('应该能够导入组件', () => {

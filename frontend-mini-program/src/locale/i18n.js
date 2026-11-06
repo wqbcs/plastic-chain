@@ -277,6 +277,21 @@ const translations = {
       refreshed: '已刷新',
     },
 
+    // 分享海报
+    sharePoster: {
+      team_title: '团队减碳贡献',
+      personal_title: '我的减碳贡献',
+      team_fallback: '塑链团队',
+      user_fallback: '塑链用户',
+      members: '成员 {count} 人',
+      rank: '当前排名 #{rank}',
+      tier: '团队徽章 {tier}',
+      recycles: '累计投放 {count} 次',
+      points: '获得 {points} 积分',
+      generated_at: '生成时间: {date}',
+      brand: '塑链 · 循环再生',
+    },
+
     // 竞赛
     competition: {
       title: '碳循未来竞赛',
@@ -1333,6 +1348,20 @@ const translations = {
       refreshed: 'Refreshed',
     },
 
+    sharePoster: {
+      team_title: 'Team Carbon Reduction',
+      personal_title: 'My Carbon Reduction',
+      team_fallback: '塑链 Team',
+      user_fallback: '塑链 User',
+      members: '{count} members',
+      rank: 'Current rank #{rank}',
+      tier: 'Team badge {tier}',
+      recycles: '{count} recycles',
+      points: '{points} points earned',
+      generated_at: 'Generated: {date}',
+      brand: '塑链 · Circular Recycling',
+    },
+
     competition: {
       title: 'Carbon Future Competition',
       leaderboard: 'Leaderboard',
@@ -2316,6 +2345,21 @@ const translations = {
       refreshed: '更新しました',
     },
 
+    // 共有ポスター
+    sharePoster: {
+      team_title: 'チームの削減貢献',
+      personal_title: '私の削減貢献',
+      team_fallback: '塑链チーム',
+      user_fallback: '塑链ユーザー',
+      members: 'メンバー {count} 人',
+      rank: '現在の順位 #{rank}',
+      tier: 'チームバッジ {tier}',
+      recycles: '累計投入 {count} 回',
+      points: '{points} ポイント獲得',
+      generated_at: '生成日時: {date}',
+      brand: '塑链 · 循環再生',
+    },
+
     competition: {
       title: 'カーボンフューチャーコンテスト',
       leaderboard: 'リーダーボード',
@@ -3297,6 +3341,21 @@ const translations = {
       unnamed_team: '팀 {id}',
       load_failed: '로드 실패',
       refreshed: '새로고침됨',
+    },
+
+    // 공유 포스터
+    sharePoster: {
+      team_title: '팀 감축 기여',
+      personal_title: '나의 감축 기여',
+      team_fallback: '塑链 팀',
+      user_fallback: '塑链 사용자',
+      members: '멤버 {count}명',
+      rank: '현재 순위 #{rank}',
+      tier: '팀 배지 {tier}',
+      recycles: '누적 투입 {count}회',
+      points: '{points} 포인트 획득',
+      generated_at: '생성 시간: {date}',
+      brand: '塑链 · 순환 재생',
     },
 
     competition: {

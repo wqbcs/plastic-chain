@@ -14,6 +14,9 @@
 
 <script setup>
 import { ref, onMounted, defineProps } from 'vue'
+import { useI18nStore } from '@/locale/i18n'
+
+const { t, locale } = useI18nStore()
 
 const props = defineProps({
   data: {
@@ -79,7 +82,7 @@ function renderPoster() {
 
   // Title (variant-aware: 团队卡 vs 个人卡)
   ctx.font = 'bold 28px sans-serif'
-  const title = isTeam ? '团队减碳贡献' : '我的减碳贡献'
+  const title = isTeam ? t('sharePoster.team_title') : t('sharePoster.personal_title')
   ctx.fillText(title, props.width / 2, 80)
 
   // Carbon value (shared: 团队/个人的核心数字)
@@ -90,7 +93,7 @@ function renderPoster() {
 
   // Identity line (团队名 vs 昵称)
   ctx.font = '20px sans-serif'
-  const identity = d.nickname || (isTeam ? '塑链团队' : '塑链用户')
+  const identity = d.nickname || (isTeam ? t('sharePoster.team_fallback') : t('sharePoster.user_fallback'))
   ctx.fillText(identity, props.width / 2, 240)
 
   // Stats — variant-aware：团队卡展示 成员/排名/徽章；个人卡展示 投放/积分
@@ -98,35 +101,35 @@ function renderPoster() {
   if (isTeam) {
     // 成员数（缺失省略，不编造）
     if (d.members) {
-      ctx.fillText(`成员 ${d.members} 人`, props.width / 2, 280)
+      ctx.fillText(t('sharePoster.members', { count: d.members }), props.width / 2, 280)
     }
     // 排名（缺失省略）
     if (d.rank) {
-      ctx.fillText(`当前排名 #${d.rank}`, props.width / 2, 305)
+      ctx.fillText(t('sharePoster.rank', { rank: d.rank }), props.width / 2, 305)
     }
     // 徽章（缺失省略）
     if (d.tier) {
-      ctx.fillText(`团队徽章 ${d.tier}`, props.width / 2, 330)
+      ctx.fillText(t('sharePoster.tier', { tier: d.tier }), props.width / 2, 330)
     }
   } else {
     // 个人卡：累计投放 + 积分（缺失省略，不编造 0）
     if (d.recycles) {
-      ctx.fillText(`累计投放 ${d.recycles} 次`, props.width / 2, 280)
+      ctx.fillText(t('sharePoster.recycles', { count: d.recycles }), props.width / 2, 280)
     }
     if (d.points) {
-      ctx.fillText(`获得 ${d.points} 积分`, props.width / 2, 310)
+      ctx.fillText(t('sharePoster.points', { points: d.points }), props.width / 2, 310)
     }
   }
 
   // Date
   ctx.font = '12px sans-serif'
   ctx.fillStyle = 'rgba(255,255,255,0.7)'
-  ctx.fillText(`生成时间: ${d.date || new Date().toLocaleDateString()}`, props.width / 2, props.height - 100)
+  ctx.fillText(t('sharePoster.generated_at', { date: d.date || new Date().toLocaleDateString(locale.value) }), props.width / 2, props.height - 100)
 
   // Logo
   ctx.font = 'bold 16px sans-serif'
   ctx.fillStyle = '#fff'
-  ctx.fillText('塑链 · 循环再生', props.width / 2, props.height - 60)
+  ctx.fillText(t('sharePoster.brand'), props.width / 2, props.height - 60)
 }
 
 // toDataURL exports the rendered poster as a PNG data URL so the C-end can
