@@ -180,3 +180,19 @@
 | E | 门禁复测 + 收尾报告（docs/plans/round12-report-2026-11-06.md） | 1 commit |
 
 每批提交前跑：`go build ./...`、`go vet ./...`、受影响包 `go test -race`、`pnpm exec vitest run`（前端改动）、`audit_contract.py --strict`、`check_i18n_keys.mjs`；提交用精确 pathspec，中文说明原因，禁止 `--no-verify`。
+
+---
+
+## 7. 落地结果（2026-11-06 收尾）
+
+| 条目 | 状态 | 提交 |
+| --- | --- | --- |
+| P0-1 任务中心去伪造 + 后端 501 | 已完成 | `a2e65cb` |
+| P0-2 登录身份稳定 + 微信 code2session + fail-closed | 已完成（真机联调进 backlog） | `09fadbe` |
+| P0-3 AI 单例复用 | 已完成 | `dd26818` |
+| P1-4 生产 JWT ≥32 | 已完成 | `09fadbe` |
+| P1-5 `/feed/recent` | **处置反转：改为真实实现**（见收尾报告偏差 1） | `5159af4` |
+| P2-6 TaskCenter 错误态 | 已完成（全量 i18n 化不做） | `a2e65cb` |
+| P2-7 新用户昵称 | 已完成 | `5159af4` |
+
+门禁实测与遗留项见 [round12-report-2026-11-06.md](./round12-report-2026-11-06.md)。
