@@ -4,9 +4,8 @@
     "updated_at": "2026-11-06",
     "metric": "注释以外的中文连续片段数（不含 src/locale、测试、静态资源）"
   },
-  "total": 304,
+  "total": 285,
   "by_file": {
-    "frontend-mini-program\\src\\pages\\League.vue": 19,
     "frontend-mini-program\\src\\pages\\TeamDetail.vue": 16,
     "frontend-mini-program\\src\\pages\\UserProfile\\UserProfile.vue": 16,
     "frontend-mini-program\\src\\components\\SharePoster\\SharePoster.vue": 15,

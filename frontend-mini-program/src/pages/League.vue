@@ -1,12 +1,12 @@
 <template>
-  <van-nav-bar title="跨校联赛" left-text="返回" left-arrow @click-left="goBack" :border="false" fixed />
+  <van-nav-bar :title="t('league.title')" :left-text="t('leaderboard.back')" left-arrow @click-left="goBack" :border="false" fixed />
 
   <view class="league-page">
     <ErrorBoundary :error="error" @retry="load">
       <!-- 组织 Top（总榜）-->
       <van-tabs v-model:active="metric" @change="onMetricChange">
-        <van-tab title="碳减排榜" name="carbon" />
-        <van-tab title="积分榜" name="points" />
+        <van-tab :title="t('leaderboard.carbon_rank')" name="carbon" />
+        <van-tab :title="t('leaderboard.points_rank')" name="points" />
       </van-tabs>
 
       <van-dropdown-menu active-color="#1989fa">
@@ -15,8 +15,8 @@
 
       <!-- 当前钻取的组织筛选（从组织列表选入） -->
       <view v-if="selectedOrg" class="org-filter">
-        <span>正在查看：{{ selectedOrg.name }}</span>
-        <van-button size="mini" @click="clearOrg">返回总榜</van-button>
+        <span>{{ t('league.viewing', { name: selectedOrg.name }) }}</span>
+        <van-button size="mini" @click="clearOrg">{{ t('league.back_to_top') }}</van-button>
       </view>
 
       <van-pull-refresh :model-value="loading" @refresh="onRefresh">
@@ -26,7 +26,7 @@
               v-for="e in entries"
               :key="(e.organization_id || 't') + '-' + e.rank"
               :title="rowTitle(e)"
-              :label="`${metric === 'carbon' ? '减碳 ' + toFixed(e.score, 1) + ' kg' : '积分 ' + toFixed(e.score, 0)} · 成员 ${e.member_count || 0}${e.team_count ? ' · 团队 ' + e.team_count : ''}`"
+              :label="rowLabel(e)"
             >
               <template #icon>
                 <view class="rank-badge" :class="tierClass(e.tier)">#{{ e.rank }}</view>
@@ -38,11 +38,11 @@
                   type="primary"
                   plain
                   @click.stop="drillDown(e)"
-                >看团队</van-button>
+                >{{ t('league.view_teams') }}</van-button>
               </template>
             </van-cell>
           </van-list>
-          <van-empty v-if="!loading && !entries.length" description="暂无联赛数据" />
+          <van-empty v-if="!loading && !entries.length" :description="t('league.empty')" />
         </SkeletonLoader>
       </van-pull-refresh>
     </ErrorBoundary>
@@ -54,8 +54,10 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Toast } from 'vant'
 import { getLeague } from '@/api/league'
+import { useI18nStore } from '@/locale/i18n'
 
 const router = useRouter()
+const { t } = useI18nStore()
 
 const loading = ref(false)
 const error = ref(null)
@@ -64,12 +66,12 @@ const metric = ref('carbon')
 const entries = ref([])
 const selectedOrg = ref(null)
 
-const scopeOptions = [
-  { text: '总榜', value: 'all' },
-  { text: '本周', value: 'week' },
-  { text: '本月', value: 'month' },
-  { text: '赛季', value: 'season' },
-]
+const scopeOptions = computed(() => [
+  { text: t('leaderboard.scope_all'), value: 'all' },
+  { text: t('leaderboard.scope_week'), value: 'week' },
+  { text: t('leaderboard.scope_month'), value: 'month' },
+  { text: t('leaderboard.scope_season'), value: 'season' },
+])
 
 function goBack() {
   if (typeof wx !== 'undefined' && wx.navigateBack) wx.navigateBack()
@@ -77,7 +79,16 @@ function goBack() {
 }
 
 function rowTitle(e) {
-  return `#${e.rank} ${e.organization_name || ('团队 ' + (e.team_id || ''))}`
+  return `#${e.rank} ${e.organization_name || t('league.unnamed_team', { id: e.team_id || '' })}`
+}
+
+function rowLabel(e) {
+  const score = metric.value === 'carbon'
+    ? t('league.label_carbon', { value: toFixed(e.score, 1) })
+    : t('league.label_points', { value: toFixed(e.score, 0) })
+  const parts = [score, t('league.members', { count: e.member_count || 0 })]
+  if (e.team_count) parts.push(t('league.teams', { count: e.team_count }))
+  return parts.join(' · ')
 }
 
 function tierClass(tier) {
@@ -99,7 +110,7 @@ async function load() {
     const data = await getLeague(orgID, scope.value, metric.value, 50)
     entries.value = Array.isArray(data.entries) ? data.entries : []
   } catch (e) {
-    error.value = (e && e.message) || '加载失败'
+    error.value = (e && e.message) || t('league.load_failed')
   } finally {
     loading.value = false
   }
@@ -115,7 +126,7 @@ function drillDown(e) {
 
 async function onRefresh() {
   await load()
-  Toast('已刷新')
+  Toast(t('league.refreshed'))
 }
 
 onMounted(load)

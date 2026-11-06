@@ -249,6 +249,22 @@ const translations = {
       saved_image: '已生成图片',
     },
 
+    // 跨校联赛
+    league: {
+      title: '跨校联赛',
+      viewing: '正在查看：{name}',
+      back_to_top: '返回总榜',
+      label_carbon: '减碳 {value} kg',
+      label_points: '积分 {value}',
+      members: '成员 {count}',
+      teams: '团队 {count}',
+      view_teams: '看团队',
+      empty: '暂无联赛数据',
+      unnamed_team: '团队 {id}',
+      load_failed: '加载失败',
+      refreshed: '已刷新',
+    },
+
     // 竞赛
     competition: {
       title: '碳循未来竞赛',
@@ -1271,6 +1287,21 @@ const translations = {
       saved_image: 'Image generated',
     },
 
+    league: {
+      title: 'Campus League',
+      viewing: 'Viewing: {name}',
+      back_to_top: 'Back to Overall',
+      label_carbon: 'Carbon {value} kg',
+      label_points: 'Points {value}',
+      members: '{count} members',
+      teams: '{count} teams',
+      view_teams: 'View teams',
+      empty: 'No league data',
+      unnamed_team: 'Team {id}',
+      load_failed: 'Load failed',
+      refreshed: 'Refreshed',
+    },
+
     competition: {
       title: 'Carbon Future Competition',
       leaderboard: 'Leaderboard',
@@ -2219,6 +2250,22 @@ const translations = {
       saved_image: '画像を生成しました',
     },
 
+    // 学際リーグ
+    league: {
+      title: '学際リーグ',
+      viewing: '表示中：{name}',
+      back_to_top: '総合ランキングへ戻る',
+      label_carbon: '削減 {value} kg',
+      label_points: 'ポイント {value}',
+      members: 'メンバー {count}',
+      teams: 'チーム {count}',
+      view_teams: 'チームを見る',
+      empty: 'リーグデータなし',
+      unnamed_team: 'チーム {id}',
+      load_failed: '読み込み失敗',
+      refreshed: '更新しました',
+    },
+
     competition: {
       title: 'カーボンフューチャーコンテスト',
       leaderboard: 'リーダーボード',
@@ -3165,6 +3212,22 @@ const translations = {
       issued_date_label: '발급일: {date}',
       hash_label: '위변조 방지 요약: {hash}…',
       saved_image: '이미지가 생성되었습니다',
+    },
+
+    // 교내 리그
+    league: {
+      title: '교내 리그',
+      viewing: '보는 중: {name}',
+      back_to_top: '전체 순위로',
+      label_carbon: '감축 {value} kg',
+      label_points: '포인트 {value}',
+      members: '멤버 {count}',
+      teams: '팀 {count}',
+      view_teams: '팀 보기',
+      empty: '리그 데이터 없음',
+      unnamed_team: '팀 {id}',
+      load_failed: '로드 실패',
+      refreshed: '새로고침됨',
     },
 
     competition: {
