@@ -411,7 +411,7 @@ type CarbonCoefficient struct {
 	StandardVersion string `gorm:"column:standard_version;type:varchar(32);default:''" json:"standard_version"`
 	SourceURL       string `gorm:"column:source_url;type:varchar(255);default:''" json:"source_url"`
 	// Boundary describes the scope boundaries of this factor (CO-5).
-	Boundary string `gorm:"column:boundary;type:text;not null;default:''" json:"boundary"`
+	Boundary string `gorm:"column:boundary;type:text;not null" json:"boundary"`
 	// UncertaintyNote is the uncertainty range or confidence statement (CO-5).
 	UncertaintyNote string    `gorm:"column:uncertainty_note;type:varchar(255);not null;default:''" json:"uncertainty_note"`
 	CreatedAt       time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at"`
