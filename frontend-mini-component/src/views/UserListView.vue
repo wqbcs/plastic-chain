@@ -14,7 +14,7 @@
       <el-select v-model="orderBy" placeholder="排序字段" style="width: 150px" @change="applyFilter">
         <el-option label="注册时间" value="created_at" />
         <el-option label="积分" value="points_balance" />
-        <el-option label="碳减排" value="carbon_level" />
+        <el-option label="等级" value="carbon_level" />
         <el-option label="ID" value="id" />
       </el-select>
       <el-select v-model="orderDir" placeholder="方向" style="width: 120px" @change="applyFilter">
@@ -33,9 +33,9 @@
       <el-table-column prop="nickname" label="昵称" />
       <el-table-column prop="phone" label="手机号" />
       <el-table-column prop="points_balance" label="积分" width="100" />
-      <el-table-column prop="carbon_level" label="碳减排" width="110">
+      <el-table-column prop="carbon_level" label="等级" width="110">
         <template #default="{ row }">
-          <el-tag v-if="row.carbon_level" :type="levelTagType(row.carbon_level)" size="small" effect="plain">{{ row.carbon_level }}</el-tag>
+          <el-tag v-if="row.carbon_level" :type="levelTagType(row.carbon_level)" size="small" effect="plain">{{ tierLabel(row.carbon_level) }}</el-tag>
         </template>
       </el-table-column>
       <el-table-column label="注册时间" min-width="160">
@@ -126,12 +126,19 @@ function applyFilter() {
   load()
 }
 
+const TIER_LABEL = { BRONZE: '青铜', SILVER: '白银', GOLD: '黄金' }
+
+function tierLabel(level) {
+  const k = String(level || '').toUpperCase()
+  return TIER_LABEL[k] || level || '-'
+}
+
 function levelTagType(level) {
   if (!level) return 'info'
   const lvl = String(level).toUpperCase()
   if (lvl === 'GOLD') return 'warning'
   if (lvl === 'SILVER') return 'info'
-  return 'warning'
+  return 'success'
 }
 
 // 搜索框输入防抖，避免每次按键都打服务端
