@@ -297,7 +297,7 @@ onUnmounted(() => {
 const stateIcon = computed(() => {
   if (error.value) return 'warning-o'
   if (wsState.value === 'open') return 'success'
-  if (loading.value && !latest.value) return 'reload'
+  if (loading.value && !latest.value) return 'replay'
   return 'clock-o'
 })
 const stateText = computed(() => {

@@ -4,7 +4,7 @@
 
     <view class="login-hero">
       <view class="login-logo">
-        <van-icon name="leaf-o" size="44" color="#fff" />
+        <van-icon name="flower-o" size="44" color="#fff" />
       </view>
       <view class="hero-title">{{ t('app.name') }}</view>
     </view>

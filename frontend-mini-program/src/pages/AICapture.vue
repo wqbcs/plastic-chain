@@ -13,7 +13,7 @@
       <van-button
         round
         color="var(--su-primary)"
-        icon="camera"
+        icon="photo-o"
         @click="handleCapture"
         style="width: 120px; height: 120px; font-size: 24px;"
       >

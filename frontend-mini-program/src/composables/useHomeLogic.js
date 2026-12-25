@@ -16,7 +16,7 @@ import { translate } from '@/locale/i18n'
  */
 export function getCards() {
   const defs = [
-    { name: 'ai', titleKey: 'home.card_ai_title', descKey: 'home.card_ai_desc', icon: 'photograph-o', path: '/ai' },
+    { name: 'ai', titleKey: 'home.card_ai_title', descKey: 'home.card_ai_desc', icon: 'photo-o', path: '/ai' },
     { name: 'points', titleKey: 'home.card_mall_title', descKey: 'home.card_mall_desc', icon: 'gift-o', path: '/mall' },
     { name: 'trace', titleKey: 'home.card_trace_title', descKey: 'home.card_trace_desc', icon: 'scan', path: '/trace' },
     { name: 'dpp', titleKey: 'home.card_dpp_title', descKey: 'home.card_dpp_desc', icon: 'certificate', path: '/dpp-scan' },

@@ -127,7 +127,7 @@
                 <span class="goal-stat-label">{{ t('teamGoal.total_members') }}</span>
               </view>
               <view v-if="goalView.progress && goalView.progress.milestone_unlocked" class="goal-stat goal-stat-milestone">
-                <van-icon name="trophy" />
+                <van-icon name="medal" />
                 <span>{{ t('teamGoal.milestone_new', { name: goalView.progress.milestone_unlocked }) }}</span>
               </view>
             </view>

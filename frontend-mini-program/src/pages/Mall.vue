@@ -86,7 +86,7 @@
     <!-- Success Popup -->
     <van-popup :show="showSuccess" round center @update:show="showSuccess = $event">
       <van-view v-if="exchangeOrder" class="success-content">
-        <van-icon name="success-circle" size="64" color="var(--su-primary)" />
+        <van-icon name="passed" size="64" color="var(--su-primary)" />
         <van-view class="success-title">{{ t('mall.redeem_success') }}</van-view>
         <van-row gutter="15">
           <van-col span="12"><van-label>{{ t('mall.order_no') }}</van-label><view>{{ exchangeOrder.order_no }}</view></van-col>

@@ -19,7 +19,7 @@ const STEP_DEFS = [
     key: 'capture',
     titleKey: 'home.guide_capture_title',
     descKey: 'home.guide_capture_desc',
-    icon: 'photograph-o',
+    icon: 'photo-o',
   },
   {
     key: 'deliver',
