@@ -136,39 +136,39 @@ function formatTime(ts) {
 .notify-page {
   min-height: 100vh;
   background: var(--su-ground);
-  padding-bottom: 80rpx;
+  padding-bottom: 40px;
 }
 .dot {
-  width: 14rpx;
-  height: 14rpx;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--su-danger);
-  margin-right: 12rpx;
+  margin-right: 6px;
   align-self: center;
 }
 .unread {
-  background: #fff7f8;
+  background: rgba(198, 40, 40, 0.06);
 }
 .cell-label {
   display: flex;
   flex-direction: column;
 }
 .cell-label .body {
-  font-size: 24rpx;
+  font-size: 12px;
   color: var(--su-text-2);
-  margin-bottom: 6rpx;
+  margin-bottom: 4px;
 }
 .cell-label .time {
-  font-size: 20rpx;
+  font-size: 11px;
   color: var(--su-text-3);
 }
 .center-loading {
   display: flex;
   justify-content: center;
-  padding: 40rpx 0;
+  padding: 20px 0;
 }
 .sub-entry {
-  margin: 32rpx auto;
+  margin: 16px auto;
   display: block;
   width: 60%;
 }

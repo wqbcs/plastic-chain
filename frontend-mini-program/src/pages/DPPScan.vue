@@ -51,12 +51,11 @@
       <van-cell-group v-if="hasQrCode" inset class="qr-section" :title="t('dpp.product_qr')">
         <view class="qr-wrap" @click="loadQR">
           <van-loading v-if="!qrLoaded && !qrError" size="24px" class="qr-loading" />
-          <image
+          <img
             v-else-if="qrUrl"
             :src="qrUrl"
-            mode="aspectFit"
             class="qr-image"
-            lazy-load
+            alt="QR"
           />
           <view v-else-if="qrError" class="qr-error">
             <van-icon name="warning" size="24" color="var(--su-accent)" />
@@ -322,18 +321,18 @@ function shortHash(v) {
 .dpp-page {
   min-height: 100vh;
   background: var(--su-ground);
-  padding: 20rpx 0;
+  padding: 10px 0;
 }
 .entry {
-  margin-top: 20rpx;
+  margin-top: 10px;
 }
 .scan-zone {
-  margin: 40rpx 16rpx;
+  margin: 20px 16px;
   background: var(--su-surface);
-  border-radius: 16px;
-  padding: 80rpx 20rpx;
+  border-radius: var(--su-radius-card);
+  padding: 40px 16px;
   text-align: center;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+  box-shadow: var(--su-shadow);
   cursor: pointer;
   transition: transform 0.15s ease;
 }
@@ -344,43 +343,43 @@ function shortHash(v) {
   color: var(--su-primary);
 }
 .scan-hint {
-  margin-top: 20rpx;
+  margin-top: 10px;
   font-size: 16px;
   color: var(--su-text-1);
 }
 .scan-sub {
-  margin-top: 8rpx;
+  margin-top: 4px;
   font-size: 12px;
   color: var(--su-text-3);
 }
 .manual {
-  margin-top: 20rpx;
+  margin: 0 16px;
 }
 .manual-btn {
-  margin: 16rpx 24rpx 24rpx;
-  width: calc(100% - 48rpx);
+  margin: 12px 16px 16px;
+  width: calc(100% - 32px);
 }
 .loading {
-  padding: 60rpx;
+  padding: 30px;
   text-align: center;
   color: var(--su-text-3);
 }
 .result {
-  padding-bottom: 40rpx;
+  padding-bottom: 20px;
 }
 /* QR 码区域 */
 .qr-section {
-  margin: 16rpx 0;
+  margin: 8px 0;
 }
 .qr-wrap {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 24rpx;
+  padding: 12px;
   background: var(--su-ground);
-  border-radius: 12px;
-  min-height: 200rpx;
+  border-radius: var(--su-radius-btn);
+  min-height: 100px;
   cursor: pointer;
   transition: background 0.15s ease;
 }
@@ -388,43 +387,44 @@ function shortHash(v) {
   background: var(--su-line);
 }
 .qr-image {
-  width: 280rpx;
-  height: 280rpx;
-  margin-bottom: 12rpx;
+  width: 140px;
+  height: 140px;
+  object-fit: contain;
+  margin-bottom: 6px;
 }
 .qr-loading {
-  margin: 40rpx 0;
+  margin: 20px 0;
 }
 .qr-error {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8rpx;
+  gap: 4px;
   color: var(--su-accent);
   font-size: 14px;
-  padding: 40rpx;
+  padding: 20px;
 }
 .qr-hint {
-  margin-top: 12rpx;
+  margin-top: 6px;
   font-size: 12px;
   color: var(--su-text-3);
 }
 /* 操作按钮 */
 .actions {
-  padding: 0 16rpx;
-  margin-top: 24rpx;
+  padding: 0 16px;
+  margin-top: 12px;
   display: flex;
   flex-direction: column;
-  gap: 16rpx;
+  gap: 12px;
 }
 .action-btn {
-  height: 88rpx !important;
+  height: 44px !important;
   font-size: 16px !important;
-  border-radius: 12px !important;
+  border-radius: var(--su-radius-btn) !important;
   display: flex !important;
   align-items: center;
   justify-content: center;
-  gap: 8rpx;
+  gap: 4px;
 }
 .share-btn {
   background: var(--su-primary) !important;

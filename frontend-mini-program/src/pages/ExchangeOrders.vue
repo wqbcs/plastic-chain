@@ -84,9 +84,15 @@
             </van-button>
           </view>
 
-          <view v-if="!loading && orders.length === 0" class="orders-empty">
-            {{ t('mall.orders.empty') }}
-          </view>
+          <van-empty
+            v-if="!loading && orders.length === 0"
+            class="orders-empty"
+          >
+            <div class="empty-desc">{{ t('mall.orders.empty') }}</div>
+            <van-button round type="primary" size="small" class="empty-cta" @click="goMall">
+              {{ t('mall.orders.go_mall') }}
+            </van-button>
+          </van-empty>
 
           <van-button
             v-if="hasMore"
@@ -130,6 +136,7 @@ const PAGE_SIZE = 20
 
 const router = useRouter()
 const { t } = useI18nStore()
+const goMall = () => router.push('/mall')
 
 const loading = ref(false)
 const loadingMore = ref(false)
@@ -249,19 +256,19 @@ onMounted(() => load())
 }
 .order-card {
   background: var(--su-surface);
-  border-radius: 12px;
-  padding: 14px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  border-radius: var(--su-radius-card);
+  padding: 16px;
+  box-shadow: var(--su-shadow);
 }
 .order-body {
   display: flex;
-  gap: 12px;
+  gap: 14px;
 }
 .order-image {
-  width: 72px;
-  height: 72px;
-  flex: 0 0 72px;
-  border-radius: 8px;
+  width: 76px;
+  height: 76px;
+  flex: 0 0 76px;
+  border-radius: var(--su-radius-icon);
   overflow: hidden;
 }
 .order-image--empty {
@@ -292,13 +299,14 @@ onMounted(() => load())
 }
 .order-status {
   font-size: 12px;
-  padding: 2px 8px;
+  font-weight: 600;
+  padding: 3px 10px;
   border-radius: 10px;
   white-space: nowrap;
 }
 .order-status.is-pending {
   color: var(--su-accent);
-  background: #fff8e1;
+  background: rgba(224, 163, 60, 0.14);
 }
 .order-status.is-completed {
   color: var(--su-primary);
@@ -321,8 +329,8 @@ onMounted(() => load())
 }
 .pickup-box {
   margin-top: 12px;
-  padding: 12px;
-  border-radius: 10px;
+  padding: 14px;
+  border-radius: var(--su-radius-btn);
   background: var(--su-primary-tint);
   text-align: center;
 }
@@ -346,8 +354,8 @@ onMounted(() => load())
 .order-error {
   margin-top: 10px;
   padding: 8px 10px;
-  border-radius: 8px;
-  background: #ffebee;
+  border-radius: var(--su-radius-btn);
+  background: rgba(198, 40, 40, 0.1);
   font-size: 12px;
   color: var(--su-danger);
 }
@@ -358,9 +366,14 @@ onMounted(() => load())
   margin-top: 4px;
 }
 .orders-empty {
-  padding: 64px 16px;
-  text-align: center;
-  font-size: 14px;
+  padding: 56px 16px 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+.empty-desc {
   color: var(--su-text-3);
+  font-size: 14px;
 }
 </style>

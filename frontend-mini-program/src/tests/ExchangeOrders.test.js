@@ -114,7 +114,8 @@ describe('ExchangeOrders · 用户侧兑换订单', () => {
     await flushPromises()
 
     expect(wrapper.find('.orders-empty').exists()).toBe(true)
-    expect(wrapper.find('.orders-empty').text()).toContain('暂无兑换订单')
+    expect(wrapper.find('.empty-desc').text()).toContain('暂无兑换订单')
+    expect(wrapper.find('.empty-cta').exists()).toBe(true)
     expect(wrapper.find('.cancel-btn').exists()).toBe(false)
     expect(wrapper.find('.load-more').exists()).toBe(false)
 

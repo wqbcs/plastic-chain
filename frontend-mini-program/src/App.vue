@@ -93,6 +93,15 @@ onMounted(() => {
   box-sizing: border-box;
 }
 
+/* uni-app 语义标签收口：view 等价块级容器，text 等价内联文本。
+   浏览器对未知自定义元素默认按内联渲染，会让卡片/分组容器宽度塌缩。 */
+view {
+  display: block;
+}
+text {
+  display: inline;
+}
+
 body {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;

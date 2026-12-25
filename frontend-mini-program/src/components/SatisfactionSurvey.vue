@@ -255,13 +255,13 @@ function onClosed() {
 .satisfaction-popup {
   max-height: 86vh;
   overflow-y: auto;
-  padding: 24rpx 28rpx calc(28rpx + env(safe-area-inset-bottom));
+  padding: 12px 14px calc(14px + env(safe-area-inset-bottom));
   box-sizing: border-box;
 }
 .sat-body {
   display: flex;
   flex-direction: column;
-  gap: 28rpx;
+  gap: 14px;
 }
 .sat-header {
   display: flex;
@@ -269,43 +269,43 @@ function onClosed() {
   justify-content: space-between;
 }
 .sat-title {
-  font-size: 34rpx;
+  font-size: 17px;
   font-weight: 700;
   color: #212121;
 }
 .sat-sub {
-  margin-top: 6rpx;
-  font-size: 24rpx;
+  margin-top: 3px;
+  font-size: 12px;
   color: #909399;
 }
 .sat-close {
-  font-size: 40rpx;
+  font-size: 20px;
   color: #c0c4cc;
-  padding: 4rpx;
+  padding: 2px;
 }
 .sat-section {
   display: flex;
   flex-direction: column;
 }
 .sat-q {
-  font-size: 28rpx;
+  font-size: 14px;
   color: #303133;
   font-weight: 600;
-  margin-bottom: 16rpx;
+  margin-bottom: 8px;
 }
 .sat-nps {
   display: flex;
   flex-wrap: wrap;
-  gap: 12rpx;
+  gap: 6px;
 }
 .sat-nps-btn {
-  width: 64rpx;
-  height: 64rpx;
-  border-radius: 12rpx;
-  border: 2rpx solid #ebedf0;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  border: 1px solid #ebedf0;
   background: #f7f8fa;
   color: #323233;
-  font-size: 26rpx;
+  font-size: 13px;
   font-weight: 600;
   display: flex;
   align-items: center;
@@ -333,8 +333,8 @@ function onClosed() {
 .sat-nps-legend {
   display: flex;
   justify-content: space-between;
-  margin-top: 12rpx;
-  font-size: 20rpx;
+  margin-top: 6px;
+  font-size: 10px;
 }
 .sat-nps-legend .detractor {
   color: #ee0a24;
@@ -348,54 +348,54 @@ function onClosed() {
 .sat-nps-scale {
   display: flex;
   justify-content: space-between;
-  margin-top: 4rpx;
-  font-size: 20rpx;
+  margin-top: 2px;
+  font-size: 10px;
   color: #c0c4cc;
 }
 .sat-rate {
-  padding: 4rpx 0;
+  padding: 2px 0;
 }
 .sat-rate-label {
-  margin-top: 8rpx;
-  font-size: 24rpx;
+  margin-top: 4px;
+  font-size: 12px;
   color: #909399;
-  min-height: 32rpx;
+  min-height: 16px;
 }
 .sat-comment {
   background: #f7f8fa;
-  border-radius: 12rpx;
-  padding: 4rpx 8rpx;
+  border-radius: 6px;
+  padding: 2px 4px;
 }
 .sat-footer {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16rpx;
-  margin-top: 4rpx;
+  gap: 8px;
+  margin-top: 2px;
 }
 .sat-later {
-  font-size: 24rpx;
+  font-size: 12px;
   color: #909399;
-  padding: 8rpx;
+  padding: 4px;
 }
 .sat-thanks {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16rpx;
-  padding: 48rpx 0;
+  gap: 8px;
+  padding: 24px 0;
 }
 .sat-thanks-icon {
-  font-size: 96rpx;
+  font-size: 48px;
   color: #07c160;
 }
 .sat-thanks-title {
-  font-size: 32rpx;
+  font-size: 16px;
   font-weight: 700;
   color: #212121;
 }
 .sat-thanks-sub {
-  font-size: 24rpx;
+  font-size: 12px;
   color: #909399;
 }
 </style>

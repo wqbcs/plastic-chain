@@ -7,7 +7,7 @@
     <canvas
       type="2d"
       :id="canvasId"
-      :style="{ width: '100%', height: height + 'rpx' }"
+      :style="{ width: '100%', height: height + 'px' }"
     />
   </view>
 </template>

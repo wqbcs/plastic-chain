@@ -64,10 +64,10 @@ async function onSubmit() {
 .report-page {
   min-height: 100vh;
   background: var(--su-ground);
-  padding: 20rpx 0;
+  padding: 10px 0;
 }
 .submit {
-  margin: 24rpx 24rpx 0;
-  width: calc(100% - 48rpx);
+  margin: 12px 16px 0;
+  width: calc(100% - 32px);
 }
 </style>

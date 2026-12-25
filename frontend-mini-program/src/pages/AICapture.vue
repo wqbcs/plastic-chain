@@ -1,24 +1,169 @@
 <template>
   <div class="page-container">
-    <van-nav-bar :title="t('ai_capture.title')" :border="false" fixed />
+    <van-nav-bar :title="t('ai_capture.title')" :border="false" fixed left-arrow @click-left="goBack" />
 
     <!-- 统一错误提示：识别/预估/提交失败都在这里给可读文案，不留白屏 -->
-    <view v-if="errorMessage" class="error-area" role="alert">
+    <div v-if="errorMessage" class="error-area" role="alert">
       <van-icon name="warning-o" color="var(--su-danger)" />
-      <text class="error-text">{{ errorMessage }}</text>
-    </view>
+      <span class="error-text">{{ errorMessage }}</span>
+    </div>
 
-    <!-- Capture Area -->
-    <view v-if="!imagePreview && !result" class="capture-area">
-      <van-button
-        round
-        color="var(--su-primary)"
-        icon="photo-o"
-        @click="handleCapture"
-        style="width: 120px; height: 120px; font-size: 24px;"
-      >
-        {{ recognizing ? t('ai_capture.processing') : t('ai_capture.capture') }}
-      </van-button>
+    <!-- 取景入口：扫描框 + 两张操作卡 -->
+    <div v-if="!imagePreview && !result" class="scan-stage">
+      <div class="scan-card">
+        <div class="viewfinder">
+          <div class="vf-dots"></div>
+          <svg class="vf-rings" viewBox="0 0 328 318" fill="none" aria-hidden="true">
+            <circle cx="164" cy="170" r="118" stroke="#1F4D33" stroke-opacity=".07" stroke-width="1" />
+            <circle cx="164" cy="170" r="86" stroke="#1F4D33" stroke-opacity=".09" stroke-width="1" stroke-dasharray="2 7" stroke-linecap="round" />
+            <circle cx="164" cy="170" r="152" stroke="#1F4D33" stroke-opacity=".05" stroke-width="1" stroke-dasharray="1 9" stroke-linecap="round" />
+          </svg>
+          <div class="vf-glow"></div>
+
+          <!-- 四角对焦框 -->
+          <div class="corner tl">
+            <svg viewBox="0 0 36 36" fill="none"><path d="M3 27 L3 13 Q3 3 13 3 L27 3" stroke="#1F4D33" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="6.5 5.5" /></svg>
+          </div>
+          <div class="corner tr">
+            <svg viewBox="0 0 36 36" fill="none"><path d="M3 27 L3 13 Q3 3 13 3 L27 3" stroke="#1F4D33" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="6.5 5.5" /></svg>
+          </div>
+          <div class="corner bl">
+            <svg viewBox="0 0 36 36" fill="none"><path d="M3 27 L3 13 Q3 3 13 3 L27 3" stroke="#1F4D33" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="6.5 5.5" /></svg>
+          </div>
+          <div class="corner br">
+            <svg viewBox="0 0 36 36" fill="none"><path d="M3 27 L3 13 Q3 3 13 3 L27 3" stroke="#1F4D33" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="6.5 5.5" /></svg>
+          </div>
+
+          <!-- 被识别的塑料瓶示意 -->
+          <div class="bottle-wrap">
+            <svg viewBox="0 0 200 330" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <defs>
+                <linearGradient id="gBody" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0" stop-color="#FFFFFF" stop-opacity=".98" />
+                  <stop offset=".08" stop-color="#F2FAF7" stop-opacity=".96" />
+                  <stop offset=".24" stop-color="#D6ECE8" stop-opacity=".95" />
+                  <stop offset=".46" stop-color="#EDF8F5" stop-opacity=".96" />
+                  <stop offset=".68" stop-color="#C9E4DF" stop-opacity=".94" />
+                  <stop offset=".86" stop-color="#A4D0CC" stop-opacity=".93" />
+                  <stop offset="1" stop-color="#86BFBA" stop-opacity=".90" />
+                </linearGradient>
+                <linearGradient id="gShadeR" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0" stop-color="#173A26" stop-opacity="0" />
+                  <stop offset=".55" stop-color="#173A26" stop-opacity=".07" />
+                  <stop offset="1" stop-color="#173A26" stop-opacity=".20" />
+                </linearGradient>
+                <linearGradient id="gBase" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="#9FCFC8" stop-opacity="0" />
+                  <stop offset=".55" stop-color="#8FC5BE" stop-opacity=".55" />
+                  <stop offset="1" stop-color="#6FB1AA" stop-opacity=".85" />
+                </linearGradient>
+                <linearGradient id="gCap" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stop-color="#3E8560" />
+                  <stop offset=".32" stop-color="#235B3D" />
+                  <stop offset=".72" stop-color="#1B452D" />
+                  <stop offset="1" stop-color="#123120" />
+                </linearGradient>
+                <linearGradient id="gNeck" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0" stop-color="#FFFFFF" />
+                  <stop offset=".45" stop-color="#E3F2EE" />
+                  <stop offset="1" stop-color="#A9CFC9" />
+                </linearGradient>
+                <linearGradient id="gLabel" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0" stop-color="#FDFBF5" />
+                  <stop offset=".5" stop-color="#F5F1E6" />
+                  <stop offset="1" stop-color="#E1DAC8" />
+                </linearGradient>
+                <radialGradient id="gShadow" cx=".5" cy=".5" r=".5">
+                  <stop offset="0" stop-color="#173A26" stop-opacity=".34" />
+                  <stop offset=".55" stop-color="#173A26" stop-opacity=".13" />
+                  <stop offset="1" stop-color="#173A26" stop-opacity="0" />
+                </radialGradient>
+                <clipPath id="clipBottle">
+                  <path d="M68 54 L68 67 C68 79 59 86 49 96 C39 106 34 119 34 137 L34 262 C34 277 40 288 52 294 C61 298.5 70 300 100 300 C130 300 139 298.5 148 294 C160 288 166 277 166 262 L166 137 C166 119 161 106 151 96 C141 86 132 79 132 67 L132 54 Z" />
+                </clipPath>
+              </defs>
+              <ellipse cx="100" cy="315" rx="66" ry="10" fill="url(#gShadow)" />
+              <path d="M68 54 L68 67 C68 79 59 86 49 96 C39 106 34 119 34 137 L34 262 C34 277 40 288 52 294 C61 298.5 70 300 100 300 C130 300 139 298.5 148 294 C160 288 166 277 166 262 L166 137 C166 119 161 106 151 96 C141 86 132 79 132 67 L132 54 Z"
+                    fill="url(#gBody)" stroke="#173A26" stroke-opacity=".10" stroke-width="1" />
+              <g clip-path="url(#clipBottle)">
+                <rect x="112" y="50" width="60" height="255" fill="url(#gShadeR)" />
+                <rect x="30" y="274" width="140" height="30" fill="url(#gBase)" />
+                <g stroke="#173A26" stroke-opacity=".13" stroke-width="1.7" fill="none" stroke-linecap="round">
+                  <path d="M36 124 Q100 134 164 124" />
+                  <path d="M35 135 Q100 145 165 135" />
+                  <path d="M34 246 Q100 256 166 246" />
+                  <path d="M34 257 Q100 267 166 257" />
+                  <path d="M35 268 Q100 278 165 268" />
+                </g>
+                <rect x="30" y="170" width="140" height="58" fill="url(#gLabel)" />
+                <path d="M30 170 H170" stroke="#173A26" stroke-opacity=".16" stroke-width="1.3" />
+                <path d="M30 228 H170" stroke="#173A26" stroke-opacity=".16" stroke-width="1.3" />
+                <g transform="translate(47 190)">
+                  <path d="M1 17 C1 7.5 7.5 1.5 17 1.2 C17 10.5 10.5 17 1 17 Z" fill="#1F4D33" />
+                  <path d="M2.5 15.5 C6 11 10 7.5 15 4.2" stroke="#E7EFE8" stroke-width="1.2" stroke-linecap="round" opacity=".9" />
+                </g>
+                <text x="70" y="204" font-family="sans-serif" font-size="14" font-weight="800" letter-spacing="1.4" fill="#173A26">PET</text>
+                <path d="M128 186.5 L139.5 206 L116.5 206 Z" fill="none" stroke="#1F4D33" stroke-width="1.7" stroke-linejoin="round" />
+                <text x="128" y="203.2" text-anchor="middle" font-family="sans-serif" font-size="9" font-weight="700" fill="#1F4D33">1</text>
+                <rect x="47" y="84" width="10" height="206" rx="5" fill="#FFFFFF" opacity=".92" />
+                <rect x="63" y="106" width="3.6" height="164" rx="1.8" fill="#FFFFFF" opacity=".62" />
+              </g>
+              <g>
+                <rect x="72" y="15" width="56" height="35" rx="7.5" fill="url(#gCap)" />
+                <g stroke="#FFFFFF" stroke-opacity=".14" stroke-width="1.2">
+                  <path d="M80 21 V44" /><path d="M86 21 V44" /><path d="M92 21 V44" /><path d="M98 21 V44" />
+                  <path d="M104 21 V44" /><path d="M110 21 V44" /><path d="M116 21 V44" /><path d="M122 21 V44" />
+                </g>
+                <rect x="72" y="36.2" width="56" height="1.6" fill="#E0A33C" opacity=".62" />
+              </g>
+              <rect x="65" y="49" width="70" height="9" rx="4.5" fill="url(#gNeck)" stroke="#173A26" stroke-opacity=".14" stroke-width="1" />
+            </svg>
+          </div>
+
+          <div class="scan-wash"></div>
+          <div class="scanline"></div>
+
+          <div class="status-pill">
+            <span class="pulse"></span>
+            <span>{{ t('ai_capture.capture_sub') }}</span>
+          </div>
+
+          <div class="vf-hint">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3" />
+            </svg>
+            <span>{{ t('ai_capture.scan_hint') }}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <div class="action primary" @click="handleCapture">
+          <svg class="deco" viewBox="0 0 168 88" fill="none" preserveAspectRatio="none" aria-hidden="true">
+            <circle cx="152" cy="86" r="58" stroke="#FFFFFF" stroke-opacity=".08" stroke-width="14" />
+            <circle cx="152" cy="86" r="34" stroke="#FFFFFF" stroke-opacity=".07" stroke-width="1.5" />
+            <circle cx="152" cy="86" r="52" stroke="#E0A33C" stroke-opacity=".22" stroke-width="1.2" />
+          </svg>
+          <div class="icon-block"><van-icon name="photo-o" /></div>
+          <div class="txt">
+            <span class="t">{{ t('ai_capture.capture') }}</span>
+            <span class="s">{{ t('ai_capture.capture_sub') }}</span>
+          </div>
+        </div>
+
+        <van-uploader
+          ref="uploaderRef"
+          accept="image/*"
+          :after-read="handleUploaderRead"
+          class="action secondary uploader-action"
+        >
+          <div class="icon-block"><van-icon name="photograph" /></div>
+          <div class="txt">
+            <span class="t">{{ t('ai_capture.album') }}</span>
+            <span class="s">{{ t('ai_capture.album_sub') }}</span>
+          </div>
+        </van-uploader>
+      </div>
 
       <!-- 真拍照入口：H5/小程序容器支持时由原生文件选择器调起相机 -->
       <input
@@ -29,47 +174,64 @@
         capture="environment"
         @change="onCameraChange"
       />
+    </div>
 
-      <van-uploader
-        ref="uploaderRef"
-        accept="image/*"
-        :after-read="handleUploaderRead"
-        style="margin-top: 30px;"
-      >
-        <van-button round color="var(--su-ground)" border-color="var(--su-text-3)" border-width="2">
-          {{ t('ai_capture.album') }}
-        </van-button>
-      </van-uploader>
-    </view>
+    <!-- 预览区 -->
+    <div v-if="imagePreview && !result" class="preview-stage">
+      <div class="preview-frame">
+        <van-image :src="imagePreview" fit="cover" class="preview-image" />
+        <div v-if="recognizing" class="recognizing-mask">
+          <van-loading color="#fff" :text="t('ai_capture.ai_recognizing')" />
+        </div>
+      </div>
+      <div class="res-buttons">
+        <div class="btn-ghost" @click="handleRetake">
+          <van-icon name="replay" />{{ t('ai_capture.retake') }}
+        </div>
+        <div class="btn-primary" :class="{ disabled: recognizing }" @click="performRecognition">
+          <span class="sheen"></span>
+          {{ recognizing ? t('ai_capture.processing') : t('ai_capture.confirm_recognition') }}
+        </div>
+      </div>
+    </div>
 
-    <!-- Preview Area -->
-    <view v-if="imagePreview && !result" class="preview-area">
-      <van-image :src="imagePreview" fit="cover" class="preview-image" />
-      <view v-if="recognizing" class="recognizing-mask">{{ t('ai_capture.ai_recognizing') }}</view>
-      <van-actions class="action-buttons">
-        <van-action-button :content="t('ai_capture.retake')" color="var(--su-text-3)" @click="handleRetake" />
-        <van-action-button
-          :content="recognizing ? t('ai_capture.processing') : t('ai_capture.confirm_recognition')"
-          color="var(--su-primary)"
-          @click="performRecognition"
-        />
-      </van-actions>
-    </view>
+    <!-- 识别结果：只渲染后端真实返回的 material_type / confidence -->
+    <div v-if="result && !submitted" class="result-card">
+      <div class="res-head">
+        <div class="res-kicker"><span class="bar"></span>{{ t('ai_capture.result_label') }}</div>
+        <div class="res-state">
+          <van-icon name="checked" />{{ t('ai_capture.recognized') }}
+        </div>
+      </div>
 
-    <!-- Result Display：只渲染后端真实返回的 material_type / confidence -->
-    <view v-if="result && !submitted" class="result-area">
-      <van-cell-group inset>
-        <van-cell :title="t('ai_capture.material')" :value="result.material_type" />
-        <van-cell
-          :title="t('ai_capture.confidence')"
-          :value="confidencePercent + '%'"
-          :label="getConfidenceText(result.confidence)"
-        />
-      </van-cell-group>
+      <div class="res-name-row">
+        <div class="res-name">{{ result.material_type }}</div>
+        <div class="res-tag"><van-icon name="label-o" />{{ t('ai_capture.recyclable_tag') }}</div>
+      </div>
+
+      <div class="metrics">
+        <div class="metric">
+          <div class="m-icon"><van-icon name="balance-list-o" /></div>
+          <div class="m-val">{{ weightInput || '—' }}<span class="unit">kg</span></div>
+          <div class="m-lab">{{ t('ai_capture.estimated_weight') }}</div>
+        </div>
+        <div class="metric">
+          <div class="m-icon"><van-icon name="gold-coin-o" /></div>
+          <div class="m-val amber">
+            {{ previewData ? '+' + toFixed(previewData.estimated_points, 0) : '—' }}<span class="unit">{{ t('ai_capture.unit_points') }}</span>
+          </div>
+          <div class="m-lab">{{ t('ai_capture.estimated_points') }}</div>
+        </div>
+        <div class="metric">
+          <div class="m-icon"><van-icon name="shield-o" /></div>
+          <div class="m-val"><span class="num">{{ confidencePercent }}%</span></div>
+          <div class="m-lab">{{ t('ai_capture.confidence') }}</div>
+        </div>
+      </div>
 
       <!-- 重量由用户如实填写：后端不返回 estimated_weight_kg，占位假数据会让订单重量失真 -->
-      <view class="weight-block">
-        <view class="weight-label">{{ t('ai_capture.estimated_weight') }}</view>
+      <div class="weight-block">
+        <div class="weight-label">{{ t('ai_capture.estimated_weight') }}</div>
         <input
           v-model="weightInput"
           class="weight-input"
@@ -79,137 +241,119 @@
           step="0.01"
           :placeholder="t('ai_capture.weight_placeholder')"
         />
-        <view v-if="weightError" class="weight-error">{{ weightError }}</view>
-        <view class="weight-hint">{{ t('ai_capture.weight_hint') }}</view>
-      </view>
+        <div v-if="weightError" class="weight-error">{{ weightError }}</div>
+        <div class="weight-hint">{{ t('ai_capture.weight_hint') }}</div>
+      </div>
 
-      <van-button
-        full-round
-        type="default"
-        color="var(--su-ground)"
-        :loading="previewLoading"
-        :disabled="previewLoading"
-        style="margin-bottom: 10px;"
-        @click="loadPreview"
-      >
-        {{ t('ai_capture.estimate_points') }}
-      </van-button>
+      <div class="btn-outline" :class="{ disabled: previewLoading }" @click="loadPreview">
+        <van-icon name="chart-trending-o" />{{ t('ai_capture.estimate_points') }}
+      </div>
 
       <!-- UX-8 预估卡片 -->
-      <view v-if="previewData" class="preview-card">
-        <view class="preview-card-title">{{ t('ai_capture.preview_details') }}</view>
-        <view class="preview-row">
-          <text class="preview-label">{{ t('ai_capture.estimated_points') }}</text>
-          <text class="preview-value preview-points">+{{ toFixed(previewData.estimated_points, 0) }}</text>
-        </view>
-        <view class="preview-row">
-          <text class="preview-label">{{ t('ai_capture.estimated_carbon') }}</text>
-          <text class="preview-value preview-carbon">{{ toFixed(previewData.estimated_carbon_kg, 2) }} kg CO₂</text>
-        </view>
-        <view class="preview-row">
-          <text class="preview-label">{{ t('ai_capture.formula') }}</text>
-          <text class="preview-formula">{{ previewData.estimated_weight_kg }}kg × {{ previewData.factor_value }} {{ previewData.factor_unit }} = {{ toFixed(previewData.estimated_carbon_kg, 2) }}kg CO₂e</text>
-        </view>
-        <view v-if="previewData.factor_version" class="preview-row">
-          <text class="preview-label">{{ t('ai_capture.factor_version') }}</text>
-          <text class="preview-value">{{ previewData.factor_version }}</text>
-        </view>
-        <view v-if="previewData.formula_text" class="preview-row">
-          <text class="preview-label">{{ t('ai_capture.methodology') }}</text>
-          <text class="preview-formula">{{ previewData.formula_text }}</text>
-        </view>
-        <view v-if="previewData.review_rule" class="preview-rule">
+      <div v-if="previewData" class="preview-card">
+        <div class="preview-card-title">{{ t('ai_capture.preview_details') }}</div>
+        <div class="preview-row">
+          <span class="preview-label">{{ t('ai_capture.estimated_points') }}</span>
+          <span class="preview-value preview-points">+{{ toFixed(previewData.estimated_points, 0) }}</span>
+        </div>
+        <div class="preview-row">
+          <span class="preview-label">{{ t('ai_capture.estimated_carbon') }}</span>
+          <span class="preview-value preview-carbon">{{ toFixed(previewData.estimated_carbon_kg, 2) }} kg CO₂</span>
+        </div>
+        <div class="preview-row">
+          <span class="preview-label">{{ t('ai_capture.formula') }}</span>
+          <span class="preview-formula">{{ previewData.estimated_weight_kg }}kg × {{ previewData.factor_value }} {{ previewData.factor_unit }} = {{ toFixed(previewData.estimated_carbon_kg, 2) }}kg CO₂e</span>
+        </div>
+        <div v-if="previewData.factor_version" class="preview-row">
+          <span class="preview-label">{{ t('ai_capture.factor_version') }}</span>
+          <span class="preview-value">{{ previewData.factor_version }}</span>
+        </div>
+        <div v-if="previewData.formula_text" class="preview-row">
+          <span class="preview-label">{{ t('ai_capture.methodology') }}</span>
+          <span class="preview-formula">{{ previewData.formula_text }}</span>
+        </div>
+        <div v-if="previewData.review_rule" class="preview-rule">
           <van-icon name="info-o" color="var(--su-accent)" />
-          <text>{{ previewData.review_rule }}</text>
-        </view>
-        <view v-if="previewData.possible_reject_reasons && previewData.possible_reject_reasons.length" class="preview-reject">
-          <view class="reject-title">{{ t('ai_capture.possible_rejections') }}</view>
-          <view v-for="(reason, idx) in previewData.possible_reject_reasons" :key="idx" class="reject-item">
+          <span>{{ previewData.review_rule }}</span>
+        </div>
+        <div v-if="previewData.possible_reject_reasons && previewData.possible_reject_reasons.length" class="preview-reject">
+          <div class="reject-title">{{ t('ai_capture.possible_rejections') }}</div>
+          <div v-for="(reason, idx) in previewData.possible_reject_reasons" :key="idx" class="reject-item">
             <van-icon name="close" color="var(--su-danger)" />
-            <text>{{ reason }}</text>
-          </view>
-        </view>
-        <view class="preview-disclaimer">
+            <span>{{ reason }}</span>
+          </div>
+        </div>
+        <div class="preview-disclaimer">
           <van-icon name="info-o" size="12" />
-          <text>{{ t('ai_capture.disclaimer') }}</text>
-        </view>
-      </view>
+          <span>{{ t('ai_capture.disclaimer') }}</span>
+        </div>
+      </div>
 
-      <van-button
-        full-round
-        color="var(--su-primary)"
-        margin-top="20px"
-        :loading="isSubmitting"
-        :disabled="isSubmitting"
-        @click="submitOrder"
-      >
-        {{ isSubmitting ? t('ai_capture.submitting') : t('ai_capture.submit') }}
-      </van-button>
-
-      <van-button
-        full-round
-        type="default"
-        color="var(--su-ground)"
-        style="margin-top: 10px;"
-        @click="resetCapture"
-      >
-        {{ t('ai_capture.retake') }}
-      </van-button>
-    </view>
+      <div class="res-buttons">
+        <div class="btn-primary" :class="{ disabled: isSubmitting }" @click="submitOrder">
+          <span class="sheen"></span>
+          <van-icon v-if="!isSubmitting" name="checked" />
+          {{ isSubmitting ? t('ai_capture.submitting') : t('ai_capture.submit') }}
+        </div>
+        <div class="btn-ghost" @click="resetCapture">
+          <van-icon name="replay" />{{ t('ai_capture.retake') }}
+        </div>
+      </div>
+    </div>
 
     <!-- R12 FE-4 智能派单结果：Top-3 候选卡 -->
-    <view v-if="submitted" class="dispatch-success">
-      <van-cell-group inset>
-        <van-cell
-          :title="t('ai_capture.dispatch_title')"
-          :value="assignedPointId ? ('#' + assignedPointId) : t('ai_capture.pending_assignment')"
-        />
-        <van-cell
-          v-if="resultOrder && resultOrder.verification_code"
-          :title="t('ai_capture.verification_code')"
-          :value="resultOrder.verification_code"
-        />
-        <van-cell
-          v-if="resultOrder && resultOrder.dispatch && resultOrder.dispatch.saved_carbon_kg"
-          :title="t('ai_capture.saved_carbon')"
-          :value="toFixed(resultOrder.dispatch.saved_carbon_kg, 3) + 'kg CO₂'"
-        />
-      </van-cell-group>
+    <div v-if="submitted" class="dispatch-success">
+      <div class="dispatch-head">
+        <van-icon name="location-o" />
+        <span>{{ t('ai_capture.dispatch_title') }}</span>
+      </div>
+      <div class="dispatch-cell">
+        <span class="cell-label">{{ t('ai_capture.dispatch_title') }}</span>
+        <span class="cell-value">{{ assignedPointId ? ('#' + assignedPointId) : t('ai_capture.pending_assignment') }}</span>
+      </div>
+      <div v-if="resultOrder && resultOrder.verification_code" class="dispatch-cell">
+        <span class="cell-label">{{ t('ai_capture.verification_code') }}</span>
+        <span class="cell-value">{{ resultOrder.verification_code }}</span>
+      </div>
+      <div v-if="resultOrder && resultOrder.dispatch && resultOrder.dispatch.saved_carbon_kg" class="dispatch-cell">
+        <span class="cell-label">{{ t('ai_capture.saved_carbon') }}</span>
+        <span class="cell-value">{{ toFixed(resultOrder.dispatch.saved_carbon_kg, 3) }}kg CO₂</span>
+      </div>
 
-      <view v-if="!assignedPointId" class="dispatch-note">
-        {{ t('ai_capture.dispatch_note') }}
-      </view>
+      <div v-if="!assignedPointId" class="dispatch-note">{{ t('ai_capture.dispatch_note') }}</div>
 
-      <view class="cand-title" v-if="candidates.length">{{ t('ai_capture.nearby_points') }}</view>
-      <view v-for="c in candidates" :key="c.point_id" class="cand-card">
-        <view class="cand-name">{{ c.name }}</view>
-        <view class="cand-meta">
-          <text>{{ formatDistanceMeters(c.distance_m) }}</text>
-          <text class="cand-remain">{{ t('ai_capture.remaining') }} {{ formatRemainingKg(c.remaining_kg) }}</text>
-        </view>
-      </view>
+      <div class="cand-title" v-if="candidates.length">{{ t('ai_capture.nearby_points') }}</div>
+      <div v-for="c in candidates" :key="c.point_id" class="cand-card">
+        <div class="cand-name">{{ c.name }}</div>
+        <div class="cand-meta">
+          <span>{{ formatDistanceMeters(c.distance_m) }}</span>
+          <span class="cand-remain">{{ t('ai_capture.remaining') }} {{ formatRemainingKg(c.remaining_kg) }}</span>
+        </div>
+      </div>
 
-      <van-button block type="primary" class="cand-home" @click="goHome">
-        {{ t('ai_capture.back_home') }}
-      </van-button>
-    </view>
+      <div class="btn-primary cand-home" @click="goHome">
+        <span class="sheen"></span>{{ t('ai_capture.back_home') }}
+      </div>
+    </div>
 
     <!-- Low Confidence Warning -->
-    <view v-if="result && !submitted && result.confidence < LOW_CONFIDENCE_THRESHOLD" class="warning-area">
-      <van-cell
-        :title="t('ai_capture.low_confidence')"
-        :value="t('ai_capture.recommend_retake')"
-        :label="getConfidenceText(result.confidence)"
-        icon="warning-o"
-        icon-color="#ff5000"
-      />
-      <van-button full-round color="var(--su-accent)" margin-top="15px" @click="retryWithManual">
+    <div v-if="result && !submitted && result.confidence < LOW_CONFIDENCE_THRESHOLD" class="warning-area">
+      <div class="warning-head">
+        <van-icon name="warning-o" color="var(--su-accent)" />
+        <div>
+          <div class="warning-title">{{ t('ai_capture.low_confidence') }}</div>
+          <div class="warning-sub">{{ t('ai_capture.recommend_retake') }} · {{ getConfidenceText(result.confidence) }}</div>
+        </div>
+      </div>
+      <div class="btn-outline warning-btn" @click="retryWithManual">
         {{ t('ai_capture.retake_with_assist') }}
-      </van-button>
-    </view>
+      </div>
+    </div>
 
-    <!-- Loading Overlay -->
-    <van-loading v-if="recognizing" color="var(--su-primary)" :text="t('ai_capture.ai_recognizing')" text-style="font-size: 14px;" />
+    <div class="footnote">
+      <van-icon name="label-o" />
+      <span>{{ t('ai_capture.disclaimer') }}</span>
+    </div>
   </div>
 </template>
 
@@ -517,6 +661,15 @@ async function submitOrder() {
   }
 }
 
+// 返回上一页
+function goBack() {
+  if (router.options.history.state && router.options.history.state.back) {
+    router.back()
+  } else {
+    router.push('/home')
+  }
+}
+
 // 返回首页并重置识别态
 function goHome() {
   resetCapture()
@@ -531,117 +684,419 @@ function retryWithManual() {
 </script>
 
 <style scoped>
-.page-container { padding: 10px; background: var(--su-ground); min-height: calc(100vh - 48px); }
+.page-container {
+  min-height: calc(100vh - 48px);
+  background: var(--su-ground);
+  padding: 12px 16px 24px;
+}
 .camera-input { display: none; }
+
+/* ---------- 错误提示 ---------- */
 .error-area {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  margin: 10px;
-  padding: 12px;
-  background: #ffebee;
-  border: 1px solid #ffcdd2;
-  border-radius: 8px;
+  margin: 4px 0 12px;
+  padding: 12px 14px;
+  background: rgba(198, 40, 40, 0.08);
+  border: 1px solid rgba(198, 40, 40, 0.22);
+  border-radius: 14px;
   color: var(--su-danger);
 }
 .error-text { flex: 1; font-size: 13px; line-height: 1.5; }
-.capture-area, .preview-area, .result-area { padding: 20px; background: var(--su-surface); border-radius: var(--su-radius-card); margin: 10px; box-shadow: var(--su-shadow); text-align: center; }
-.preview-area { position: relative; height: 300px; }
-.preview-image { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
-.recognizing-mask {
+
+/* ---------- 扫描卡片 ---------- */
+.scan-card {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FDFCF9 100%);
+  border-radius: var(--su-radius-card);
+  padding: 12px;
+  box-shadow:
+    0 18px 36px -10px rgba(31, 77, 51, 0.13),
+    0 4px 12px rgba(31, 77, 51, 0.05),
+    0 0 0 1px rgba(230, 226, 216, 0.75);
+}
+.viewfinder {
+  position: relative;
+  height: 318px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: radial-gradient(70% 58% at 50% 46%, #F7FBF4 0%, #ECF4EA 42%, #E1EDE3 78%, #DCE9DF 100%);
+}
+.vf-dots {
   position: absolute;
   inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(0, 0, 0, 0.55);
-  color: #fff;
-  font-size: 14px;
-  border-radius: 8px;
+  background-image: radial-gradient(rgba(31, 77, 51, 0.13) 1px, transparent 1.2px);
+  background-size: 16px 16px;
+  background-position: 4px 4px;
+  -webkit-mask-image: radial-gradient(72% 64% at 50% 50%, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.35) 58%, rgba(0, 0, 0, 0) 86%);
+  mask-image: radial-gradient(72% 64% at 50% 50%, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.35) 58%, rgba(0, 0, 0, 0) 86%);
 }
-.action-buttons { position: absolute; bottom: 15px; left: 50%; transform: translateX(-50%); display: flex; gap: 15px; }
-.result-area { text-align: left; }
-.weight-block { margin: 14px 0; }
+.vf-rings { position: absolute; inset: 0; width: 100%; height: 100%; }
+.vf-glow {
+  position: absolute;
+  left: 50%; top: 53%;
+  width: 236px; height: 236px;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.55) 46%, rgba(255, 255, 255, 0) 100%);
+  border-radius: 50%;
+}
+.corner { position: absolute; width: 36px; height: 36px; overflow: visible; }
+.corner svg { width: 36px; height: 36px; display: block; overflow: visible; }
+.corner.tl { left: 14px; top: 14px; }
+.corner.tr { right: 14px; top: 14px; transform: scaleX(-1); }
+.corner.bl { left: 14px; bottom: 14px; transform: scaleY(-1); }
+.corner.br { right: 14px; bottom: 14px; transform: scale(-1, -1); }
+.corner::after {
+  content: "";
+  position: absolute;
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  background: var(--su-accent);
+  box-shadow: 0 0 0 3px rgba(224, 163, 60, 0.22);
+}
+.corner.tl::after { left: -2px; top: -2px; }
+.corner.tr::after { right: -2px; top: -2px; }
+.corner.bl::after { left: -2px; bottom: -2px; }
+.corner.br::after { right: -2px; bottom: -2px; }
+
+.bottle-wrap {
+  position: absolute;
+  left: 50%; bottom: 34px;
+  width: 152px; height: 254px;
+  transform: translateX(-50%) rotate(-5deg);
+  transform-origin: 50% 92%;
+}
+.bottle-wrap svg { width: 100%; height: 100%; display: block; overflow: visible; }
+
+.scan-wash {
+  position: absolute;
+  left: 0; right: 0; top: 96px; height: 106px;
+  background: linear-gradient(180deg, rgba(47, 162, 104, 0) 0%, rgba(47, 162, 104, 0.05) 50%, rgba(47, 162, 104, 0.16) 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 14%, #000 86%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 14%, #000 86%, transparent 100%);
+}
+.scanline {
+  position: absolute;
+  left: 18px; right: 20px; top: 202px; height: 2px; border-radius: 2px;
+  background: linear-gradient(90deg, rgba(47, 162, 104, 0) 0%, rgba(47, 162, 104, 0.55) 14%, #2FA268 52%, #7CCB9C 78%, #E0A33C 100%);
+  box-shadow: 0 0 12px 2px rgba(47, 162, 104, 0.55), 0 0 26px 6px rgba(47, 162, 104, 0.22);
+}
+.scanline::after {
+  content: "";
+  position: absolute;
+  right: -3px; top: -3px;
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--su-accent);
+  box-shadow: 0 0 0 3px rgba(224, 163, 60, 0.28), 0 0 12px rgba(224, 163, 60, 0.9);
+}
+
+.status-pill {
+  position: absolute;
+  left: 16px; top: 16px;
+  display: flex; align-items: center; gap: 7px;
+  height: 28px; padding: 0 11px 0 10px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.84);
+  box-shadow: 0 4px 12px rgba(31, 77, 51, 0.1), 0 0 0 1px rgba(255, 255, 255, 0.9) inset, 0 0 0 1px rgba(31, 77, 51, 0.06);
+  font-size: 11.5px; font-weight: 600; color: var(--su-primary); letter-spacing: 0.3px;
+}
+.pulse {
+  position: relative;
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--su-accent);
+  box-shadow: 0 0 0 3px rgba(224, 163, 60, 0.24);
+}
+.vf-hint {
+  position: absolute;
+  left: 0; right: 0; bottom: 13px;
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  font-size: 11px; color: #4F6E5A; letter-spacing: 0.4px; font-weight: 500;
+}
+.vf-hint svg { width: 12px; height: 12px; display: block; opacity: 0.85; }
+
+/* ---------- 两张操作卡 ---------- */
+.actions { margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.action {
+  position: relative;
+  height: 88px;
+  border-radius: var(--su-radius-card);
+  display: flex; align-items: center; gap: 11px;
+  padding: 0 13px 0 14px;
+  overflow: hidden;
+}
+.action .txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.action .t { font-size: 16px; font-weight: 700; letter-spacing: 0.6px; line-height: 1.2; white-space: nowrap; }
+.action .s { font-size: 11px; letter-spacing: 0.3px; line-height: 1.2; white-space: nowrap; }
+.icon-block {
+  flex: 0 0 auto;
+  width: 42px; height: 42px; border-radius: 13px;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(145deg, #F2F8F1 0%, #E3EFE5 52%, #CDE2D2 100%);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 4px 10px rgba(31, 77, 51, 0.1);
+  color: var(--su-primary);
+  font-size: 22px;
+}
+.action.primary {
+  background: linear-gradient(152deg, #2A6645 0%, #1F4D33 40%, #173A26 100%);
+  box-shadow: 0 14px 26px -8px rgba(23, 58, 38, 0.55), 0 4px 10px rgba(23, 58, 38, 0.18), 0 1px 0 rgba(255, 255, 255, 0.18) inset;
+  color: #fff;
+}
+.action.primary .icon-block {
+  background: linear-gradient(145deg, #F6FAF2 0%, #E4F0E1 48%, #C9E0CE 100%);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.95) inset, 0 6px 12px rgba(9, 30, 17, 0.28);
+  color: var(--su-primary);
+}
+.action.primary .t { color: #FFFFFF; }
+.action.primary .s { color: rgba(255, 255, 255, 0.62); }
+.action.primary .deco { position: absolute; inset: 0; pointer-events: none; }
+.action.secondary {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FDFCF9 100%);
+  box-shadow: 0 14px 26px -12px rgba(31, 77, 51, 0.2), 0 3px 8px rgba(31, 77, 51, 0.05), 0 0 0 1px rgba(230, 226, 216, 0.9);
+  color: var(--su-text-1);
+}
+.action.secondary .t { color: var(--su-text-1); }
+.action.secondary .s { color: var(--su-text-2); }
+.uploader-action { cursor: pointer; }
+.uploader-action :deep(.van-uploader__wrapper) { display: contents; }
+
+/* ---------- 预览 ---------- */
+.preview-frame {
+  position: relative;
+  height: 320px;
+  border-radius: var(--su-radius-card);
+  overflow: hidden;
+  box-shadow: var(--su-shadow);
+}
+.preview-image { width: 100%; height: 100%; }
+.recognizing-mask {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(23, 58, 38, 0.55);
+  color: #fff;
+}
+
+/* ---------- 识别结果卡 ---------- */
+.result-card {
+  margin-top: 14px;
+  background: linear-gradient(180deg, #FFFFFF 0%, #FEFDFB 100%);
+  border-radius: var(--su-radius-card);
+  padding: 17px 16px 16px;
+  box-shadow:
+    0 22px 40px -14px rgba(31, 77, 51, 0.2),
+    0 6px 14px rgba(31, 77, 51, 0.05),
+    0 0 0 1px rgba(230, 226, 216, 0.85);
+}
+.res-head { display: flex; align-items: center; justify-content: space-between; }
+.res-kicker { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; color: var(--su-text-2); letter-spacing: 1.2px; }
+.res-kicker .bar { width: 3px; height: 12px; border-radius: 2px; background: linear-gradient(180deg, var(--su-accent), #EFC26E); }
+.res-state {
+  display: flex; align-items: center; gap: 4px;
+  height: 22px; padding: 0 8px 0 6px; border-radius: 999px;
+  background: var(--su-primary-tint); color: var(--su-primary);
+  font-size: 10.5px; font-weight: 600; letter-spacing: 0.4px;
+}
+.res-name-row { margin-top: 10px; display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.res-name { font-size: 23px; font-weight: 800; letter-spacing: 0.6px; color: var(--su-text-1); line-height: 1.15; }
+.res-tag {
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 22px; padding: 0 9px 0 7px; border-radius: 999px;
+  background: rgba(224, 163, 60, 0.13); color: #9A6A1B;
+  font-size: 11px; font-weight: 600; letter-spacing: 0.3px;
+  box-shadow: 0 0 0 1px rgba(224, 163, 60, 0.25) inset;
+}
+
+.metrics {
+  margin-top: 14px;
+  display: grid; grid-template-columns: 1fr 1fr 1fr;
+  background: #F7F6F0;
+  border-radius: 16px;
+  box-shadow: 0 0 0 1px rgba(230, 226, 216, 0.8) inset;
+  padding: 12px 2px 11px;
+}
+.metric { position: relative; display: flex; flex-direction: column; align-items: center; padding: 0 4px; }
+.metric + .metric::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 12px; bottom: 6px; width: 1px;
+  background: linear-gradient(180deg, rgba(230, 226, 216, 0), #E3DFD4 22%, #E3DFD4 78%, rgba(230, 226, 216, 0));
+}
+.m-icon {
+  width: 30px; height: 30px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--su-primary);
+  background: linear-gradient(145deg, #F4FAF3 0%, #E4F0E6 55%, #D1E5D6 100%);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9) inset, 0 4px 8px rgba(31, 77, 51, 0.1);
+  font-size: 16px;
+}
+.m-val {
+  margin-top: 8px;
+  font-size: 18px; font-weight: 800; line-height: 1;
+  color: var(--su-text-1); letter-spacing: -0.1px;
+  display: flex; align-items: baseline; gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.m-val .unit { font-size: 11px; font-weight: 600; color: var(--su-text-2); margin-left: 1px; }
+.m-val.amber { color: #B27A22; }
+.m-lab { margin-top: 6px; font-size: 11px; color: var(--su-text-2); letter-spacing: 0.3px; font-weight: 500; }
+
+/* ---------- 重量填写 ---------- */
+.weight-block { margin: 16px 0 4px; }
 .weight-label { font-size: 13px; color: var(--su-text-2); margin-bottom: 6px; }
 .weight-input {
   width: 100%;
   box-sizing: border-box;
-  height: 40px;
-  padding: 0 12px;
+  height: 44px;
+  padding: 0 14px;
   border: 1px solid var(--su-line);
-  border-radius: 8px;
+  border-radius: var(--su-radius-btn);
+  background: #FDFCF9;
   font-size: 15px;
   outline: none;
 }
 .weight-input:focus { border-color: var(--su-primary); }
 .weight-error { margin-top: 6px; font-size: 12px; color: var(--su-danger); }
-.weight-hint { margin-top: 6px; font-size: 12px; color: var(--su-text-3); }
-.warning-area { background: #fff3cd; border: 1px solid #ffeaa7; border-radius: 8px; padding: 15px; margin: 10px; text-align: center; color: #856404; }
-.dispatch-success { padding: 20px; background: var(--su-surface); border-radius: var(--su-radius-card); margin: 10px; box-shadow: var(--su-shadow); text-align: left; }
-.dispatch-note { margin: 12px 4px 0; padding: 10px 12px; background: #fff8e1; border-radius: 8px; font-size: 12px; color: #8d6e63; line-height: 1.5; }
-.cand-title { font-size: 14px; color: var(--su-primary); font-weight: 600; margin: 16px 4px 8px; }
-.cand-card { padding: 12px; border: 1px solid var(--su-primary-tint); border-radius: 10px; margin: 8px 0; background: var(--su-primary-tint); }
+.weight-hint { margin-top: 6px; font-size: 12px; color: var(--su-text-3); line-height: 1.5; }
+
+.btn-outline {
+  margin-top: 12px;
+  height: 44px;
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  border-radius: var(--su-radius-btn);
+  border: 1px solid var(--su-primary-tint);
+  background: var(--su-primary-tint);
+  color: var(--su-primary);
+  font-size: 14.5px; font-weight: 600;
+  cursor: pointer;
+}
+.btn-outline.disabled { opacity: 0.55; pointer-events: none; }
+
+/* ---------- 按钮组 ---------- */
+.res-buttons { margin-top: 15px; display: flex; align-items: center; gap: 10px; }
+.btn-primary {
+  flex: 1 1 auto;
+  height: 50px;
+  border-radius: var(--su-radius-btn);
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  background: linear-gradient(155deg, #2B6847 0%, #1F4D33 42%, #173A26 100%);
+  color: #fff;
+  font-size: 16px; font-weight: 700; letter-spacing: 2px;
+  box-shadow: 0 12px 22px -8px rgba(23, 58, 38, 0.55), 0 3px 8px rgba(23, 58, 38, 0.16), 0 1px 0 rgba(255, 255, 255, 0.2) inset;
+  position: relative; overflow: hidden;
+  cursor: pointer;
+}
+.btn-primary .sheen {
+  position: absolute; left: 0; right: 0; top: 0; height: 50%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0));
+  pointer-events: none;
+}
+.btn-primary.disabled { opacity: 0.6; pointer-events: none; }
+.btn-ghost {
+  flex: 0 0 auto;
+  height: 50px; padding: 0 6px 0 8px;
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  color: var(--su-primary);
+  font-size: 14.5px; font-weight: 600; letter-spacing: 0.6px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* ---------- 预估卡片 ---------- */
+.preview-card {
+  margin: 14px 0 0;
+  padding: 16px;
+  background: var(--su-primary-tint);
+  border-radius: 16px;
+  border: 1px solid var(--su-primary-tint);
+}
+.preview-card-title { font-size: 14px; font-weight: 600; color: var(--su-primary); margin-bottom: 12px; }
+.preview-row {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--su-line);
+  gap: 12px;
+}
+.preview-row:last-of-type { border-bottom: none; }
+.preview-label { font-size: 13px; color: var(--su-text-2); flex: 0 0 auto; }
+.preview-value { font-size: 14px; font-weight: 600; color: var(--su-text-1); }
+.preview-points { color: var(--su-primary); font-size: 18px; }
+.preview-carbon { color: #2196f3; }
+.preview-formula { font-size: 12px; color: var(--su-text-2); margin-top: 4px; word-break: break-all; text-align: right; }
+.preview-rule {
+  display: flex; align-items: center; gap: 6px;
+  margin-top: 10px; padding: 8px 12px;
+  background: #fff3e0; border-radius: 8px;
+  font-size: 12px; color: #e65100;
+}
+.preview-reject { margin-top: 10px; }
+.reject-title { font-size: 12px; color: var(--su-danger); font-weight: 600; margin-bottom: 6px; }
+.reject-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--su-text-2); padding: 4px 0; }
+.preview-disclaimer {
+  display: flex; align-items: center; gap: 4px;
+  margin-top: 12px; padding-top: 10px;
+  border-top: 1px dashed var(--su-primary-tint);
+  font-size: 11px; color: var(--su-text-3);
+}
+
+/* ---------- 派单成功 ---------- */
+.dispatch-success {
+  margin-top: 14px;
+  background: linear-gradient(180deg, #FFFFFF 0%, #FEFDFB 100%);
+  border-radius: var(--su-radius-card);
+  padding: 17px 16px 16px;
+  box-shadow:
+    0 22px 40px -14px rgba(31, 77, 51, 0.2),
+    0 6px 14px rgba(31, 77, 51, 0.05),
+    0 0 0 1px rgba(230, 226, 216, 0.85);
+}
+.dispatch-head {
+  display: flex; align-items: center; gap: 7px;
+  font-size: 15px; font-weight: 700; color: var(--su-primary);
+  margin-bottom: 12px;
+}
+.dispatch-cell {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--su-line);
+}
+.dispatch-cell:last-of-type { border-bottom: none; }
+.cell-label { font-size: 13px; color: var(--su-text-2); }
+.cell-value { font-size: 14px; font-weight: 600; color: var(--su-text-1); }
+.dispatch-note {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  background: rgba(224, 163, 60, 0.1);
+  border-radius: 10px;
+  font-size: 12px; color: #8D6E63; line-height: 1.5;
+}
+.cand-title { font-size: 14px; color: var(--su-primary); font-weight: 600; margin: 16px 2px 8px; }
+.cand-card {
+  padding: 12px;
+  border: 1px solid var(--su-primary-tint);
+  border-radius: 12px;
+  margin: 8px 0;
+  background: var(--su-primary-tint);
+}
 .cand-name { font-size: 15px; font-weight: 600; color: var(--su-text-1); }
 .cand-meta { display: flex; justify-content: space-between; margin-top: 6px; font-size: 13px; color: var(--su-text-2); }
 .cand-remain { color: var(--su-primary); }
 .cand-home { margin-top: 18px; }
 
-/* UX-8 预估卡片样式 */
-.preview-card {
-  margin: 12px 10px;
+/* ---------- 低置信警告 ---------- */
+.warning-area {
+  margin-top: 14px;
   padding: 16px;
-  background: linear-gradient(135deg, var(--su-primary-tint), var(--su-primary-tint));
-  border-radius: 12px;
-  border: 1px solid var(--su-primary-tint);
+  background: rgba(224, 163, 60, 0.1);
+  border: 1px solid rgba(224, 163, 60, 0.3);
+  border-radius: var(--su-radius-card);
 }
-.preview-card-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--su-primary);
-  margin-bottom: 12px;
-}
-.preview-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--su-line);
-}
-.preview-row:last-of-type { border-bottom: none; }
-.preview-label { font-size: 13px; color: var(--su-text-2); }
-.preview-value { font-size: 14px; font-weight: 600; color: var(--su-text-1); }
-.preview-points { color: var(--su-primary); font-size: 18px; }
-.preview-carbon { color: #2196f3; }
-.preview-formula { font-size: 12px; color: var(--su-text-2); margin-top: 4px; word-break: break-all; }
-.preview-rule {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 10px;
-  padding: 8px 12px;
-  background: #fff3e0;
-  border-radius: 8px;
-  font-size: 12px;
-  color: #e65100;
-}
-.preview-reject { margin-top: 10px; }
-.reject-title { font-size: 12px; color: var(--su-danger); font-weight: 600; margin-bottom: 6px; }
-.reject-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--su-text-2);
-  padding: 4px 0;
-}
-.preview-disclaimer {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px dashed var(--su-primary-tint);
-  font-size: 11px;
-  color: var(--su-text-3);
+.warning-head { display: flex; align-items: flex-start; gap: 10px; }
+.warning-title { font-size: 14px; font-weight: 700; color: #8D6E63; }
+.warning-sub { margin-top: 2px; font-size: 12px; color: var(--su-text-2); line-height: 1.5; }
+.warning-btn { margin-top: 14px; }
+
+/* ---------- 底部说明 ---------- */
+.footnote {
+  margin-top: 18px;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  font-size: 10.5px; color: #7E8B81; letter-spacing: 0.5px; font-weight: 500;
 }
 </style>

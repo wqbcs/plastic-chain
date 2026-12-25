@@ -48,11 +48,11 @@
               :class="{ 'is-expired': producer.is_expired }"
               @click="openCertDetail"
             >
-              <image
+              <img
                 v-if="producer.cert_logo_url && isValidMediaURL(producer.cert_logo_url)"
                 :src="producer.cert_logo_url"
                 class="cert-logo"
-                mode="aspectFit"
+                alt="cert logo"
               />
               <view class="cert-badge-text">
                 <view class="cert-title">
@@ -366,7 +366,7 @@ function formatDate(dateString) {
   display: flex; align-items: center; background: linear-gradient(135deg, var(--su-primary-tint) 0%, #DCE9DE 100%);
   border-radius: var(--su-radius-card); padding: 14px 16px; box-shadow: var(--su-shadow);
   &.is-expired { background: linear-gradient(135deg, var(--su-ground) 0%, var(--su-line) 100%); box-shadow: var(--su-shadow); }
-  .cert-logo { width: 44px; height: 44px; border-radius: 8px; margin-right: 12px; background: var(--su-surface); flex-shrink: 0; }
+  .cert-logo { width: 44px; height: 44px; border-radius: 8px; margin-right: 12px; background: var(--su-surface); flex-shrink: 0; object-fit: contain; }
   .cert-badge-text { flex: 1; min-width: 0; .cert-title { font-size: 15px; font-weight: bold; color: var(--su-primary); }
     .is-expired & .cert-title { color: var(--su-text-2); }
     .cert-sub { font-size: 12px; color: var(--su-primary); margin-top: 2px; }

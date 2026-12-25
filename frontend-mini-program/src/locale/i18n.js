@@ -205,6 +205,13 @@ const translations = {
       low_confidence_toast: '识别置信度较低，建议重新拍摄',
       weight_required: '请填写大于 0 的重量（kg）',
       manual_mode_enabled: '已切换至人工辅助模式，请尽量清晰地拍摄物体表面',
+      capture_sub: '对准即识别',
+      album_sub: '从相册选择',
+      scan_hint: '将瓶身完整放入取景框，保持稳定',
+      recyclable_tag: '可回收物',
+      recognized: '识别完成',
+      result_label: '识别结果',
+      unit_points: '分',
     },
 
     // 回收流程
@@ -1200,6 +1207,7 @@ const translations = {
         cancel_failed: '取消失败，请稍后重试',
         load_failed: '订单加载失败',
         load_more: '加载更多',
+        go_mall: '去兑换好物',
       },
     },
 
@@ -1507,6 +1515,13 @@ const translations = {
       low_confidence_toast: 'Recognition confidence is low. Please retake the photo.',
       weight_required: 'Please enter a weight greater than 0 (kg)',
       manual_mode_enabled: 'Switched to assisted mode. Please capture the object surface as clearly as possible.',
+      capture_sub: 'Aim to recognize',
+      album_sub: 'Choose from album',
+      scan_hint: 'Fit the bottle fully in the frame and keep steady',
+      recyclable_tag: 'Recyclable',
+      recognized: 'Recognized',
+      result_label: 'Result',
+      unit_points: 'pts',
     },
 
     recycle: {
@@ -1876,6 +1891,7 @@ const translations = {
         cancel_failed: 'Cancel failed, please try again later',
         load_failed: 'Failed to load orders',
         load_more: 'Load More',
+        go_mall: 'Browse Rewards',
       },
     },
 
@@ -2713,6 +2729,13 @@ const translations = {
       low_confidence_toast: '認識の信頼度が低いため、撮り直しをおすすめします',
       weight_required: '0より大きい重量（kg）を入力してください',
       manual_mode_enabled: '補助モードに切り替えました。対象の表面をできるだけはっきり撮影してください。',
+      capture_sub: '狙って識別',
+      album_sub: 'アルバムから選択',
+      scan_hint: 'ボトルをフレームに収めて安定させてください',
+      recyclable_tag: 'リサイクル可',
+      recognized: '識別完了',
+      result_label: '識別結果',
+      unit_points: 'pt',
     },
 
     recycle: {
@@ -3097,6 +3120,7 @@ const translations = {
         cancel_failed: 'キャンセルに失敗しました。後でもう一度お試しください',
         load_failed: '注文の読み込みに失敗しました',
         load_more: 'もっと見る',
+        go_mall: '報酬を交換',
       },
     },
 
@@ -3934,6 +3958,13 @@ const translations = {
       low_confidence_toast: '인식 신뢰도가 낮습니다. 다시 촬영을 권장합니다.',
       weight_required: '0보다 큰 중량(kg)을 입력해 주세요',
       manual_mode_enabled: '보조 모드로 전환했습니다. 물체 표면을 최대한 선명하게 촬영해 주세요.',
+      capture_sub: '조준하면 식별',
+      album_sub: '앨범에서 선택',
+      scan_hint: '병을 프레임 안에 온전히 넣고 안정적으로 유지하세요',
+      recyclable_tag: '재활용 가능',
+      recognized: '식별 완료',
+      result_label: '식별 결과',
+      unit_points: '점',
     },
 
     recycle: {
@@ -4318,6 +4349,7 @@ const translations = {
         cancel_failed: '취소에 실패했습니다. 잠시 후 다시 시도해 주세요',
         load_failed: '주문을 불러오지 못했습니다',
         load_more: '더 보기',
+        go_mall: '보상 둘러보기',
       },
     },
 

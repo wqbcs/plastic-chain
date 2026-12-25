@@ -153,49 +153,49 @@ async function onConfirmReject() {
 .scan-page {
   min-height: 100vh;
   background: var(--su-ground);
-  padding: 20rpx 0;
+  padding: 10px 0;
 }
 .scan-zone {
-  margin: 40rpx 16rpx;
+  margin: 20px 16px;
   background: var(--su-surface);
-  border-radius: 16px;
-  padding: 80rpx 20rpx;
+  border-radius: var(--su-radius-card);
+  padding: 40px 16px;
   text-align: center;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+  box-shadow: var(--su-shadow);
   cursor: pointer;
 }
 .scan-icon {
   color: var(--su-primary);
 }
 .scan-hint {
-  margin-top: 20rpx;
+  margin-top: 10px;
   font-size: 16px;
   color: var(--su-text-1);
 }
 .scan-sub {
-  margin-top: 8rpx;
+  margin-top: 4px;
   font-size: 12px;
   color: var(--su-text-3);
 }
 .manual {
-  margin-top: 20rpx;
+  margin: 0 16px;
 }
 .manual-btn {
-  margin: 16rpx 24rpx 24rpx;
-  width: calc(100% - 48rpx);
+  margin: 12px 16px 16px;
+  width: calc(100% - 32px);
 }
 .result-body {
-  padding: 24rpx;
+  padding: 12px 16px;
   font-size: 14px;
   color: var(--su-text-1);
 }
 .result-points {
-  margin-top: 8rpx;
+  margin-top: 4px;
   color: var(--su-primary);
   font-weight: 600;
 }
 .result-tip {
-  margin-top: 12rpx;
+  margin-top: 6px;
   font-size: 12px;
   color: var(--su-text-3);
 }
