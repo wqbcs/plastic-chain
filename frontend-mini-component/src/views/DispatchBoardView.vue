@@ -92,7 +92,7 @@ async function issueCert() {
     ElMessage.success(certNo ? `已出具全平台碳证：${certNo}` : '已出具全平台碳证')
     loadSummary()
   } catch (e) {
-    ElMessage.error('出具碳证失败')
+    /* 拦截器已统一提示 */
   } finally {
     issuing.value = false
   }

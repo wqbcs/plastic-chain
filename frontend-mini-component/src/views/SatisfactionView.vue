@@ -117,7 +117,6 @@
  *   CSI  = CSAT / 5 × 100
  */
 import { ref, computed, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
 import { getSatisfactionAggregate, type SatisfactionAggregate } from '@/api/satisfaction'
 import { useECharts } from '@/composables/useECharts'
 
@@ -209,7 +208,7 @@ async function load() {
       detractors: data.detractors || 0,
     }
   } catch (e) {
-    ElMessage.error('加载满意度数据失败')
+    /* 拦截器已统一提示 */
   } finally {
     loading.value = false
   }

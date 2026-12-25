@@ -111,7 +111,7 @@ async function onSend() {
     form.value.body = ''
     onRefreshStats()
   } catch (e) {
-    ElMessage.error('发送失败')
+    /* 拦截器已统一提示 */
   } finally {
     sending.value = false
   }

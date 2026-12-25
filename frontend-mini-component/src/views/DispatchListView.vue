@@ -145,7 +145,7 @@ async function submitReassign() {
     reassignVisible.value = false
     load()
   } catch (e) {
-    ElMessage.error('改派失败')
+    /* 拦截器已统一提示 */
   } finally {
     submitting.value = false
   }

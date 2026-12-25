@@ -223,8 +223,8 @@
 ### 遗留 IMP 卡（非样式，按优先级跟进）
 
 - **`/my-impact` 浏览器侧 401**：直连 `GET /api/v1/carbon-accounts/me/impact`（Bearer 头）200 且数据完整；无头浏览器内该请求报 401（missing/invalid token），ErrorBoundary 落错误态。同组 `/users/me` 等走同一 `AuthRequired`，需核浏览器内存 `authToken` 是否在登录后正确挂到请求头；已对主数字 `.toFixed` 做空值加固。链路问题，非视觉缺陷。
-- **后台双 toast 叠加**：拦截器已弹本地化后端消息，视图 catch 仍各自 `ElMessage` 通用中文，出现两条并排（如「当前账号尚未绑定加工坊」+「加载批次失败」）。需做错误去重/合并。
-- **后台加工坊详情对话框**仍是 raw JSON `<pre>` 调试样式，时间戳虽已本地化，结构未改成标签列表。
+- **后台双 toast 叠加（已收口）**：拦截器负责后端错误提示，视图层 catch 不再重复 `ElMessage.error('…失败')`，仅保留本地校验 warning 与成功提示；SatisfactionView 死导入已清。
+- **后台核验详情对话框（已收口）**：原 raw JSON `<pre>` 改为 `el-descriptions` 标签列表；加工坊分配/推进/成品录入对话框已是表单，无 JSON 泄漏。
 - **PageContainer 副标题**：多数列表视图未按数据量填充（参考稿「共 N 位…」），目前仅用户表填了。
 - **无障碍 FAB 遮挡**：全局 `.a11y-toolbar` 固定 `bottom:80 right:20`，密集列表/统计卡下缘可能被压；按需在页面预留底部安全距，或评估 FAB 折叠态。
 - **待补 AIGC 参考稿**：AI 识别录入家族、任务/挑战进度卡、核验流程页、证书中心列表卡、后台调度看板、后台表单/配置页；动效视频尚未启动（旗舰页优先）。

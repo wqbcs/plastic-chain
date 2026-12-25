@@ -153,7 +153,7 @@ async function onSave() {
     dialogVisible.value = false
     await load()
   } catch (e) {
-    ElMessage.error('保存失败')
+    /* 拦截器已统一提示 */
   } finally {
     saving.value = false
   }
@@ -166,7 +166,7 @@ async function onImportOne(row) {
     ElMessage.success('导入成功')
     await load()
   } catch (e) {
-    ElMessage.error('导入失败')
+    /* 拦截器已统一提示 */
   }
 }
 
@@ -175,7 +175,7 @@ async function onExport() {
     await exportCarbonCoefficients()
     ElMessage.success('导出已开始')
   } catch (e) {
-    ElMessage.error('导出失败')
+    /* 拦截器已统一提示 */
   }
 }
 

@@ -192,7 +192,7 @@ async function loadBatches() {
     batches.value = data.items || []
     total.value = (data.pagination && data.pagination.total) || 0
   } catch (e) {
-    ElMessage.error('加载批次失败')
+    /* 拦截器已统一提示 */
   } finally {
     loading.value = false
   }
@@ -219,7 +219,7 @@ async function submitCreate() {
     createVisible.value = false
     loadBatches()
   } catch (e) {
-    ElMessage.error('分配失败')
+    /* 拦截器已统一提示 */
   } finally {
     submitting.value = false
   }
@@ -245,7 +245,7 @@ async function submitAdvance() {
     advanceVisible.value = false
     loadBatches()
   } catch (e) {
-    ElMessage.error('推进失败')
+    /* 拦截器已统一提示 */
   } finally {
     submitting.value = false
   }
@@ -266,7 +266,7 @@ async function submitProduct() {
     productVisible.value = false
     loadBatches()
   } catch (e) {
-    ElMessage.error('成品录入失败')
+    /* 拦截器已统一提示 */
   } finally {
     submitting.value = false
   }
