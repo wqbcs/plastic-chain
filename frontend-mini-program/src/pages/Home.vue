@@ -52,21 +52,25 @@
             class="feature-card"
             @click="go(c.path)"
           >
-            <van-icon :name="c.icon" size="34" class="feature-icon" />
+            <view class="feature-icon-block" :class="`feature-icon-block--${c.tone}`">
+              <van-icon :name="c.icon" size="20" />
+            </view>
             <div class="feature-name">{{ c.title }}</div>
             <div class="feature-desc">{{ c.desc }}</div>
           </div>
         </section>
 
         <!-- 邀请有礼：入口指向完整的邀请分享页（含统计与海报），不再只做复制 -->
-        <van-cell-group v-if="store.inviteCode" inset class="invite-card">
-          <van-cell
-            :title="t('home.my_invite_code')"
-            :label="store.inviteCode"
-            is-link
-            @click="goShare"
-          />
-        </van-cell-group>
+        <view v-if="store.inviteCode" class="invite-card" @click="goShare">
+          <view class="invite-icon">
+            <van-icon name="coupon-o" size="20" color="var(--su-accent)" />
+          </view>
+          <view class="invite-info">
+            <div class="invite-label">{{ t('home.my_invite_code') }}</div>
+            <div class="invite-code">{{ store.inviteCode }}</div>
+          </view>
+          <view class="invite-arrow"><van-icon name="arrow" size="16" color="#fff" /></view>
+        </view>
       </SkeletonLoader>
     </ErrorBoundary>
 
@@ -372,27 +376,79 @@ onMounted(() => {
 .feature-card {
   background: var(--su-surface);
   border-radius: var(--su-radius-card);
-  padding: 18px 10px;
-  text-align: center;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
   box-shadow: var(--su-shadow);
   cursor: pointer;
 }
-.feature-icon {
+.feature-icon-block {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--su-radius-icon);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.feature-icon-block--primary {
+  background: var(--su-primary);
+  color: #fff;
+}
+.feature-icon-block--accent {
+  background: var(--su-accent);
+  color: #fff;
+}
+.feature-icon-block--neutral {
+  background: var(--su-primary-tint);
   color: var(--su-primary);
 }
 .feature-name {
-  margin-top: 8px;
   font-size: 14px;
   font-weight: 600;
   color: var(--su-text-1);
 }
 .feature-desc {
-  margin-top: 4px;
   font-size: 11px;
   color: var(--su-text-2);
 }
 .invite-card {
-  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 16px 0;
+  padding: 16px;
+  background: linear-gradient(135deg, var(--su-primary), var(--su-primary-deep));
+  color: #fff;
+  border-radius: var(--su-radius-card);
+  box-shadow: var(--su-shadow);
+  cursor: pointer;
+}
+.invite-info {
+  flex: 1;
+  min-width: 0;
+}
+.invite-label {
+  font-size: 12px;
+  opacity: 0.85;
+}
+.invite-code {
+  margin-top: 4px;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.invite-arrow {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--su-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 .user-drawer {
   width: 78%;
