@@ -164,6 +164,40 @@
 
 **待实测验证（被 DB 阻塞）**：本机 MySQL 3306 用 `.env` 的 `plastic_app / AppDev#2026` 登录报 1045 Access denied（root 空密码同样被拒），后端起不来，登录链路未能端到端复测。门禁已离线复验：后台 typecheck 0 错误、vitest 53/53、`vite build` 通过；后端 `go build ./...`、`go vet ./internal/middleware`、`go test ./internal/middleware` 全绿。DB 凭证恢复后需补一次真实登录 + 刷新换发复测。
 
+### 数据库恢复与端到端复测（2026-12-24 晚）
+
+**根因**：塑链库真实落在项目内便携目录 `tmp/mysql-data/plastic_chain`（48 表齐全）；系统服务 MySQL84（3306，另一数据目录）不含该库。为绕开中文路径编码问题，整份数据目录 robocopy 到 ASCII 路径 `D:\xinjian\plastic-mysql-data`，选项文件 `D:\xinjian\plastic-mysql.ini`（port 3307，mysqlx=0，utf8mb4，lower_case_table_names=1），用 `--defaults-file` 拉起便携实例（pid 50692）。原 `tmp/mysql-data` 为陈旧原件，运行库以副本为准。
+
+**端到端复测通过**：后端 `DB_PORT=3307` 环境变量启动（godotenv 不覆盖已存在 env）；`GET /health`（根路径，非 `/api/v1/health`）200；`POST /api/v1/admin/login`（`admin / Admin@2026`）200，信封 `{code:0,data:{access_token,admin_id,role}}`，refresh Cookie `pc_rt` 下发；`POST /api/v1/auth/refresh` 凭 Cookie 200 轮换；C 端 `POST /api/v1/auth/wechat-login` 200。CORS 放行 3000/5173/5174/5175 与 admin 域名。
+
+**截图限流坑**：后端 refreshLimiter 按 user_id 计数 burst=3（硬编码安全控制，提交代码里不放宽）。整页 reload 守卫 `bootstrap()` 每次打一次 refresh，几秒内翻页触发 429 → 守卫判未登录弹回。处置：截图脚本走 SPA 内跳转复用内存 access token；进程重启即清空内存限流器。无头 Chromium 默认 `navigator.language=en-US` 覆盖 `zh-CN` 默认值，Playwright context 显式 `locale:'zh-CN'` 后重跑，中文正常。
+
+**基线刷新**：`.screenshots/baseline/program/` 27 张、`admin/` 18 张；旧态备份 `.screenshots/baseline-pre-recovery/`（47 文件）。跑批脚本 `tmp/shots/shoot-live.mjs`（`TARGET=program|admin`，base 走 localhost，dev server 仅绑 `::1`，用 127.0.0.1 会被拒）。
+
+**库内数据量**：users 7、points_transactions 6、challenges 2；商城/订单/团队/回收点/证书/通知/碳因子/问卷/组织/商品/批次等均为空表，绝大多数页面为真实空态。
+
+### 本轮差距盘点（对照既有参考稿，待复刻）
+
+**C 端**
+- 首页：顶部固定导航压住双卡、主卡数字被裁切；宫格为裸线性绿图标（参考稿是微渐变圆角方块图标块）；今日动态空态缺居中图标 + CTA；邀请码卡为白 cell（参考稿深绿整宽卡 + 琥珀票据图标 + 琥珀圆箭头按钮）；缺底部胶囊主导航；右下无障碍 FAB 常驻需核 z-index。
+- AI 回收：布局破损——「拍照回收」超大深绿圆按钮溢出，「相册图片」浅灰药丸文字换行挤压；缺扫码框/识别流程设计（需新参考稿，AI 识别录入家族）。
+- 兑换订单：空态仅一行灰字，无统一空态组件（图标/说明/CTA）。
+- 回收挑战：三张白底行卡，进度仅文字无进度条；第二、三张数据重复；按钮深绿药丸压在卡片底边外。
+- 任务中心：信息分组完整（每日/每周/每月/特别）但无白卡分组、无进度条，图标为单色线稿（参考 gamification 家族：浅绿图标块 + 进度条）；FAB 压住「每周任务」标题。
+- 证书中心：三统计卡数字被导航裁切；已有空态插画（合格），待补证书卡视觉。
+- 后台用户表：标题重复（面包屑「用户管理」+ 页标题「用户管理」）；段位 BRONZE 为纯文本（参考稿琥珀药丸）；注册时间裸 ISO 时间戳；表格表头浅绿行已对齐参考稿。
+
+**待补新参考稿家族**：AI 识别录入（拍照/相册入口 + 识别结果卡）、任务/挑战进度卡、核验流程页（扫码/上传/报告）、证书中心列表卡、后台调度看板、后台表单/配置页。其余兄弟页复用既有家族参考稿。
+
 - 参考稿里的手机状态栏（9:41、信号/电量）属于样机外壳，H5 复刻时去除。
 - 基线为空状态的页面，参考稿按理想态补样例数据；真实空态走统一空状态组件（插画/图标 + 说明 + CTA）。
 - 全量中文收口，清除残留英文/韩文单位（如 개/단/인/점）。
+
+### 工程层缺陷修复记录（本轮）
+
+- **原生 `<view>/<text>` 塌缩收口**：项目未在 main.js 全局注册 `view/text`，浏览器按未知内联元素渲染，块级卡片/分组容器宽度塌缩到内容尺寸。已在 `App.vue` 全局样式补 `view{display:block}`、`text{display:inline}`，等价 uni-app 语义；新写页面 HTML 层容器直接用 `div`、内联文本用 `span`（SVG 内部 `<text x=...>` 必须保留）。
+- **rpx 残留单位清零**：Vite H5 无 rpx 转换插件，浏览器 CSSOM 丢弃整条 `N rpx` 声明，导致扫描页/核验页/问卷弹层的内边距、按钮高度、图标尺寸塌缩。已把 `frontend-mini-program/src` 下剩余 rpx 按 uni-app 标准（750rpx=375px，1rpx=0.5px）换算为 px；图表组件内联 `height + 'rpx'` 后缀改为 `'px'`。
+- **`<image>` 标签替换**：Trace 证书 Logo、DPPScan/核验页 QR 图的 uni-app `<image mode="aspectFit">` 改为 `<img>` + `object-fit:contain`。
+- **兑换订单空态**：由一行灰字升级为 `van-empty` 家族空态（图标 + 说明 + 深绿「去兑换好物」CTA，路由 `/mall`）；卡片圆角/阴影/图标块收口到 token，状态药丸与错误提示改用 token 透明度底。
+- **扫描/核验页家族化**：DPPScan、VerifyScan、VerifyStock、VerifyReport 卡片圆角 `--su-radius-card`、阴影 `--su-shadow`、按钮高 44px、圆角 `--su-radius-btn`，与 AI 回收页家族一致。
+- 门禁基线：C 端 vue-tsc 通过、vitest 58 文件 529 例全绿、vite build 成功。
