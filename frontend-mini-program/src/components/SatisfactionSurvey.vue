@@ -118,7 +118,7 @@
  *   - 可访问性：NPS 按钮具备 aria-label / aria-pressed，大点击区；CSAT 用 van-rate 原生 a11y。
  */
 import { ref, computed, onMounted } from 'vue'
-import { Toast } from 'vant'
+import { showToast } from 'vant'
 import api from '@/api'
 import { canSubmit, submitSatisfaction } from '@/api/satisfaction'
 import { useI18nStore } from '@/locale/i18n'
@@ -219,7 +219,7 @@ async function onSubmit() {
       comment: comment.value || '',
     })
     if (result && result.throttled) {
-      Toast(result.message || t('satisfaction.throttled'))
+      showToast(result.message || t('satisfaction.throttled'))
       markDismissed()
       visible.value = false
       return
@@ -229,7 +229,7 @@ async function onSubmit() {
       visible.value = false
     }, 1600)
   } catch (e) {
-    Toast(t('satisfaction.submit_failed'))
+    showToast(t('satisfaction.submit_failed'))
   } finally {
     submitting.value = false
   }

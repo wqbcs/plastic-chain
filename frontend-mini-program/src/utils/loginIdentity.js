@@ -8,6 +8,8 @@
  *   设备重复登录映射到同一账号；界面同时明确标注"演示登录"。
  */
 
+import { translate } from '@/locale/i18n'
+
 const GUEST_CODE_KEY = 'sulian_guest_code'
 const GUEST_PREFIX = 'guest_'
 
@@ -60,10 +62,10 @@ export async function obtainLoginCode() {
           if (res && res.code) {
             resolve({ code: res.code, demo: false })
           } else {
-            reject(new Error('wx.login 未返回 code'))
+            reject(new Error(translate('login.error_no_code')))
           }
         },
-        fail: (err) => reject(new Error(err && err.errMsg ? err.errMsg : 'wx.login 失败'))
+        fail: (err) => reject(new Error(err && err.errMsg ? err.errMsg : translate('login.error_failed')))
       })
     })
   }

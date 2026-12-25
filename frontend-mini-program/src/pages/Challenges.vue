@@ -50,7 +50,7 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Toast } from 'vant'
+import { showToast } from 'vant'
 import api from '@/api'
 import { getCenter } from '@/api/gamification'
 import { useI18nStore } from '@/locale/i18n'
@@ -98,7 +98,7 @@ async function load() {
     center.value = centerData || null
   } catch (err) {
     error.value = err
-    Toast(t('challenge.load_failed'))
+    showToast(t('challenge.load_failed'))
   } finally {
     loading.value = false
   }
@@ -109,7 +109,7 @@ async function loadProgress(id) {
     const data = await api.getChallengeProgress(id)
     if (data && data.progress) progresses[id] = data.progress
   } catch (err) {
-    Toast(t('challenge.progress_load_failed'))
+    showToast(t('challenge.progress_load_failed'))
   }
 }
 

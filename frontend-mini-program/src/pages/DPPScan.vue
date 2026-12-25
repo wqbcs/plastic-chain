@@ -59,7 +59,7 @@
             lazy-load
           />
           <view v-else-if="qrError" class="qr-error">
-            <van-icon name="warning" size="24" color="#ff9800" />
+            <van-icon name="warning" size="24" color="var(--su-accent)" />
             <div>{{ t('dpp.qr_gen_failed') }}</div>
           </view>
           <div class="qr-hint">{{ t('dpp.click_load_qr') }}</div>
@@ -116,7 +116,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { Toast, showLoadingToast, closeToast } from 'vant'
+import { showLoadingToast, closeToast, showToast, showSuccessToast } from 'vant'
 import { requestWithRetry } from '@/utils/request'
 import { getDPP, verifyDPP, resolveGS1DPP } from '@/api/dpp'
 import ErrorState from '@/components/ErrorState.vue'
@@ -178,17 +178,17 @@ function onScan() {
   if (typeof wx !== 'undefined' && wx && typeof wx.scanCode === 'function') {
     wx.scanCode({
       success: (res) => loadFromInput(res.result),
-      fail: () => Toast(t('dpp.scan_cancelled')),
+      fail: () => showToast(t('dpp.scan_cancelled')),
     })
   } else {
-    Toast(t('dpp.scan_unsupported'))
+    showToast(t('dpp.scan_unsupported'))
   }
 }
 
 function onManual() {
   const v = (manualInput.value || '').trim()
   if (!v) {
-    Toast(t('dpp.enter_batch'))
+    showToast(t('dpp.enter_batch'))
     return
   }
   loadFromInput(v)
@@ -271,19 +271,19 @@ function copyBatchNo() {
   if (!batchNo) return
   if (navigator.clipboard) {
     navigator.clipboard.writeText(batchNo).then(() => {
-      Toast.success(t('dpp.batch_copied'))
+      showSuccessToast(t('dpp.batch_copied'))
     }).catch(() => {
-      Toast(t('dpp.copy_failed'))
+      showToast(t('dpp.copy_failed'))
     })
   } else {
     // Fallback for WeChat mini-program
     if (typeof wx !== 'undefined' && wx.setClipboardData) {
       wx.setClipboardData({
         data: batchNo,
-        success: () => Toast.success(t('dpp.batch_copied')),
+        success: () => showSuccessToast(t('dpp.batch_copied')),
       })
     } else {
-      Toast(t('dpp.copy_unavailable'))
+      showToast(t('dpp.copy_unavailable'))
     }
   }
 }
@@ -321,7 +321,7 @@ function shortHash(v) {
 <style scoped>
 .dpp-page {
   min-height: 100vh;
-  background: #f7f8fa;
+  background: var(--su-ground);
   padding: 20rpx 0;
 }
 .entry {
@@ -329,7 +329,7 @@ function shortHash(v) {
 }
 .scan-zone {
   margin: 40rpx 16rpx;
-  background: #fff;
+  background: var(--su-surface);
   border-radius: 16px;
   padding: 80rpx 20rpx;
   text-align: center;
@@ -341,17 +341,17 @@ function shortHash(v) {
   transform: scale(0.98);
 }
 .scan-icon {
-  color: #2e7d32;
+  color: var(--su-primary);
 }
 .scan-hint {
   margin-top: 20rpx;
   font-size: 16px;
-  color: #212121;
+  color: var(--su-text-1);
 }
 .scan-sub {
   margin-top: 8rpx;
   font-size: 12px;
-  color: #969799;
+  color: var(--su-text-3);
 }
 .manual {
   margin-top: 20rpx;
@@ -363,7 +363,7 @@ function shortHash(v) {
 .loading {
   padding: 60rpx;
   text-align: center;
-  color: #969799;
+  color: var(--su-text-3);
 }
 .result {
   padding-bottom: 40rpx;
@@ -378,14 +378,14 @@ function shortHash(v) {
   align-items: center;
   justify-content: center;
   padding: 24rpx;
-  background: #fafafa;
+  background: var(--su-ground);
   border-radius: 12px;
   min-height: 200rpx;
   cursor: pointer;
   transition: background 0.15s ease;
 }
 .qr-wrap:active {
-  background: #f0f0f0;
+  background: var(--su-line);
 }
 .qr-image {
   width: 280rpx;
@@ -400,14 +400,14 @@ function shortHash(v) {
   flex-direction: column;
   align-items: center;
   gap: 8rpx;
-  color: #ff9800;
+  color: var(--su-accent);
   font-size: 14px;
   padding: 40rpx;
 }
 .qr-hint {
   margin-top: 12rpx;
   font-size: 12px;
-  color: #969799;
+  color: var(--su-text-3);
 }
 /* 操作按钮 */
 .actions {
@@ -427,12 +427,12 @@ function shortHash(v) {
   gap: 8rpx;
 }
 .share-btn {
-  background: #2e7d32 !important;
+  background: var(--su-primary) !important;
   color: #fff !important;
 }
 .reset-btn {
-  background: #fff !important;
-  color: #212121 !important;
-  border: 1px solid #e0e0e0 !important;
+  background: var(--su-surface) !important;
+  color: var(--su-text-1) !important;
+  border: 1px solid var(--su-line) !important;
 }
 </style>

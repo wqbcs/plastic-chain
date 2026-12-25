@@ -10,7 +10,7 @@
         clearable
       >
         <template #button>
-          <van-button round color="#4CAF50" @click="startScan">{{ t('trace.scan') }}</van-button>
+          <van-button round color="var(--su-primary)" @click="startScan">{{ t('trace.scan') }}</van-button>
         </template>
       </van-field>
 
@@ -33,7 +33,7 @@
               <van-col span="6"><van-label weight>{{ t('trace.cycles') }}</van-label>{{ traceResult.product.cycles_completed }}</van-col>
               <van-col span="6"><van-label weight>{{ t('trace.weight') }}</van-label>{{ traceResult.product.weight_kg }} kg</van-col>
               <van-col span="6"><van-label weight>{{ t('trace.material') }}</van-label>{{ traceResult.product.material_type }}</van-col>
-              <van-col span="6"><van-label weight style="color:#4CAF50;">{{ t('trace.carbon_reduction') }}</van-label>{{ traceResult.product.carbon_reduction_kg }}kg CO₂</van-col>
+              <van-col span="6"><van-label weight style="color:var(--su-primary);">{{ t('trace.carbon_reduction') }}</van-label>{{ traceResult.product.carbon_reduction_kg }}kg CO₂</van-col>
             </van-row>
           </view>
 
@@ -142,7 +142,7 @@
                   :value="formatDateTime(stage.timestamp)"
                   :label="getStageDescription(stage)"
                   icon="calendar-o"
-                  icon-color="#4CAF50"
+                  icon-color="var(--su-primary)"
                 />
               </van-timeline-item>
             </van-timeline>
@@ -150,8 +150,8 @@
 
           <!-- Actions -->
           <view class="action-buttons">
-            <van-button full-round color="#4CAF50" @click="generateSharePoster">{{ t('trace.share') }}</van-button>
-            <van-button full-round type="default" color="#f5f5f5" @click="resetTrace">{{ t('trace.reset') }}</van-button>
+            <van-button full-round color="var(--su-primary)" @click="generateSharePoster">{{ t('trace.share') }}</van-button>
+            <van-button full-round type="default" color="var(--su-ground)" @click="resetTrace">{{ t('trace.reset') }}</van-button>
           </view>
 
           <!-- F7 分享海报：服务端持有可扫描真 QR（EN 18219 UPI + 材料真相块），
@@ -174,7 +174,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { Toast } from 'vant'
+import { showToast } from 'vant'
 import api from '@/api'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
@@ -228,12 +228,12 @@ async function traceProduct(code) {
     traceResult.value = response.data
     producer.value = response.data.producer || null
     setCache('trace.last', response.data)
-    Toast(`${traceResult.value.product.product_name} ${t('trace.load_success')}`)
+    showToast(`${traceResult.value.product.product_name} ${t('trace.load_success')}`)
   } catch (err) {
     traceError.value = err
     captureError(err, { page: 'Trace', phase: 'trace', code })
     // 异常降级：保留缓存兜底数据
-    Toast(t('trace.query_failed'))
+    showToast(t('trace.query_failed'))
   } finally {
     traceLoading.value = false
   }
@@ -264,7 +264,7 @@ const posterData = computed(() => {
 
 async function generateSharePoster() {
   if (!traceResult.value?.product.id) {
-    Toast(t('trace.poster_failed'))
+    showToast(t('trace.poster_failed'))
     return
   }
   // F7: actually fetch the shareable poster payload (real scannable QR +
@@ -282,7 +282,7 @@ async function generateSharePoster() {
     // the scannable QR + impact numbers (the 履历可分享 flywheel).
     sharePosterPayload.value = payload
   } catch (err) {
-    Toast(t('trace.poster_failed'))
+    showToast(t('trace.poster_failed'))
   }
 }
 
@@ -341,38 +341,38 @@ function formatDate(dateString) {
 }
 </script>
 
-<style scoped>.page-container { min-height: 100vh; background: #f5f5f5; padding-top: 48px; padding-bottom: 80px; }.scanner-section { position: sticky; top: 48px; z-index: 100; background: white; padding: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }.trace-result { padding: 10px; }.product-info-card { background: white; border-radius: 12px; padding: 20px; margin: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); .product-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; .product-name { font-size: 18px; font-weight: bold; color: #212121; line-height: 1.4; }.product-badge { padding: 6px 16px; border-radius: 20px; font-size: 13px; font-weight: 500; color: white; }.badge-level-bronze { background: #9E7D6A; }.badge-level-silver { background: #C0C0C0; color: #333; }.badge-level-gold { background: #FFD700; color: #333; } } } .timeline-section { background: white; border-radius: 12px; padding: 15px; margin: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); .section-title { font-size: 16px; font-weight: bold; color: #212121; margin: 15px 10px 10px; padding-left: 10px; border-left: 4px solid #4CAF50; } }
+<style scoped>.page-container { min-height: 100vh; background: var(--su-ground); padding-top: 48px; padding-bottom: 80px; }.scanner-section { position: sticky; top: 48px; z-index: 100; background: var(--su-surface); padding: 10px; box-shadow: var(--su-shadow); }.trace-result { padding: 10px; }.product-info-card { background: var(--su-surface); border-radius: var(--su-radius-card); padding: 20px; margin: 10px; box-shadow: var(--su-shadow); .product-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; .product-name { font-size: 18px; font-weight: bold; color: var(--su-text-1); line-height: 1.4; }.product-badge { padding: 6px 16px; border-radius: 20px; font-size: 13px; font-weight: 500; color: white; }.badge-level-bronze { background: #9E7D6A; }.badge-level-silver { background: #C0C0C0; color: var(--su-text-1); }.badge-level-gold { background: var(--su-accent); color: var(--su-text-1); } } } .timeline-section { background: var(--su-surface); border-radius: var(--su-radius-card); padding: 15px; margin: 10px; box-shadow: var(--su-shadow); .section-title { font-size: 16px; font-weight: bold; color: var(--su-text-1); margin: 15px 10px 10px; padding-left: 10px; border-left: 4px solid var(--su-primary); } }
 
 /* ===== F7 分享海报 ===== */
 .share-poster-section {
-  background: #fff;
-  border-radius: 12px;
+  background: var(--su-surface);
+  border-radius: var(--su-radius-card);
   padding: 15px;
   margin: 10px;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+  box-shadow: var(--su-shadow);
 }
 .share-poster-section .section-title {
   font-size: 16px;
   font-weight: bold;
-  color: #212121;
+  color: var(--su-text-1);
   margin: 0 0 10px;
   padding-left: 10px;
-  border-left: 4px solid #4CAF50;
+  border-left: 4px solid var(--su-primary);
 }
 
 /* ===== CO-3 生产者认证区 ===== */
 .producer-cert-section { margin: 10px; }
 .cert-badge-card {
-  display: flex; align-items: center; background: linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%);
-  border-radius: 12px; padding: 14px 16px; box-shadow: 0 2px 8px rgba(76,175,80,0.18);
-  &.is-expired { background: linear-gradient(135deg, #f5f5f5 0%, #e0e0e0 100%); box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
-  .cert-logo { width: 44px; height: 44px; border-radius: 8px; margin-right: 12px; background: #fff; flex-shrink: 0; }
-  .cert-badge-text { flex: 1; min-width: 0; .cert-title { font-size: 15px; font-weight: bold; color: #1b5e20; }
-    .is-expired & .cert-title { color: #757575; }
-    .cert-sub { font-size: 12px; color: #388e3c; margin-top: 2px; }
-    .is-expired & .cert-sub { color: #9e9e9e; } }
-  .cert-arrow { font-size: 22px; color: #388e3c; margin-left: 8px; }
-  .is-expired & .cert-arrow { color: #bdbdbd; } }
+  display: flex; align-items: center; background: linear-gradient(135deg, var(--su-primary-tint) 0%, #DCE9DE 100%);
+  border-radius: var(--su-radius-card); padding: 14px 16px; box-shadow: var(--su-shadow);
+  &.is-expired { background: linear-gradient(135deg, var(--su-ground) 0%, var(--su-line) 100%); box-shadow: var(--su-shadow); }
+  .cert-logo { width: 44px; height: 44px; border-radius: 8px; margin-right: 12px; background: var(--su-surface); flex-shrink: 0; }
+  .cert-badge-text { flex: 1; min-width: 0; .cert-title { font-size: 15px; font-weight: bold; color: var(--su-primary); }
+    .is-expired & .cert-title { color: var(--su-text-2); }
+    .cert-sub { font-size: 12px; color: var(--su-primary); margin-top: 2px; }
+    .is-expired & .cert-sub { color: var(--su-text-3); } }
+  .cert-arrow { font-size: 22px; color: var(--su-primary); margin-left: 8px; }
+  .is-expired & .cert-arrow { color: var(--su-text-3); } }
 .cert-video-card {
   margin-top: 10px; background: #000; border-radius: 12px; overflow: hidden;
   box-shadow: 0 2px 8px rgba(0,0,0,0.12);
@@ -382,19 +382,19 @@ function formatDate(dateString) {
   position: fixed; left: 0; right: 0; top: 0; bottom: 0; background: rgba(0,0,0,0.45);
   display: flex; align-items: flex-end; z-index: 999;
   .cert-detail-panel {
-    width: 100%; background: #fff; border-radius: 16px 16px 0 0; padding: 18px 18px 28px;
+    width: 100%; background: var(--su-surface); border-radius: 16px 16px 0 0; padding: 18px 18px 28px;
     max-height: 80vh; overflow-y: auto;
     .cert-detail-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;
-      .cert-detail-title { font-size: 17px; font-weight: bold; color: #212121; }
-      .cert-detail-close { font-size: 14px; color: #4CAF50; } }
-    .cert-detail-row { display: flex; padding: 8px 0; border-bottom: 1px solid #f0f0f0;
-      .label { width: 84px; color: #888; font-size: 13px; flex-shrink: 0; }
-      .value { flex: 1; color: #212121; font-size: 13px; word-break: break-all; }
+      .cert-detail-title { font-size: 17px; font-weight: bold; color: var(--su-text-1); }
+      .cert-detail-close { font-size: 14px; color: var(--su-primary); } }
+    .cert-detail-row { display: flex; padding: 8px 0; border-bottom: 1px solid var(--su-line);
+      .label { width: 84px; color: var(--su-text-2); font-size: 13px; flex-shrink: 0; }
+      .value { flex: 1; color: var(--su-text-1); font-size: 13px; word-break: break-all; }
       .cert-link { color: #1565c0; }
-      .cert-hash { font-family: monospace; font-size: 11px; color: #555; } }
+      .cert-hash { font-family: monospace; font-size: 11px; color: var(--su-text-2); } }
     .cert-audit { margin-top: 14px;
-      .cert-audit-title { font-size: 14px; font-weight: bold; color: #212121; display: block; margin-bottom: 8px; }
+      .cert-audit-title { font-size: 14px; font-weight: bold; color: var(--su-text-1); display: block; margin-bottom: 8px; }
       .cert-audit-item { display: flex; justify-content: space-between; padding: 6px 0; font-size: 13px;
-        .cert-audit-action { color: #388e3c; }
-        .cert-audit-time { color: #999; } } } }
+        .cert-audit-action { color: var(--su-primary); }
+        .cert-audit-time { color: var(--su-text-3); } } } }
 }</style>

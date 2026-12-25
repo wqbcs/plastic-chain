@@ -384,6 +384,9 @@ const translations = {
       locate_failed: '定位失败，可稍后在投放页手动选择回收点',
       load_failed: '加载失败',
       refreshed: '已刷新',
+      count: '共 {value} 处',
+      open: '{value} 处开放中',
+      nearest: '最近 {value}',
     },
 
     // 活跃热力图
@@ -483,6 +486,12 @@ const translations = {
       recycle_type_title: '回收类型统计',
       recycle_volume: '回收量',
       recycle_material: '回收材质',
+    },
+
+    // 登录身份
+    login: {
+      error_no_code: 'wx.login 未返回 code',
+      error_failed: 'wx.login 失败',
     },
 
     // 竞赛
@@ -852,6 +861,8 @@ const translations = {
     // 实时看板
     dashboard: {
       title: '实时运营看板',
+      volume_series: '回收量(kg)',
+      carbon_series: '碳减排(kg)',
       connecting: '实时连接中',
       connecting_text: '正在连接...',
       reconnecting: '重连中...',
@@ -1037,6 +1048,9 @@ const translations = {
     // 核验员工作台
     verifierHome: {
       title: '核验员工作台',
+      subtitle: '回收点工作人员登录入口',
+      tagline: '可信 · 精密 · 可持续',
+      note: '账号由回收点管理员统一开通',
       logout: '退出',
       phone_label: '手机号',
       phone_placeholder: '回收点联系手机号',
@@ -1661,6 +1675,9 @@ const translations = {
       locate_failed: 'Location failed. You can pick a drop-off point manually on the drop-off page later',
       load_failed: 'Load failed',
       refreshed: 'Refreshed',
+      count: '{value} total',
+      open: '{value} open',
+      nearest: 'Nearest {value}',
     },
 
     activityHeatmap: {
@@ -1750,6 +1767,11 @@ const translations = {
       recycle_type_title: 'Recycling by Type',
       recycle_volume: 'Recycled amount',
       recycle_material: 'Recycled material',
+    },
+
+    login: {
+      error_no_code: 'wx.login returned no code',
+      error_failed: 'wx.login failed',
     },
 
     competition: {
@@ -2246,6 +2268,8 @@ const translations = {
     // Dashboard
     dashboard: {
       title: 'Real-time Operations Dashboard',
+      volume_series: 'Volume (kg)',
+      carbon_series: 'Carbon reduction (kg)',
       connecting: 'Connected',
       connecting_text: 'Connecting...',
       reconnecting: 'Reconnecting...',
@@ -2431,6 +2455,9 @@ const translations = {
     // Verifier workstation
     verifierHome: {
       title: 'Verifier Workstation',
+      subtitle: 'Staff sign-in for recycling points',
+      tagline: 'Trust · Precision · Sustainability',
+      note: 'Accounts are issued by your recycling point administrator.',
       logout: 'Log out',
       phone_label: 'Phone',
       phone_placeholder: 'Recycling point phone',
@@ -2854,6 +2881,9 @@ const translations = {
       locate_failed: '位置情報の取得に失敗しました。後で投入ページから手動で回収拠点を選択できます',
       load_failed: '読み込み失敗',
       refreshed: '更新しました',
+      count: '全 {value} 件',
+      open: '{value} 件営業中',
+      nearest: '最寄り {value}',
     },
 
     // アクティビティヒートマップ
@@ -2953,6 +2983,12 @@ const translations = {
       recycle_type_title: '回収タイプ別統計',
       recycle_volume: '回収量',
       recycle_material: '回収材質',
+    },
+
+    // ログイン身元
+    login: {
+      error_no_code: 'wx.login が code を返しませんでした',
+      error_failed: 'wx.login に失敗しました',
     },
 
     competition: {
@@ -3449,6 +3485,8 @@ const translations = {
     // ダッシュボード
     dashboard: {
       title: 'リアルタイム運用ダッシュボード',
+      volume_series: '回収量(kg)',
+      carbon_series: 'カーボン削減(kg)',
       connecting: '接続中',
       connecting_text: '接続中...',
       reconnecting: '再接続中...',
@@ -3634,6 +3672,9 @@ const translations = {
     // 検証員ワークステーション
     verifierHome: {
       title: '検証員ワークステーション',
+      subtitle: '回収拠点スタッフ用ログイン',
+      tagline: '信頼 · 精密 · 持続可能性',
+      note: 'アカウントは回収拠点管理者により発行されます。',
       logout: 'ログアウト',
       phone_label: '電話番号',
       phone_placeholder: '回収拠点の連絡先電話番号',
@@ -4057,6 +4098,9 @@ const translations = {
       locate_failed: '위치 확인 실패. 나중에 투입 페이지에서 회수 거점을 직접 선택할 수 있습니다',
       load_failed: '로드 실패',
       refreshed: '새로고침됨',
+      count: '{value} 곳',
+      open: '{value} 곳 운영 중',
+      nearest: '최근 {value}',
     },
 
     // 활동 히트맵
@@ -4156,6 +4200,12 @@ const translations = {
       recycle_type_title: '재활용 유형별 통계',
       recycle_volume: '회수량',
       recycle_material: '재활용 소재',
+    },
+
+    // 로그인 신원
+    login: {
+      error_no_code: 'wx.login이 code를 반환하지 않았습니다',
+      error_failed: 'wx.login 실패',
     },
 
     competition: {
@@ -4652,6 +4702,8 @@ const translations = {
     // 대시보드
     dashboard: {
       title: '실시간 운영 대시보드',
+      volume_series: '회수량(kg)',
+      carbon_series: '탄소 감축(kg)',
       connecting: '연결됨',
       connecting_text: '연결 중...',
       reconnecting: '재연결 중...',
@@ -4837,6 +4889,9 @@ const translations = {
     // 검증원 워크스테이션
     verifierHome: {
       title: '검증원 워크스테이션',
+      subtitle: '수거점 직원 로그인',
+      tagline: '신뢰 · 정밀 · 지속가능',
+      note: '계정은 수거점 관리자가 발급합니다.',
       logout: '로그아웃',
       phone_label: '휴대폰 번호',
       phone_placeholder: '수거점 연락처',

@@ -27,7 +27,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Toast } from 'vant'
+import { showToast } from 'vant'
 import { reportIssue } from '@/api/verifier'
 import { useI18nStore } from '@/locale/i18n'
 
@@ -44,16 +44,16 @@ function onBack() {
 async function onSubmit() {
   const pid = Number(pointId.value)
   if (!pid || !desc.value.trim()) {
-    Toast(t('verifyReport.required'))
+    showToast(t('verifyReport.required'))
     return
   }
   loading.value = true
   try {
     await reportIssue(pid, desc.value.trim())
-    Toast(t('verifyReport.success'))
+    showToast(t('verifyReport.success'))
     desc.value = ''
   } catch (e) {
-    Toast(t('verifyReport.failed'))
+    showToast(t('verifyReport.failed'))
   } finally {
     loading.value = false
   }
@@ -63,7 +63,7 @@ async function onSubmit() {
 <style scoped>
 .report-page {
   min-height: 100vh;
-  background: #f7f8fa;
+  background: var(--su-ground);
   padding: 20rpx 0;
 }
 .submit {

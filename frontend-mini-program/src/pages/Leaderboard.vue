@@ -40,7 +40,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Toast } from 'vant'
+import { showToast } from 'vant'
 import api from '@/api'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
@@ -77,7 +77,7 @@ async function load() {
     entries.value = (data && data.entries) || []
   } catch (err) {
     error.value = err
-            Toast(t('leaderboard.load_failed'))
+            showToast(t('leaderboard.load_failed'))
   } finally {
     loading.value = false
   }
@@ -112,7 +112,7 @@ onMounted(load)
 .avatar { margin-right: 10px; }
 /* 当前用户行高亮：绿色描边 + 浅底，突出“我”的位置 */
 .rank-current :deep(.van-cell__title) {
-  color: #2e7d32;
+  color: var(--su-primary);
   font-weight: 600;
 }
 </style>

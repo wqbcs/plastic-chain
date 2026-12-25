@@ -21,8 +21,8 @@
             :percentage="progressPercent"
             :show-pivot="false"
             stroke-width="8"
-            color="#4caf50"
-            track-color="#e8f5e9"
+            color="var(--su-primary)"
+            track-color="var(--su-primary-tint)"
           />
           <text class="progress-text">
             {{ toFixed(userCarbonKg, 1) }} / {{ toFixed(nextPlanetKg, 0) }} kg
@@ -57,7 +57,7 @@
       <!-- 解锁奖励 -->
       <view class="reward-section" v-if="nextPlanet">
         <view class="reward-card">
-          <van-icon name="gift" color="#ff9800" size="20" />
+          <van-icon name="gift" color="var(--su-accent)" size="20" />
           <text class="reward-text">{{ t('planet.reward', { name: nextPlanet.name, points: nextPlanet.reward_points }) }}</text>
         </view>
       </view>
@@ -209,7 +209,7 @@ onMounted(loadPlanets)
 }
 
 .planet-card.planet-current {
-  border: 2px solid #4caf50;
+  border: 2px solid var(--su-primary);
   box-shadow: 0 0 10px rgba(76, 175, 80, 0.5);
 }
 
@@ -253,7 +253,7 @@ onMounted(loadPlanets)
 }
 
 .reward-text {
-  color: #ff9800;
+  color: var(--su-accent);
   font-size: 13px;
   flex: 1;
 }

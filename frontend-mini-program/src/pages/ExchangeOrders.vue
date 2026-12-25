@@ -119,7 +119,7 @@
  */
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Toast, showConfirmDialog } from 'vant'
+import { showConfirmDialog, showToast } from 'vant'
 import api from '@/api'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
@@ -159,7 +159,7 @@ async function load(reset = true) {
     if (reset) {
       error.value = e
     } else {
-      Toast(t('mall.orders.load_failed'))
+      showToast(t('mall.orders.load_failed'))
     }
     captureError(e, { page: 'ExchangeOrders', phase: reset ? 'list' : 'load-more' })
   } finally {
@@ -214,7 +214,7 @@ async function onCancel(order) {
   try {
     const res = await api.cancelExchangeOrder(order.id)
     const points = Number((res && res.points_refunded) || order.total_points)
-    Toast(t('mall.orders.cancel_success', { points }))
+    showToast(t('mall.orders.cancel_success', { points }))
     await load()
   } catch (e) {
     const status = e && e.response && e.response.status
@@ -222,7 +222,7 @@ async function onCancel(order) {
     if (status === 409) message = t('mall.orders.cancel_conflict')
     else if (status === 404) message = t('mall.orders.cancel_not_found')
     cancelError.value = { orderId: order.id, message }
-    Toast(message)
+    showToast(message)
     captureError(e, { page: 'ExchangeOrders', phase: 'cancel', status })
   } finally {
     cancellingId.value = null
@@ -240,7 +240,7 @@ onMounted(() => load())
 .page-container {
   min-height: 100vh;
   padding: 56px 12px 24px;
-  background: #f5f5f5;
+  background: var(--su-ground);
 }
 .orders-list {
   display: flex;
@@ -248,7 +248,7 @@ onMounted(() => load())
   gap: 12px;
 }
 .order-card {
-  background: #fff;
+  background: var(--su-surface);
   border-radius: 12px;
   padding: 14px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
@@ -268,8 +268,8 @@ onMounted(() => load())
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #f0f0f0;
-  color: #bdbdbd;
+  background: var(--su-line);
+  color: var(--su-text-3);
   font-size: 12px;
   text-align: center;
 }
@@ -288,7 +288,7 @@ onMounted(() => load())
   flex: 1;
   font-size: 15px;
   font-weight: 600;
-  color: #212121;
+  color: var(--su-text-1);
 }
 .order-status {
   font-size: 12px;
@@ -297,33 +297,33 @@ onMounted(() => load())
   white-space: nowrap;
 }
 .order-status.is-pending {
-  color: #ff8f00;
+  color: var(--su-accent);
   background: #fff8e1;
 }
 .order-status.is-completed {
-  color: #2e7d32;
-  background: #e8f5e9;
+  color: var(--su-primary);
+  background: var(--su-primary-tint);
 }
 .order-status.is-cancelled {
-  color: #9e9e9e;
-  background: #f5f5f5;
+  color: var(--su-text-3);
+  background: var(--su-ground);
 }
 .order-row {
   display: flex;
   justify-content: space-between;
   gap: 12px;
   font-size: 12px;
-  color: #757575;
+  color: var(--su-text-2);
   margin-top: 4px;
 }
 .row-value {
-  color: #424242;
+  color: var(--su-text-1);
 }
 .pickup-box {
   margin-top: 12px;
   padding: 12px;
   border-radius: 10px;
-  background: #f1f8e9;
+  background: var(--su-primary-tint);
   text-align: center;
 }
 .pickup-code {
@@ -331,17 +331,17 @@ onMounted(() => load())
   font-size: 22px;
   font-weight: 700;
   letter-spacing: 2px;
-  color: #2e7d32;
+  color: var(--su-primary);
 }
 .pickup-guide {
   margin-top: 6px;
   font-size: 12px;
-  color: #558b2f;
+  color: var(--su-primary);
 }
 .order-note {
   margin-top: 10px;
   font-size: 12px;
-  color: #9e9e9e;
+  color: var(--su-text-3);
 }
 .order-error {
   margin-top: 10px;
@@ -349,7 +349,7 @@ onMounted(() => load())
   border-radius: 8px;
   background: #ffebee;
   font-size: 12px;
-  color: #c62828;
+  color: var(--su-danger);
 }
 .cancel-btn {
   margin-top: 12px;
@@ -361,6 +361,6 @@ onMounted(() => load())
   padding: 64px 16px;
   text-align: center;
   font-size: 14px;
-  color: #9e9e9e;
+  color: var(--su-text-3);
 }
 </style>

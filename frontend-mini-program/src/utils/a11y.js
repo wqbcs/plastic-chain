@@ -213,13 +213,18 @@ export function meetsContrast(fg, bg, level = 'AA') {
  * 单测会逐项断言其对比度，防止有人把颜色改浅导致回归。
  */
 export const THEME_TOKENS = {
-  primary: '#2E7D32', // 承载白字的按钮/文字主色（白字 5.13:1）
+  primary: '#1F4D33', // 深森林绿，承载白字（白字 9.69:1）
+  primaryDeep: '#173A26', // 主卡渐变暗部
+  primaryTint: '#E7EFE8', // 浅绿底/标签底
+  accent: '#E0A33C', // 琥珀金，仅用于图标/亮点/大色块，不作正文
   brandGreen: '#4CAF50', // 装饰性品牌绿，仅用于大色块/图形（非文本）
-  textPrimary: '#212121',
-  textSecondary: '#616161', // 由 #757575 提升（页面底 4.23:1 → 5.68:1）
+  textPrimary: '#1E2A22', // 石墨黑绿
+  textSecondary: '#5C6B61', // 灰绿（白底 5.63:1 / 米白底 4.99:1）
+  textTertiary: '#9AA69D', // 浅灰，占位/禁用，不作正文
+  line: '#E6E2D8',
   danger: '#C62828', // 由 #f44336 提升（3.68:1 → 5.62:1）
   surface: '#FFFFFF',
-  background: '#F5F5F5',
+  background: '#F4F1EA', // 暖米白
 }
 
 /* ------------------------------------------------------------------ */

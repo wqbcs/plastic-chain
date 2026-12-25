@@ -4,7 +4,7 @@
 
     <!-- 统一错误提示：识别/预估/提交失败都在这里给可读文案，不留白屏 -->
     <view v-if="errorMessage" class="error-area" role="alert">
-      <van-icon name="warning-o" color="#f44336" />
+      <van-icon name="warning-o" color="var(--su-danger)" />
       <text class="error-text">{{ errorMessage }}</text>
     </view>
 
@@ -12,7 +12,7 @@
     <view v-if="!imagePreview && !result" class="capture-area">
       <van-button
         round
-        color="#4CAF50"
+        color="var(--su-primary)"
         icon="camera"
         @click="handleCapture"
         style="width: 120px; height: 120px; font-size: 24px;"
@@ -36,7 +36,7 @@
         :after-read="handleUploaderRead"
         style="margin-top: 30px;"
       >
-        <van-button round color="#f5f5f5" border-color="#999" border-width="2">
+        <van-button round color="var(--su-ground)" border-color="var(--su-text-3)" border-width="2">
           {{ t('ai_capture.album') }}
         </van-button>
       </van-uploader>
@@ -47,10 +47,10 @@
       <van-image :src="imagePreview" fit="cover" class="preview-image" />
       <view v-if="recognizing" class="recognizing-mask">{{ t('ai_capture.ai_recognizing') }}</view>
       <van-actions class="action-buttons">
-        <van-action-button :content="t('ai_capture.retake')" color="#999" @click="handleRetake" />
+        <van-action-button :content="t('ai_capture.retake')" color="var(--su-text-3)" @click="handleRetake" />
         <van-action-button
           :content="recognizing ? t('ai_capture.processing') : t('ai_capture.confirm_recognition')"
-          color="#4CAF50"
+          color="var(--su-primary)"
           @click="performRecognition"
         />
       </van-actions>
@@ -86,7 +86,7 @@
       <van-button
         full-round
         type="default"
-        color="#f5f5f5"
+        color="var(--su-ground)"
         :loading="previewLoading"
         :disabled="previewLoading"
         style="margin-bottom: 10px;"
@@ -119,13 +119,13 @@
           <text class="preview-formula">{{ previewData.formula_text }}</text>
         </view>
         <view v-if="previewData.review_rule" class="preview-rule">
-          <van-icon name="info-o" color="#ff9800" />
+          <van-icon name="info-o" color="var(--su-accent)" />
           <text>{{ previewData.review_rule }}</text>
         </view>
         <view v-if="previewData.possible_reject_reasons && previewData.possible_reject_reasons.length" class="preview-reject">
           <view class="reject-title">{{ t('ai_capture.possible_rejections') }}</view>
           <view v-for="(reason, idx) in previewData.possible_reject_reasons" :key="idx" class="reject-item">
-            <van-icon name="close" color="#f44336" />
+            <van-icon name="close" color="var(--su-danger)" />
             <text>{{ reason }}</text>
           </view>
         </view>
@@ -137,7 +137,7 @@
 
       <van-button
         full-round
-        color="#4CAF50"
+        color="var(--su-primary)"
         margin-top="20px"
         :loading="isSubmitting"
         :disabled="isSubmitting"
@@ -149,7 +149,7 @@
       <van-button
         full-round
         type="default"
-        color="#f5f5f5"
+        color="var(--su-ground)"
         style="margin-top: 10px;"
         @click="resetCapture"
       >
@@ -203,20 +203,20 @@
         icon="warning-o"
         icon-color="#ff5000"
       />
-      <van-button full-round color="#ffc107" margin-top="15px" @click="retryWithManual">
+      <van-button full-round color="var(--su-accent)" margin-top="15px" @click="retryWithManual">
         {{ t('ai_capture.retake_with_assist') }}
       </van-button>
     </view>
 
     <!-- Loading Overlay -->
-    <van-loading v-if="recognizing" color="#4CAF50" :text="t('ai_capture.ai_recognizing')" text-style="font-size: 14px;" />
+    <van-loading v-if="recognizing" color="var(--su-primary)" :text="t('ai_capture.ai_recognizing')" text-style="font-size: 14px;" />
   </div>
 </template>
 
 <script setup>
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { Toast, showLoadingToast, closeToast } from 'vant'
+import { showLoadingToast, closeToast, showToast } from 'vant'
 import api from '@/api'
 import { useI18nStore } from '@/locale/i18n'
 import {
@@ -328,7 +328,7 @@ async function handleSelectedFile(file, preloadedDataUrl) {
   if (invalid) {
     imagePreview.value = null
     errorMessage.value = invalid
-    Toast(invalid)
+    showToast(invalid)
     return
   }
 
@@ -413,11 +413,11 @@ async function performRecognition() {
     previewData.value = null
 
     if (result.value.confidence < LOW_CONFIDENCE_THRESHOLD) {
-      Toast(t('ai_capture.low_confidence_toast'))
+      showToast(t('ai_capture.low_confidence_toast'))
     }
   } catch (error) {
     errorMessage.value = describeRecognitionError(error)
-    Toast(errorMessage.value)
+    showToast(errorMessage.value)
   } finally {
     if (typeof closeToast === 'function') closeToast()
     recognizing.value = false
@@ -511,7 +511,7 @@ async function submitOrder() {
     submitted.value = true
   } catch (error) {
     errorMessage.value = describeSubmitError(error)
-    Toast(errorMessage.value)
+    showToast(errorMessage.value)
   } finally {
     isSubmitting.value = false
   }
@@ -526,12 +526,12 @@ function goHome() {
 // 带人工模式重新拍摄
 function retryWithManual() {
   handleRetake()
-  Toast(t('ai_capture.manual_mode_enabled'))
+  showToast(t('ai_capture.manual_mode_enabled'))
 }
 </script>
 
 <style scoped>
-.page-container { padding: 10px; background: #f5f5f5; min-height: calc(100vh - 48px); }
+.page-container { padding: 10px; background: var(--su-ground); min-height: calc(100vh - 48px); }
 .camera-input { display: none; }
 .error-area {
   display: flex;
@@ -542,10 +542,10 @@ function retryWithManual() {
   background: #ffebee;
   border: 1px solid #ffcdd2;
   border-radius: 8px;
-  color: #b71c1c;
+  color: var(--su-danger);
 }
 .error-text { flex: 1; font-size: 13px; line-height: 1.5; }
-.capture-area, .preview-area, .result-area { padding: 20px; background: white; border-radius: 12px; margin: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); text-align: center; }
+.capture-area, .preview-area, .result-area { padding: 20px; background: var(--su-surface); border-radius: var(--su-radius-card); margin: 10px; box-shadow: var(--su-shadow); text-align: center; }
 .preview-area { position: relative; height: 300px; }
 .preview-image { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
 .recognizing-mask {
@@ -562,42 +562,42 @@ function retryWithManual() {
 .action-buttons { position: absolute; bottom: 15px; left: 50%; transform: translateX(-50%); display: flex; gap: 15px; }
 .result-area { text-align: left; }
 .weight-block { margin: 14px 0; }
-.weight-label { font-size: 13px; color: #666; margin-bottom: 6px; }
+.weight-label { font-size: 13px; color: var(--su-text-2); margin-bottom: 6px; }
 .weight-input {
   width: 100%;
   box-sizing: border-box;
   height: 40px;
   padding: 0 12px;
-  border: 1px solid #dcdfe6;
+  border: 1px solid var(--su-line);
   border-radius: 8px;
   font-size: 15px;
   outline: none;
 }
-.weight-input:focus { border-color: #4caf50; }
-.weight-error { margin-top: 6px; font-size: 12px; color: #f44336; }
-.weight-hint { margin-top: 6px; font-size: 12px; color: #999; }
+.weight-input:focus { border-color: var(--su-primary); }
+.weight-error { margin-top: 6px; font-size: 12px; color: var(--su-danger); }
+.weight-hint { margin-top: 6px; font-size: 12px; color: var(--su-text-3); }
 .warning-area { background: #fff3cd; border: 1px solid #ffeaa7; border-radius: 8px; padding: 15px; margin: 10px; text-align: center; color: #856404; }
-.dispatch-success { padding: 20px; background: white; border-radius: 12px; margin: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); text-align: left; }
+.dispatch-success { padding: 20px; background: var(--su-surface); border-radius: var(--su-radius-card); margin: 10px; box-shadow: var(--su-shadow); text-align: left; }
 .dispatch-note { margin: 12px 4px 0; padding: 10px 12px; background: #fff8e1; border-radius: 8px; font-size: 12px; color: #8d6e63; line-height: 1.5; }
-.cand-title { font-size: 14px; color: #4CAF50; font-weight: 600; margin: 16px 4px 8px; }
-.cand-card { padding: 12px; border: 1px solid #e8f5e9; border-radius: 10px; margin: 8px 0; background: #f6fff8; }
-.cand-name { font-size: 15px; font-weight: 600; color: #222; }
-.cand-meta { display: flex; justify-content: space-between; margin-top: 6px; font-size: 13px; color: #666; }
-.cand-remain { color: #4CAF50; }
+.cand-title { font-size: 14px; color: var(--su-primary); font-weight: 600; margin: 16px 4px 8px; }
+.cand-card { padding: 12px; border: 1px solid var(--su-primary-tint); border-radius: 10px; margin: 8px 0; background: var(--su-primary-tint); }
+.cand-name { font-size: 15px; font-weight: 600; color: var(--su-text-1); }
+.cand-meta { display: flex; justify-content: space-between; margin-top: 6px; font-size: 13px; color: var(--su-text-2); }
+.cand-remain { color: var(--su-primary); }
 .cand-home { margin-top: 18px; }
 
 /* UX-8 预估卡片样式 */
 .preview-card {
   margin: 12px 10px;
   padding: 16px;
-  background: linear-gradient(135deg, #e8f5e9, #f1f8e9);
+  background: linear-gradient(135deg, var(--su-primary-tint), var(--su-primary-tint));
   border-radius: 12px;
-  border: 1px solid #c8e6c9;
+  border: 1px solid var(--su-primary-tint);
 }
 .preview-card-title {
   font-size: 14px;
   font-weight: 600;
-  color: #2e7d32;
+  color: var(--su-primary);
   margin-bottom: 12px;
 }
 .preview-row {
@@ -605,14 +605,14 @@ function retryWithManual() {
   justify-content: space-between;
   align-items: center;
   padding: 8px 0;
-  border-bottom: 1px solid #e0e0e0;
+  border-bottom: 1px solid var(--su-line);
 }
 .preview-row:last-of-type { border-bottom: none; }
-.preview-label { font-size: 13px; color: #666; }
-.preview-value { font-size: 14px; font-weight: 600; color: #333; }
-.preview-points { color: #4caf50; font-size: 18px; }
+.preview-label { font-size: 13px; color: var(--su-text-2); }
+.preview-value { font-size: 14px; font-weight: 600; color: var(--su-text-1); }
+.preview-points { color: var(--su-primary); font-size: 18px; }
 .preview-carbon { color: #2196f3; }
-.preview-formula { font-size: 12px; color: #666; margin-top: 4px; word-break: break-all; }
+.preview-formula { font-size: 12px; color: var(--su-text-2); margin-top: 4px; word-break: break-all; }
 .preview-rule {
   display: flex;
   align-items: center;
@@ -625,13 +625,13 @@ function retryWithManual() {
   color: #e65100;
 }
 .preview-reject { margin-top: 10px; }
-.reject-title { font-size: 12px; color: #f44336; font-weight: 600; margin-bottom: 6px; }
+.reject-title { font-size: 12px; color: var(--su-danger); font-weight: 600; margin-bottom: 6px; }
 .reject-item {
   display: flex;
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  color: #666;
+  color: var(--su-text-2);
   padding: 4px 0;
 }
 .preview-disclaimer {
@@ -640,8 +640,8 @@ function retryWithManual() {
   gap: 4px;
   margin-top: 12px;
   padding-top: 10px;
-  border-top: 1px dashed #c8e6c9;
+  border-top: 1px dashed var(--su-primary-tint);
   font-size: 11px;
-  color: #999;
+  color: var(--su-text-3);
 }
 </style>

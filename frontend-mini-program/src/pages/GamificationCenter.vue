@@ -12,8 +12,8 @@
             <van-progress
               :percentage="progressPct"
               :show-pivot="false"
-              color="#4caf50"
-              track-color="#e8f5e9"
+              color="var(--su-primary)"
+              track-color="var(--su-primary-tint)"
             />
             <view class="level-meta">
               <span>{{ t('gamification.carbon_reduced') }} {{ toFixed(center.level_progress_kg, 1) }} kg</span>
@@ -72,7 +72,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Toast } from 'vant'
+import { showToast } from 'vant'
 import { useGamificationStore } from '@/store/gamification'
 import { useI18nStore } from '@/locale/i18n'
 
@@ -112,7 +112,7 @@ async function load() {
 
 async function onRefresh() {
   await gamificationStore.loadCenter(true)
-  Toast(t('gamification.refresh_success'))
+  showToast(t('gamification.refresh_success'))
 }
 
 function toFixed(v, n = 0) {
@@ -125,15 +125,15 @@ onMounted(load)
 </script>
 
 <style scoped>
-.gx-page { padding: 56px 12px 24px; background: #f7f8fa; min-height: 100vh; }
+.gx-page { padding: 56px 12px 24px; background: var(--su-ground); min-height: 100vh; }
 .level-card {
-  background: linear-gradient(135deg, #66bb6a, #43a047);
-  border-radius: 14px;
+  background: linear-gradient(135deg, var(--su-primary-deep) 0%, var(--su-primary) 100%);
+  border-radius: var(--su-radius-card);
   padding: 18px;
   color: #fff;
-  box-shadow: 0 6px 18px rgba(76, 175, 80, 0.25);
+  box-shadow: var(--su-shadow);
 }
-.level-card.lvl-5 { background: linear-gradient(135deg, #ffb300, #ff8f00); }
+.level-card.lvl-5 { background: linear-gradient(135deg, var(--su-accent), var(--su-accent)); }
 .level-card.lvl-4 { background: linear-gradient(135deg, #42a5f5, #1e88e5); }
 .level-name { font-size: 22px; font-weight: 700; }
 .level-sub { font-size: 13px; opacity: 0.85; margin-bottom: 10px; }
@@ -142,38 +142,38 @@ onMounted(load)
 .stat-row { display: flex; gap: 12px; margin-top: 14px; }
 .stat-card {
   flex: 1;
-  background: #fff;
-  border-radius: 12px;
+  background: var(--su-surface);
+  border-radius: var(--su-radius-card);
   padding: 14px;
   text-align: center;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--su-shadow);
 }
-.stat-card.stat-on { border: 1px solid #ffd54f; }
-.stat-num { font-size: 18px; font-weight: 700; color: #333; }
-.stat-label { font-size: 12px; color: #888; margin-top: 4px; }
+.stat-card.stat-on { border: 1px solid var(--su-accent); }
+.stat-num { font-size: 18px; font-weight: 700; color: var(--su-text-1); }
+.stat-label { font-size: 12px; color: var(--su-text-2); margin-top: 4px; }
 
-.section-title { font-size: 15px; font-weight: 600; margin: 18px 4px 10px; color: #333; }
+.section-title { font-size: 15px; font-weight: 600; margin: 18px 4px 10px; color: var(--su-text-1); }
 .badge-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .badge-item {
-  background: #fff;
-  border-radius: 10px;
+  background: var(--su-surface);
+  border-radius: var(--su-radius-card);
   padding: 12px 6px;
   text-align: center;
   opacity: 0.55;
-  color: #999;
+  color: var(--su-text-3);
 }
-.badge-item.badge-earned { opacity: 1; color: #ff9800; }
+.badge-item.badge-earned { opacity: 1; color: var(--su-accent); }
 .badge-name { font-size: 12px; margin-top: 4px; }
 
-.milestone-list { background: #fff; border-radius: 10px; padding: 6px 12px; }
+.milestone-list { background: var(--su-surface); border-radius: var(--su-radius-card); padding: 6px 12px; }
 .milestone-item {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 10px 0;
-  border-bottom: 1px solid #f0f0f0;
-  color: #999;
+  border-bottom: 1px solid var(--su-line);
+  color: var(--su-text-3);
 }
 .milestone-item:last-child { border-bottom: none; }
-.milestone-item.ms-reached { color: #43a047; font-weight: 600; }
+.milestone-item.ms-reached { color: var(--su-primary); font-weight: 600; }
 </style>

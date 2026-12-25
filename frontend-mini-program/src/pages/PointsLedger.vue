@@ -86,7 +86,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Toast } from 'vant'
+import { showToast } from 'vant'
 import api from '@/api'
 import { useI18nStore } from '@/locale/i18n'
 
@@ -170,7 +170,7 @@ async function loadTransactions(reset = false) {
     }
   } catch (e) {
     console.error('[PointsLedger] load transactions failed:', e)
-    Toast(t('points_ledger.load_failed'))
+    showToast(t('points_ledger.load_failed'))
   } finally {
     loading.value = false
     listLoading.value = false
@@ -297,7 +297,7 @@ function onItemClick(item) {
     // 订单详情页与 GET /recycling-orders/:id 都不存在，旧代码跳 /recycling-order
     // 会命中兜底路由，把用户静默弹回首页（看起来像"点了没反应"）。
     // 能力没落地就如实告知，不做假跳转。
-    Toast(t('points_ledger.detail_unavailable'))
+    showToast(t('points_ledger.detail_unavailable'))
   }
 }
 
@@ -314,19 +314,19 @@ onMounted(async () => {
 .page-container {
   padding-top: 48px;
   padding-bottom: 20px;
-  background: #f7f8fa;
+  background: var(--su-ground);
   min-height: 100vh;
 }
 
 /* 余额卡片 */
 .balance-card {
-  background: linear-gradient(135deg, #4caf50, #2e7d32);
+  background: linear-gradient(135deg, var(--su-primary-deep) 0%, var(--su-primary) 100%);
   margin: 12px;
   padding: 24px;
-  border-radius: 16px;
+  border-radius: var(--su-radius-card);
   text-align: center;
   color: #fff;
-  box-shadow: 0 4px 12px rgba(76, 175, 80, 0.3);
+  box-shadow: var(--su-shadow);
 }
 
 .balance-label {
@@ -351,11 +351,11 @@ onMounted(async () => {
   align-items: center;
   gap: 4px;
   padding: 8px 16px;
-  background: #fff;
+  background: var(--su-surface);
   border-radius: 20px;
   font-size: 14px;
-  color: #333;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  color: var(--su-text-1);
+  box-shadow: var(--su-shadow);
 }
 
 /* 流水列表 */
@@ -369,7 +369,7 @@ onMounted(async () => {
 
 .group-label {
   font-size: 13px;
-  color: #999;
+  color: var(--su-text-3);
   margin-bottom: 8px;
   padding-left: 4px;
 }
@@ -377,11 +377,11 @@ onMounted(async () => {
 .ledger-item {
   display: flex;
   align-items: flex-start;
-  background: #fff;
-  border-radius: 12px;
+  background: var(--su-surface);
+  border-radius: var(--su-radius-card);
   padding: 12px;
   margin-bottom: 8px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--su-shadow);
 }
 
 .item-icon {
@@ -395,12 +395,12 @@ onMounted(async () => {
   flex-shrink: 0;
 }
 
-.icon-recycle { background: #e8f5e9; color: #4caf50; }
+.icon-recycle { background: var(--su-primary-tint); color: var(--su-primary); }
 .icon-verify { background: #e3f2fd; color: #2196f3; }
-.icon-exchange { background: #fff3e0; color: #ff9800; }
+.icon-exchange { background: #fff3e0; color: var(--su-accent); }
 .icon-admin { background: #f3e5f5; color: #9c27b0; }
 .icon-invite { background: #fce4ec; color: #e91e63; }
-.icon-challenge { background: #fff8e1; color: #ffc107; }
+.icon-challenge { background: #fff8e1; color: var(--su-accent); }
 
 .item-content {
   flex: 1;
@@ -417,7 +417,7 @@ onMounted(async () => {
 .item-type {
   font-size: 15px;
   font-weight: 600;
-  color: #333;
+  color: var(--su-text-1);
 }
 
 .item-amount {
@@ -425,12 +425,12 @@ onMounted(async () => {
   font-weight: 700;
 }
 
-.amount-positive { color: #4caf50; }
-.amount-negative { color: #f44336; }
+.amount-positive { color: var(--su-primary); }
+.amount-negative { color: var(--su-danger); }
 
 .item-desc {
   font-size: 13px;
-  color: #888;
+  color: var(--su-text-2);
   margin-bottom: 6px;
 }
 
@@ -439,16 +439,16 @@ onMounted(async () => {
   justify-content: space-between;
   align-items: center;
   font-size: 12px;
-  color: #bbb;
+  color: var(--su-text-3);
 }
 
-.item-balance { color: #666; }
+.item-balance { color: var(--su-text-2); }
 
 /* 碳流水详情 */
 .item-detail {
   margin-top: 10px;
   padding-top: 10px;
-  border-top: 1px dashed #eee;
+  border-top: 1px dashed var(--su-line);
 }
 
 .detail-row {
@@ -458,13 +458,13 @@ onMounted(async () => {
   margin-bottom: 4px;
 }
 
-.detail-label { color: #999; }
-.detail-value { color: #666; }
+.detail-label { color: var(--su-text-3); }
+.detail-value { color: var(--su-text-2); }
 
 .formula-text {
   font-size: 11px;
-  color: #4caf50;
-  background: #f1f8e9;
+  color: var(--su-primary);
+  background: var(--su-primary-tint);
   padding: 6px 8px;
   border-radius: 6px;
   margin-top: 6px;

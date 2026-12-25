@@ -72,7 +72,7 @@
 <script setup>
 import { ref, computed, onMounted, h } from 'vue'
 import { useRouter } from 'vue-router'
-import { Toast } from 'vant'
+import { showToast } from 'vant'
 import teamApi from '@/api/team'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
@@ -146,7 +146,7 @@ async function loadLeaderboard(force = false) {
     entries.value = (data && data.entries) || []
   } catch (err) {
     error.value = err
-    Toast(t('leaderboard.load_failed_team'))
+    showToast(t('leaderboard.load_failed_team'))
   } finally {
     loading.value = false
   }
@@ -168,17 +168,17 @@ async function onRefresh() {
 async function onJoin() {
   const code = inviteCode.value.trim()
   if (!code) {
-    Toast(t('leaderboard.invite_required'))
+    showToast(t('leaderboard.invite_required'))
     return
   }
   joining.value = true
   try {
     await teamApi.joinTeam(code)
-    Toast(t('leaderboard.join_success'))
+    showToast(t('leaderboard.join_success'))
     inviteCode.value = ''
     await load()
   } catch (err) {
-    Toast((err && err.response && err.response.data && err.response.data.message) || t('leaderboard.join_failed'))
+    showToast((err && err.response && err.response.data && err.response.data.message) || t('leaderboard.join_failed'))
   } finally {
     joining.value = false
   }
@@ -217,20 +217,20 @@ onMounted(load)
   font-size: 18px;
 }
 .rank-current :deep(.van-cell__title) {
-  color: #2e7d32;
+  color: var(--su-primary);
   font-weight: 600;
 }
 .my-team-card {
   margin: 10px 12px;
   padding: 12px 14px;
   border-radius: 10px;
-  background: linear-gradient(135deg, #e8f5e9, #f1f8e9);
+  background: linear-gradient(135deg, var(--su-primary-tint), var(--su-primary-tint));
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
 }
 .my-team-head { display: flex; align-items: center; justify-content: space-between; }
-.my-team-title { font-size: 13px; color: #666; }
+.my-team-title { font-size: 13px; color: var(--su-text-2); }
 .my-team-name { font-size: 18px; font-weight: 600; margin: 6px 0; }
-.my-team-meta { display: flex; gap: 12px; font-size: 13px; color: #888; align-items: center; }
+.my-team-meta { display: flex; gap: 12px; font-size: 13px; color: var(--su-text-2); align-items: center; }
 .my-team-link { margin-left: auto; color: #1989fa; }
 .join-card {
   display: flex;
@@ -239,7 +239,7 @@ onMounted(load)
   margin: 10px 12px;
   padding: 4px 10px;
   border-radius: 10px;
-  background: #fff;
+  background: var(--su-surface);
 }
 .join-field { flex: 1; }
 .tier-tag {

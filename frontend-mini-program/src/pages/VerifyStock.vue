@@ -26,7 +26,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Toast } from 'vant'
+import { showToast } from 'vant'
 import { registerStock } from '@/api/verifier'
 import { useI18nStore } from '@/locale/i18n'
 
@@ -44,16 +44,16 @@ async function onSubmit() {
   const pid = Number(pointId.value)
   const kg = Number(weight.value)
   if (!pid || !(kg > 0)) {
-    Toast(t('verifyStock.required'))
+    showToast(t('verifyStock.required'))
     return
   }
   loading.value = true
   try {
     await registerStock(pid, kg)
-    Toast(t('verifyStock.success'))
+    showToast(t('verifyStock.success'))
     weight.value = ''
   } catch (e) {
-    Toast(t('verifyStock.failed'))
+    showToast(t('verifyStock.failed'))
   } finally {
     loading.value = false
   }
@@ -63,7 +63,7 @@ async function onSubmit() {
 <style scoped>
 .stock-page {
   min-height: 100vh;
-  background: #f7f8fa;
+  background: var(--su-ground);
   padding: 20rpx 0;
 }
 .submit {

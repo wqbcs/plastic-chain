@@ -5,9 +5,9 @@
     <!-- Balance Card -->
     <van-view class="balance-card">
       <van-view class="balance-left">
-        <van-label style="color: #757571;">{{ t('mall.balance') }}</van-label>
+        <van-label style="color: rgba(255,255,255,0.82);">{{ t('mall.balance') }}</van-label>
         <van-view class="balance-amount">{{ userPointsBalance }} <span>{{ t('mall.points_unit') }}</span></van-view>
-        <van-label style="font-size: 12px; color: #9E9E9E;">{{ t('mall.available') }}</van-label>
+        <van-label style="font-size: 12px; color: rgba(255,255,255,0.72);">{{ t('mall.available') }}</van-label>
       </van-view>
     </van-view>
 
@@ -37,7 +37,7 @@
                 <span class="points-required">{{ product.required_points }} {{ t('mall.points_unit') }}</span>
                 <span :class="['stock-status', product.stock_status]">{{ getStockStatusText(product.stock_status) }}</span>
               </view>
-              <van-button round color="#4CAF50" @click="showProductDetail(product)">{{ t('mall.redeem_now') }}</van-button>
+              <van-button round color="var(--su-primary)" @click="showProductDetail(product)">{{ t('mall.redeem_now') }}</van-button>
             </view>
           </van-grid-item>
         </van-grid>
@@ -70,7 +70,7 @@
         </van-swipe>
         <van-empty v-else :description="t('mall.no_product_image')" />
 
-        <van-button full-round color="#4CAF50" margin-top="20px" @click="confirmExchange">{{ t('mall.confirm_redeem') }}</van-button>
+        <van-button full-round color="var(--su-primary)" margin-top="20px" @click="confirmExchange">{{ t('mall.confirm_redeem') }}</van-button>
       </van-view>
     </van-drawer>
 
@@ -86,13 +86,13 @@
     <!-- Success Popup -->
     <van-popup :show="showSuccess" round center @update:show="showSuccess = $event">
       <van-view v-if="exchangeOrder" class="success-content">
-        <van-icon name="success-circle" size="64" color="#4CAF50" />
+        <van-icon name="success-circle" size="64" color="var(--su-primary)" />
         <van-view class="success-title">{{ t('mall.redeem_success') }}</van-view>
         <van-row gutter="15">
           <van-col span="12"><van-label>{{ t('mall.order_no') }}</van-label><view>{{ exchangeOrder.order_no }}</view></van-col>
           <van-col span="12"><van-label>{{ t('mall.pickup_code') }}</van-label><view style="font-family:monospace;">{{ exchangeOrder.self_pickup_code }}</view></van-col>
         </van-row>
-        <van-button full-round color="#4CAF50" @click="closeSuccess">{{ t('mall.view_details') }}</van-button>
+        <van-button full-round color="var(--su-primary)" @click="closeSuccess">{{ t('mall.view_details') }}</van-button>
       </van-view>
     </van-popup>
   </van-view>
@@ -101,7 +101,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Toast } from 'vant'
+import { showToast } from 'vant'
 import api from '@/api'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
@@ -175,7 +175,7 @@ const userPointsBalance = computed(() => {
 
 function showProductDetail(product) {
   if (product.required_points > userPointsBalance.value) {
-    Toast(t('payment.insufficient_points'))
+    showToast(t('payment.insufficient_points'))
     return
   }
   detailProduct.value = product
@@ -213,11 +213,11 @@ async function confirmExchange() {
 
   if (requiresPickupPoint.value) {
     if (!recoveryPoints.value || recoveryPoints.value.length === 0) {
-      Toast(t('mall.pickup_not_open_retry'))
+      showToast(t('mall.pickup_not_open_retry'))
       return
     }
     if (!selectedPickupPoint.value) {
-      Toast(t('mall.select_pickup_first'))
+      showToast(t('mall.select_pickup_first'))
       return
     }
   }
@@ -225,11 +225,11 @@ async function confirmExchange() {
     // 虚拟权益本身不需要自提点，但后端 CreateOrder 目前仍把 pickup_point_id
     // 标为 binding:"required"（backend/internal/handler/mall_handler.go:114）。
     // 这里不伪造点位，如实提示接口待修正；后端改好后删掉这个分支即可。
-    Toast(t('mall.virtual_requires_pickup'))
+    showToast(t('mall.virtual_requires_pickup'))
     return
   }
 
-  Toast(t('mall.loading'))
+  showToast(t('mall.loading'))
   try {
     exchangeOrder.value = await api.createExchangeOrder({
       item_id: detailProduct.value.id,
@@ -239,7 +239,7 @@ async function confirmExchange() {
     showSuccess.value = true
   } catch (e) {
     captureError(e, { page: 'Mall', phase: 'createOrder' })
-    Toast(t('payment.redeem_failed'))
+    showToast(t('payment.redeem_failed'))
   }
 }
 
@@ -253,4 +253,57 @@ function closeSuccess() {
 onMounted(init)
 </script>
 
-<style scoped>.page-container { min-height: 100vh; background: #f5f5f5; }.balance-card { display: flex; justify-content: space-between; align-items: center; background: linear-gradient(135deg, #4CAF50, #66BB6A); color: white; padding: 15px; border-radius: 12px; margin: 10px; .balance-amount { font-size: 28px; font-weight: bold; } }.category-tabs { background: white; }.product-grid { padding: 10px; margin: 10px; background: white; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }.product-image { border-radius: 8px; width: 100%; height: 120px; margin-bottom: 8px; }.product-info { padding: 8px; .product-name { font-size: 14px; font-weight: bold; color: #212121; margin-bottom: 4px; }.product-meta { display: flex; justify-content: space-between; font-size: 12px; color: #757571; .points-required { color: #FFB300; font-weight: bold; } .stock-status.sufficient { color: #4CAF50; } .stock-status.low { color: #FFB300; } .stock-status.out_of_stock { color: #F44336; } } }.drawer-content { padding: 15px; max-height: calc(100vh - 150px); overflow-y: auto; }.drawer-title { font-size: 16px; font-weight: bold; text-align: center; padding: 15px; background: #f5f5f5; border-radius: 12px 12px 0 0; margin: -15px -15px 15px -15px; }.image-swipe { --van-swipe-item-border-radius: 8px; }.success-content { text-align: center; padding: 20px; .success-title { font-size: 20px; font-weight: bold; color: #4CAF50; margin: 15px 0; } }</style>
+<style scoped>
+.page-container { min-height: 100vh; background: var(--su-ground); }
+.balance-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: linear-gradient(135deg, var(--su-primary-deep) 0%, var(--su-primary) 100%);
+  color: #fff;
+  padding: 18px 16px;
+  border-radius: var(--su-radius-card);
+  margin: 12px;
+  box-shadow: var(--su-shadow);
+  .balance-amount { font-size: 28px; font-weight: 700; }
+}
+.category-tabs { background: var(--su-surface); }
+.product-grid {
+  padding: 10px;
+  margin: 12px;
+  background: var(--su-surface);
+  border-radius: var(--su-radius-card);
+  box-shadow: var(--su-shadow);
+}
+.product-image { border-radius: 10px; width: 100%; height: 120px; margin-bottom: 8px; }
+.product-info {
+  padding: 8px;
+  .product-name { font-size: 14px; font-weight: 600; color: var(--su-text-1); margin-bottom: 4px; }
+  .product-meta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--su-text-2);
+    .points-required { color: var(--su-accent); font-weight: 700; }
+    .stock-status.sufficient { color: var(--su-primary); }
+    .stock-status.low { color: var(--su-accent); }
+    .stock-status.out_of_stock { color: var(--su-danger); }
+  }
+}
+.drawer-content { padding: 15px; max-height: calc(100vh - 150px); overflow-y: auto; }
+.drawer-title {
+  font-size: 16px;
+  font-weight: 700;
+  text-align: center;
+  padding: 15px;
+  background: var(--su-ground);
+  border-radius: var(--su-radius-card) var(--su-radius-card) 0 0;
+  margin: -15px -15px 15px -15px;
+}
+.image-swipe { --van-swipe-item-border-radius: 10px; }
+.success-content {
+  text-align: center;
+  padding: 20px;
+  .success-title { font-size: 20px; font-weight: 700; color: var(--su-primary); margin: 15px 0; }
+}
+</style>

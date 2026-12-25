@@ -201,6 +201,6 @@ function saveImage() {
 }
 .cert-loading {
   padding: 40px;
-  color: #999;
+  color: var(--su-text-3);
 }
 </style>

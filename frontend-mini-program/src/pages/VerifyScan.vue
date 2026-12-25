@@ -52,7 +52,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Toast } from 'vant'
+import { showToast } from 'vant'
 import { useVerifierStore } from '@/store/verifier'
 import { verifyDelivery, rejectOrder } from '@/api/verifier'
 import { useI18nStore } from '@/locale/i18n'
@@ -83,10 +83,10 @@ function onScan() {
         const code = extractCode(res.result)
         if (code) doVerify(code)
       },
-      fail: () => Toast(t('verifyScan.scan_cancelled')),
+      fail: () => showToast(t('verifyScan.scan_cancelled')),
     })
   } else {
-    Toast(t('verifyScan.scan_unsupported'))
+    showToast(t('verifyScan.scan_unsupported'))
   }
 }
 
@@ -103,7 +103,7 @@ function extractCode(raw) {
 async function onManualVerify() {
   const code = manualCode.value.trim()
   if (!code) {
-    Toast(t('verifyScan.enter_code'))
+    showToast(t('verifyScan.enter_code'))
     return
   }
   await doVerify(code)
@@ -119,7 +119,7 @@ async function doVerify(code) {
     resultTitle.value = t('verifyScan.confirm_verify')
     resultShow.value = true
   } catch (e) {
-    Toast(t('verifyScan.verify_failed'))
+    showToast(t('verifyScan.verify_failed'))
   }
 }
 
@@ -132,7 +132,7 @@ async function onConfirmOk() {
     feedbackText.value = t('verifyScan.order_verified', { order_id: res.order_id, points: res.points || 0 })
     feedbackShow.value = true
   } catch (e) {
-    Toast(t('verifyScan.verify_invalid'))
+    showToast(t('verifyScan.verify_invalid'))
   }
 }
 
@@ -144,7 +144,7 @@ async function onConfirmReject() {
     feedbackText.value = t('verifyScan.rejected_text')
     feedbackShow.value = true
   } catch (e) {
-    Toast(t('verifyScan.reject_failed'))
+    showToast(t('verifyScan.reject_failed'))
   }
 }
 </script>
@@ -152,12 +152,12 @@ async function onConfirmReject() {
 <style scoped>
 .scan-page {
   min-height: 100vh;
-  background: #f7f8fa;
+  background: var(--su-ground);
   padding: 20rpx 0;
 }
 .scan-zone {
   margin: 40rpx 16rpx;
-  background: #fff;
+  background: var(--su-surface);
   border-radius: 16px;
   padding: 80rpx 20rpx;
   text-align: center;
@@ -165,17 +165,17 @@ async function onConfirmReject() {
   cursor: pointer;
 }
 .scan-icon {
-  color: #2e7d32;
+  color: var(--su-primary);
 }
 .scan-hint {
   margin-top: 20rpx;
   font-size: 16px;
-  color: #212121;
+  color: var(--su-text-1);
 }
 .scan-sub {
   margin-top: 8rpx;
   font-size: 12px;
-  color: #969799;
+  color: var(--su-text-3);
 }
 .manual {
   margin-top: 20rpx;
@@ -187,16 +187,16 @@ async function onConfirmReject() {
 .result-body {
   padding: 24rpx;
   font-size: 14px;
-  color: #323233;
+  color: var(--su-text-1);
 }
 .result-points {
   margin-top: 8rpx;
-  color: #2e7d32;
+  color: var(--su-primary);
   font-weight: 600;
 }
 .result-tip {
   margin-top: 12rpx;
   font-size: 12px;
-  color: #969799;
+  color: var(--su-text-3);
 }
 </style>

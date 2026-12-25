@@ -49,7 +49,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Toast } from 'vant'
+import { showToast } from 'vant'
 import { useNotificationStore } from '@/store/notification'
 import { markNotificationRead, markAllNotificationsRead } from '@/api/notification'
 import { useI18nStore } from '@/locale/i18n'
@@ -67,7 +67,7 @@ const EVENT_LABELS = {
 }
 
 onMounted(() => {
-  store.loadList().catch(() => Toast(t('notify.load_failed')))
+  store.loadList().catch(() => showToast(t('notify.load_failed')))
   store.refreshStats()
 })
 
@@ -95,16 +95,16 @@ async function onOpen(item) {
     }
   }
   // 关联业务跳转（如回收订单详情），本波先 toast 摘要
-  if (item.body) Toast(item.body)
+  if (item.body) showToast(item.body)
 }
 
 async function onReadAll() {
   try {
     await markAllNotificationsRead()
     store.applyReadAll()
-    Toast(t('notify.all_read'))
+    showToast(t('notify.all_read'))
   } catch (e) {
-    Toast(t('notify.op_failed'))
+    showToast(t('notify.op_failed'))
   }
 }
 
@@ -135,14 +135,14 @@ function formatTime(ts) {
 <style scoped>
 .notify-page {
   min-height: 100vh;
-  background: #f7f8fa;
+  background: var(--su-ground);
   padding-bottom: 80rpx;
 }
 .dot {
   width: 14rpx;
   height: 14rpx;
   border-radius: 50%;
-  background: #ee0a24;
+  background: var(--su-danger);
   margin-right: 12rpx;
   align-self: center;
 }
@@ -155,12 +155,12 @@ function formatTime(ts) {
 }
 .cell-label .body {
   font-size: 24rpx;
-  color: #646566;
+  color: var(--su-text-2);
   margin-bottom: 6rpx;
 }
 .cell-label .time {
   font-size: 20rpx;
-  color: #c8c9cc;
+  color: var(--su-text-3);
 }
 .center-loading {
   display: flex;

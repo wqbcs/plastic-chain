@@ -111,7 +111,7 @@
  */
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Toast } from 'vant'
+import { showToast } from 'vant'
 import api from '@/api'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
@@ -194,7 +194,7 @@ async function load() {
     captureError(err, { page: 'MyImpact', phase: 'load' })
     // 异常降级：保留缓存兜底数据（若首屏无数据才 Toast）
     if (!getCache('myImpact.last', null)) {
-      Toast(t('myImpact.load_failed'))
+      showToast(t('myImpact.load_failed'))
     }
   } finally {
     loading.value = false
@@ -210,7 +210,7 @@ async function onGeneratePoster() {
     if (posterRef.value && typeof posterRef.value.toDataURL === 'function') {
       const url = await posterRef.value.toDataURL()
       if (!url) {
-        Toast(t('myImpact.no_data'))
+        showToast(t('myImpact.no_data'))
       }
     }
   } catch (err) {
@@ -231,19 +231,19 @@ onMounted(load)
 <style scoped>
 .page-container {
   min-height: 100vh;
-  background: #f5f5f5;
+  background: var(--su-ground);
   padding-top: 48px;
   padding-bottom: 24px;
 }
 
 /* ===== 主数字卡 ===== */
 .impact-hero {
-  background: linear-gradient(135deg, #4caf50, #2e7d32);
+  background: linear-gradient(135deg, var(--su-primary-deep) 0%, var(--su-primary) 100%);
   color: #fff;
   margin: 12px;
-  border-radius: 16px;
+  border-radius: var(--su-radius-card);
   padding: 22px 18px;
-  box-shadow: 0 6px 18px rgba(46, 125, 50, 0.25);
+  box-shadow: var(--su-shadow);
 }
 .impact-hero-label {
   font-size: 13px;
@@ -301,9 +301,9 @@ onMounted(load)
 .badge-badge {
   font-size: 14px;
 }
-.badge-bronze { color: #f5a623; }
-.badge-silver { color: #e0e0e0; }
-.badge-gold { color: #ffd700; }
+.badge-bronze { color: var(--su-accent); }
+.badge-silver { color: #c8d0ca; }
+.badge-gold { color: var(--su-accent); }
 .cell-label {
   font-size: 11px;
   opacity: 0.8;
@@ -314,17 +314,17 @@ onMounted(load)
 .section-title {
   font-size: 15px;
   font-weight: 600;
-  color: #212121;
+  color: var(--su-text-1);
   margin: 18px 12px 10px;
   padding-left: 10px;
-  border-left: 4px solid #4caf50;
+  border-left: 4px solid var(--su-primary);
 }
 .equivalence-section {
   margin: 0 12px;
 }
 .eq-source {
   font-size: 11px;
-  color: #999;
+  color: var(--su-text-3);
   margin-top: 2px;
 }
 
@@ -333,21 +333,21 @@ onMounted(load)
   margin: 16px 12px;
 }
 .share-card {
-  background: #fff;
-  border-radius: 14px;
+  background: var(--su-surface);
+  border-radius: var(--su-radius-card);
   padding: 18px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  box-shadow: var(--su-shadow);
 }
 .share-headline {
   font-size: 16px;
   font-weight: 600;
-  color: #2e7d32;
+  color: var(--su-primary);
   text-align: center;
   margin-bottom: 4px;
 }
 .share-sub {
   font-size: 13px;
-  color: #4caf50;
+  color: var(--su-primary);
   text-align: center;
   margin-bottom: 12px;
 }

@@ -99,7 +99,7 @@
           <!-- 操作入口 -->
           <view class="action-grid">
             <view class="action-item" @click="goTo('/certificate')">
-              <van-icon name="award" size="24" color="#10b981" />
+              <van-icon name="award" size="24" color="var(--su-primary)" />
               <span>{{ $t('certificate.title') }}</span>
             </view>
             <view class="action-item" @click="goTo('/points-ledger')">
@@ -107,7 +107,7 @@
               <span>{{ $t('payment.history') }}</span>
             </view>
             <view class="action-item" @click="goTo('/gamification')">
-              <van-icon name="fire-o" size="24" color="#f59e0b" />
+              <van-icon name="fire-o" size="24" color="var(--su-accent)" />
               <span>{{ $t('gamification.title') }}</span>
             </view>
           </view>
@@ -120,7 +120,6 @@
 <script setup>
 import { ref, onMounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { Toast } from 'vant'
 import api from '@/api'
 import { getMyCertificates } from '@/api/certificate'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
@@ -269,14 +268,14 @@ onMounted(load)
   align-items: center;
   gap: 16px;
   padding: 24px 16px;
-  background: linear-gradient(135deg, #10b981, #059669);
+  background: linear-gradient(135deg, var(--su-primary-deep) 0%, var(--su-primary) 100%);
   color: #fff;
 }
 .avatar {
   width: 72px;
   height: 72px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--su-surface);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -308,7 +307,7 @@ onMounted(load)
 .section-title {
   font-size: 16px;
   font-weight: 600;
-  color: #333;
+  color: var(--su-text-1);
   padding: 16px 16px 8px;
 }
 .badge-grid {
@@ -319,11 +318,11 @@ onMounted(load)
 }
 .badge-item {
   width: calc(33.333% - 8px);
-  background: #fff;
+  background: var(--su-surface);
   padding: 12px;
-  border-radius: 12px;
+  border-radius: var(--su-radius-card);
   text-align: center;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--su-shadow);
 }
 .badge-icon {
   width: 40px;
@@ -336,17 +335,17 @@ onMounted(load)
   color: #fff;
 }
 .bg-blue { background: #3b82f6; }
-.bg-green { background: #10b981; }
-.bg-gold { background: #f59e0b; }
-.bg-gray { background: #9ca3af; }
+.bg-green { background: var(--su-primary); }
+.bg-gold { background: var(--su-accent); }
+.bg-gray { background: var(--su-text-3); }
 .badge-name {
   font-size: 12px;
-  color: #333;
+  color: var(--su-text-1);
   font-weight: 500;
 }
 .badge-date {
   font-size: 10px;
-  color: #999;
+  color: var(--su-text-3);
   margin-top: 4px;
 }
 .milestone-list {
@@ -356,24 +355,24 @@ onMounted(load)
   display: flex;
   align-items: center;
   gap: 10px;
-  background: #fff;
+  background: var(--su-surface);
   padding: 14px;
-  border-radius: 12px;
+  border-radius: var(--su-radius-card);
   margin-bottom: 8px;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--su-shadow);
 }
 .milestone-item.reached {
-  border-left: 4px solid #10b981;
+  border-left: 4px solid var(--su-primary);
 }
 .milestone-label {
   flex: 1;
   font-size: 14px;
-  color: #333;
+  color: var(--su-text-1);
   font-weight: 500;
 }
 .milestone-carbon {
   font-size: 13px;
-  color: #10b981;
+  color: var(--su-primary);
   font-weight: 600;
 }
 .stats-grid {
@@ -383,20 +382,20 @@ onMounted(load)
   padding: 0 16px;
 }
 .stat-item {
-  background: #fff;
+  background: var(--su-surface);
   padding: 14px 8px;
-  border-radius: 12px;
+  border-radius: var(--su-radius-card);
   text-align: center;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--su-shadow);
 }
 .stat-value {
   font-size: 18px;
   font-weight: 700;
-  color: #10b981;
+  color: var(--su-primary);
 }
 .stat-label {
   font-size: 11px;
-  color: #666;
+  color: var(--su-text-2);
   margin-top: 4px;
 }
 .action-grid {
@@ -411,11 +410,11 @@ onMounted(load)
   align-items: center;
   gap: 6px;
   padding: 16px 8px;
-  background: #fff;
-  border-radius: 12px;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+  background: var(--su-surface);
+  border-radius: var(--su-radius-card);
+  box-shadow: var(--su-shadow);
   font-size: 12px;
-  color: #666;
+  color: var(--su-text-2);
 }
 
 .a11y-toggle-btn {

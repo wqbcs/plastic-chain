@@ -43,7 +43,7 @@
               @click="viewCertificate(cert)"
             >
               <view class="cert-badge">
-                <van-icon name="award" size="32" color="#f59e0b" />
+                <van-icon name="award" size="32" color="var(--su-accent)" />
               </view>
               <view class="cert-info">
                 <view class="cert-no">{{ cert.cert_no }}</view>
@@ -87,7 +87,7 @@
       <view v-if="selectedCert" class="detail-modal">
         <view class="detail-header">
           <view class="cert-icon">
-            <van-icon name="medal-o" size="48" color="#f59e0b" />
+            <van-icon name="medal-o" size="48" color="var(--su-accent)" />
           </view>
           <view class="cert-title">{{ selectedCert.subject_name }}</view>
         </view>
@@ -118,7 +118,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Toast } from 'vant'
+import { showSuccessToast, showFailToast } from 'vant'
 import { getMyCertificates, issueCertificate } from '@/api/certificate'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
@@ -185,11 +185,11 @@ async function load() {
 
 async function submitIssue() {
   if (!issueForm.value.subjectType) {
-    Toast.fail(t('certificate.issue_select_type'))
+    showFailToast(t('certificate.issue_select_type'))
     return
   }
   if (issueForm.value.subjectType === 'TEAM' && !issueForm.value.subjectId) {
-    Toast.fail(t('certificate.issue_team_id_required'))
+    showFailToast(t('certificate.issue_team_id_required'))
     return
   }
   issuing.value = true
@@ -198,11 +198,11 @@ async function submitIssue() {
       subject_type: issueForm.value.subjectType,
       subject_id: issueForm.value.subjectType === 'TEAM' ? parseInt(issueForm.value.subjectId) : undefined,
     })
-    Toast.success(t('certificate.issue_success'))
+    showSuccessToast(t('certificate.issue_success'))
     showIssueModal.value = false
     await load()
   } catch (e) {
-    Toast.fail(e?.message || t('certificate.issue_failed'))
+    showFailToast(e?.message || t('certificate.issue_failed'))
   } finally {
     issuing.value = false
   }
@@ -218,7 +218,7 @@ function shareCertificate() {
     // Web fallback: copy link
     const url = `${window.location.origin}/pages/CertificateView?cert_no=${selectedCert.value?.cert_no}`
     navigator.clipboard?.writeText(url)
-    Toast.success(t('certificate.link_copied'))
+    showSuccessToast(t('certificate.link_copied'))
   }
 }
 
@@ -236,7 +236,7 @@ onMounted(load)
 }
 .stat-card {
   flex: 1;
-  background: #fff;
+  background: var(--su-surface);
   padding: 16px;
   border-radius: 12px;
   text-align: center;
@@ -245,11 +245,11 @@ onMounted(load)
 .stat-value {
   font-size: 24px;
   font-weight: 700;
-  color: #f59e0b;
+  color: var(--su-accent);
 }
 .stat-label {
   font-size: 12px;
-  color: #666;
+  color: var(--su-text-2);
   margin-top: 4px;
 }
 .filter-tabs {
@@ -263,7 +263,7 @@ onMounted(load)
   display: flex;
   align-items: center;
   gap: 12px;
-  background: #fff;
+  background: var(--su-surface);
   padding: 14px;
   border-radius: 12px;
   margin-bottom: 10px;
@@ -284,16 +284,16 @@ onMounted(load)
 .cert-no {
   font-size: 14px;
   font-weight: 600;
-  color: #333;
+  color: var(--su-text-1);
 }
 .cert-subject {
   font-size: 13px;
-  color: #666;
+  color: var(--su-text-2);
   margin-top: 2px;
 }
 .cert-meta {
   font-size: 11px;
-  color: #999;
+  color: var(--su-text-3);
   margin-top: 4px;
   display: flex;
   gap: 8px;
@@ -304,11 +304,11 @@ onMounted(load)
 .carbon-value {
   font-size: 20px;
   font-weight: 700;
-  color: #10b981;
+  color: var(--su-primary);
 }
 .carbon-unit {
   font-size: 11px;
-  color: #666;
+  color: var(--su-text-2);
 }
 .issue-modal, .detail-modal {
   padding: 20px;
@@ -316,7 +316,7 @@ onMounted(load)
 .modal-title {
   font-size: 18px;
   font-weight: 600;
-  color: #333;
+  color: var(--su-text-1);
   margin-bottom: 16px;
   text-align: center;
 }
@@ -343,7 +343,7 @@ onMounted(load)
 .cert-title {
   font-size: 18px;
   font-weight: 600;
-  color: #333;
+  color: var(--su-text-1);
 }
 .detail-stats {
   display: flex;
@@ -360,11 +360,11 @@ onMounted(load)
 .detail-value {
   font-size: 20px;
   font-weight: 700;
-  color: #f59e0b;
+  color: var(--su-accent);
 }
 .detail-label {
   font-size: 12px;
-  color: #666;
+  color: var(--su-text-2);
   margin-top: 4px;
 }
 .detail-actions {

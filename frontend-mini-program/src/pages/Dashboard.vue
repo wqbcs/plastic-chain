@@ -162,7 +162,7 @@ function buildOption() {
     yAxis: { type: 'value', axisLabel: { fontSize: 10 } },
     series: [
       {
-        name: '回收量(kg)',
+        name: t('dashboard.volume_series'),
         type: 'line',
         smooth: false,
         showSymbol: false,
@@ -172,7 +172,7 @@ function buildOption() {
         data: recycled
       },
       {
-        name: '碳减排(kg)',
+        name: t('dashboard.carbon_series'),
         type: 'line',
         smooth: false,
         showSymbol: false,
@@ -314,7 +314,7 @@ const stateClass = computed(() =>
 <style scoped>
 .dashboard-page {
   min-height: 100vh;
-  background: #f5f5f5;
+  background: var(--su-ground);
   padding-top: 48px;
   padding-bottom: 24px;
 }
@@ -324,10 +324,10 @@ const stateClass = computed(() =>
 .card-title {
   font-size: 15px;
   font-weight: bold;
-  color: #212121;
+  color: var(--su-text-1);
   margin: 16px 4px 10px;
   padding-left: 10px;
-  border-left: 4px solid #4caf50;
+  border-left: 4px solid var(--su-primary);
 }
 .ws-state {
   display: flex;
@@ -339,22 +339,22 @@ const stateClass = computed(() =>
   margin-bottom: 4px;
 }
 .ws-state.is-ok {
-  color: #4caf50;
-  background: rgba(76, 175, 80, 0.08);
+  color: var(--su-primary);
+  background: var(--su-primary-tint);
 }
 .ws-state.is-pending {
-  color: #ff9800;
-  background: rgba(255, 152, 0, 0.08);
+  color: var(--su-accent);
+  background: rgba(224, 163, 60, 0.12);
 }
 .ws-state.is-error {
-  color: #f44336;
-  background: rgba(244, 67, 54, 0.08);
+  color: var(--su-danger);
+  background: rgba(198, 40, 40, 0.10);
 }
 .chart-card {
-  background: #fff;
-  border-radius: 12px;
+  background: var(--su-surface);
+  border-radius: var(--su-radius-card);
   padding: 10px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  box-shadow: var(--su-shadow);
 }
 .chart-canvas {
   width: 100%;
@@ -369,43 +369,43 @@ const stateClass = computed(() =>
   flex-direction: column;
   align-items: center;
   padding: 12px 4px;
-  background: #fff;
-  border-radius: 12px;
+  background: var(--su-surface);
+  border-radius: var(--su-radius-card);
   margin: 4px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--su-shadow);
 }
 .stat-icon {
   font-size: 20px;
-  color: #4caf50;
+  color: var(--su-primary);
   margin-bottom: 6px;
 }
 .stat-value {
   font-size: 16px;
   font-weight: 700;
-  color: #212121;
+  color: var(--su-text-1);
 }
 .stat-unit {
   font-size: 10px;
   font-weight: 400;
-  color: #9e9e9e;
+  color: var(--su-text-3);
   margin-left: 2px;
 }
 .stat-label {
   font-size: 11px;
-  color: #757575;
+  color: var(--su-text-2);
   margin-top: 2px;
 }
 .rank-list {
-  background: #fff;
-  border-radius: 12px;
+  background: var(--su-surface);
+  border-radius: var(--su-radius-card);
   padding: 8px 12px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--su-shadow);
 }
 .rank-row {
   display: flex;
   align-items: center;
   padding: 10px 0;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid var(--su-line);
 }
 .rank-row:last-child {
   border-bottom: none;
@@ -414,7 +414,7 @@ const stateClass = computed(() =>
   width: 22px;
   text-align: center;
   font-weight: 700;
-  color: #9e9e9e;
+  color: var(--su-text-3);
 }
 .rank-main {
   flex: 1;
@@ -427,21 +427,21 @@ const stateClass = computed(() =>
   margin-bottom: 6px;
 }
 .rank-name {
-  color: #212121;
+  color: var(--su-text-1);
   font-weight: 500;
 }
 .rank-val {
-  color: #4caf50;
+  color: var(--su-primary);
 }
 .rank-bar {
   height: 6px;
-  background: #f0f0f0;
+  background: var(--su-line);
   border-radius: 3px;
   overflow: hidden;
 }
 .rank-bar-fill {
   height: 100%;
-  background: linear-gradient(90deg, #66bb6a, #4caf50);
+  background: linear-gradient(90deg, var(--su-primary-deep), var(--su-primary));
   border-radius: 3px;
   transition: width 0.3s ease;
 }

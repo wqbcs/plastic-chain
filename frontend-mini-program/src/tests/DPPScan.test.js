@@ -33,6 +33,11 @@ vi.mock('vue-router', async () => {
 // —— 桩：vant Toast（无头环境避免 DOM 副作用）——
 vi.mock('vant', () => ({
   Toast: vi.fn(),
+  showToast: vi.fn(),
+  showSuccessToast: vi.fn(),
+  showFailToast: vi.fn(),
+  showLoadingToast: vi.fn(),
+  closeToast: vi.fn(),
 }))
 
 // —— 真实 mock：DPP 验证 API（R17 端点契约）——

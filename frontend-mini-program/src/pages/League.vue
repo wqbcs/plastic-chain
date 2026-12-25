@@ -52,7 +52,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Toast } from 'vant'
+import { showToast } from 'vant'
 import { getLeague } from '@/api/league'
 import { useI18nStore } from '@/locale/i18n'
 
@@ -126,21 +126,21 @@ function drillDown(e) {
 
 async function onRefresh() {
   await load()
-  Toast(t('league.refreshed'))
+  showToast(t('league.refreshed'))
 }
 
 onMounted(load)
 </script>
 
 <style scoped>
-.league-page { padding: 56px 12px 24px; background: #f7f8fa; min-height: 100vh; }
+.league-page { padding: 56px 12px 24px; background: var(--su-ground); min-height: 100vh; }
 .org-filter {
   display: flex;
   justify-content: space-between;
   align-items: center;
   padding: 10px 12px;
-  background: #e8f5e9;
-  color: #2e7d32;
+  background: var(--su-primary-tint);
+  color: var(--su-primary);
   font-size: 13px;
 }
 .rank-badge {
@@ -154,11 +154,11 @@ onMounted(load)
   font-weight: 700;
   color: #fff;
   margin-right: 8px;
-  background: #9e9e9e;
+  background: var(--su-text-3);
 }
 .tier-S { background: #ff7043; }
 .tier-A { background: #ffa726; }
-.tier-B { background: #ffee58; color: #333; }
-.tier-C { background: #66bb6a; }
-.tier-D { background: #9e9e9e; }
+.tier-B { background: #ffee58; color: var(--su-text-1); }
+.tier-C { background: var(--su-primary); }
+.tier-D { background: var(--su-text-3); }
 </style>

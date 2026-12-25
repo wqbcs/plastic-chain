@@ -2,19 +2,23 @@
   <div class="login-page">
     <van-nav-bar :title="t('login.title')" :border="false" fixed />
 
-    <view class="login-container">
+    <view class="login-hero">
       <view class="login-logo">
-        <van-icon name="leaf-o" size="80" color="#4CAF50" />
+        <van-icon name="leaf-o" size="44" color="#fff" />
       </view>
+      <view class="hero-title">{{ t('app.name') }}</view>
+    </view>
+
+    <view class="login-container">
       <view class="login-title">{{ t('login.subtitle') }}</view>
       <view class="login-subtitle">{{ t('login.tagline') }}</view>
 
       <van-button
         round
-        color="#4CAF50"
+        color="var(--su-primary)"
         icon="wechat"
         @click="handleWechatLogin"
-        style="width: 100%; height: 44px; margin-top: 30px;"
+        class="login-primary-btn"
       >
         {{ t('login.wechat_login') }}
       </van-button>
@@ -23,7 +27,7 @@
         {{ t('login.demo_notice') }}
       </view>
 
-      <van-cell-group inset style="margin-top: 20px;">
+      <van-cell-group inset class="login-privacy">
         <van-cell :title="t('login.privacy')" :value="t('login.agree')" is-link to="#" />
       </van-cell-group>
     </view>
@@ -74,4 +78,62 @@ async function handleWechatLogin() {
 .login-demo-note { margin-top: 12px; font-size: 12px; line-height: 1.5; opacity: 0.85; }
 </style>
 
-<style scoped>.login-page { min-height: 100vh; background: linear-gradient(135deg, #4CAF50 0%, #66BB6A 100%); padding-top: 80px; .login-container { text-align: center; color: white; padding: 0 20px 40px; .login-logo { display: inline-block; width: 100px; height: 100px; border-radius: 50%; background: rgba(255, 255, 255, 0.2); display: flex; align-items: center; justify-content: center; margin-bottom: 20px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }.login-title { font-size: 28px; font-weight: bold; margin-bottom: 10px; text-shadow: 0 2px 4px rgba(0,0,0,0.2); }.login-subtitle { font-size: 14px; opacity: 0.9; }}}</style>
+<style scoped>
+.login-page {
+  min-height: 100vh;
+  background: linear-gradient(160deg, var(--su-primary-deep) 0%, var(--su-primary) 55%, var(--su-primary) 100%);
+  padding-bottom: 32px;
+}
+.login-hero {
+  text-align: center;
+  color: #fff;
+  padding: 56px 20px 40px;
+}
+.login-logo {
+  display: inline-flex;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+.hero-title {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.login-container {
+  background: var(--su-surface);
+  border-radius: var(--su-radius-card) var(--su-radius-card) 0 0;
+  padding: 28px 20px 32px;
+  text-align: center;
+  color: var(--su-text-1);
+  min-height: 60vh;
+}
+.login-title {
+  font-size: 22px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.login-subtitle {
+  font-size: 14px;
+  color: var(--su-text-2);
+}
+.login-primary-btn {
+  width: 100%;
+  height: 44px;
+  margin-top: 28px;
+  border-radius: var(--su-radius-btn);
+}
+.login-privacy {
+  margin-top: 20px;
+}
+.login-demo-note {
+  margin-top: 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--su-text-2);
+}
+</style>

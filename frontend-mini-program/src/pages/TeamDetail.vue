@@ -41,7 +41,7 @@
           <van-button
             size="small"
             round
-            color="#4CAF50"
+            color="var(--su-primary)"
             :loading="posterBusy"
             @click="onGenerateTeamPoster"
           >
@@ -92,7 +92,7 @@
                 :percentage="goalView.progress ? Math.round(goalView.progress.pct) : 0"
                 :show-pivot="false"
                 color="#1989fa"
-                track-color="#f0f0f0"
+                track-color="var(--su-line)"
               />
               <view class="goal-progress-meta">
                 <span>{{ goalView.progress ? (goalView.progress.value || 0) : 0 }}</span>
@@ -141,7 +141,7 @@
 <script setup>
 import { ref, computed, onMounted, h } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Toast } from 'vant'
+import { showToast } from 'vant'
 import teamApi from '@/api/team'
 import SharePoster from '@/components/SharePoster/SharePoster.vue'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
@@ -209,7 +209,7 @@ async function load() {
     goalView.value = goal || null
   } catch (err) {
     error.value = err
-    Toast(t('teamGoal.load_failed'))
+    showToast(t('teamGoal.load_failed'))
   } finally {
     loading.value = false
   }
@@ -239,7 +239,7 @@ const teamSharePosterData = computed(() => {
 /** 点击"分享团队"：组装海报载荷，触发渲染 */
 function onShareTeam() {
   sharePosterData.value = teamSharePosterData.value
-  Toast(t('teamGoal.share_copied'))
+  showToast(t('teamGoal.share_copied'))
 }
 
 /** 点击"生成团队分享卡"：调 SharePoster.toDataURL 导出 */
@@ -255,12 +255,12 @@ async function onGenerateTeamPoster() {
       link.href = dataUrl
       link.download = `team-${teamId}-poster.png`
       link.click()
-      Toast(t('teamGoal.share_copied'))
+      showToast(t('teamGoal.share_copied'))
     } else {
-      Toast(t('teamGoal.share_copied'))
+      showToast(t('teamGoal.share_copied'))
     }
   } catch {
-    Toast(t('teamGoal.share_failed'))
+    showToast(t('teamGoal.share_failed'))
   } finally {
     posterBusy.value = false
   }
@@ -268,7 +268,7 @@ async function onGenerateTeamPoster() {
 
 /** 发起 PK：团队级 PK 后端端点尚未开放，诚实降级 */
 function onStartPK() {
-  Toast(t('teamGoal.pk_coming'))
+  showToast(t('teamGoal.pk_coming'))
 }
 
 // ===== F4 团队目标辅助 =====
@@ -327,16 +327,16 @@ onMounted(load)
   font-weight: 600;
   font-size: 15px;
 }
-.overview { display: flex; align-items: center; padding: 14px 16px; background: #fff; }
+.overview { display: flex; align-items: center; padding: 14px 16px; background: var(--su-surface); }
 .overview-info { flex: 1; }
 .overview-name { font-size: 18px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
-.overview-meta { display: flex; gap: 14px; font-size: 13px; color: #888; margin: 4px 0; }
+.overview-meta { display: flex; gap: 14px; font-size: 13px; color: var(--su-text-2); margin: 4px 0; }
 .overview-scores { display: flex; gap: 14px; font-size: 13px; color: #1989fa; }
 .actions { display: flex; gap: 10px; padding: 10px 16px; }
 
 /* ===== F7 团队分享海报（复用 SharePoster，参照 Trace.vue .share-poster-section） ===== */
 .team-share-section {
-  background: #fff;
+  background: var(--su-surface);
   border-radius: 12px;
   padding: 15px;
   margin: 0 10px 10px;
@@ -344,7 +344,7 @@ onMounted(load)
   text-align: center;
 }
 .rank-current :deep(.van-cell__title) {
-  color: #2e7d32;
+  color: var(--su-primary);
   font-weight: 600;
 }
 .tier-tag {
@@ -363,7 +363,7 @@ onMounted(load)
 /* ===== F4 团队目标 ===== */
 .goal-empty {
   padding: 16px;
-  color: #999;
+  color: var(--su-text-3);
   font-size: 13px;
   text-align: center;
 }
@@ -379,11 +379,11 @@ onMounted(load)
 .goal-title {
   font-size: 15px;
   font-weight: 600;
-  color: #212121;
+  color: var(--su-text-1);
 }
 .goal-window {
   font-size: 12px;
-  color: #999;
+  color: var(--su-text-3);
 }
 .goal-progress {
   margin-bottom: 12px;
@@ -392,7 +392,7 @@ onMounted(load)
   display: flex;
   gap: 6px;
   font-size: 12px;
-  color: #666;
+  color: var(--su-text-2);
   margin-top: 4px;
 }
 .goal-tiers {
@@ -407,13 +407,13 @@ onMounted(load)
   gap: 4px;
   padding: 4px 8px;
   border-radius: 8px;
-  background: #f5f5f5;
-  color: #999;
+  background: var(--su-ground);
+  color: var(--su-text-3);
   font-size: 12px;
 }
 .goal-tier.tier-reached {
-  background: #e8f5e9;
-  color: #2e7d32;
+  background: var(--su-primary-tint);
+  color: var(--su-primary);
 }
 .goal-tier-threshold {
   font-size: 11px;
@@ -428,7 +428,7 @@ onMounted(load)
   flex-direction: column;
   align-items: center;
   padding: 8px 14px;
-  background: #f7f8fa;
+  background: var(--su-ground);
   border-radius: 10px;
   flex: 1;
 }
@@ -439,7 +439,7 @@ onMounted(load)
 }
 .goal-stat-label {
   font-size: 11px;
-  color: #999;
+  color: var(--su-text-3);
   margin-top: 2px;
 }
 .goal-stat-milestone {

@@ -12,7 +12,7 @@
     <view class="task-content">
       <!-- 口径说明：进度来自真实核销/邀请事件；无埋点的任务如实标注 -->
       <view class="task-notice">
-        <van-icon name="info-o" color="#ff9800" />
+        <van-icon name="info-o" color="var(--su-accent)" />
         <text>{{ t('taskCenter.notice') }}</text>
       </view>
 
@@ -191,7 +191,7 @@ onMounted(loadProgress)
 
 <style scoped>
 .task-page {
-  background: #f7f8fa;
+  background: var(--su-ground);
   min-height: 100vh;
   padding-top: 56px;
 }
@@ -227,7 +227,7 @@ onMounted(loadProgress)
 .task-error-text {
   flex: 1;
   font-size: 12px;
-  color: #c62828;
+  color: var(--su-danger);
   line-height: 1.5;
 }
 
@@ -237,13 +237,13 @@ onMounted(loadProgress)
   border-radius: 10px;
   font-size: 12px;
   line-height: 1.5;
-  background: #e8f5e9;
-  color: #2e7d32;
+  background: var(--su-primary-tint);
+  color: var(--su-primary);
 }
 
 .task-claim-tip--error {
   background: #ffebee;
-  color: #c62828;
+  color: var(--su-danger);
 }
 
 .task-section {
@@ -260,16 +260,16 @@ onMounted(loadProgress)
 .section-title {
   font-size: 16px;
   font-weight: 600;
-  color: #333;
+  color: var(--su-text-1);
 }
 
 .section-sub {
   font-size: 12px;
-  color: #999;
+  color: var(--su-text-3);
 }
 
 .task-list {
-  background: #fff;
+  background: var(--su-surface);
   border-radius: 12px;
   overflow: hidden;
 }
@@ -279,7 +279,7 @@ onMounted(loadProgress)
   align-items: center;
   gap: 12px;
   padding: 12px;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid var(--su-line);
 }
 
 .task-item:last-child {
@@ -298,20 +298,20 @@ onMounted(loadProgress)
 .task-title {
   font-size: 14px;
   font-weight: 500;
-  color: #333;
+  color: var(--su-text-1);
   display: block;
 }
 
 .task-desc {
   font-size: 12px;
-  color: #999;
+  color: var(--su-text-3);
   display: block;
   margin-top: 2px;
 }
 
 .task-target {
   font-size: 12px;
-  color: #666;
+  color: var(--su-text-2);
   display: block;
   margin-top: 4px;
 }
@@ -322,35 +322,35 @@ onMounted(loadProgress)
 
 .task-progress-track {
   height: 6px;
-  background: #f0f0f0;
+  background: var(--su-line);
   border-radius: 3px;
   overflow: hidden;
 }
 
 .task-progress-fill {
   height: 100%;
-  background: #07c160;
+  background: var(--su-primary);
   border-radius: 3px;
   transition: width 0.3s ease;
 }
 
 .task-progress-text {
   font-size: 11px;
-  color: #666;
+  color: var(--su-text-2);
   display: block;
   margin-top: 2px;
 }
 
 .task-unsupported {
   font-size: 11px;
-  color: #b0b0b0;
+  color: var(--su-text-3);
   display: block;
   margin-top: 6px;
 }
 
 .task-period {
   font-size: 11px;
-  color: #999;
+  color: var(--su-text-3);
   display: block;
   margin-top: 2px;
 }
@@ -364,20 +364,20 @@ onMounted(loadProgress)
 
 .task-reward {
   font-size: 12px;
-  color: #ff9800;
+  color: var(--su-accent);
   font-weight: 500;
   white-space: nowrap;
 }
 
 .task-claimed {
   font-size: 12px;
-  color: #999;
+  color: var(--su-text-3);
   white-space: nowrap;
 }
 
 .task-done {
   font-size: 12px;
-  color: #07c160;
+  color: var(--su-primary);
   white-space: nowrap;
 }
 
@@ -385,6 +385,6 @@ onMounted(loadProgress)
   padding: 32px 0;
   text-align: center;
   font-size: 13px;
-  color: #999;
+  color: var(--su-text-3);
 }
 </style>

@@ -28,7 +28,7 @@
             <div class="summary-value">{{ pointsText }}</div>
             <div class="summary-label">{{ t('home.my_points') }}</div>
           </div>
-          <div class="summary-card">
+          <div class="summary-card secondary">
             <div class="summary-value">{{ carbonText }}<span v-if="!carbonFailed" class="unit">kg</span></div>
             <div class="summary-label">{{ t('home.total_carbon') }}</div>
           </div>
@@ -324,7 +324,7 @@ onMounted(() => {
   height: 16px;
   padding: 0 4px;
   border-radius: 8px;
-  background: #ee0a24;
+  background: var(--su-danger);
   color: #fff;
   font-size: 10px;
   line-height: 16px;
@@ -338,11 +338,15 @@ onMounted(() => {
 }
 .summary-card {
   flex: 1;
-  background: linear-gradient(135deg, #4caf50, #2e7d32);
+  background: linear-gradient(135deg, var(--su-primary), var(--su-primary-deep));
   color: #fff;
-  border-radius: 14px;
+  border-radius: var(--su-radius-card);
   padding: 18px 16px;
-  box-shadow: 0 6px 16px rgba(46, 125, 50, 0.25);
+  box-shadow: var(--su-shadow);
+}
+.summary-card.secondary {
+  background: var(--su-surface);
+  color: var(--su-text-1);
 }
 .summary-value {
   font-size: 28px;
@@ -366,26 +370,26 @@ onMounted(() => {
   padding: 0 16px;
 }
 .feature-card {
-  background: #fff;
-  border-radius: 14px;
+  background: var(--su-surface);
+  border-radius: var(--su-radius-card);
   padding: 18px 10px;
   text-align: center;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  box-shadow: var(--su-shadow);
   cursor: pointer;
 }
 .feature-icon {
-  color: #4caf50;
+  color: var(--su-primary);
 }
 .feature-name {
   margin-top: 8px;
   font-size: 14px;
   font-weight: 600;
-  color: #212121;
+  color: var(--su-text-1);
 }
 .feature-desc {
   margin-top: 4px;
   font-size: 11px;
-  color: #757575;
+  color: var(--su-text-2);
 }
 .invite-card {
   margin-top: 16px;
@@ -401,7 +405,7 @@ onMounted(() => {
   width: 64px;
   height: 64px;
   border-radius: 50%;
-  background: #4caf50;
+  background: var(--su-primary);
   color: #fff;
   font-size: 28px;
   font-weight: 700;
@@ -414,7 +418,7 @@ onMounted(() => {
   text-align: center;
   font-size: 18px;
   font-weight: 600;
-  color: #212121;
+  color: var(--su-text-1);
   margin-bottom: 20px;
 }
 .logout-btn {

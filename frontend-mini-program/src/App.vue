@@ -96,7 +96,7 @@ onMounted(() => {
 body {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
-  background-color: #f5f5f5;
+  background-color: var(--su-ground);
   overflow-x: hidden;
 }
 
@@ -109,12 +109,29 @@ body {
  * 这些值被 src/utils/a11y.js 的 THEME_TOKENS 与单测锁死，改浅会直接红灯。
  */
 :root {
-  --van-primary-color: #2E7D32;
-  --van-primary-light: #e8f5e9;
-  --van-text-primary: #212121;
-  --van-text-secondary: #616161;
+  /* 塑链设计语言语义令牌（单一真源，与 utils/a11y.js THEME_TOKENS 对齐） */
+  --su-ground: #F4F1EA;        /* 暖米白页面底 */
+  --su-surface: #FFFFFF;        /* 卡片底 */
+  --su-primary: #1F4D33;        /* 深森林绿：主按钮/主卡/选中态 */
+  --su-primary-deep: #173A26;   /* 主卡渐变暗部 */
+  --su-primary-tint: #E7EFE8;  /* 浅绿底/标签底 */
+  --su-accent: #E0A33C;         /* 琥珀金：积分/奖励/亮点（不作正文） */
+  --su-text-1: #1E2A22;         /* 石墨黑绿：主标题/大数字 */
+  --su-text-2: #5C6B61;         /* 灰绿：副标题/说明 */
+  --su-text-3: #9AA69D;         /* 浅灰：占位/禁用 */
+  --su-line: #E6E2D8;           /* 分隔线/描边 */
+  --su-danger: #C62828;
+  --su-radius-card: 20px;
+  --su-radius-btn: 14px;
+  --su-radius-icon: 16px;
+  --su-shadow: 0 8px 24px rgba(31, 77, 51, 0.10);
+
+  --van-primary-color: var(--su-primary);
+  --van-primary-light: var(--su-primary-tint);
+  --van-text-primary: var(--su-text-1);
+  --van-text-secondary: var(--su-text-2);
   --brand-green: #4CAF50;
-  --van-danger-color: #C62828;
+  --van-danger-color: var(--su-danger);
 
   /* UX-7 适老化缩放变量（由 utils/a11yPrefs.js 在运行时覆盖）。
      这里给的是 standard 档的默认值，即使 JS 没跑起来页面也完全正常。
@@ -202,7 +219,7 @@ body {
   min-height: 44px; /* 触控目标 ≥ 44×44px */
   line-height: 24px;
   border-radius: 0 0 8px 8px;
-  background: #2E7D32;
+  background: var(--su-primary);
   color: #fff;
   font-size: 14px;
   text-decoration: none;
@@ -216,7 +233,7 @@ body {
 
 /* UX-6 可见焦点指示（WCAG 2.4.7）：只对键盘焦点生效，不干扰鼠标点击。 */
 :focus-visible {
-  outline: 3px solid #2E7D32;
+  outline: 3px solid var(--su-primary);
   outline-offset: 2px;
 }
 

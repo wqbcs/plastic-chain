@@ -5,15 +5,15 @@
     <ErrorBoundary :error="error" @retry="load">
       <van-pull-refresh v-model="refreshing" @refresh="load">
         <SkeletonLoader :loading="loading" :row="6">
-          <!-- 邀请码展示区 -->
+          <!-- 邀请码主卡 -->
           <view class="invite-header">
             <view class="invite-icon">
-              <van-icon name="share" size="48" color="#fff" />
+              <van-icon name="share" size="26" color="#fff" />
             </view>
             <view class="invite-title">{{ t('shareCode.subtitle') }}</view>
             <view class="invite-code-box" @click="copyInviteCode">
               <view class="invite-code">{{ store.inviteCode || '----' }}</view>
-              <view class="copy-hint">{{ copied ? t('share.copied') : t('shareCode.tap_to_copy') }}</view>
+              <view class="copy-pill">{{ copied ? t('share.copied') : t('shareCode.tap_to_copy') }}</view>
             </view>
           </view>
 
@@ -37,19 +37,19 @@
           <view class="section-title">{{ t('shareCode.rules_title') }}</view>
           <view class="rules-list">
             <view class="rule-item">
-              <van-icon name="success" color="#10b981" />
+              <span class="rule-check"><van-icon name="success" /></span>
               <span>{{ t('shareCode.rule_invite_one') }}</span>
             </view>
             <view class="rule-item">
-              <van-icon name="success" color="#10b981" />
+              <span class="rule-check"><van-icon name="success" /></span>
               <span>{{ t('shareCode.rule_daily_double') }}</span>
             </view>
             <view class="rule-item">
-              <van-icon name="success" color="#10b981" />
+              <span class="rule-check"><van-icon name="success" /></span>
               <span>{{ t('shareCode.rule_badge') }}</span>
             </view>
             <view class="rule-item">
-              <van-icon name="success" color="#10b981" />
+              <span class="rule-check"><van-icon name="success" /></span>
               <span>{{ t('shareCode.rule_team_cert') }}</span>
             </view>
           </view>
@@ -64,19 +64,19 @@
               <span>{{ t('share.wechat') }}</span>
             </view>
             <view class="share-method" @click="shareToMoments">
-              <view class="method-icon" style="background: #07c160;">
+              <view class="method-icon" style="background: #2ea86f;">
                 <van-icon name="friends-o" size="24" color="#fff" />
               </view>
               <span>{{ t('share.wechat_moments') }}</span>
             </view>
             <view class="share-method" @click="shareToQzone">
-              <view class="method-icon" style="background: #ff9800;">
+              <view class="method-icon" style="background: #6366f1;">
                 <van-icon name="qq" size="24" color="#fff" />
               </view>
               <span>{{ t('shareCode.qq_zone') }}</span>
             </view>
             <view class="share-method" @click="downloadPoster">
-              <view class="method-icon" style="background: #6366f1;">
+              <view class="method-icon" style="background: var(--su-accent);">
                 <van-icon name="down" size="24" color="#fff" />
               </view>
               <span>{{ t('shareCode.download_poster') }}</span>
@@ -107,7 +107,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Toast } from 'vant'
+import { showToast, showSuccessToast, showFailToast } from 'vant'
 import { useMainStore } from '@/store'
 // api/index.ts 只导出默认对象（getInviteStats 是对象方法），没有同名具名导出。
 // 旧写法 `import { getInviteStats }` 会在构建期直接报 "is not exported"。
@@ -154,19 +154,19 @@ function formatDate(dateStr) {
 function copyInviteCode() {
   const code = store.inviteCode
   if (!code) {
-    Toast.fail(t('shareCode.no_invite_code'))
+    showFailToast(t('shareCode.no_invite_code'))
     return
   }
   if (typeof wx !== 'undefined' && wx && typeof wx.setClipboardData === 'function') {
     wx.setClipboardData({ data: code })
     copied.value = true
-    Toast.success(t('shareCode.code_copied'))
+    showSuccessToast(t('shareCode.code_copied'))
   } else if (typeof navigator !== 'undefined' && navigator.clipboard) {
     navigator.clipboard.writeText(code)
     copied.value = true
-    Toast.success(t('shareCode.code_copied'))
+    showSuccessToast(t('shareCode.code_copied'))
   } else {
-    Toast.fail(t('shareCode.copy_unsupported'))
+    showFailToast(t('shareCode.copy_unsupported'))
   }
   setTimeout(() => { copied.value = false }, 2000)
 }
@@ -201,12 +201,12 @@ function shareToWeChat() {
       // 之前这里只弹「已复制」却从未真正复制——链接并没有到剪贴板。
       navigator.clipboard.writeText(shareUrl)
         .then(() => {
-          Toast.success(t('shareCode.link_copied'))
+          showSuccessToast(t('shareCode.link_copied'))
           reportShare('link')
         })
-        .catch(() => Toast.fail(t('shareCode.copy_failed_manual')))
+        .catch(() => showFailToast(t('shareCode.copy_failed_manual')))
     } else {
-      Toast.fail(t('shareCode.share_unsupported'))
+      showFailToast(t('shareCode.share_unsupported'))
     }
   }
 }
@@ -219,10 +219,10 @@ function shareToMoments() {
       title: t('shareCode.brand_tagline'),
       desc: t('shareCode.invite_code_desc', { code: store.inviteCode }),
       link: `/pages/Home/Home?inviter=${store.userId}`,
-      success: () => Toast.success(t('shareCode.moments_card_set')),
+      success: () => showSuccessToast(t('shareCode.moments_card_set')),
     })
   } else {
-    Toast.success(t('shareCode.share_in_wechat'))
+    showSuccessToast(t('shareCode.share_in_wechat'))
   }
 }
 
@@ -236,14 +236,14 @@ function shareToQzone() {
       success: () => reportShare('qzone'),
     })
   } else {
-    Toast.success(t('shareCode.share_in_qq'))
+    showSuccessToast(t('shareCode.share_in_qq'))
   }
 }
 
 function downloadPoster() {
   // 海报生成尚未接入：此前传空 filePath 调保存相册，必然失败并提示
   // 「保存失败」，让用户误以为是自己操作问题。桩能力如实标注暂未开放。
-  Toast(t('shareCode.poster_unavailable'))
+  showToast(t('shareCode.poster_unavailable'))
 }
 
 onMounted(load)
@@ -251,20 +251,26 @@ onMounted(load)
 
 <style scoped>
 .share-code-page {
+  min-height: 100vh;
   padding-bottom: 24px;
+  background: var(--su-ground);
 }
+
+/* 邀请主卡 */
 .invite-header {
-  background: linear-gradient(135deg, #10b981, #059669);
+  position: relative;
+  background: linear-gradient(160deg, var(--su-primary-deep) 0%, var(--su-primary) 60%);
   color: #fff;
-  padding: 32px 16px;
+  padding: 32px 20px 36px;
   text-align: center;
+  overflow: hidden;
 }
 .invite-icon {
-  width: 80px;
-  height: 80px;
+  width: 56px;
+  height: 56px;
   margin: 0 auto 16px;
-  background: rgba(255, 255, 255, 0.2);
-  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: var(--su-radius-icon);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -272,99 +278,132 @@ onMounted(load)
 .invite-title {
   font-size: 20px;
   font-weight: 700;
-  margin-bottom: 16px;
+  letter-spacing: 0.02em;
 }
 .invite-code-box {
-  background: rgba(255, 255, 255, 0.15);
-  border-radius: 12px;
-  padding: 16px;
-  display: inline-block;
-  min-width: 200px;
+  margin: 20px auto 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: var(--su-radius-btn);
+  padding: 14px 18px;
   cursor: pointer;
 }
 .invite-code {
-  font-size: 32px;
+  font-size: 28px;
   font-weight: 700;
   letter-spacing: 4px;
   font-family: monospace;
 }
-.copy-hint {
-  font-size: 12px;
-  opacity: 0.8;
-  margin-top: 4px;
+.copy-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--su-accent);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
 }
+
+/* 统计 */
 .invite-stats {
   display: flex;
-  gap: 12px;
-  padding: 16px;
-  margin-top: -20px;
+  gap: 0;
+  margin: -20px 16px 0;
+  background: var(--su-surface);
+  border-radius: var(--su-radius-card);
+  box-shadow: var(--su-shadow);
+  padding: 18px 0;
 }
 .stat-card {
   flex: 1;
-  background: #fff;
-  padding: 16px;
-  border-radius: 12px;
   text-align: center;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+.stat-card + .stat-card {
+  border-left: 1px solid var(--su-line);
 }
 .stat-value {
-  font-size: 24px;
+  font-size: 26px;
   font-weight: 700;
-  color: #10b981;
+  color: var(--su-primary);
 }
 .stat-label {
   font-size: 12px;
-  color: #666;
+  color: var(--su-text-2);
   margin-top: 4px;
 }
+
 .section-title {
   font-size: 16px;
   font-weight: 600;
-  color: #333;
-  padding: 16px 16px 8px;
+  color: var(--su-text-1);
+  padding: 22px 16px 10px;
 }
+
+/* 规则卡 */
 .rules-list {
-  padding: 0 16px;
+  margin: 0 16px;
+  background: var(--su-surface);
+  border-radius: var(--su-radius-card);
+  box-shadow: var(--su-shadow);
+  padding: 4px 16px;
 }
 .rule-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  background: #fff;
-  padding: 14px;
-  border-radius: 12px;
-  margin-bottom: 8px;
+  gap: 12px;
+  padding: 15px 0;
   font-size: 14px;
-  color: #333;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+  color: var(--su-text-1);
 }
+.rule-item + .rule-item {
+  border-top: 1px solid var(--su-line);
+}
+.rule-check {
+  display: inline-flex;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--su-primary-tint);
+  color: var(--su-primary);
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+/* 分享方式 */
 .share-methods {
   display: flex;
   gap: 12px;
   padding: 0 16px;
-  margin-bottom: 16px;
 }
 .share-method {
   flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  background: #fff;
-  padding: 16px 8px;
-  border-radius: 12px;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+  gap: 10px;
+  background: var(--su-surface);
+  padding: 18px 8px;
+  border-radius: var(--su-radius-card);
+  box-shadow: var(--su-shadow);
   font-size: 12px;
-  color: #666;
+  color: var(--su-text-2);
 }
 .method-icon {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
 }
+
+/* 已邀请 */
 .invited-list {
   padding: 0 16px;
 }
@@ -372,47 +411,49 @@ onMounted(load)
   display: flex;
   align-items: center;
   gap: 12px;
-  background: #fff;
+  background: var(--su-surface);
   padding: 14px;
-  border-radius: 12px;
-  margin-bottom: 8px;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+  border-radius: var(--su-radius-card);
+  margin-bottom: 10px;
+  box-shadow: var(--su-shadow);
 }
 .invited-avatar {
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
-  background: #10b981;
+  background: var(--su-primary);
   color: #fff;
   display: flex;
   align-items: center;
   justify-content: center;
   font-weight: 600;
+  flex: none;
 }
 .invited-info {
   flex: 1;
+  min-width: 0;
 }
 .invited-name {
   font-size: 14px;
   font-weight: 500;
-  color: #333;
+  color: var(--su-text-1);
 }
 .invited-date {
   font-size: 12px;
-  color: #999;
+  color: var(--su-text-3);
   margin-top: 2px;
 }
 .invited-status {
   font-size: 12px;
-  padding: 2px 8px;
-  border-radius: 10px;
+  padding: 3px 10px;
+  border-radius: 999px;
 }
 .invited-status.active {
-  background: #d1fae5;
-  color: #065f46;
+  background: var(--su-primary-tint);
+  color: var(--su-primary);
 }
 .invited-status.pending {
-  background: #fef3c7;
-  color: #92400e;
+  background: rgba(224, 163, 60, 0.16);
+  color: var(--su-accent);
 }
 </style>
