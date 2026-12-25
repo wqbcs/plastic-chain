@@ -63,7 +63,7 @@ defineExpose({
 
 .language-toggle:hover {
   background: #f5f5f5;
-  border-color: #2E7D32;
+  border-color: var(--su-primary, #1F4D33);
 }
 
 .language-toggle:active {

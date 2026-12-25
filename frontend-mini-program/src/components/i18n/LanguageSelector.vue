@@ -116,7 +116,7 @@ defineExpose({
 }
 
 .language-picker__item--active {
-  background: #f0f9f4;
+  background: var(--su-primary-tint, #E7EFE8);
 }
 
 .language-picker__flag {
@@ -131,7 +131,7 @@ defineExpose({
 }
 
 .language-picker__check {
-  color: #2E7D32;
+  color: var(--su-primary, #1F4D33);
   font-size: 18px;
 }
 </style>

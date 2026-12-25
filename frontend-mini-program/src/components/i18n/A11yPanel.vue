@@ -50,7 +50,7 @@
           <van-switch
             :model-value="isReducedMotion"
             @change="toggleMotion"
-            active-color="#2E7D32"
+            active-color="var(--su-primary, #1F4D33)"
           />
         </div>
 
@@ -179,13 +179,13 @@ function setLocale(code) {
 }
 
 .a11y-panel__btn:hover {
-  border-color: #2E7D32;
-  color: #2E7D32;
+  border-color: var(--su-primary, #1F4D33);
+  color: var(--su-primary, #1F4D33);
 }
 
 .a11y-panel__btn--active {
-  background: #2E7D32;
-  border-color: #2E7D32;
+  background: var(--su-primary, #1F4D33);
+  border-color: var(--su-primary, #1F4D33);
   color: #fff;
 }
 
@@ -210,13 +210,13 @@ function setLocale(code) {
 }
 
 .a11y-panel__lang-btn:hover {
-  border-color: #2E7D32;
+  border-color: var(--su-primary, #1F4D33);
 }
 
 .a11y-panel__lang-btn--active {
-  background: #f0f9f4;
-  border-color: #2E7D32;
-  color: #2E7D32;
+  background: var(--su-primary-tint, #E7EFE8);
+  border-color: var(--su-primary, #1F4D33);
+  color: var(--su-primary, #1F4D33);
 }
 
 .a11y-panel__lang-flag {

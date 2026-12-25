@@ -201,3 +201,14 @@
 - **兑换订单空态**：由一行灰字升级为 `van-empty` 家族空态（图标 + 说明 + 深绿「去兑换好物」CTA，路由 `/mall`）；卡片圆角/阴影/图标块收口到 token，状态药丸与错误提示改用 token 透明度底。
 - **扫描/核验页家族化**：DPPScan、VerifyScan、VerifyStock、VerifyReport 卡片圆角 `--su-radius-card`、阴影 `--su-shadow`、按钮高 44px、圆角 `--su-radius-btn`，与 AI 回收页家族一致。
 - 门禁基线：C 端 vue-tsc 通过、vitest 58 文件 529 例全绿、vite build 成功。
+
+### 后台 EP 视图收口（2026-12-25 轮）
+
+- **顶栏面包屑**：`AdminLayout.vue` 顶栏由与页内 `PageContainer` 大标题重复的 16px 标题，改为「运营后台 / 当前页」三段小面包屑（`--su-text-3` 根级、`--su-line` 分隔符、`--su-text-2` 当前页 500）；页内大标题保留在内容区。
+- **内部工程标签清理**：视图标题移除 `CO-4 / SP-5 / FE-3 / FE-2` 等内部编号与开发备注；赛事配置占位符、核验/审计/碳因子提示条去掉枚举值与配置键（`leaderboard.freeze.*`、`MANUAL_OVERRIDE/ASSIGNED`、`BUILTIN`）。
+- **时间格式化**：新增 `utils/format.ts`（`fmtDateTime`/`fmtDate`，RFC3339 → 本地 `YYYY-MM-DD HH:mm`），替换用户/订单/派单/核验/加工坊/看板各表裸 ISO 时间戳。
+- **枚举中文标签化**：订单/核验/团队/组织/看板状态与团队/组织类型枚举在表格与下拉内映射中文标签 + `el-tag` 徽章；碳因子来源枚举映射可读名称。
+- **中文空态**：6 张缺 `empty-text` 的表格补中文空态，替换 EP 默认英文 `No Data`。
+- **错误提示本地化**：新增 `utils/messages.ts`（`localizeMessage`），响应拦截器与信封解包错误统一经映射；errcode 与后台处理器常见英文报错命中中文，未知英文回退通用中文，不再直曝内部英文。
+- 门禁基线：后台 vue-tsc 干净、vitest 4 文件 53 例全绿、vite build 成功；提交 `fdb722f` / `821195a` / `9af485b`。
+- 保留不改：BigScreen 深色大屏、Satisfaction NPS 段色、TeamManage TIER_COLOR、Dashboard 图表主色。

@@ -93,7 +93,7 @@
             <van-switch
               :model-value="isReducedMotion"
               @change="toggleMotion"
-              active-color="#2E7D32"
+              active-color="var(--su-primary, #1F4D33)"
             />
           </div>
 
@@ -210,19 +210,19 @@ if (typeof window !== 'undefined') {
   width: 56px;
   height: 56px;
   border-radius: 50%;
-  background: #2E7D32;
+  background: var(--su-primary, #1F4D33);
   color: #fff;
   border: none;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--su-shadow, 0 8px 24px rgba(31, 77, 51, 0.1));
   transition: all 0.3s ease;
 }
 
 .a11y-toolbar__toggle:hover {
-  background: #1b5e20;
+  background: var(--su-primary-deep, #173A26);
   transform: scale(1.05);
 }
 
@@ -231,7 +231,7 @@ if (typeof window !== 'undefined') {
 }
 
 .a11y-toolbar__toggle--open {
-  background: #1b5e20;
+  background: var(--su-primary-deep, #173A26);
   transform: rotate(45deg);
 }
 
@@ -265,8 +265,8 @@ if (typeof window !== 'undefined') {
 
 .a11y-toolbar__btn:hover {
   background: #f5f5f5;
-  border-color: #2E7D32;
-  color: #2E7D32;
+  border-color: var(--su-primary, #1F4D33);
+  color: var(--su-primary, #1F4D33);
 }
 
 .a11y-toolbar__panel {
@@ -338,13 +338,13 @@ if (typeof window !== 'undefined') {
 }
 
 .a11y-toolbar__option:hover {
-  border-color: #2E7D32;
-  color: #2E7D32;
+  border-color: var(--su-primary, #1F4D33);
+  color: var(--su-primary, #1F4D33);
 }
 
 .a11y-toolbar__option--active {
-  background: #2E7D32;
-  border-color: #2E7D32;
+  background: var(--su-primary, #1F4D33);
+  border-color: var(--su-primary, #1F4D33);
   color: #fff;
 }
 
@@ -369,13 +369,13 @@ if (typeof window !== 'undefined') {
 }
 
 .a11y-toolbar__lang:hover {
-  border-color: #2E7D32;
+  border-color: var(--su-primary, #1F4D33);
 }
 
 .a11y-toolbar__lang--active {
-  background: #f0f9f4;
-  border-color: #2E7D32;
-  color: #2E7D32;
+  background: var(--su-primary-tint, #E7EFE8);
+  border-color: var(--su-primary, #1F4D33);
+  color: var(--su-primary, #1F4D33);
 }
 
 .a11y-toolbar__lang-flag {
