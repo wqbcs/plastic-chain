@@ -5,53 +5,65 @@
     <ErrorBoundary :error="error" @retry="load">
       <SkeletonLoader :loading="loading" :row="4">
         <!-- 自适应「今日推荐」卡：按行为原型置顶最匹配挑战（推荐逻辑为纯函数，可单测） -->
-        <van-cell-group v-if="recommendation" inset class="recommend-card">
-          <template #title>
-            <view class="recommend-header">
-              <van-tag type="primary" class="recommend-tag">{{ t('challenge.recommended') }}</van-tag>
-              <text class="recommend-reason">{{ reasonText(recommendation.reason) }}</text>
+        <view v-if="recommendation" class="challenge-card recommend-card">
+          <view class="recommend-header">
+            <van-tag type="primary" class="recommend-tag">{{ t('challenge.recommended') }}</van-tag>
+            <text class="recommend-reason">{{ reasonText(recommendation.reason) }}</text>
+          </view>
+          <view class="challenge-body">
+            <view class="challenge-icon">
+              <van-icon :name="iconFor(recommendation.challenge.metric)" color="var(--su-primary)" />
             </view>
-          </template>
-          <van-cell :title="recommendation.challenge.title" :label="recommendation.challenge.description" />
-          <van-cell
-            :title="metricLabel(recommendation.challenge.metric)"
-            :value="`${recommendation.challenge.reward_points || 0} ${t('challenge.points_unit')}`"
-          />
-          <!-- 推荐卡内嵌进度：把"推荐 → 我做到哪了"在卡内自洽闭环，不必下滚找列表 -->
-          <van-progress
-            :percentage="progressOf(recommendation.challenge.id).percent || 0"
-            :show-pivot="false"
-            color="var(--su-primary)"
-            track-color="var(--su-primary-tint)"
-            class="recommend-progress"
-          />
-          <van-cell
-            :title="t('challenge.progress')"
-            :value="`${t('challenge.progress_hint')} ${progressOf(recommendation.challenge.id).current} / ${recommendation.challenge.target}`"
-          />
+            <view class="challenge-info">
+              <text class="challenge-title">{{ recommendation.challenge.title }}</text>
+              <text class="challenge-desc">{{ recommendation.challenge.description }}</text>
+              <view class="challenge-reward">
+                <van-icon name="gold-coin-o" color="var(--su-accent)" />
+                <text>{{ rewardLabel(recommendation.challenge) }}</text>
+              </view>
+              <view class="challenge-progress-block">
+                <view class="challenge-progress-track">
+                  <view class="challenge-progress-fill" :style="{ width: percentOf(recommendation.challenge.id) + '%' }"></view>
+                </view>
+                <text class="challenge-progress-text">
+                  {{ t('challenge.progress_hint') }} {{ progressOf(recommendation.challenge.id).current }} / {{ recommendation.challenge.target }}
+                </text>
+              </view>
+            </view>
+            <view class="challenge-action">
+              <van-button size="small" type="primary" round @click="focusRecommendation">
+                {{ t('challenge.recommend_go') }}
+              </van-button>
+            </view>
+          </view>
+        </view>
+
+        <view v-for="c in challenges" :key="c.id" class="challenge-card">
+          <view class="challenge-icon">
+            <van-icon :name="iconFor(c.metric)" color="var(--su-primary)" />
+          </view>
+          <view class="challenge-info">
+            <text class="challenge-title">{{ c.title }}</text>
+            <text class="challenge-desc">{{ c.description }}</text>
+            <view class="challenge-reward">
+              <van-icon name="gold-coin-o" color="var(--su-accent)" />
+              <text>{{ rewardLabel(c) }}</text>
+            </view>
+            <view class="challenge-progress-block">
+              <view class="challenge-progress-track">
+                <view class="challenge-progress-fill" :style="{ width: percentOf(c.id) + '%' }"></view>
+              </view>
+              <text class="challenge-progress-text">
+                {{ t('challenge.progress') }} {{ progressOf(c.id).current }} / {{ c.target }}
+              </text>
+            </view>
+          </view>
           <view class="challenge-action">
-            <van-button size="small" type="primary" round @click="focusRecommendation">
-              {{ t('challenge.recommend_go') }}
+            <van-button size="small" type="primary" plain round @click="loadProgress(c.id)">
+              {{ t('challenge.view_progress') }}
             </van-button>
           </view>
-        </van-cell-group>
-
-        <van-cell-group v-for="c in challenges" :key="c.id" inset class="challenge-card">
-          <van-cell :title="c.title" :label="c.description" />
-          <van-progress
-            :percentage="progressOf(c.id).percent || 0"
-            :show-pivot="false"
-            color="var(--su-primary)"
-            track-color="var(--su-primary-tint)"
-          />
-          <van-cell
-            :title="`${t('challenge.progress')} ${progressOf(c.id).current} / ${c.target}`"
-            :value="`${progressOf(c.id).percent || 0}%`"
-          />
-          <view class="challenge-action">
-            <van-button size="small" type="primary" plain round @click="loadProgress(c.id)">{{ t('challenge.view_progress') }}</van-button>
-          </view>
-        </van-cell-group>
+        </view>
         <van-empty v-if="!loading && !challenges.length" :description="t('challenge.empty')" />
       </SkeletonLoader>
     </ErrorBoundary>
@@ -81,6 +93,13 @@ const progresses = reactive({})
 const center = ref(null)
 const loading = ref(true)
 const error = ref(null)
+
+/** 度量 → 已验证可用的 Vant 图标；未知度量回退勋章图标，避免引用失效图标。 */
+const METRIC_ICONS = {
+  carbon: 'fire-o',
+  points: 'gold-coin-o',
+  orders: 'orders-o',
+}
 
 /** 合并 challenge 行与其 user progress，供推荐纯函数判定 completed（未拉取则乐观视为未完成）。 */
 function enrichedChallenges() {
@@ -128,6 +147,14 @@ function progressOf(id) {
   return progresses[id] || { current: 0, target: 0, percent: 0, completed: false }
 }
 
+function percentOf(id) {
+  return Math.max(0, Math.min(100, progressOf(id).percent || 0))
+}
+
+function iconFor(metric) {
+  return METRIC_ICONS[metric] || 'medal-o'
+}
+
 function reasonText(reason) {
   // 诚实区分：preferred_metric = 命中该原型偏好度量；fallback = 无匹配，回退首个未完成。
   return t(`challenge.recommended_reason.${reason}`)
@@ -138,6 +165,10 @@ function metricLabel(metric) {
   const key = `challenge.metric.${metric}`
   const val = t(key)
   return val === key ? metric : val
+}
+
+function rewardLabel(c) {
+  return `${metricLabel(c.metric)} · ${c.reward_points || 0} ${t('challenge.points_unit')}`
 }
 
 function focusRecommendation() {
@@ -162,23 +193,101 @@ onMounted(load)
   background: var(--su-ground);
   padding: 56px 12px 24px;
 }
-.challenge-card,
-.recommend-card {
+.challenge-card {
   background: var(--su-surface);
   border-radius: var(--su-radius-card);
   box-shadow: var(--su-shadow);
   margin-bottom: 12px;
   overflow: hidden;
 }
-.recommend-card { margin-bottom: 16px; }
-.recommend-header { display: flex; align-items: center; gap: 8px; }
-.recommend-tag { font-size: 12px; }
-.recommend-reason { font-size: 12px; opacity: 0.75; }
-/* 推荐卡内嵌进度：把"推荐 → 我做到哪了"在卡内自洽闭环，不必下滚找列表。 */
-.recommend-progress { margin: 4px 16px; }
+.recommend-card {
+  margin-bottom: 16px;
+  padding: 14px 12px;
+}
+.recommend-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.recommend-tag {
+  font-size: 12px;
+}
+.recommend-reason {
+  font-size: 12px;
+  opacity: 0.75;
+}
+.challenge-body {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.challenge-card:not(.recommend-card) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 12px;
+}
+.challenge-icon {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--su-radius-icon);
+  background: var(--su-primary-tint);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.challenge-info {
+  flex: 1;
+  min-width: 0;
+}
+.challenge-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--su-text-1);
+  display: block;
+}
+.challenge-desc {
+  font-size: 12px;
+  color: var(--su-text-3);
+  display: block;
+  margin-top: 2px;
+}
+.challenge-reward {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--su-accent);
+}
+.challenge-progress-block {
+  margin-top: 6px;
+}
+.challenge-progress-track {
+  height: 6px;
+  background: var(--su-line);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.challenge-progress-fill {
+  height: 100%;
+  background: var(--su-primary);
+  border-radius: 3px;
+  transition: width 0.3s ease;
+}
+.challenge-progress-text {
+  font-size: 11px;
+  color: var(--su-text-2);
+  display: block;
+  margin-top: 2px;
+}
 .challenge-action {
+  flex-shrink: 0;
+  min-width: 72px;
   display: flex;
   justify-content: flex-end;
-  padding: 4px 16px 16px;
 }
 </style>
