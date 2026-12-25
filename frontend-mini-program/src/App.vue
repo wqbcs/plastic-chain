@@ -95,10 +95,12 @@ onMounted(() => {
 
 /* uni-app 语义标签收口：view 等价块级容器，text 等价内联文本。
    浏览器对未知自定义元素默认按内联渲染，会让卡片/分组容器宽度塌缩。 */
-view {
+view,
+van-view {
   display: block;
 }
-text {
+text,
+van-text {
   display: inline;
 }
 

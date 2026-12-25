@@ -252,6 +252,7 @@ onMounted(load)
 <style scoped>
 .share-code-page {
   min-height: 100vh;
+  padding-top: 46px;
   padding-bottom: 24px;
   background: var(--su-ground);
 }

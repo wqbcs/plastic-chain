@@ -254,7 +254,7 @@ onMounted(init)
 </script>
 
 <style scoped>
-.page-container { min-height: 100vh; background: var(--su-ground); }
+.page-container { min-height: 100vh; background: var(--su-ground); padding-top: 46px; }
 .balance-card {
   display: flex;
   justify-content: space-between;

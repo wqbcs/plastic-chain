@@ -261,6 +261,7 @@ onMounted(load)
 
 <style scoped>
 .profile-page {
+  padding-top: 46px;
   padding-bottom: 24px;
 }
 .profile-header {

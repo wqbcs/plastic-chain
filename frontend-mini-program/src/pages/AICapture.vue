@@ -687,7 +687,7 @@ function retryWithManual() {
 .page-container {
   min-height: calc(100vh - 48px);
   background: var(--su-ground);
-  padding: 12px 16px 24px;
+  padding: 46px 16px 24px;
 }
 .camera-input { display: none; }
 
