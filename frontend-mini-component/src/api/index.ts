@@ -169,7 +169,8 @@ http.interceptors.response.use(
 // ===== 统一请求入口 =====
 async function request<T = unknown>(method: string, url: string, { params, data }: { params?: Record<string, unknown>; data?: unknown } = {}): Promise<T> {
   const resp = await http.request<T>({ method, url, params, data })
-  return resp.data
+  // 响应拦截器已解包信封，此处直接返回内层业务数据，不要再取 .data
+  return resp as T
 }
 
 export default {
