@@ -148,7 +148,20 @@
 - 色值映射（旧 → 新 token）：`#2E7D32/#4CAF50/#66BB6A/#1f7a4d/#2da44e` → `var(--su-primary)`；`#212121/#303133` → `var(--su-text-1)`；`#616161/#757575/#606266` → `var(--su-text-2)`；`#909399` → `var(--su-text-3)`；`#dcdfe6` → `var(--su-line)`；`#f5f5f5/#f7f8fa` → `var(--su-ground)`；`#e8f5e9` → `var(--su-primary-tint)`；琥珀金 `#E0A33C` 仅图标/亮点，不作正文。
 - 保留不改的分类/状态/等级色：`#409eff/#67c23a/#e6a23c/#e74c3c/#c0392b/#ee0a24/#ff976a/#f7ba2a/#f5a623/#969799/#c0c4cc` 及各视图 TIER_COLOR / NPS 评分段色。
 
-### 复刻备注
+### 后台登录链路诊断（2026-12-24）
+
+**现象**：后台真实点登录，`POST /api/v1/admin/login` 返回 200、LS 已写入，但路由守卫把 `/dashboard` 弹回 `/login?redirect=/dashboard`。
+
+**根因（已由 7a846fc 修复）**：响应拦截器已 `unwrap(envelope)` 返回内层 data 本体，旧 `request()` 又多取了一层 `resp.data`。登录返回的内层对象是 `{admin_id, role, access_token}`，再取 `.data` 为 `undefined`，于是 `access_token` 落不进 LS，守卫 `isLoggedIn` 读到空令牌判为未登录。契约回归护栏见 `adminEnvelopeContract.test.js`「unwrap 语义」两条用例。
+
+**本轮顺带对齐的 Split-Token 残留缺陷**（后端设计：refresh_token 走 HttpOnly Cookie `pc_rt`，响应体只回 access_token）：
+- 后台 axios 实例缺 `withCredentials: true`，跨源 dev 下刷新 Cookie 既不落也不发。
+- 旧 `doRefresh` 强依赖 LS 里的 `refresh_token`（后端从不回传），401 时直接抛 `no refresh token` → 清令牌跳登录；改为凭 Cookie 空体 POST `/auth/refresh`，解析解包后的 `{access_token}`，LS 只保留 access_token + admin。
+- `api/auth.ts` 类型去掉响应体不存在的 `refresh_token`；`store/auth.js` 登录持久化不再写 `refresh_token`。
+- 后端 CORS 白名单补后台 dev 源 `http://localhost:5174`（5173/C 端 3000 原有）。
+
+**待实测验证（被 DB 阻塞）**：本机 MySQL 3306 用 `.env` 的 `plastic_app / AppDev#2026` 登录报 1045 Access denied（root 空密码同样被拒），后端起不来，登录链路未能端到端复测。门禁已离线复验：后台 typecheck 0 错误、vitest 53/53、`vite build` 通过；后端 `go build ./...`、`go vet ./internal/middleware`、`go test ./internal/middleware` 全绿。DB 凭证恢复后需补一次真实登录 + 刷新换发复测。
+
 - 参考稿里的手机状态栏（9:41、信号/电量）属于样机外壳，H5 复刻时去除。
 - 基线为空状态的页面，参考稿按理想态补样例数据；真实空态走统一空状态组件（插画/图标 + 说明 + CTA）。
 - 全量中文收口，清除残留英文/韩文单位（如 개/단/인/점）。
