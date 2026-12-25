@@ -117,10 +117,10 @@ const { loading, error, retry: resourceRetry } = resource
 const stats = computed(() => [
   { label: t('dashboard.total_recycled'), value: fmt(latest.value?.total_recycled_kg), unit: 'kg', icon: 'replay' },
   { label: t('dashboard.total_carbon'), value: fmt(latest.value?.total_carbon_kg), unit: 'kg', icon: 'fire-o' },
-  { label: t('dashboard.active_points'), value: fmt(latest.value?.active_points), unit: '개', icon: 'location-o' },
-  { label: t('dashboard.today_orders'), value: fmt(latest.value?.today_orders), unit: '단', icon: 'orders-o' },
-  { label: t('dashboard.total_users'), value: fmt(latest.value?.total_users), unit: '인', icon: 'user-o' },
-  { label: t('dashboard.points_circulated'), value: fmt(latest.value?.points_circulated), unit: '점', icon: 'gold-coin-o' }
+  { label: t('dashboard.active_points'), value: fmt(latest.value?.active_points), unit: t('dashboard.unit_point'), icon: 'location-o' },
+  { label: t('dashboard.today_orders'), value: fmt(latest.value?.today_orders), unit: t('dashboard.unit_order'), icon: 'orders-o' },
+  { label: t('dashboard.total_users'), value: fmt(latest.value?.total_users), unit: t('dashboard.unit_user'), icon: 'user-o' },
+  { label: t('dashboard.points_circulated'), value: fmt(latest.value?.points_circulated), unit: t('dashboard.unit_credit'), icon: 'gold-coin-o' }
 ])
 
 /** 回收点按库存降序 */
