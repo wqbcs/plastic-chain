@@ -110,3 +110,10 @@ backend/coverage
 
 # --- pnpm 本地缓存目录（误生成在工程内，纯缓存）---
 .pnpm-store/
+
+# --- UI 重设计本地截图基线与 AIGC 参考稿（按脚本可重新采集/生成，不入基线）---
+.screenshots/
+
+# --- 调试用种子管理员程序（本地临时播种脚本，不入基线）---
+backend/cmd/seedadmin/
+
