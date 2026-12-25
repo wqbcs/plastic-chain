@@ -199,7 +199,7 @@ onMounted(loadProgress)
 }
 
 .task-content {
-  padding: 12px;
+  padding: 12px 12px 28px;
 }
 
 .task-notice {
