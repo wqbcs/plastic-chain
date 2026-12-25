@@ -146,10 +146,10 @@ onMounted(onRefreshStats)
 .stat-num {
   font-size: 28px;
   font-weight: 700;
-  color: #2e7d32;
+  color: var(--su-primary);
 }
 .stat-label {
   font-size: 13px;
-  color: #909399;
+  color: var(--su-text-3);
 }
 </style>

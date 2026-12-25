@@ -5,7 +5,7 @@
         <span class="brand-logo">♻</span>
         <span class="brand-name">塑链 · 运营后台</span>
       </div>
-      <el-menu :default-active="activeMenu" router class="admin-menu" background-color="#001529" text-color="#c0c4cc" active-text-color="#ffffff">
+      <el-menu :default-active="activeMenu" router class="admin-menu" background-color="#173a26" text-color="#c0c4cc" active-text-color="#ffffff">
         <el-menu-item v-for="item in menus" :key="item.path" :index="item.path">
           <el-icon><component :is="item.icon" /></el-icon>
           <span>{{ item.title }}</span>
@@ -92,7 +92,7 @@ async function onCommand(cmd) {
   height: 100vh;
 }
 .admin-aside {
-  background: #001529;
+  background: linear-gradient(180deg, var(--su-primary-deep) 0%, var(--su-primary) 100%);
 }
 .brand {
   height: 56px;
@@ -127,7 +127,7 @@ async function onCommand(cmd) {
   gap: 4px;
 }
 .admin-main {
-  background: #f0f2f5;
+  background: var(--su-ground);
   padding: 16px;
 }
 </style>

@@ -72,7 +72,7 @@ async function onSubmit() {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #0a3326 0%, #1f7a4d 100%);
+  background: linear-gradient(135deg, var(--su-primary-deep) 0%, var(--su-primary) 100%);
 }
 .login-card {
   width: 380px;
@@ -91,7 +91,7 @@ async function onSubmit() {
 }
 .sub {
   margin: 0;
-  color: #909399;
+  color: var(--su-text-3);
   font-size: 13px;
 }
 .submit-btn {

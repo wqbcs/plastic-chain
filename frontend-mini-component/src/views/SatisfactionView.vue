@@ -179,14 +179,14 @@ const gauge = useECharts(() => ({
         },
       },
       axisTick: { show: false },
-      splitLine: { length: 10, lineStyle: { color: '#dcdfe6', width: 1 } },
-      axisLabel: { distance: 16, color: '#909399', fontSize: 10 },
-      pointer: { width: 4, itemStyle: { color: '#303133' } },
+      splitLine: { length: 10, lineStyle: { color: '#e6e2d8', width: 1 } },
+      axisLabel: { distance: 16, color: '#9aa69d', fontSize: 10 },
+      pointer: { width: 4, itemStyle: { color: '#1e2a22' } },
       detail: {
         valueAnimation: false,
         formatter: '{value}',
         fontSize: 26,
-        color: '#303133',
+        color: '#1e2a22',
         offsetCenter: [0, '72%'],
       },
       data: [{ value: agg.value?.nps ?? 0 }],
@@ -241,7 +241,7 @@ onMounted(() => {
 .page-desc {
   margin: 4px 0 0;
   font-size: 13px;
-  color: #909399;
+  color: var(--su-text-3);
 }
 .scope-bar {
   display: flex;
@@ -256,17 +256,17 @@ onMounted(() => {
 .kpi-value {
   font-size: 30px;
   font-weight: 700;
-  color: #1f7a4d;
+  color: var(--su-primary);
 }
 .kpi-label {
   margin-top: 4px;
   font-size: 13px;
-  color: #606266;
+  color: var(--su-text-2);
 }
 .kpi-hint {
   margin-top: 2px;
   font-size: 11px;
-  color: #c0c4cc;
+  color: var(--su-text-3);
 }
 .gauge {
   height: 280px;
@@ -282,7 +282,7 @@ onMounted(() => {
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  color: #303133;
+  color: var(--su-text-1);
   margin-bottom: 6px;
 }
 .break-num {
@@ -307,7 +307,7 @@ onMounted(() => {
 .break-formula {
   margin-top: 8px;
   font-size: 12px;
-  color: #909399;
+  color: var(--su-text-3);
   line-height: 1.6;
 }
 </style>

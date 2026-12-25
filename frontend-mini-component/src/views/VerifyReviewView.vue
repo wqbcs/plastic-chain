@@ -103,7 +103,7 @@ onMounted(load)
   justify-content: flex-end;
 }
 .detail {
-  background: #f7f8fa;
+  background: var(--su-ground);
   padding: 12px;
   border-radius: 8px;
   font-size: 12px;

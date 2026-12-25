@@ -67,7 +67,7 @@ const rankChart = useECharts(() => ({
     {
       type: 'bar',
       data: summary.value.recovery_points.map((p) => p.stock_kg),
-      itemStyle: { color: '#1f7a4d' },
+      itemStyle: { color: '#1f4d33' },
     },
   ],
 }))
@@ -87,7 +87,7 @@ const barChart = useECharts(() => ({
         summary.value.order_total,
         summary.value.pending_orders,
       ],
-      itemStyle: { color: '#1f7a4d' },
+      itemStyle: { color: '#1f4d33' },
     },
   ],
 }))
@@ -109,11 +109,11 @@ onMounted(() => {
 .stat-value {
   font-size: 28px;
   font-weight: 700;
-  color: #1f7a4d;
+  color: var(--su-primary);
 }
 .stat-label {
   margin-top: 4px;
-  color: #909399;
+  color: var(--su-text-3);
   font-size: 13px;
 }
 .charts-row {

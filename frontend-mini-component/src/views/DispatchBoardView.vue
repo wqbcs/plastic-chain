@@ -114,17 +114,17 @@ onMounted(() => {
   gap: 12px;
 }
 .summary-label {
-  color: #606266;
+  color: var(--su-text-2);
   font-size: 14px;
 }
 .summary-value {
   font-size: 28px;
   font-weight: 700;
-  color: #2da44e;
+  color: var(--su-primary);
 }
 .summary-sub {
   margin-top: 6px;
-  color: #909399;
+  color: var(--su-text-3);
   font-size: 12px;
   display: flex;
   align-items: center;

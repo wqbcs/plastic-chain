@@ -196,6 +196,6 @@ onMounted(load)
 }
 .sub {
   font-size: 11px;
-  color: #909399;
+  color: var(--su-text-3);
 }
 </style>

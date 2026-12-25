@@ -11,14 +11,79 @@ body,
   padding: 0;
 }
 
+:root {
+  /* 塑链语义 token（与 C 端一致） */
+  --su-ground: #f4f1ea;
+  --su-surface: #ffffff;
+  --su-primary: #1f4d33;
+  --su-primary-deep: #173a26;
+  --su-primary-tint: #e7efe8;
+  --su-accent: #e0a33c;
+  --su-text-1: #1e2a22;
+  --su-text-2: #5c6b61;
+  --su-text-3: #9aa69d;
+  --su-line: #e6e2d8;
+  --su-danger: #c62828;
+
+  /* Element Plus 主色 → 深森林绿 */
+  --el-color-primary: #1f4d33;
+  --el-color-primary-light-3: #5a7d68;
+  --el-color-primary-light-5: #8aa896;
+  --el-color-primary-light-7: #b9cdbf;
+  --el-color-primary-light-8: #d2dfd6;
+  --el-color-primary-light-9: #e8efea;
+  --el-color-primary-dark-2: #173a26;
+}
+
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
     'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
-  background: #f0f2f5;
-  color: #1f2329;
+  background: var(--su-ground);
+  color: var(--su-text-1);
 }
 
 a {
   text-decoration: none;
   color: inherit;
 }
+
+/* ===== Element Plus 组件主题收口（共享 token，不写死中性灰） ===== */
+.el-card {
+  background: var(--su-surface);
+  border: 1px solid var(--su-line);
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(31, 77, 51, 0.08);
+  color: var(--su-text-1);
+}
+.el-card__header {
+  font-weight: 600;
+  color: var(--su-text-1);
+  border-bottom: 1px solid var(--su-line);
+}
+
+.el-table {
+  background: transparent;
+  color: var(--su-text-1);
+  --el-table-border-color: var(--su-line);
+}
+.el-table th.el-table__cell {
+  background: var(--su-primary-tint);
+  color: var(--su-text-2);
+  font-weight: 600;
+}
+.el-table td.el-table__cell {
+  border-bottom: 1px solid var(--su-line);
+}
+.el-table .el-table__row:hover > td.el-table__cell {
+  background: var(--su-primary-tint);
+}
+
+.el-pagination {
+  --el-pagination-button-color: var(--su-text-2);
+}
+
+.el-input__wrapper,
+.el-select__wrapper {
+  border-radius: 10px;
+}
+
