@@ -1,5 +1,5 @@
 <template>
-  <PageContainer title="组织管理（SP-3 联赛层级）">
+  <PageContainer title="组织管理">
     <template #actions>
       <el-button type="primary" :icon="Plus" @click="openCreate">新建组织</el-button>
       <el-input

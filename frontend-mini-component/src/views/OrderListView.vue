@@ -34,7 +34,9 @@
       <el-table-column prop="item_id" label="商品" width="100" />
       <el-table-column prop="status" label="状态" width="120" />
       <el-table-column prop="total_points" label="消耗积分" width="110" />
-      <el-table-column prop="created_at" label="创建时间" />
+      <el-table-column label="创建时间" min-width="160">
+        <template #default="{ row }">{{ fmtDateTime(row.created_at) }}</template>
+      </el-table-column>
     </el-table>
 
     <div class="pager">
@@ -54,6 +56,7 @@ import { onMounted, ref } from 'vue'
 import { Search } from '@element-plus/icons-vue'
 import PageContainer from '@/components/PageContainer.vue'
 import * as adminApi from '@/api/admin'
+import { fmtDateTime } from '@/utils/format'
 
 const loading = ref(false)
 const orders = ref([])

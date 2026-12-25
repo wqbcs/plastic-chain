@@ -1,5 +1,5 @@
 <template>
-  <PageContainer title="赛事配置中心（SP-5）">
+  <PageContainer title="赛事配置中心">
     <template #actions>
       <el-button type="primary" :icon="Plus" @click="openCreate">新建赛事</el-button>
       <el-input

@@ -1,5 +1,5 @@
 <template>
-  <PageContainer title="调度看板（智能派单）">
+  <PageContainer title="调度看板">
     <template #actions>
       <el-date-picker
         v-model="date"

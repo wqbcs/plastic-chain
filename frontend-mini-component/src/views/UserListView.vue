@@ -1,5 +1,5 @@
 <template>
-  <PageContainer title="用户管理">
+  <PageContainer title="用户管理" :subtitle="`共 ${total} 位注册用户`">
     <template #actions>
       <el-input
         v-model="keyword"
@@ -33,8 +33,14 @@
       <el-table-column prop="nickname" label="昵称" />
       <el-table-column prop="phone" label="手机号" />
       <el-table-column prop="points_balance" label="积分" width="100" />
-      <el-table-column prop="carbon_level" label="碳减排" width="100" />
-      <el-table-column prop="created_at" label="注册时间" />
+      <el-table-column prop="carbon_level" label="碳减排" width="110">
+        <template #default="{ row }">
+          <el-tag v-if="row.carbon_level" :type="levelTagType(row.carbon_level)" size="small" effect="plain">{{ row.carbon_level }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="注册时间" min-width="160">
+        <template #default="{ row }">{{ fmtDateTime(row.created_at) }}</template>
+      </el-table-column>
       <el-table-column label="操作" width="120" fixed="right">
         <template #default="{ row }">
           <el-button type="primary" link @click="openAdjust(row)">调整积分</el-button>
@@ -78,6 +84,7 @@ import { Search } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
 import * as adminApi from '@/api/admin'
+import { fmtDateTime } from '@/utils/format'
 
 const loading = ref(false)
 const users = ref([])
@@ -117,6 +124,14 @@ async function load() {
 function applyFilter() {
   page.value = 1
   load()
+}
+
+function levelTagType(level) {
+  if (!level) return 'info'
+  const lvl = String(level).toUpperCase()
+  if (lvl === 'GOLD') return 'warning'
+  if (lvl === 'SILVER') return 'info'
+  return 'warning'
 }
 
 // 搜索框输入防抖，避免每次按键都打服务端

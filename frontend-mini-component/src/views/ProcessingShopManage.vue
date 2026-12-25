@@ -33,7 +33,9 @@
       <el-table-column prop="output_kg" label="成品(kg)" width="100" />
       <el-table-column prop="product_name" label="产品名" min-width="120" />
       <el-table-column prop="trace_code" label="溯源码" width="140" />
-      <el-table-column prop="updated_at" label="更新时间" width="170" />
+      <el-table-column label="更新时间" width="170">
+        <template #default="{ row }">{{ fmtDateTime(row.updated_at) }}</template>
+      </el-table-column>
       <el-table-column label="操作" width="200" fixed="right">
         <template #default="{ row }">
           <el-button size="small" @click="openAdvance(row)" :disabled="row.status === 'SHIPPED'">推进</el-button>
@@ -130,6 +132,7 @@ import {
   advanceBatch,
   recordProduct,
 } from '@/api/processingShop'
+import { fmtDateTime } from '@/utils/format'
 
 const statusOptions = [
   { label: '待生产', value: 'PENDING' },

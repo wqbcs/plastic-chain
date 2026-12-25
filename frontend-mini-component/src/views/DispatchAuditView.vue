@@ -26,7 +26,9 @@
       </el-table-column>
       <el-table-column prop="operator_id" label="操作员" width="90" />
       <el-table-column prop="note" label="改派备注" min-width="160" show-overflow-tooltip />
-      <el-table-column prop="created_at" label="时间" min-width="170" />
+      <el-table-column label="时间" min-width="170">
+        <template #default="{ row }">{{ fmtDateTime(row.created_at) }}</template>
+      </el-table-column>
     </el-table>
 
     <div class="pager">
@@ -46,6 +48,7 @@
 import { ref, onMounted } from 'vue'
 import PageContainer from '@/components/PageContainer.vue'
 import { listDispatchTasks } from '@/api/dispatch'
+import { fmtDateTime } from '@/utils/format'
 
 const statusOptions = [
   { label: '已指派', value: 'ASSIGNED' },

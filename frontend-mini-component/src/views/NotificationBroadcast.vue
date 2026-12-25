@@ -1,5 +1,5 @@
 <template>
-  <PageContainer title="通知群发（FE-3）">
+  <PageContainer title="通知群发">
     <el-card shadow="never" class="form-card">
       <el-form :model="form" label-width="100px">
         <el-form-item label="事件类型">

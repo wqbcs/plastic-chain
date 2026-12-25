@@ -15,7 +15,11 @@
 
     <el-container>
       <el-header class="admin-header">
-        <div class="header-title">{{ currentTitle }}</div>
+        <div class="header-title">
+          <span class="crumb-root">运营后台</span>
+          <span class="crumb-sep">/</span>
+          <span class="crumb-current">{{ currentTitle }}</span>
+        </div>
         <el-dropdown @command="onCommand">
           <span class="header-user">
             {{ roleText }}
@@ -117,8 +121,22 @@ async function onCommand(cmd) {
   border-bottom: 1px solid var(--su-line);
 }
 .header-title {
-  font-size: 16px;
-  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--su-text-3);
+  font-weight: 400;
+}
+.crumb-root {
+  color: var(--su-text-3);
+}
+.crumb-sep {
+  color: var(--su-line);
+}
+.crumb-current {
+  color: var(--su-text-2);
+  font-weight: 500;
 }
 .header-user {
   cursor: pointer;

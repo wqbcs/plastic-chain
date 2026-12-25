@@ -1,5 +1,5 @@
 <template>
-  <PageContainer title="核验审核（FE-1）">
+  <PageContainer title="核验审核">
     <el-alert type="info" :closable="false" class="hint">
       列出待核验（PENDING_VERIFY）的回收订单，供管理后台复核。核验员在 C 端「核验员模式」扫码完成实际核验与积分到账；
       此处用于运营抽查与异常追溯。封榜期间（系统配置 leaderboard.freeze.*）公开排名冻结。
@@ -18,7 +18,9 @@
         </template>
       </el-table-column>
       <el-table-column prop="verify_code" label="核验码" width="140" />
-      <el-table-column prop="created_at" label="提交时间" min-width="160" />
+      <el-table-column label="提交时间" min-width="160">
+        <template #default="{ row }">{{ fmtDateTime(row.created_at) }}</template>
+      </el-table-column>
       <el-table-column label="操作" width="120">
         <template #default="{ row }">
           <el-button size="small" link type="primary" @click="onDetail(row)">详情</el-button>
@@ -45,6 +47,7 @@
 import { ref, onMounted } from 'vue'
 import PageContainer from '@/components/PageContainer.vue'
 import * as adminApi from '@/api/admin'
+import { fmtDateTime } from '@/utils/format'
 
 const rows = ref([])
 const loading = ref(false)
@@ -81,7 +84,7 @@ function formatDetail(row) {
       weight_kg: row.weight_kg,
       status: row.status,
       verify_code: row.verify_code,
-      created_at: row.created_at,
+      created_at: fmtDateTime(row.created_at),
     },
     null,
     2

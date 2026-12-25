@@ -1,5 +1,5 @@
 <template>
-  <PageContainer title="碳因子管理（CO-4 · 溯源）">
+  <PageContainer title="碳因子管理">
     <template #actions>
       <el-button size="small" @click="onExport">导出</el-button>
       <el-button size="small" type="primary" @click="openCreate">新增因子</el-button>

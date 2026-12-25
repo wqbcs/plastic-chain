@@ -23,7 +23,9 @@
           <el-tag :type="statusTagType(row.status)">{{ statusLabel(row.status) }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="created_at" label="创建时间" min-width="170" />
+      <el-table-column label="创建时间" min-width="170">
+        <template #default="{ row }">{{ fmtDateTime(row.created_at) }}</template>
+      </el-table-column>
       <el-table-column label="操作" width="120" fixed="right">
         <template #default="{ row }">
           <el-button size="small" type="warning" :disabled="row.status === 'MANUAL_OVERRIDE'" @click="openReassign(row)">
@@ -70,6 +72,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
 import { listDispatchTasks, reassignDispatchTask } from '@/api/dispatch'
+import { fmtDateTime } from '@/utils/format'
 
 const statusOptions = [
   { label: '已指派', value: 'ASSIGNED' },

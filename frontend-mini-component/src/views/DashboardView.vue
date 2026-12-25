@@ -25,12 +25,14 @@
     </el-row>
 
     <el-card shadow="never" class="recent-card">
-      <template #header>近期订单（来自 /admin/dashboard）</template>
+      <template #header>近期订单</template>
       <el-table :data="recentOrders" empty-text="暂无数据">
         <el-table-column prop="id" label="订单号" width="120" />
         <el-table-column prop="user_id" label="用户" />
         <el-table-column prop="status" label="状态" />
-        <el-table-column prop="created_at" label="创建时间" />
+        <el-table-column label="创建时间" min-width="160">
+          <template #default="{ row }">{{ fmtDateTime(row.created_at) }}</template>
+        </el-table-column>
       </el-table>
     </el-card>
   </div>
@@ -41,6 +43,7 @@ import { computed, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useDashboardStore } from '@/store/dashboard'
 import { useECharts } from '@/composables/useECharts'
+import { fmtDateTime } from '@/utils/format'
 
 const store = useDashboardStore()
 const { summary, loading } = storeToRefs(store)
