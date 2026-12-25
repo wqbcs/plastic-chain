@@ -229,7 +229,7 @@ onMounted(load)
 .certificate-center-page {
   min-height: 100vh;
   background: var(--su-ground);
-  padding-top: 46px;
+  padding-top: 56px;
   padding-bottom: 24px;
 }
 .stats-section {
