@@ -37,7 +37,19 @@
     />
 
     <el-dialog v-model="detailVisible" title="订单详情" width="460px">
-      <pre v-if="current" class="detail">{{ formatDetail(current) }}</pre>
+      <el-descriptions v-if="current" :column="1" border size="small">
+        <el-descriptions-item label="订单ID">{{ current.id }}</el-descriptions-item>
+        <el-descriptions-item label="用户ID">{{ current.user_id }}</el-descriptions-item>
+        <el-descriptions-item label="回收点">{{ current.recovery_point_id }}</el-descriptions-item>
+        <el-descriptions-item label="重量(kg)">{{ current.weight_kg }}</el-descriptions-item>
+        <el-descriptions-item label="状态">
+          <el-tag :type="current.status === 'VERIFIED' ? 'success' : current.status === 'REJECTED' ? 'danger' : 'warning'" size="small">
+            {{ statusLabel(current.status) }}
+          </el-tag>
+        </el-descriptions-item>
+        <el-descriptions-item label="核验码">{{ current.verify_code || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="提交时间">{{ fmtDateTime(current.created_at) }}</el-descriptions-item>
+      </el-descriptions>
     </el-dialog>
   </PageContainer>
 </template>
@@ -79,22 +91,6 @@ function onDetail(row) {
   detailVisible.value = true
 }
 
-function formatDetail(row) {
-  return JSON.stringify(
-    {
-      id: row.id,
-      user_id: row.user_id,
-      recovery_point_id: row.recovery_point_id,
-      weight_kg: row.weight_kg,
-      status: row.status,
-      verify_code: row.verify_code,
-      created_at: fmtDateTime(row.created_at),
-    },
-    null,
-    2
-  )
-}
-
 onMounted(load)
 </script>
 
@@ -108,12 +104,5 @@ onMounted(load)
 .pager {
   margin-top: 16px;
   justify-content: flex-end;
-}
-.detail {
-  background: var(--su-ground);
-  padding: 12px;
-  border-radius: 8px;
-  font-size: 12px;
-  white-space: pre-wrap;
 }
 </style>
