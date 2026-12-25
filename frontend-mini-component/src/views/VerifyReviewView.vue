@@ -1,11 +1,10 @@
 <template>
   <PageContainer title="核验审核">
     <el-alert type="info" :closable="false" class="hint">
-      列出待核验（PENDING_VERIFY）的回收订单，供管理后台复核。核验员在 C 端「核验员模式」扫码完成实际核验与积分到账；
-      此处用于运营抽查与异常追溯。封榜期间（系统配置 leaderboard.freeze.*）公开排名冻结。
+      列出待核验的回收订单，供后台复核；核验员在 C 端核验员模式扫码完成实际核验与积分到账。本页用于运营抽查与异常追溯。
     </el-alert>
 
-    <el-table :data="rows" v-loading="loading" stripe border class="table">
+    <el-table :data="rows" v-loading="loading" stripe border empty-text="暂无待核验记录" class="table">
       <el-table-column prop="id" label="订单ID" width="90" />
       <el-table-column prop="user_id" label="用户ID" width="90" />
       <el-table-column prop="recovery_point_id" label="回收点" width="90" />
@@ -13,7 +12,7 @@
       <el-table-column prop="status" label="状态" width="130">
         <template #default="{ row }">
           <el-tag :type="row.status === 'VERIFIED' ? 'success' : row.status === 'REJECTED' ? 'danger' : 'warning'" size="small">
-            {{ row.status }}
+            {{ statusLabel(row.status) }}
           </el-tag>
         </template>
       </el-table-column>
@@ -56,6 +55,11 @@ const pageSize = ref(20)
 const total = ref(0)
 const detailVisible = ref(false)
 const current = ref(null)
+
+const VERIFY_STATUS = { PENDING_VERIFY: '待核验', VERIFIED: '已通过', REJECTED: '已驳回' }
+function statusLabel(s) {
+  return VERIFY_STATUS[s] || s
+}
 
 async function load() {
   loading.value = true

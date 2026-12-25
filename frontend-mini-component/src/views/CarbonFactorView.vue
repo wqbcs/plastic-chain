@@ -6,11 +6,11 @@
     </template>
 
     <el-alert type="info" :closable="false" class="hint">
-        每个塑料品类的碳减排因子均记录来源（BUILTIN / 天工 TIDAS / IPCC / 自定义）与标准版本，
-        确保减排计算可追溯因子来源，不破坏既有计算链路。
+        每个塑料品类的碳减排因子均记录来源（系统内置 / 天工 TIDAS / IPCC / 自定义）与标准版本，
+        确保减排计算可追溯、口径一致。
       </el-alert>
 
-      <el-table :data="rows" v-loading="loading" stripe border>
+      <el-table :data="rows" v-loading="loading" stripe border empty-text="暂无碳因子">
         <el-table-column prop="material_type" label="品类" width="120" />
         <el-table-column prop="recycle_reduction_factor" label="回收减排因子" width="130" />
         <el-table-column prop="transport_emission_factor" label="运输排放" width="110" />
@@ -18,7 +18,7 @@
         <el-table-column prop="grid_electricity_emission" label="电网排放" width="110" />
         <el-table-column label="来源" width="130">
           <template #default="{ row }">
-            <el-tag :type="sourceTag(row.source)" size="small">{{ row.source || 'BUILTIN' }}</el-tag>
+            <el-tag :type="sourceTag(row.source)" size="small">{{ sourceLabel(row.source) }}</el-tag>
             <div v-if="row.standard_version" class="sub">{{ row.standard_version }}</div>
           </template>
         </el-table-column>
@@ -119,6 +119,12 @@ async function load() {
   } finally {
     loading.value = false
   }
+}
+
+const SOURCE_LABEL = { BUILTIN: '系统内置', TIANGONG: '天工 TIDAS', IPCC: 'IPCC', CUSTOM: '自定义' }
+
+function sourceLabel(src) {
+  return SOURCE_LABEL[src] || src || '系统内置'
 }
 
 function sourceTag(src) {

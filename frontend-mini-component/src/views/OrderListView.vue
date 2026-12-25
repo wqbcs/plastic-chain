@@ -13,8 +13,8 @@
       />
       <el-select v-model="status" placeholder="状态" clearable style="width: 150px" @change="applyFilter">
         <el-option label="全部" value="" />
-        <el-option label="PENDING" value="PENDING" />
-        <el-option label="COMPLETED" value="COMPLETED" />
+        <el-option label="待处理" value="PENDING" />
+        <el-option label="已完成" value="COMPLETED" />
       </el-select>
       <el-select v-model="orderBy" placeholder="排序字段" style="width: 150px" @change="applyFilter">
         <el-option label="创建时间" value="created_at" />
@@ -32,7 +32,11 @@
       <el-table-column prop="id" label="订单号" width="100" />
       <el-table-column prop="user_id" label="用户" width="100" />
       <el-table-column prop="item_id" label="商品" width="100" />
-      <el-table-column prop="status" label="状态" width="120" />
+      <el-table-column label="状态" width="120">
+        <template #default="{ row }">
+          <el-tag :type="statusTagType(row.status)" size="small">{{ statusLabel(row.status) }}</el-tag>
+        </template>
+      </el-table-column>
       <el-table-column prop="total_points" label="消耗积分" width="110" />
       <el-table-column label="创建时间" min-width="160">
         <template #default="{ row }">{{ fmtDateTime(row.created_at) }}</template>
@@ -67,6 +71,16 @@ const keyword = ref('')
 const status = ref('')
 const orderBy = ref('created_at')
 const orderDir = ref('desc')
+
+const ORDER_STATUS = { PENDING: '待处理', COMPLETED: '已完成' }
+function statusLabel(s) {
+  return ORDER_STATUS[s] || s
+}
+function statusTagType(s) {
+  if (s === 'COMPLETED') return 'success'
+  if (s === 'PENDING') return 'warning'
+  return 'info'
+}
 
 async function load() {
   loading.value = true

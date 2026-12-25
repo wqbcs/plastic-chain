@@ -87,7 +87,7 @@
           </el-select>
         </el-form-item>
         <el-form-item label="证书引用">
-          <el-input v-model="form.certificate_ref" placeholder="复用 SP-2 证书导出引用" />
+          <el-input v-model="form.certificate_ref" placeholder="复用已生成的证书导出引用" />
         </el-form-item>
         <el-form-item label="状态">
           <el-select v-model="form.status" style="width: 100%">

@@ -29,7 +29,11 @@
       <el-table :data="recentOrders" empty-text="暂无数据">
         <el-table-column prop="id" label="订单号" width="120" />
         <el-table-column prop="user_id" label="用户" />
-        <el-table-column prop="status" label="状态" />
+        <el-table-column label="状态">
+          <template #default="{ row }">
+            <el-tag :type="statusTagType(row.status)" size="small">{{ statusLabel(row.status) }}</el-tag>
+          </template>
+        </el-table-column>
         <el-table-column label="创建时间" min-width="160">
           <template #default="{ row }">{{ fmtDateTime(row.created_at) }}</template>
         </el-table-column>
@@ -44,6 +48,16 @@ import { storeToRefs } from 'pinia'
 import { useDashboardStore } from '@/store/dashboard'
 import { useECharts } from '@/composables/useECharts'
 import { fmtDateTime } from '@/utils/format'
+
+const ORDER_STATUS = { PENDING: '待处理', COMPLETED: '已完成' }
+function statusLabel(s) {
+  return ORDER_STATUS[s] || s
+}
+function statusTagType(s) {
+  if (s === 'COMPLETED') return 'success'
+  if (s === 'PENDING') return 'warning'
+  return 'info'
+}
 
 const store = useDashboardStore()
 const { summary, loading } = storeToRefs(store)

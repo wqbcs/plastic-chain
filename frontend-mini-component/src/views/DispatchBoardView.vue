@@ -25,7 +25,7 @@
     </el-card>
 
     <!-- 按回收点负载率 -->
-    <el-table v-loading="loading" :data="boards" border stripe style="width: 100%; margin-top: 12px">
+    <el-table v-loading="loading" :data="boards" border stripe empty-text="暂无回收点" style="width: 100%; margin-top: 12px">
       <el-table-column prop="point_id" label="回收点ID" width="110" />
       <el-table-column prop="name" label="回收点" min-width="140" />
       <el-table-column label="负载率" width="240">

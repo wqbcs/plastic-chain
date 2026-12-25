@@ -25,7 +25,9 @@
     <el-table :data="rows" v-loading="loading" empty-text="暂无组织">
       <el-table-column prop="id" label="ID" width="80" />
       <el-table-column prop="name" label="名称" />
-      <el-table-column prop="type" label="类型" width="120" />
+      <el-table-column label="类型" width="120">
+        <template #default="{ row }">{{ typeLabel(row.type) }}</template>
+      </el-table-column>
       <el-table-column label="状态" width="100">
         <template #default="{ row }">
           <el-tag v-if="row.status === 'ACTIVE'" type="success" size="small">启用</el-tag>
@@ -159,6 +161,11 @@ const emptyForm = () => ({
   factory_tour_url: '',
 })
 const form = reactive(emptyForm())
+
+const ORG_TYPE = { SCHOOL: '学校', ORG: '机构', ENTERPRISE: '企业', PROCESSING_SHOP: '加工坊', COMMUNITY: '社区', GOVERNMENT: '政府' }
+function typeLabel(t) {
+  return ORG_TYPE[t] || t || '-'
+}
 
 // 仅加工坊 / 企业可标记生产者认证（与后端类型白名单一致）
 const isCertifiableType = computed(

@@ -21,7 +21,7 @@
     </div>
 
     <!-- 列表 -->
-    <el-table v-loading="loading" :data="batches" border stripe style="width: 100%">
+    <el-table v-loading="loading" :data="batches" border stripe empty-text="暂无批次" style="width: 100%">
       <el-table-column prop="batch_no" label="批次号" width="160" />
       <el-table-column prop="material_type" label="物料" width="100" />
       <el-table-column prop="status" label="状态" width="110">

@@ -11,10 +11,10 @@
       class="audit-tip"
       type="info"
       :closable="false"
-      title="审计说明：仅展示派单决策的不可变留痕。MANUAL_OVERRIDE 记录含操作员与备注；ASSIGNED 为提交时系统自动指派。"
+      title="审计说明：仅展示派单决策的不可变留痕；人工改派记录含操作员与备注，系统自动指派记录一并留痕。"
     />
 
-    <el-table v-loading="loading" :data="tasks" border stripe style="width: 100%; margin-top: 12px">
+    <el-table v-loading="loading" :data="tasks" border stripe empty-text="暂无审计记录" style="width: 100%; margin-top: 12px">
       <el-table-column prop="id" label="派单ID" width="100" />
       <el-table-column prop="source_order_id" label="关联订单" width="120" />
       <el-table-column prop="user_id" label="用户" width="90" />

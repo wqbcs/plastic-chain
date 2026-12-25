@@ -19,8 +19,8 @@
       </el-select>
       <el-select v-model="status" placeholder="状态" clearable style="width: 130px" @change="applyFilter">
         <el-option label="全部" value="" />
-        <el-option label="ACTIVE" value="ACTIVE" />
-        <el-option label="INACTIVE" value="INACTIVE" />
+        <el-option label="活跃" value="ACTIVE" />
+        <el-option label="停用" value="INACTIVE" />
       </el-select>
       <el-select v-model="orderBy" placeholder="排序字段" style="width: 150px" @change="applyFilter">
         <el-option label="创建时间" value="created_at" />
@@ -53,7 +53,7 @@
       <el-table-column label="状态" width="100">
         <template #default="{ row }">
           <el-tag :type="row.status === 'ACTIVE' ? 'success' : 'info'" size="small">
-            {{ row.status }}
+            {{ statusLabel(row.status) }}
           </el-tag>
         </template>
       </el-table-column>
@@ -104,8 +104,8 @@
         </el-form-item>
         <el-form-item v-if="editId" label="状态">
           <el-select v-model="form.status" style="width: 100%">
-            <el-option label="ACTIVE" value="ACTIVE" />
-            <el-option label="INACTIVE" value="INACTIVE" />
+            <el-option label="活跃" value="ACTIVE" />
+            <el-option label="停用" value="INACTIVE" />
           </el-select>
         </el-form-item>
       </el-form>
@@ -172,6 +172,9 @@ function tierColor(t) {
 }
 function typeLabel(t) {
   return { CLASS: '班级', DORM: '宿舍', FREE: '自由', ORG: '组织' }[t] || t || '-'
+}
+function statusLabel(s) {
+  return { ACTIVE: '活跃', INACTIVE: '停用' }[s] || s
 }
 
 async function load() {

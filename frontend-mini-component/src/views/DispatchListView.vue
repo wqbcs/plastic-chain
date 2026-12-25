@@ -7,7 +7,7 @@
       <el-button @click="applyFilter">查询</el-button>
     </template>
 
-    <el-table v-loading="loading" :data="tasks" border stripe style="width: 100%">
+    <el-table v-loading="loading" :data="tasks" border stripe empty-text="暂无派单" style="width: 100%">
       <el-table-column prop="id" label="派单ID" width="100" />
       <el-table-column prop="source_order_id" label="关联订单" width="120" />
       <el-table-column prop="user_id" label="用户" width="100" />
