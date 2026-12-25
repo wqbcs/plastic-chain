@@ -143,6 +143,8 @@
 - ✅ 本轮新增整页复刻：VerifierHome（深绿品牌头部 + 白卡表单）、MapNearby（概览地图卡 + 点位白卡，含空态）、ShareCode（邀请主卡 + 统计/规则/渠道卡）、NotificationSettings（分组开关行 + 浅绿说明卡），四语言 i18n 键已补齐。
 - ✅ Toast 误用迁移：Vant 4.10 中 `Toast` 为组件对象不可调用，全项目 20 个文件统一改为 `showToast/showSuccessToast/showFailToast/showLoadingToast`，DPPScan 测试桩补齐同名函数。
 - ✅ 后台共享层：`PageContainer` 增加 subtitle 并重排标题/副标题/操作行；全局 `styles.css` 追加 EP 卡片/表头/行 hover/输入圆角主题收口；9 个视图的中性灰与旧绿收口到 token，图表/等级/状态色保留。
+- ✅ 后台结构标准化：AdminLayout 品牌/顶栏收口到 surface/line token；`ProcessingShopManage`、`CarbonFactorView` 由自定义头部/裸表格迁入 `PageContainer` 标准结构（标题 + actions 槽 + 卡片体）。
+- 后台保留自定义头部的视图（多卡大屏/认证页，不套 PageContainer）：`DashboardView`（多统计卡 + 图表 + 订单表）、`BigScreenView`（深色大屏主题，等级/段位色保留）、`SatisfactionView`（NPS/CSAT/CSI 多卡 + 自定义头部，评分段色保留）、`LoginView`（认证卡片）。
 - ⏳ 待复刻（无参考稿，复用组件样式与 token 映射表）：AICapture、ExchangeOrders、TeamDetail、DPPScan、VerifyScan、PlanetUnlock、League、TeamLeaderboard、TaskCenter、Challenges、NotificationCenter、CertificateCenter、CertificateView、VerifyStock、VerifyReport 等。
 - 后台：admin/dashboard、users-table 已立基准，其余 EP 表格/看板页待按复用样式落地。
 - 色值映射（旧 → 新 token）：`#2E7D32/#4CAF50/#66BB6A/#1f7a4d/#2da44e` → `var(--su-primary)`；`#212121/#303133` → `var(--su-text-1)`；`#616161/#757575/#606266` → `var(--su-text-2)`；`#909399` → `var(--su-text-3)`；`#dcdfe6` → `var(--su-line)`；`#f5f5f5/#f7f8fa` → `var(--su-ground)`；`#e8f5e9` → `var(--su-primary-tint)`；琥珀金 `#E0A33C` 仅图标/亮点，不作正文。
