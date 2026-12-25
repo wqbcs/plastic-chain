@@ -100,7 +100,7 @@ async function onCommand(cmd) {
   align-items: center;
   gap: 8px;
   padding: 0 16px;
-  color: #fff;
+  color: var(--su-surface);
   font-weight: 600;
 }
 .brand-logo {
@@ -110,11 +110,11 @@ async function onCommand(cmd) {
   border-right: none;
 }
 .admin-header {
-  background: #fff;
+  background: var(--su-surface);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid #ebeef5;
+  border-bottom: 1px solid var(--su-line);
 }
 .header-title {
   font-size: 16px;
