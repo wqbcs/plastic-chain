@@ -42,3 +42,19 @@ export function evaluateBadges(badges, stats = {}) {
     return { ...b, earned }
   })
 }
+
+/** 徽章等级段位码 → i18n 键（复用 trace 段位译名，四语言一致）。 */
+const TIER_I18N_KEY = {
+  BRONZE: 'trace.badge_bronze',
+  SILVER: 'trace.badge_silver',
+  GOLD: 'trace.badge_gold',
+}
+
+/**
+ * 返回段位码对应的 i18n 键；未知段位码返回 null，由调用方回退原值。
+ * @param {string} code 后端 badge_level 原值（BRONZE/SILVER/GOLD…）
+ * @returns {string|null}
+ */
+export function tierLabelKey(code) {
+  return TIER_I18N_KEY[(code || '').toUpperCase()] || null
+}

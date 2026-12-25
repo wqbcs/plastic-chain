@@ -26,7 +26,7 @@
           <!-- 用户头像区 -->
           <view class="profile-header">
             <view class="avatar" :style="{ backgroundImage: user.avatar ? `url(${user.avatar})` : '' }">
-              <van-icon v-if="!user.avatar" name="user-o" size="40" color="#fff" />
+              <van-icon v-if="!user.avatar" name="user-o" size="40" color="var(--su-primary)" />
             </view>
             <view class="user-info">
               <view class="nickname">{{ user.nickname || $t('profile.default_name') }}</view>
@@ -276,7 +276,7 @@ onMounted(load)
   width: 72px;
   height: 72px;
   border-radius: 50%;
-  background: var(--su-surface);
+  background: var(--su-primary-tint);
   display: flex;
   align-items: center;
   justify-content: center;

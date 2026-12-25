@@ -8,7 +8,7 @@
           <!-- 等级卡 -->
           <view class="level-card" :class="levelClass">
             <view class="level-name">{{ center.level || t('gamification.level_newbie') }}</view>
-            <view class="level-sub">{{ center.badge_level || 'BRONZE' }}</view>
+            <view class="level-sub">{{ tierLabel(center.badge_level) }}</view>
             <van-progress
               :percentage="progressPct"
               :show-pivot="false"
@@ -75,6 +75,7 @@ import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { useGamificationStore } from '@/store/gamification'
 import { useI18nStore } from '@/locale/i18n'
+import { tierLabelKey } from '@/utils/badgeRules'
 
 const router = useRouter()
 const gamificationStore = useGamificationStore()
@@ -83,6 +84,11 @@ const { t } = useI18nStore()
 const center = computed(() => gamificationStore.center || {})
 const loading = computed(() => gamificationStore.loading)
 const error = computed(() => gamificationStore.error)
+
+function tierLabel(code) {
+  const key = tierLabelKey(code)
+  return key ? t(key) : (code || '')
+}
 
 const progressPct = computed(() => {
   const cur = Number(center.value.level_progress_kg) || 0

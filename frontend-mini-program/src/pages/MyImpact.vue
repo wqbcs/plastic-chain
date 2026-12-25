@@ -37,7 +37,7 @@
                 <span class="cell-label">{{ t('myImpact.streak') }}</span>
               </view>
               <view class="impact-cell">
-                <span class="cell-val badge-badge" :class="badgeClass">{{ impact.badge_level || '-' }}</span>
+                <span class="cell-val badge-badge" :class="badgeClass">{{ tierLabel(impact.badge_level) }}</span>
                 <span class="cell-label">{{ t('myImpact.badge') }}</span>
               </view>
             </view>
@@ -118,6 +118,7 @@ import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import SharePoster from '@/components/SharePoster/SharePoster.vue'
 import { getCache, setCache } from '@/utils/cache'
 import { captureError } from '@/utils/errorBoundary'
+import { tierLabelKey } from '@/utils/badgeRules'
 import { useI18nStore } from '@/locale/i18n'
 
 const router = useRouter()
@@ -159,6 +160,12 @@ const badgeClass = computed(() => {
   if (lvl === 'BRONZE') return 'badge-bronze'
   return ''
 })
+
+/** 段位码 → 本地化译名；未知段位回退原值。 */
+function tierLabel(code) {
+  const key = tierLabelKey(code)
+  return key ? t(key) : (code || '-')
+}
 
 /** 当日日期（分享卡时间戳，本地化）。 */
 const todayStr = computed(() => new Date().toLocaleDateString('zh-CN'))

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { evaluateBadges } from '@/utils/badgeRules'
+import { evaluateBadges, tierLabelKey } from '@/utils/badgeRules'
 
 const BADGES = [
   { key: 'first_recycle' },
@@ -40,5 +40,19 @@ describe('evaluateBadges · 次数与重量分离', () => {
     const result = evaluateBadges(BADGES, {})
     expect(result.every((b) => b.earned === false)).toBe(true)
     expect(evaluateBadges(undefined, {})).toEqual([])
+  })
+})
+
+describe('tierLabelKey · 段位码映射', () => {
+  it('BRONZE/SILVER/GOLD 大小写不敏感映射到 trace 段位译名键', () => {
+    expect(tierLabelKey('bronze')).toBe('trace.badge_bronze')
+    expect(tierLabelKey('SILVER')).toBe('trace.badge_silver')
+    expect(tierLabelKey('Gold')).toBe('trace.badge_gold')
+  })
+
+  it('未知段位码或空值返回 null，由调用方回退原值', () => {
+    expect(tierLabelKey('PLATINUM')).toBeNull()
+    expect(tierLabelKey('')).toBeNull()
+    expect(tierLabelKey(undefined)).toBeNull()
   })
 })
