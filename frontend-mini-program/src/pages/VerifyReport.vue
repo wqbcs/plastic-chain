@@ -18,7 +18,7 @@
         :border="false"
       />
     </van-cell-group>
-    <van-button type="warning" block round class="submit" :loading="loading" @click="onSubmit">
+    <van-button type="primary" block round class="submit" :loading="loading" @click="onSubmit">
       {{ t('verifyReport.submit') }}
     </van-button>
   </view>
