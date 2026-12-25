@@ -1,5 +1,5 @@
 <template>
-  <PageContainer title="核验审核">
+  <PageContainer title="核验审核" :subtitle="`共 ${total} 条核验记录`">
     <el-alert type="info" :closable="false" class="hint">
       列出待核验的回收订单，供后台复核；核验员在 C 端核验员模式扫码完成实际核验与积分到账。本页用于运营抽查与异常追溯。
     </el-alert>

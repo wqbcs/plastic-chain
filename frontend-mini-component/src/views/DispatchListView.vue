@@ -1,5 +1,5 @@
 <template>
-  <PageContainer title="派单列表">
+  <PageContainer title="派单列表" :subtitle="`共 ${total} 条派单`">
     <template #actions>
       <el-select v-model="filterStatus" placeholder="全部状态" clearable style="width: 160px" @change="applyFilter">
         <el-option v-for="s in statusOptions" :key="s.value" :label="s.label" :value="s.value" />

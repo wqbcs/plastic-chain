@@ -1,5 +1,5 @@
 <template>
-  <PageContainer title="组织管理">
+  <PageContainer title="组织管理" :subtitle="`共 ${total} 家组织`">
     <template #actions>
       <el-button type="primary" :icon="Plus" @click="openCreate">新建组织</el-button>
       <el-input

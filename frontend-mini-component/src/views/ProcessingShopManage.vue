@@ -1,5 +1,5 @@
 <template>
-  <PageContainer title="加工坊协作">
+  <PageContainer title="加工坊协作" :subtitle="`共 ${total} 家加工坊`">
     <template #actions>
       <el-button type="primary" @click="openCreate">分配批次</el-button>
     </template>

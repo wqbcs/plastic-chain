@@ -1,5 +1,5 @@
 <template>
-  <PageContainer title="兑换商品管理">
+  <PageContainer title="兑换商品管理" :subtitle="`共 ${total} 件兑换商品`">
     <template #actions>
       <el-button type="primary" :icon="Plus" @click="openCreate">新建商品</el-button>
       <el-input

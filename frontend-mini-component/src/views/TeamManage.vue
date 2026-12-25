@@ -1,5 +1,5 @@
 <template>
-  <PageContainer title="团队管理">
+  <PageContainer title="团队管理" :subtitle="`共 ${total} 支团队`">
     <template #actions>
       <el-input
         v-model="keyword"

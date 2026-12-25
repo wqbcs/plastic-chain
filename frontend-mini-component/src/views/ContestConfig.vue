@@ -1,5 +1,5 @@
 <template>
-  <PageContainer title="赛事配置中心">
+  <PageContainer title="赛事配置中心" :subtitle="`共 ${total} 条赛事配置`">
     <template #actions>
       <el-button type="primary" :icon="Plus" @click="openCreate">新建赛事</el-button>
       <el-input

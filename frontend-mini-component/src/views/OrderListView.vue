@@ -1,5 +1,5 @@
 <template>
-  <PageContainer title="兑换订单管理">
+  <PageContainer title="兑换订单管理" :subtitle="`共 ${total} 笔兑换订单`">
     <template #actions>
       <el-input
         v-model="keyword"
