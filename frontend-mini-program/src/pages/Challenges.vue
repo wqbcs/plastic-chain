@@ -21,25 +21,36 @@
           <van-progress
             :percentage="progressOf(recommendation.challenge.id).percent || 0"
             :show-pivot="false"
+            color="var(--su-primary)"
+            track-color="var(--su-primary-tint)"
             class="recommend-progress"
           />
           <van-cell
             :title="t('challenge.progress')"
             :value="`${t('challenge.progress_hint')} ${progressOf(recommendation.challenge.id).current} / ${recommendation.challenge.target}`"
           />
-          <van-button size="small" type="primary" @click="focusRecommendation">
-            {{ t('challenge.recommend_go') }}
-          </van-button>
+          <view class="challenge-action">
+            <van-button size="small" type="primary" round @click="focusRecommendation">
+              {{ t('challenge.recommend_go') }}
+            </van-button>
+          </view>
         </van-cell-group>
 
         <van-cell-group v-for="c in challenges" :key="c.id" inset class="challenge-card">
           <van-cell :title="c.title" :label="c.description" />
-          <van-progress :percentage="progressOf(c.id).percent || 0" :show-pivot="false" />
+          <van-progress
+            :percentage="progressOf(c.id).percent || 0"
+            :show-pivot="false"
+            color="var(--su-primary)"
+            track-color="var(--su-primary-tint)"
+          />
           <van-cell
             :title="`${t('challenge.progress')} ${progressOf(c.id).current} / ${c.target}`"
             :value="`${progressOf(c.id).percent || 0}%`"
           />
-          <van-button size="small" type="primary" @click="loadProgress(c.id)">{{ t('challenge.view_progress') }}</van-button>
+          <view class="challenge-action">
+            <van-button size="small" type="primary" plain round @click="loadProgress(c.id)">{{ t('challenge.view_progress') }}</van-button>
+          </view>
         </van-cell-group>
         <van-empty v-if="!loading && !challenges.length" :description="t('challenge.empty')" />
       </SkeletonLoader>
@@ -146,12 +157,28 @@ onMounted(load)
 </script>
 
 <style scoped>
-.challenges-page { padding-top: 48px; padding-bottom: 20px; }
-.challenge-card { margin-bottom: 12px; }
+.challenges-page {
+  min-height: 100vh;
+  background: var(--su-ground);
+  padding: 56px 12px 24px;
+}
+.challenge-card,
+.recommend-card {
+  background: var(--su-surface);
+  border-radius: var(--su-radius-card);
+  box-shadow: var(--su-shadow);
+  margin-bottom: 12px;
+  overflow: hidden;
+}
 .recommend-card { margin-bottom: 16px; }
 .recommend-header { display: flex; align-items: center; gap: 8px; }
 .recommend-tag { font-size: 12px; }
 .recommend-reason { font-size: 12px; opacity: 0.75; }
 /* 推荐卡内嵌进度：把"推荐 → 我做到哪了"在卡内自洽闭环，不必下滚找列表。 */
-.recommend-progress { margin: 4px 0; }
+.recommend-progress { margin: 4px 16px; }
+.challenge-action {
+  display: flex;
+  justify-content: flex-end;
+  padding: 4px 16px 16px;
+}
 </style>

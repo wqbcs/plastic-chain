@@ -68,9 +68,11 @@
         </view>
       </view>
 
-      <view v-if="!loading && !errorMessage && progresses.length === 0" class="task-empty">
-        <text>{{ t('taskCenter.empty') }}</text>
-      </view>
+      <van-empty
+        v-if="!loading && !errorMessage && progresses.length === 0"
+        class="task-empty"
+        :description="t('taskCenter.empty')"
+      />
     </view>
   </view>
 </template>
@@ -204,13 +206,13 @@ onMounted(loadProgress)
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 12px 14px;
   margin-bottom: 12px;
-  background: #fff7e6;
-  border-radius: 10px;
+  background: rgba(224, 163, 60, 0.14);
+  border-radius: var(--su-radius-btn);
   font-size: 12px;
   line-height: 1.5;
-  color: #8a5a00;
+  color: var(--su-accent);
 }
 
 .task-error {
@@ -218,10 +220,10 @@ onMounted(loadProgress)
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 12px 14px;
   margin-bottom: 12px;
-  background: #ffebee;
-  border-radius: 10px;
+  background: rgba(198, 40, 40, 0.1);
+  border-radius: var(--su-radius-btn);
 }
 
 .task-error-text {
@@ -242,7 +244,7 @@ onMounted(loadProgress)
 }
 
 .task-claim-tip--error {
-  background: #ffebee;
+  background: rgba(198, 40, 40, 0.1);
   color: var(--su-danger);
 }
 
@@ -270,7 +272,8 @@ onMounted(loadProgress)
 
 .task-list {
   background: var(--su-surface);
-  border-radius: 12px;
+  border-radius: var(--su-radius-card);
+  box-shadow: var(--su-shadow);
   overflow: hidden;
 }
 
@@ -278,7 +281,7 @@ onMounted(loadProgress)
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px;
+  padding: 14px 12px;
   border-bottom: 1px solid var(--su-line);
 }
 
@@ -288,6 +291,13 @@ onMounted(loadProgress)
 
 .task-icon {
   flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--su-radius-icon);
+  background: var(--su-primary-tint);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .task-info {
@@ -382,9 +392,6 @@ onMounted(loadProgress)
 }
 
 .task-empty {
-  padding: 32px 0;
-  text-align: center;
-  font-size: 13px;
-  color: var(--su-text-3);
+  padding: 24px 0;
 }
 </style>
