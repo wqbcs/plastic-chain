@@ -1,17 +1,11 @@
 <template>
-  <div class="carbon-factor">
-    <el-card shadow="never">
-      <template #header>
-        <div class="card-head">
-          <span>碳因子管理（CO-4 · 溯源）</span>
-          <div>
-            <el-button size="small" @click="onExport">导出</el-button>
-            <el-button size="small" type="primary" @click="openCreate">新增因子</el-button>
-          </div>
-        </div>
-      </template>
+  <PageContainer title="碳因子管理（CO-4 · 溯源）">
+    <template #actions>
+      <el-button size="small" @click="onExport">导出</el-button>
+      <el-button size="small" type="primary" @click="openCreate">新增因子</el-button>
+    </template>
 
-      <el-alert type="info" :closable="false" class="hint">
+    <el-alert type="info" :closable="false" class="hint">
         每个塑料品类的碳减排因子均记录来源（BUILTIN / 天工 TIDAS / IPCC / 自定义）与标准版本，
         确保减排计算可追溯因子来源，不破坏既有计算链路。
       </el-alert>
@@ -40,7 +34,6 @@
           </template>
         </el-table-column>
       </el-table>
-    </el-card>
 
     <!-- 编辑/新增对话框 -->
     <el-dialog v-model="dialogVisible" :title="editing ? '编辑碳因子' : '新增碳因子'" width="520px">
@@ -83,12 +76,13 @@
         <el-button type="primary" :loading="saving" @click="onSave">保存</el-button>
       </template>
     </el-dialog>
-  </div>
+  </PageContainer>
 </template>
 
 <script setup>
 import { ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
+import PageContainer from '@/components/PageContainer.vue'
 import {
   listCarbonCoefficients,
   upsertCarbonCoefficient,
@@ -183,14 +177,6 @@ onMounted(load)
 </script>
 
 <style scoped>
-.carbon-factor {
-  padding: 16px;
-}
-.card-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
 .hint {
   margin-bottom: 12px;
 }

@@ -1,9 +1,8 @@
 <template>
-  <div class="processing-shop-manage">
-    <div class="ps-header">
-      <h2>加工坊协作</h2>
+  <PageContainer title="加工坊协作">
+    <template #actions>
       <el-button type="primary" @click="openCreate">分配批次</el-button>
-    </div>
+    </template>
 
     <!-- 过滤 -->
     <div class="ps-filter">
@@ -117,12 +116,13 @@
         <el-button type="success" :loading="submitting" @click="submitProduct">录入并生成溯源码</el-button>
       </template>
     </el-dialog>
-  </div>
+  </PageContainer>
 </template>
 
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
+import PageContainer from '@/components/PageContainer.vue'
 import {
   listProcessingShops,
   listProcessingBatches,
@@ -276,15 +276,6 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.processing-shop-manage {
-  padding: 4px;
-}
-.ps-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12px;
-}
 .ps-filter {
   display: flex;
   gap: 8px;
