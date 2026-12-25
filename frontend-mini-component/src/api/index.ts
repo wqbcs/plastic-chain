@@ -2,6 +2,7 @@ import axios from 'axios'
 import type { AxiosRequestConfig, AxiosResponse } from 'axios'
 import { ElMessage } from 'element-plus'
 import { unwrap, ApiError } from '@/utils/envelope'
+import { localizeMessage } from '@/utils/messages'
 
 // ===== 基础配置 =====
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/v1'
@@ -138,7 +139,7 @@ http.interceptors.response.use(
       return unwrap(envelope) // 返回 data 部分
     } catch (err) {
       if (err instanceof ApiError) {
-        ElMessage.error(err.message || '请求失败')
+        ElMessage.error(localizeMessage(err.message) || '请求失败')
       }
       return Promise.reject(err)
     }
@@ -163,7 +164,7 @@ http.interceptors.response.use(
 
     // 非 401 或重放仍失败：统一提示
     const env = axiosError.response ? axiosError.response.data : null
-    const msg = (env && env.message) || axiosError.message || '网络异常'
+    const msg = localizeMessage((env && env.message) || axiosError.message)
     ElMessage.error(msg)
     return Promise.reject(error)
   },
