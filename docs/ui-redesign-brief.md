@@ -212,3 +212,20 @@
 - **错误提示本地化**：新增 `utils/messages.ts`（`localizeMessage`），响应拦截器与信封解包错误统一经映射；errcode 与后台处理器常见英文报错命中中文，未知英文回退通用中文，不再直曝内部英文。
 - 门禁基线：后台 vue-tsc 干净、vitest 4 文件 53 例全绿、vite build 成功；提交 `fdb722f` / `821195a` / `9af485b`。
 - 保留不改：BigScreen 深色大屏、Satisfaction NPS 段色、TeamManage TIER_COLOR、Dashboard 图表主色。
+
+### C 端组件 token 收口与段位译名（2026-12-25 轮二）
+
+- **主色硬编码收口**：A11yToolbar / A11yPanel / LanguageToggle / LanguageSelector 内 `#2E7D32 / #1b5e20 / #f0f9f4` 改为 `--su-primary / --su-primary-deep / --su-primary-tint`，阴影改 `--su-shadow`，不再在组件内写死品牌绿。提交 `ffbb2f5`。
+- **头像兜底可见化**：个人中心未上传头像时，旧样式为白圈 + 白色 user-o 图标（在深绿头部上不可见）；改为 `--su-primary-tint` 底 + `--su-primary` 图标。
+- **段位码中文译名抽离复用**：`utils/badgeRules.js` 新增 `tierLabelKey(code)`（BRONZE/SILVER/GOLD → 复用 `trace.badge_*` 四语言键，未知返回 null 由调用方回退原值）；GamificationCenter、MyImpact 等级卡/徽章位不再直出裸 `BRONZE`。补 2 例纯函数单测。提交 `808623a`。
+- 门禁基线：C 端 vue-tsc 干净、vitest 58 文件 531 例全绿、vite build 成功。
+
+### 遗留 IMP 卡（非样式，按优先级跟进）
+
+- **`/my-impact` 浏览器侧 401**：直连 `GET /api/v1/carbon-accounts/me/impact`（Bearer 头）200 且数据完整；无头浏览器内该请求报 401（missing/invalid token），ErrorBoundary 落错误态。同组 `/users/me` 等走同一 `AuthRequired`，需核浏览器内存 `authToken` 是否在登录后正确挂到请求头；已对主数字 `.toFixed` 做空值加固。链路问题，非视觉缺陷。
+- **后台双 toast 叠加**：拦截器已弹本地化后端消息，视图 catch 仍各自 `ElMessage` 通用中文，出现两条并排（如「当前账号尚未绑定加工坊」+「加载批次失败」）。需做错误去重/合并。
+- **后台加工坊详情对话框**仍是 raw JSON `<pre>` 调试样式，时间戳虽已本地化，结构未改成标签列表。
+- **PageContainer 副标题**：多数列表视图未按数据量填充（参考稿「共 N 位…」），目前仅用户表填了。
+- **无障碍 FAB 遮挡**：全局 `.a11y-toolbar` 固定 `bottom:80 right:20`，密集列表/统计卡下缘可能被压；按需在页面预留底部安全距，或评估 FAB 折叠态。
+- **待补 AIGC 参考稿**：AI 识别录入家族、任务/挑战进度卡、核验流程页、证书中心列表卡、后台调度看板、后台表单/配置页；动效视频尚未启动（旗舰页优先）。
+- **临时钩子**：`frontend-mini-program/src/main.js` 的 `window.__router` DEV 截图钩子仍在工作区，最终提交前必须删除并复测无引用残留。

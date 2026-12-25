@@ -13,7 +13,7 @@
           <view class="impact-hero">
             <view class="impact-hero-label">{{ t('myImpact.headline') }}</view>
             <view class="impact-hero-number">
-              {{ impact.carbon_reduction_kg.toFixed(1) }}<span class="unit">{{ t('myImpact.kg_co2e') }}</span>
+              {{ Number(impact.carbon_reduction_kg || 0).toFixed(1) }}<span class="unit">{{ t('myImpact.kg_co2e') }}</span>
             </view>
 
             <!-- F5 深化：累计回收量（最可感知的物理事实，后端 PersonalImpactView.total_recycled_kg 已就绪） -->
