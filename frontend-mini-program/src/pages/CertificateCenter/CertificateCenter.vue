@@ -227,20 +227,23 @@ onMounted(load)
 
 <style scoped>
 .certificate-center-page {
+  min-height: 100vh;
+  background: var(--su-ground);
+  padding-top: 46px;
   padding-bottom: 24px;
 }
 .stats-section {
   display: flex;
   gap: 12px;
-  padding: 16px;
+  padding: 16px 12px;
 }
 .stat-card {
   flex: 1;
   background: var(--su-surface);
-  padding: 16px;
-  border-radius: 12px;
+  padding: 16px 10px;
+  border-radius: var(--su-radius-card);
   text-align: center;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  box-shadow: var(--su-shadow);
 }
 .stat-value {
   font-size: 24px;
@@ -265,15 +268,15 @@ onMounted(load)
   gap: 12px;
   background: var(--su-surface);
   padding: 14px;
-  border-radius: 12px;
+  border-radius: var(--su-radius-card);
   margin-bottom: 10px;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--su-shadow);
 }
 .cert-badge {
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  background: #fef3c7;
+  background: rgba(224, 163, 60, 0.14);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -335,7 +338,7 @@ onMounted(load)
   height: 72px;
   margin: 0 auto 12px;
   border-radius: 50%;
-  background: #fef3c7;
+  background: rgba(224, 163, 60, 0.14);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -352,9 +355,9 @@ onMounted(load)
 }
 .detail-stat {
   flex: 1;
-  background: #f9fafb;
+  background: var(--su-ground);
   padding: 16px;
-  border-radius: 12px;
+  border-radius: var(--su-radius-btn);
   text-align: center;
 }
 .detail-value {
