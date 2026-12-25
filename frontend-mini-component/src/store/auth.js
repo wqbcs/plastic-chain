@@ -31,10 +31,9 @@ export const useAuthStore = defineStore('auth', {
     },
     async login(username, password) {
       const data = await authApi.adminLogin(username, password)
-      // data: { admin_id, role, access_token, refresh_token }
+      // data: { admin_id, role, access_token }；refresh_token 在 HttpOnly Cookie，不落 LS
       http.persistTokens({
         access_token: data.access_token,
-        refresh_token: data.refresh_token,
         admin: { admin_id: data.admin_id, role: data.role },
         updated_at: Date.now(),
       })

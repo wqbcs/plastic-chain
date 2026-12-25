@@ -21,6 +21,8 @@ func CORS() gin.HandlerFunc {
 		allowedOrigins := []string{
 			"https://admin.plastic-chain.local",
 			"http://localhost:5173",
+			"http://localhost:5174", // 管理后台 dev（frontend-mini-component，vite 默认端口）
+			"http://localhost:5175", // 5174 被占用时 Vite 自动回落端口
 			"http://localhost:3000",
 		}
 

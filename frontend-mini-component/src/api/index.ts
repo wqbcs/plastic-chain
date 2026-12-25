@@ -18,7 +18,11 @@ function persistTokens(payload: Record<string, unknown>): void {
 
 export interface StoredTokens {
   access_token: string
-  refresh_token: string
+  /**
+   * Split-Token：refresh_token 由后端写进 HttpOnly Cookie（pc_rt），JS 读不到也不落 LS。
+   * 该字段仅为兼容历史残留类型保留，运行期不再写入。
+   */
+  refresh_token?: string
   admin?: { admin_id: number; role: string } | null
   updated_at?: number
 }
@@ -57,14 +61,13 @@ function notifySubscribers(token: string | null): void {
 }
 
 async function doRefresh(): Promise<string> {
-  const tokens = getStoredTokens()
-  if (!tokens || !tokens.refresh_token) throw new Error('no refresh token')
-
+  // Split-Token：刷新令牌在 HttpOnly Cookie（pc_rt）里，浏览器自动附带；请求体保持空，后端只认 Cookie。
+  const prev = getStoredTokens()
   // 刷新请求绕过拦截器自身的 401 处理，避免递归
   const resp = await axios.post(
     `${API_BASE}/auth/refresh`,
-    { refresh_token: tokens.refresh_token },
-    { headers: { 'Content-Type': 'application/json' } },
+    {},
+    { headers: { 'Content-Type': 'application/json' }, withCredentials: true },
   )
   const env = resp.data
   if (!env || env.code !== 0 || !env.data || !env.data.access_token) {
@@ -72,8 +75,7 @@ async function doRefresh(): Promise<string> {
   }
   const newTokens = {
     access_token: env.data.access_token,
-    refresh_token: (env.data.refresh_token as string) || tokens.refresh_token,
-    admin: tokens.admin || null,
+    admin: prev?.admin || null,
     updated_at: Date.now(),
   }
   persistTokens(newTokens)
@@ -114,6 +116,7 @@ function redirectToLogin(): void {
 const http = axios.create({
   baseURL: API_BASE,
   timeout: 15000,
+  withCredentials: true, // 携带 HttpOnly 刷新 Cookie（pc_rt），跨源dev也能维持会话
   headers: { 'Content-Type': 'application/json' },
 })
 
