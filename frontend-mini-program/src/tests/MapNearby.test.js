@@ -1,10 +1,13 @@
 /**
  * 附近回收点页面（MapNearby.vue）行为测试。
  *
- * 这里守的是三条很容易被「优化」掉的契约：
+ * 这里守的是几条很容易被「优化」掉的契约：
  *   1. 定位失败时**不许**带 (0,0) 请求后端（那会把距离算成 1 万多公里）；
  *   2. 没有距离时列表显示「—」，不显示 0 m；
- *   3. 地图组件按需加载、只接收数据，不自己发请求。
+ *   3. 地图组件按需加载、只接收数据，不自己发请求；
+ *   4. 定位失败的**原因**必须变成用户能照做的提示，重试失败必须有可见反馈
+ *      （否则按钮点下去看起来毫无反应）；
+ *   5. 定位被拒时可以在地图上手动选点，且必须标明这不是系统定位。
  */
 import { mount, flushPromises } from '@vue/test-utils'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -16,12 +19,28 @@ vi.mock('@/api/map', () => ({
 }))
 
 vi.mock('@/utils/geo', () => ({
-  locate: vi.fn(),
+  locateWithReason: vi.fn(),
+  LOCATION_REASON: {
+    OK: 'ok',
+    UNSUPPORTED: 'unsupported',
+    DENIED: 'denied',
+    UNAVAILABLE: 'unavailable',
+    TIMEOUT: 'timeout',
+    INVALID: 'invalid',
+  },
+  LOCATION_SOURCE: { WECHAT: 'wechat', BROWSER: 'browser', MANUAL: 'manual' },
+}))
+
+vi.mock('vant', () => ({
+  __esModule: true,
+  default: { install: () => {} },
+  showToast: vi.fn(),
 }))
 
 import MapNearby from '@/pages/MapNearby.vue'
 import { getNearby, openNavigation } from '@/api/map'
-import { locate } from '@/utils/geo'
+import { locateWithReason } from '@/utils/geo'
+import { showToast } from 'vant'
 
 const POINTS = [
   {
@@ -51,10 +70,15 @@ const POINTS = [
 ]
 
 const STUBS = {
-  PointMap: { name: 'PointMap', props: ['points', 'origin', 'activeId'], template: '<div class="stub-map" />' },
+  PointMap: {
+    name: 'PointMap',
+    props: ['points', 'origin', 'activeId', 'pickMode', 'pickHint'],
+    emits: ['select', 'pick'],
+    template: '<div class="stub-map" />',
+  },
   'van-nav-bar': true,
   'van-icon': true,
-  'van-button': { template: '<button><slot /></button>' },
+  'van-button': { props: ['loading'], template: '<button><slot /></button>' },
   'van-loading': { template: '<div class="stub-loading"><slot /></div>' },
   'van-pull-refresh': { template: '<div><slot /></div>' },
   'van-empty': { props: ['description'], template: '<div class="stub-empty">{{ description }}</div>' },
@@ -64,6 +88,20 @@ function mountPage() {
   return mount(MapNearby, { global: { stubs: STUBS } })
 }
 
+function mockLocated() {
+  locateWithReason.mockResolvedValue({ point: { lat: 36.054, lng: 103.777, source: 'browser' }, reason: 'ok' })
+  getNearby.mockResolvedValue({ origin: { lat: 36.054, lng: 103.777 }, points: POINTS, count: 2 })
+}
+
+function mockDenied(pointsWithoutDistance = false) {
+  locateWithReason.mockResolvedValue({ point: null, reason: 'denied' })
+  getNearby.mockResolvedValue({
+    origin: null,
+    points: pointsWithoutDistance ? POINTS.map((p) => ({ ...p, distance_m: null })) : POINTS,
+    count: 2,
+  })
+}
+
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.clearAllMocks()
@@ -71,10 +109,7 @@ beforeEach(() => {
 })
 
 describe('MapNearby - 定位成功路径', () => {
-  beforeEach(() => {
-    locate.mockResolvedValue({ lat: 36.054, lng: 103.777, source: 'browser' })
-    getNearby.mockResolvedValue({ origin: { lat: 36.054, lng: 103.777 }, points: POINTS, count: 2 })
-  })
+  beforeEach(mockLocated)
 
   it('把定位坐标传给接口，而不是 (0,0)', async () => {
     mountPage()
@@ -106,17 +141,16 @@ describe('MapNearby - 定位成功路径', () => {
     await flushPromises()
     expect(wrapper.findComponent({ name: 'PointMap' }).props('activeId')).toBe(1)
   })
+
+  it('定位成功时不显示权限提示条', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+    expect(wrapper.find('.geo-tip').exists()).toBe(false)
+  })
 })
 
 describe('MapNearby - 定位失败降级', () => {
-  beforeEach(() => {
-    locate.mockResolvedValue(null)
-    getNearby.mockResolvedValue({
-      origin: null,
-      points: POINTS.map((p) => ({ ...p, distance_m: null })),
-      count: 2,
-    })
-  })
+  beforeEach(() => mockDenied(true))
 
   it('不带坐标请求：两个参数都是 null，绝不回落 (0,0)', async () => {
     mountPage()
@@ -133,23 +167,89 @@ describe('MapNearby - 定位失败降级', () => {
     expect(text).not.toMatch(/\d{4,}\.\d km/)
   })
 
+  it('把失败原因翻成可行动提示，而不是笼统的「定位失败」', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+    expect(wrapper.find('.geo-tip').text()).toContain('浏览器已阻止定位')
+  })
+
   it('给出「获取我的位置」入口，允许重试定位', async () => {
     const wrapper = mountPage()
     await flushPromises()
-    const tip = wrapper.find('.geo-tip')
-    expect(tip.exists()).toBe(true)
-    const trigger = tip.findAll('*').at(-1)
+    const trigger = wrapper.findAll('.geo-tip__actions van-button').at(0)
     await trigger.trigger('click')
     await flushPromises()
-    expect(locate.mock.calls.length).toBeGreaterThan(1)
+    expect(locateWithReason.mock.calls.length).toBeGreaterThan(1)
+  })
+})
+
+describe('MapNearby - 重试反馈', () => {
+  it('重试仍被拒：toast 说明原因是权限被阻止（点下去必须有反应）', async () => {
+    mockDenied(true)
+    const wrapper = mountPage()
+    await flushPromises()
+    await wrapper.findAll('.geo-tip__actions van-button').at(0).trigger('click')
+    await flushPromises()
+    expect(showToast).toHaveBeenCalledTimes(1)
+    expect(showToast.mock.calls[0][0]).toContain('浏览器已阻止定位')
+  })
+
+  it('重试成功：toast 告知已定位，并按新坐标重新请求', async () => {
+    mockDenied(true)
+    const wrapper = mountPage()
+    await flushPromises()
+    const firstCallCount = getNearby.mock.calls.length
+
+    mockLocated()
+    await wrapper.findAll('.geo-tip__actions van-button').at(0).trigger('click')
+    await flushPromises()
+
+    expect(showToast.mock.calls[0][0]).toContain('已定位')
+    expect(getNearby.mock.calls.length).toBeGreaterThan(firstCallCount)
+    expect(getNearby).toHaveBeenLastCalledWith(36.054, 103.777, 20)
+    expect(wrapper.find('.geo-tip').exists()).toBe(false)
+  })
+})
+
+describe('MapNearby - 手动选点（定位不可用时的兜底）', () => {
+  beforeEach(() => mockDenied(true))
+
+  it('点「在地图上选点」把地图切到选点模式，可再次点击取消', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+    const pickBtn = wrapper.findAll('.geo-tip__actions van-button').at(1)
+    await pickBtn.trigger('click')
+    expect(wrapper.findComponent({ name: 'PointMap' }).props('pickMode')).toBe(true)
+    await pickBtn.trigger('click')
+    expect(wrapper.findComponent({ name: 'PointMap' }).props('pickMode')).toBe(false)
+  })
+
+  it('地图回传坐标后按该点算距离，并标明是手动位置', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+
+    getNearby.mockResolvedValue({
+      origin: { lat: 36.06, lng: 103.75 },
+      points: POINTS.map((p) => ({ ...p, distance_m: 800 })),
+      count: 2,
+    })
+    await wrapper.findComponent({ name: 'PointMap' }).vm.$emit('pick', { lat: 36.06, lng: 103.75 })
+    await flushPromises()
+
+    expect(getNearby).toHaveBeenLastCalledWith(36.06, 103.75, 20)
+    expect(wrapper.findComponent({ name: 'PointMap' }).props('origin')).toMatchObject({
+      lat: 36.06,
+      lng: 103.75,
+      source: 'manual',
+    })
+    expect(wrapper.find('.geo-tip--manual').exists()).toBe(true)
+    expect(wrapper.text()).toContain('手动位置')
+    expect(showToast.mock.calls[0][0]).toContain('已按你选的位置计算距离')
   })
 })
 
 describe('MapNearby - 交互', () => {
-  beforeEach(() => {
-    locate.mockResolvedValue({ lat: 36.054, lng: 103.777, source: 'browser' })
-    getNearby.mockResolvedValue({ origin: { lat: 36.054, lng: 103.777 }, points: POINTS, count: 2 })
-  })
+  beforeEach(mockLocated)
 
   it('点击列表卡片把该点位设为 active（地图与列表联动）', async () => {
     const wrapper = mountPage()

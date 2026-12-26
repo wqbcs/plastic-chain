@@ -10,20 +10,43 @@
 
   <view class="map-page">
     <ErrorBoundary :error="error" @retry="locateThenLoad">
-      <!-- 定位中：先给状态，不留白屏 -->
+      <!-- 首屏定位中：先给状态，不留白屏 -->
       <view v-if="locating" class="locating">
         <van-loading size="22" vertical>{{ t('mapNearby.locating') }}</van-loading>
       </view>
 
       <template v-else>
-        <!-- 定位缺失：如实说明，可重试；列表仍然可用（无距离） -->
+        <!-- 定位缺失：说清原因 + 两个可行动作（重试定位 / 在地图上选点） -->
         <view v-if="!origin" class="geo-tip" role="status">
           <van-icon name="location-o" size="24" />
           <view class="geo-tip__text">
             <div class="geo-tip__title">{{ t('mapNearby.permission') }}</div>
-            <div class="geo-tip__sub">{{ t('mapNearby.no_geo') }}</div>
+            <div class="geo-tip__sub">{{ tipSub }}</div>
           </view>
-          <van-button type="primary" size="small" color="var(--su-primary)" @click="relocate">
+          <view class="geo-tip__actions">
+            <van-button
+              type="primary"
+              size="small"
+              color="var(--su-primary)"
+              :loading="retrying"
+              @click="relocate"
+            >
+              {{ t('mapNearby.get_location') }}
+            </van-button>
+            <van-button size="small" plain :type="pickMode ? 'default' : 'primary'" @click="togglePick">
+              {{ pickMode ? t('mapNearby.pick_cancel') : t('mapNearby.pick_action') }}
+            </van-button>
+          </view>
+        </view>
+
+        <!-- 手动选点：说清「这是你点的位置，不是系统定位」，并留一条换回定位的路 -->
+        <view v-else-if="isManual" class="geo-tip geo-tip--manual" role="status">
+          <van-icon name="aim" size="22" />
+          <view class="geo-tip__text">
+            <div class="geo-tip__title">{{ t('mapNearby.manual_origin') }}</div>
+            <div class="geo-tip__sub">{{ t('mapNearby.manual_note') }}</div>
+          </view>
+          <van-button size="small" plain :loading="retrying" @click="relocate">
             {{ t('mapNearby.get_location') }}
           </van-button>
         </view>
@@ -34,10 +57,13 @@
             :points="points"
             :origin="origin"
             :active-id="activeId"
+            :pick-mode="pickMode"
+            :pick-hint="t('mapNearby.pick_hint')"
             height="260px"
             :label="t('mapNearby.map_label')"
             :degraded-text="t('mapNearby.map_degraded')"
             @select="selectPoint"
+            @pick="onPick"
           />
           <view class="map-pills">
             <span class="map-pill dark">{{ t('mapNearby.nearest', { value: nearestDist }) }}</span>
@@ -94,18 +120,20 @@
 /**
  * 附近回收点（CO-1 / UX-2）。
  *
- * 数据链路：定位（wx → 浏览器 → 无）→ GET /recovery-points/near → 真实地图 + 列表。
- * 三条硬规则：
+ * 数据链路：定位（wx → 浏览器 → 手动选点 → 无）→ GET /recovery-points/near → 真实地图 + 列表。
+ * 四条硬规则：
  *   1. 没有定位就不带坐标请求，列表照常展示但不编造距离（后端 distance_m=null）。
  *   2. 地图与列表共用同一个 activeId，点地图 marker 滚到卡片，点卡片地图飞过去。
  *   3. 可交投状态用「颜色 + 图标形状 + 文案」三重表达，不只靠颜色（WCAG 1.4.1）。
+ *   4. 定位失败必须给出**可行动的原因**：浏览器拒绝（去权限里改）、超时（开定位）、
+ *      不支持（手动选点）。只回一句「定位失败」会让重试按钮看起来像没反应。
  */
 import { ref, computed, onMounted, defineAsyncComponent } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { getNearby, openNavigation } from '@/api/map'
 import { useI18nStore } from '@/locale/i18n'
-import { locate } from '@/utils/geo'
+import { locateWithReason, LOCATION_REASON, LOCATION_SOURCE } from '@/utils/geo'
 import { availabilityOf, amapMarkerUrl, formatDistance, sortPoints } from '@/utils/mapMarker'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
@@ -122,11 +150,34 @@ const router = useRouter()
 const { t } = useI18nStore()
 
 const locating = ref(true)
+const retrying = ref(false)
 const loading = ref(false)
+const pickMode = ref(false)
 const error = ref(null)
 const origin = ref(null)
 const points = ref([])
 const activeId = ref(null)
+/** 最近一次定位失败原因（LOCATION_REASON）；决定提示条文案。 */
+const failReason = ref('')
+
+const isManual = computed(() => !!origin.value && origin.value.source === LOCATION_SOURCE.MANUAL)
+
+/** 失败原因 → 用户能照做的一句话。 */
+const tipSub = computed(() => {
+  switch (failReason.value) {
+    case LOCATION_REASON.DENIED:
+      return t('mapNearby.geo_denied')
+    case LOCATION_REASON.TIMEOUT:
+      return t('mapNearby.geo_timeout')
+    case LOCATION_REASON.UNSUPPORTED:
+      return t('mapNearby.geo_unsupported')
+    case LOCATION_REASON.UNAVAILABLE:
+    case LOCATION_REASON.INVALID:
+      return t('mapNearby.geo_unavailable')
+    default:
+      return t('mapNearby.no_geo')
+  }
+})
 
 const nearestDist = computed(() => {
   const list = points.value.map((p) => p.distance_m).filter((d) => d !== null && d !== undefined)
@@ -148,17 +199,47 @@ function statusText(p) {
   return t('mapNearby.closed')
 }
 
+/** 首屏：只在这个时候铺整页 loading，之后的失败一律原地提示，不闪屏。 */
 async function locateThenLoad() {
   locating.value = true
   error.value = null
-  origin.value = await locate()
+  const res = await locateWithReason()
+  origin.value = res.point
+  failReason.value = res.point ? LOCATION_REASON.OK : res.reason
   locating.value = false
-  if (!origin.value) error.value = null // 无定位不是错误，是降级态
   await load()
 }
 
-function relocate() {
-  locateThenLoad()
+/** 主动重试：按钮转圈 + 结果用 toast 明说，绝不让点击看起来没反应。 */
+async function relocate() {
+  if (retrying.value) return
+  retrying.value = true
+  const res = await locateWithReason()
+  retrying.value = false
+  if (res.point) {
+    origin.value = res.point
+    failReason.value = LOCATION_REASON.OK
+    pickMode.value = false
+    showToast(t('mapNearby.located'))
+    await load()
+    return
+  }
+  failReason.value = res.reason
+  // 已有定位时不要因为这次失败把距离清空：保留上一次的位置更接近用户预期。
+  showToast(tipSub.value)
+}
+
+function togglePick() {
+  pickMode.value = !pickMode.value
+}
+
+/** 用户在地图上点了自己的位置：按这个点算距离，并标明它不是系统定位。 */
+async function onPick({ lat, lng }) {
+  pickMode.value = false
+  origin.value = { lat, lng, source: LOCATION_SOURCE.MANUAL }
+  failReason.value = LOCATION_REASON.OK
+  showToast(t('mapNearby.pick_done'))
+  await load()
 }
 
 async function load() {
@@ -177,9 +258,17 @@ async function load() {
 }
 
 async function onRefresh() {
-  origin.value = (await locate()) || origin.value
+  const res = await locateWithReason()
+  if (res.point) {
+    // 手动选过的位置在用户主动下拉刷新时才被真实定位替换，避免一次失败就丢掉。
+    origin.value = res.point
+    failReason.value = LOCATION_REASON.OK
+    showToast(t('mapNearby.refreshed'))
+  } else {
+    failReason.value = res.reason
+    showToast(tipSub.value)
+  }
   await load()
-  showToast(t('mapNearby.refreshed'))
 }
 
 function selectPoint(id) {
@@ -223,6 +312,9 @@ onMounted(locateThenLoad)
   box-shadow: var(--su-shadow);
   color: var(--su-primary);
 }
+.geo-tip--manual {
+  color: var(--su-accent);
+}
 .geo-tip__text {
   flex: 1;
   min-width: 0;
@@ -237,6 +329,12 @@ onMounted(locateThenLoad)
   font-size: 12px;
   color: var(--su-text-2);
   line-height: 1.4;
+}
+.geo-tip__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: none;
 }
 
 .map-card {

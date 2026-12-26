@@ -1,6 +1,19 @@
 <template>
   <div class="point-map" :style="{ height }">
-    <div ref="host" class="point-map__canvas" role="application" :aria-label="label" tabindex="0"></div>
+    <div
+      ref="host"
+      class="point-map__canvas"
+      :class="{ 'is-pick': pickMode }"
+      role="application"
+      :aria-label="label"
+      tabindex="0"
+    ></div>
+
+    <!-- 手动选点：定位被拒/不可用时，让用户自己指位置，比反复点「获取定位」有用 -->
+    <div v-if="pickMode" class="point-map__pick" role="status">
+      <van-icon name="aim" size="14" />
+      <span>{{ pickHint }}</span>
+    </div>
 
     <div v-if="degraded" class="point-map__notice" role="status">
       <van-icon name="warning-o" size="14" />
@@ -37,9 +50,12 @@ const props = defineProps({
   height: { type: String, default: '240px' },
   label: { type: String, default: '回收点分布地图' },
   degradedText: { type: String, default: '底图加载失败，点位按真实坐标排布' },
+  /** 手动选点模式：点地图即回传经纬度（定位被拒/不可用时的兜底入口）。 */
+  pickMode: { type: Boolean, default: false },
+  pickHint: { type: String, default: '点一下你所在的位置' },
 })
 
-const emit = defineEmits(['select'])
+const emit = defineEmits(['select', 'pick'])
 
 const AMAP_TILES =
   'https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}'
@@ -102,10 +118,15 @@ function renderOrigin() {
   const lat = Number(o.lat)
   const lng = Number(o.lng)
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return
+  const manual = o.source === 'manual'
   originLayer = L.marker([lat, lng], {
     icon: L.divIcon({
-      className: 'su-origin',
-      html: '<span class="su-origin__pulse"></span><span class="su-origin__dot"></span>',
+      // 手动选点必须和 GPS 定位长得不一样：一个是「系统知道你在哪」，
+      // 另一个是「你自己指的」，混用会让用户以为定位成功了。
+      className: `su-origin${manual ? ' su-origin--manual' : ''}`,
+      html: manual
+        ? '<span class="su-origin__ring"></span><span class="su-origin__dot"></span>'
+        : '<span class="su-origin__pulse"></span><span class="su-origin__dot"></span>',
       iconSize: [24, 24],
       iconAnchor: [12, 12],
     }),
@@ -172,6 +193,13 @@ onMounted(async () => {
   tiles.addTo(map)
 
   map.setView([36.054778, 103.777496], 13)
+  map.on('click', (e) => {
+    if (!props.pickMode) return
+    const lat = Number(e && e.latlng && e.latlng.lat)
+    const lng = Number(e && e.latlng && e.latlng.lng)
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return
+    emit('pick', { lat, lng })
+  })
   renderOrigin()
   renderPoints()
   fit()
@@ -239,6 +267,26 @@ onBeforeUnmount(() => {
   height: 100%;
   /* Leaflet 需要明确的容器尺寸；这里跟随外层 height 撑满。 */
   min-height: 160px;
+}
+.point-map__canvas.is-pick {
+  cursor: crosshair;
+}
+.point-map__pick {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 12px;
+  z-index: 500;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(31, 77, 51, 0.92);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.4;
 }
 .point-map__mask {
   position: absolute;
@@ -308,7 +356,8 @@ onBeforeUnmount(() => {
   border: 0;
 }
 .su-origin__pulse,
-.su-origin__dot {
+.su-origin__dot,
+.su-origin__ring {
   position: absolute;
   left: 50%;
   top: 50%;
@@ -327,6 +376,18 @@ onBeforeUnmount(() => {
   background: #2e6ad6;
   border: 2px solid #fff;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+/* 手动选点：琥珀色虚线圈 + 实心点，形状与 GPS 蓝点区分（不只靠颜色）。 */
+.su-origin__ring {
+  width: 22px;
+  height: 22px;
+  border: 2px dashed #e0a33c;
+  background: rgba(224, 163, 60, 0.16);
+}
+.su-origin--manual .su-origin__dot {
+  width: 8px;
+  height: 8px;
+  background: #e0a33c;
 }
 @keyframes su-origin-pulse {
   0% {
