@@ -283,4 +283,13 @@
 - **兑换下单（CreateOrder）无缺陷**：数量 `min=1` 绑定；服务端计价 `单价 × 数量`，`total<=0` 拒绝；扣积分 `DeductPoints` 条件更新 `points_balance >= total`、扣库存 `DecrementStock` 条件更新 `stock_quantity >= quantity`，均为原子条件 UPDATE（非读—算—写），任一失败整笔事务回滚；积分不足 / 库存不足分别回 409。自提点按 supply_type 判定，传点位必校验存在且 ACTIVE。
 - **通知已读归属无缺陷**：`MarkRead` 仓储条件 `id = ? AND user_id = ?`，跨账号影响 0 行（已有归属测试覆盖）；`MarkAllRead` / 未读数 / 列表均按 user_id 过滤。归属失败静默 0 行、不回显存在性，符合最小泄露。
 - 本轮未发现需改动的真实缺陷，无代码提交；后端全量测试仍 48 包 0 FAIL。
+
+### 邀请奖励链路复核（2026-12-25 轮十，§3.3 / §3.8 / 并发一致性）
+
+- **发现并修复三处一致性缺陷**（`f2df5b7`）：
+  1. **奖励非单事务**：关系翻牌、余额加分、流水写库原为三次独立写入，流水写失败后会留下「余额已加但无流水」或「关系已翻但未加分」的半截状态。现已收敛到一个 `db.Transaction`，三者同提交。
+  2. **并发双发守卫不闭环**：`MarkRewarded` 原为普通 UPDATE 且未回传 RowsAffected，服务端忽略受影响行数；两个并发首单回调都读到 PENDING 时，第二个也会再加分。改为 `MarkRewardedTx` 条件更新 `status='PENDING'` 并回传 RowsAffected，0 行即按已奖励 no-op 处理。
+  3. **余额先读后写（读—算—写丢失更新）**：原先 `FindByID` 取余额、本地 `+50` 再写回标量，并发扣减/入账会覆盖对方写入。改为复用 `CreditPoints` 的原子表达式 `points_balance + ?`，事务内再 `BalanceTx` 回读流水余额。
+- 自邀请防护、绑定幂等、`invitee_id` 唯一索引、未绑定 no-op、已奖励幂等等既有行为复核通过，测试未改断言口径。
+- 遗留观察（未放开自助运营，暂不补）：M 端库存调整 `IncrementStockKg`/`AdjustStockKg` 未限非负；并发重复 `BindInvite` 在唯一索引下第二笔会抛 DB 错误而非幂等 no-op，窄边界，未在本轮扩大范围。
 - **测试环境注意**：跑 `go test` 前不要导出 `DB_PORT=3307`——`internal/config` 的 `TestLoad_Success` 断言默认端口 3306，部署用的 env 覆盖泄漏进测试进程会误判失败；后端测试在干净 env 下复跑即通过。
