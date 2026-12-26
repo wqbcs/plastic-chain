@@ -5,7 +5,7 @@
     <ErrorState
       v-if="error"
       :show="!!error"
-      :message="error"
+      :description="error"
       :loading="loading"
       @retry="load"
     />
