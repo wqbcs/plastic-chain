@@ -1,10 +1,12 @@
 package service
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/repository"
+	"github.com/plastic-chain/backend/pkg/errcode"
 )
 
 func TestSubmitOrder(t *testing.T) {
@@ -92,5 +94,39 @@ func TestGetUserOrdersEmpty(t *testing.T) {
 	}
 	if total != 0 || len(orders) != 0 {
 		t.Fatalf("expected 0 orders, got total=%d len=%d", total, len(orders))
+	}
+}
+
+// TestSubmitOrder_RejectsNonPositiveWeight guards the service boundary: a
+// zero/negative declared weight must be rejected with ErrInvalidParam and must
+// not persist an order, even if a caller bypasses the handler's binding tag.
+func TestSubmitOrder_RejectsNonPositiveWeight(t *testing.T) {
+	db := setupTestDB(t)
+	userRepo := repository.NewUserRepository(db)
+	carbonRepo := repository.NewCarbonRepository(db)
+	recyclingRepo := repository.NewRecyclingOrderRepository(db)
+	svc := NewRecyclingService(recyclingRepo, userRepo, carbonRepo, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, db)
+
+	user := &model.User{OpenID: "r_user_weight", Nickname: "W", Status: "ACTIVE"}
+	if err := userRepo.Create(user); err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+
+	for _, w := range []float64{0, -1, -0.5} {
+		_, err := svc.SubmitOrder(user.ID, model.RecyclingOrderCreateRequest{
+			MaterialType: "PET",
+			WeightKg:     w,
+		})
+		if !errors.Is(err, errcode.ErrInvalidParam) {
+			t.Fatalf("weight %v: expected ErrInvalidParam, got %v", w, err)
+		}
+	}
+
+	orders, total, err := svc.GetUserOrders(user.ID, 1, 10)
+	if err != nil {
+		t.Fatalf("GetUserOrders failed: %v", err)
+	}
+	if total != 0 || len(orders) != 0 {
+		t.Fatalf("expected no persisted order, got total=%d len=%d", total, len(orders))
 	}
 }

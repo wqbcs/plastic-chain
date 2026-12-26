@@ -233,6 +233,44 @@ func TestRecyclingHandler_SubmitOrder_BadRequest(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 }
 
+// A zero/negative declared weight fails the gt=0 binding tag before the service
+// is called, mirroring the RecyclingOrderCreateRequest contract.
+func TestRecyclingHandler_SubmitOrder_NonPositiveWeightRejected(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{})
+
+	for _, body := range []string{
+		`{"material_type":"PET","est_weight_kg":0}`,
+		`{"material_type":"PET","est_weight_kg":-1.2}`,
+	} {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/recycling-orders", strings.NewReader(body))
+		c.Set("user_id", uint64(1))
+		svc.SubmitOrder(c)
+		assert.Equal(t, http.StatusBadRequest, w.Code)
+	}
+}
+
+// The service-boundary invalid-param error maps to 400, not a 500.
+func TestRecyclingHandler_SubmitOrder_InvalidParamMapsBadRequest(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{
+		submitOrderFunc: func(userID uint64, req model.RecyclingOrderCreateRequest) (*model.RecyclingOrder, error) {
+			return nil, errcode.ErrInvalidParam
+		},
+	})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	body := `{"material_type":"PET","est_weight_kg":1.5}`
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/recycling-orders", strings.NewReader(body))
+	c.Set("user_id", uint64(1))
+
+	svc.SubmitOrder(c)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
 func TestRecyclingHandler_ListOrders(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	svc := NewRecyclingHandler(&mockRecyclingService{})

@@ -269,4 +269,12 @@
 - **已收口（结构化契约，非后端改译）**：后端只回事实字段——`kind`（`recycle` / `exchange`）、`material_type`（原始材质码）、`item_name`（查不到为空串）、`anonymous`、`acted_at`（RFC3339）；前端 `HomeFeed` 按当前语言走 `t()` 合成动词 + 材质译名 + 相对时间。未知材质码回退原始码（不臆造译名），空商品名回退默认词。四语言补 `feed.action_recycle/action_exchange/exchange_default/material/*` 与相对时间桶词条。
 - **归属复核结论（无 IDOR）**：兑换订单 `ConfirmPickup` / `CancelOrder` 均在条件更新 WHERE 带 `user_id`（`CompletePendingForUser` / `CancelPendingForUser`），跨账号或不存在订单回 404（不泄露存在性）；取消回补积分 / 库存 / 写 RETURN 流水与状态迁移同事务，任一步失败整笔回滚。本轮未发现归属或事务一致性缺陷。
 - **门禁基线**：后端 `go vet` / `go build` / `go test ./...` 0 FAIL；C 端 vue-tsc 干净、vitest 58 文件 532 例全绿、vite build 成功。
+
+### 回收下单重量下限守卫（2026-12-25 轮八，§3.3 输入校验 / §3.10 服务边界）
+
+- **问题**：`RecyclingOrderCreateRequest` 模型契约已声明 `WeightKg` 绑定 `gt=0`，但 `SubmitOrder` handler 绑定的是本地匿名结构体，`EstWeightKg` 只写 `binding:"required"`，`gt=0` 标签从未被 gin 校验生效；服务边界也未兜底。于是零 / 负重量可落进 PENDING 订单，污染碳分、派单容量与待领估算。PreviewOrder 同资源已绑 `gt=0`，两个入口口径不一致。
+- **已收口（双层守卫，最小改动）**：handler 本地结构体补 `gt=0`（早期 400 拦截）；service `SubmitOrder` 在用户校验后补 `WeightKg <= 0 → ErrInvalidParam` 兜底（绕过绑定也守得住），handler 把 `ErrInvalidParam` 映射为 400（不再落 500）。材质码沿用既有 OTHER 回退，本轮不新增白名单拒绝。
+- **测试**：service 层补 0 / -1 / -0.5 三例 `ErrInvalidParam` 且不持久化订单；handler 层补非正重量绑定 400、`ErrInvalidParam` → 400 两例。
+- **遗留观察（未改动）**：M 端 `RegisterStock` / `IncrementStockKg` 未限重量下限，属核验员对账操作的库存调整，非 C 端自服务；后续若放开给运营自助，再补非负校验。
+- **门禁基线**：后端 `go vet` / `go build` / `go test ./...` 0 FAIL（48 包）；本轮未改前端，C 端 / 后台门禁不复跑。
 - **测试环境注意**：跑 `go test` 前不要导出 `DB_PORT=3307`——`internal/config` 的 `TestLoad_Success` 断言默认端口 3306，部署用的 env 覆盖泄漏进测试进程会误判失败；后端测试在干净 env 下复跑即通过。

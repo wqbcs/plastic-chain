@@ -164,6 +164,15 @@ func (s *recyclingService) SubmitOrder(userID uint64, req model.RecyclingOrderCr
 		return nil, fmt.Errorf("user is deactivated")
 	}
 
+	// Weight must be positive: a zero/negative declared weight cannot produce a
+	// valid carbon score or dispatch recommendation, and persisting it would
+	// pollute the pending order and capacity math. The model contract already
+	// declares `gt=0`; this is the service-boundary backstop so the guard holds
+	// even when a caller bypasses the handler binding.
+	if req.WeightKg <= 0 {
+		return nil, errcode.ErrInvalidParam
+	}
+
 	// Generate verification code + 10-minute expiry (FE-1 state machine).
 	code := generateVerificationCode()
 	expiresAt := time.Now().Add(10 * time.Minute)

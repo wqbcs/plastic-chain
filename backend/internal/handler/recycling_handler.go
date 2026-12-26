@@ -66,7 +66,7 @@ func (h *RecyclingHandler) SubmitOrder(c *gin.Context) {
 
 	var req struct {
 		MaterialType string  `json:"material_type" binding:"required"`
-		EstWeightKg  float64 `json:"est_weight_kg" binding:"required"`
+		EstWeightKg  float64 `json:"est_weight_kg" binding:"required,gt=0"`
 		OriginLat    float64 `json:"origin_lat"`
 		OriginLng    float64 `json:"origin_lng"`
 	}
@@ -85,6 +85,10 @@ func (h *RecyclingHandler) SubmitOrder(c *gin.Context) {
 		// 无可用回收点：明确业务错误 4013（前端展示「附近暂无可接收点」）。
 		if errors.Is(err, errcode.ErrNoAvailableRecoveryPoint) {
 			writeErrcode(c, errcode.NoAvailableRecoveryPoint)
+			return
+		}
+		if errors.Is(err, errcode.ErrInvalidParam) {
+			response.BadRequest(c, "invalid weight or material")
 			return
 		}
 		response.InternalError(c, fmt.Sprintf("failed to submit order: %v", err))
