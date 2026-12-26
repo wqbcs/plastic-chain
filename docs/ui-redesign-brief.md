@@ -277,4 +277,10 @@
 - **测试**：service 层补 0 / -1 / -0.5 三例 `ErrInvalidParam` 且不持久化订单；handler 层补非正重量绑定 400、`ErrInvalidParam` → 400 两例。
 - **遗留观察（未改动）**：M 端 `RegisterStock` / `IncrementStockKg` 未限重量下限，属核验员对账操作的库存调整，非 C 端自服务；后续若放开给运营自助，再补非负校验。
 - **门禁基线**：后端 `go vet` / `go build` / `go test ./...` 0 FAIL（48 包）；本轮未改前端，C 端 / 后台门禁不复跑。
+
+### 兑换下单与通知归属复核（2026-12-25 轮九，§3.3 / §3.8）
+
+- **兑换下单（CreateOrder）无缺陷**：数量 `min=1` 绑定；服务端计价 `单价 × 数量`，`total<=0` 拒绝；扣积分 `DeductPoints` 条件更新 `points_balance >= total`、扣库存 `DecrementStock` 条件更新 `stock_quantity >= quantity`，均为原子条件 UPDATE（非读—算—写），任一失败整笔事务回滚；积分不足 / 库存不足分别回 409。自提点按 supply_type 判定，传点位必校验存在且 ACTIVE。
+- **通知已读归属无缺陷**：`MarkRead` 仓储条件 `id = ? AND user_id = ?`，跨账号影响 0 行（已有归属测试覆盖）；`MarkAllRead` / 未读数 / 列表均按 user_id 过滤。归属失败静默 0 行、不回显存在性，符合最小泄露。
+- 本轮未发现需改动的真实缺陷，无代码提交；后端全量测试仍 48 包 0 FAIL。
 - **测试环境注意**：跑 `go test` 前不要导出 `DB_PORT=3307`——`internal/config` 的 `TestLoad_Success` 断言默认端口 3306，部署用的 env 覆盖泄漏进测试进程会误判失败；后端测试在干净 env 下复跑即通过。
