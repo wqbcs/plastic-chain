@@ -239,3 +239,11 @@
 - **CertificateView 错误文案 prop 错配（已收口 2026-12-25）**：`ErrorState` 的文案 prop 名为 `description`，CertificateView 误写成 `:message="error"`，导致真实错误文案被丢弃、恒回退默认「加载失败，请稍后重试」（无证书编号时本应显示「缺少证书编号」）。已改为 `:description="error"`；DPPScan 等其他调用方本就用 description，无此问题。
 - **大屏个人榜段位徽章契约缺口**：`GET /admin/bigscreen/snapshot` 的 `personal` 条目（`LeaderboardEntry`）只下发 rank/user_id/nickname/avatar_url/score，**不带 tier**；前端 `BigScreenView.vue` 个人榜原直出 `row.tier`，空值渲染成无文字空徽章框。已加空值守卫（无 tier 显示「—」）避免空框；后端若要展示段位，需在 `LeaderboardEntry` 补段位字段，并注意前端 `tierTag/tierColor` 现用 S/A/B/C/D 团队段位码，而用户段位码为 BRONZE/SILVER/GOLD，两套词表需统一映射。属后端契约 + 词表对齐缺口，前端不臆造徽章。
 - **临时钩子**：`frontend-mini-program/src/main.js` 的 `window.__router` DEV 截图钩子仍在工作区，最终提交前必须删除并复测无引用残留。
+
+### C 端全路由复核（2026-12-25 轮四）
+
+- **全量 32 条路由无头截图复核**：按 `router/index.js` 清单逐页 Playwright 截图（390×844 @2x），覆盖 Home / AI 回收 / 商城 / 兑换订单 / 邀请分享 / 溯源 / 排行榜 / 挑战 / 团队榜 / 团队详情 / 游戏化 / 星球解锁 / 证书中心 / 证书详情 / 附近回收点 / 跨校联赛 / Dashboard / 通知中心 / 通知设置 / 核验员工作台 / 扫码核验 / 登记库存 / 异常上报 / 积分流水 / 个人主页 / DPP 扫码 / 我的影响 / 任务中心。除已收口的五处外，**无页面再落 ErrorBoundary**，空态/分组/标签/按钮均正常渲染。
+- **次要观察（未改动，记录在案）**：
+  - 兑换订单空态：深绿「去兑换好物」CTA 与上方灰字「暂无兑换订单」间距偏紧，按钮贴在文案下缘，后续可给空态卡片补纵向间距。
+  - 无头截图中部分 Vant 图标字形显示为占位方块（AI 回收页操作卡图标块、页脚 label-o）；图标 CSS 内 `label-o` 等类名在 Vant 字体表中存在，疑为无头环境下图标字体（base64/远端 woff）加载问题，真实浏览器待复核，非本轮新引入缺陷。
+- 门禁基线：C 端 vue-tsc 干净、vitest 58 文件 531 例全绿、vite build 成功（30.12s）；后台 vue-tsc 干净、vitest 4 文件 53 例全绿、vite build 成功（1m24s）。

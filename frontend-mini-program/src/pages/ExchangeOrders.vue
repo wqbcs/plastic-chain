@@ -370,10 +370,13 @@ onMounted(() => load())
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
+  gap: 20px;
 }
 .empty-desc {
   color: var(--su-text-3);
   font-size: 14px;
+}
+.empty-cta {
+  margin-top: 4px;
 }
 </style>
