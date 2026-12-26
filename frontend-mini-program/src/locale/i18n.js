@@ -395,6 +395,15 @@ const translations = {
       count: '共 {value} 处',
       open: '{value} 处开放中',
       nearest: '最近 {value}',
+      list_title: '回收点列表',
+      locating: '正在定位…',
+      no_geo: '未获取到定位，先展示全部点位（不显示距离）',
+      full: '已积压',
+      closed: '暂停收',
+      hours: '营业 {value}',
+      navigate: '导航',
+      map_label: '回收点分布地图',
+      map_degraded: '底图加载失败，点位仍按真实坐标排布',
     },
 
     // 活跃热力图
@@ -1715,6 +1724,15 @@ const translations = {
       count: '{value} total',
       open: '{value} open',
       nearest: 'Nearest {value}',
+      list_title: 'Drop-off points',
+      locating: 'Locating…',
+      no_geo: 'No location yet — showing all points without distances',
+      full: 'Backlogged',
+      closed: 'Not accepting',
+      hours: 'Open {value}',
+      navigate: 'Navigate',
+      map_label: 'Drop-off points map',
+      map_degraded: 'Basemap failed to load; points still use real coordinates',
     },
 
     activityHeatmap: {
@@ -2950,6 +2968,15 @@ const translations = {
       count: '全 {value} 件',
       open: '{value} 件営業中',
       nearest: '最寄り {value}',
+      list_title: '回収拠点一覧',
+      locating: '位置情報を取得中…',
+      no_geo: '位置情報が未取得のため、距離なしで全拠点を表示しています',
+      full: '滞留あり',
+      closed: '受入停止',
+      hours: '営業 {value}',
+      navigate: 'ナビ',
+      map_label: '回収拠点マップ',
+      map_degraded: '地図の読み込みに失敗しました。拠点は実際の座標で表示しています',
     },
 
     // アクティビティヒートマップ
@@ -4196,6 +4223,15 @@ const translations = {
       count: '{value} 곳',
       open: '{value} 곳 운영 중',
       nearest: '최근 {value}',
+      list_title: '회수 거점 목록',
+      locating: '위치 확인 중…',
+      no_geo: '위치를 확인하지 못해 거리 없이 전체 거점을 표시합니다',
+      full: '적체됨',
+      closed: '수거 중지',
+      hours: '운영 {value}',
+      navigate: '길찾기',
+      map_label: '회수 거점 지도',
+      map_degraded: '지도 로딩에 실패했습니다. 거점은 실제 좌표로 표시됩니다',
     },
 
     // 활동 히트맵

@@ -25,13 +25,17 @@ export interface RecoveryPoint {
 
 /** 带距离的回收点（backend service.RecoveryPointWithDist：内嵌 RecoveryPoint + distance_m）。 */
 export interface RecoveryPointWithDist extends RecoveryPoint {
-  /** 由后端 Go 端 haversine 计算的直线距离（米）。 */
-  distance_m: number
+  /**
+   * 由后端 Go 端 haversine 计算的直线距离（米）。
+   * 没有调用方坐标时为 null —— 不是 0。0 会被前端排到第一位，
+   * 变成「就在你脚下」的假信息。
+   */
+  distance_m: number | null
 }
 
-/** 附近回收点响应。 */
+/** 附近回收点响应。origin 为 null 表示本次请求没有携带坐标。 */
 export interface NearbyResult {
-  origin: { lat: number; lng: number }
+  origin: { lat: number; lng: number } | null
   points: RecoveryPointWithDist[]
   count: number
 }
@@ -44,38 +48,53 @@ export interface NavigationTarget {
   address?: string
 }
 
+function hasCoord(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v) && !(v === 0)
+}
+
 /**
  * 附近回收点 - GET /api/v1/recovery-points/near?lat=&lng=&limit=
- * 返回 { origin: { lat, lng }, points: [ RecoveryPointWithDist... ], count }
- * 距离 distance_m 由后端 Go 端 haversine 计算（DB 可移植）。
+ *
+ * lat/lng 同时缺省时，后端返回不带距离的真实点位列（origin=null）。
+ * 这是「定位失败」的诚实降级路径：宁可不显示距离，也不传 (0,0) 伪造距离。
  */
 export async function getNearby(
-  lat: number,
-  lng: number,
+  lat?: number | null,
+  lng?: number | null,
   limit: number = 20
 ): Promise<NearbyResult> {
+  const params: Record<string, number> = { limit }
+  if (hasCoord(lat) && hasCoord(lng)) {
+    params.lat = lat
+    params.lng = lng
+  }
   const res = await api.request<NearbyResult>({
     url: '/recovery-points/near',
-    params: { lat, lng, limit },
+    params,
   })
   return res.data
 }
 
 /**
- * 调起原生地图导航（UX-2 / CO-1）：用 wx.openLocation 打开腾讯地图 App / 原生地图。
- * 零额外 SDK（docs/R12-second-wave-ARCHITECTURE.md Q2）。弱网下该函数安全 no-op。
+ * 调起原生地图导航（UX-2 / CO-1）：微信内用 wx.openLocation 打开腾讯地图/原生地图；
+ * 浏览器内退化为高德网页点位。弱网下安全 no-op。
  */
-export function openNavigation(point: NavigationTarget): void {
-  if (typeof wx === 'undefined' || !wx.openLocation) return
-  try {
-    wx.openLocation({
-      latitude: point.lat,
-      longitude: point.lng,
-      name: point.name || '回收点',
-      address: point.address || '',
-      scale: 16,
-    })
-  } catch (e) {
-    /* 忽略：用户取消或基础库不支持 */
+export function openNavigation(point: NavigationTarget, fallbackUrl = ''): void {
+  if (typeof wx !== 'undefined' && wx.openLocation) {
+    try {
+      wx.openLocation({
+        latitude: point.lat,
+        longitude: point.lng,
+        name: point.name || '回收点',
+        address: point.address || '',
+        scale: 16,
+      })
+      return
+    } catch (e) {
+      /* 基础库不支持/用户取消：继续走网页兜底 */
+    }
+  }
+  if (fallbackUrl && typeof window !== 'undefined') {
+    window.open(fallbackUrl, '_blank', 'noopener')
   }
 }

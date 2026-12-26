@@ -9,8 +9,9 @@
           <el-tag :type="row.status === 'ACTIVE' ? 'success' : 'info'">{{ row.status === 'ACTIVE' ? '启用' : '停用' }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="latitude" label="纬度" width="100" />
-      <el-table-column prop="longitude" label="经度" width="100" />
+      <el-table-column prop="lat" label="纬度" width="120" />
+      <el-table-column prop="lng" label="经度" width="120" />
+      <el-table-column prop="opening_hours" label="营业时间" width="150" />
     </el-table>
   </PageContainer>
 </template>

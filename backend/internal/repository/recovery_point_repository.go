@@ -19,6 +19,82 @@ func NewRecoveryPointRepository(db *gorm.DB) *RecoveryPointRepository {
 	return &RecoveryPointRepository{NewBaseRepository(db)}
 }
 
+// SeedIfEmpty 在 recovery_points 为空时插入一组示例点位，幂等，可每次启动调用。
+//
+// # 为什么需要它
+//
+// 表建了、接口通了、页面画了，但库里一个点位都没有——前端永远「附近暂无回收点」，
+// 地图模块在最关键的一步是空的。这与 challenges 的 SeedIfEmpty 是同一处理方式。
+//
+// # 坐标从哪来
+//
+// 三条坐标是高德千舆「地址→坐标（GCJ-02）」真实返回的城市地标，不是随手编的
+// 数字（编出来的坐标会让后续所有距离、等时圈、覆盖分析一起失真）：
+//
+//	兰工坪校区东门  36.054778, 103.777496
+//	彭家坪校区东门  36.056462, 103.742257
+//	兰州西站        36.068819, 103.752106
+//
+// 点位本身是**示例点位**：这些地点真实存在，但『塑链回收点』尚未实际落地于此，
+// 演示/答辩环境用它把链路点亮，真实运营点位由管理端补录后即可覆盖。
+func (r *RecoveryPointRepository) SeedIfEmpty() error {
+	var count int64
+	if err := r.db.Model(&model.RecoveryPoint{}).Count(&count).Error; err != nil {
+		return err
+	}
+	if count > 0 {
+		return nil
+	}
+	points := []model.RecoveryPoint{
+		{
+			Name:             "兰工坪校区东门回收点",
+			Address:          "甘肃省兰州市七里河区兰州理工大学兰工坪校区东门",
+			Lat:              36.054778,
+			Lng:              103.777496,
+			OpeningHours:     "07:30-21:30",
+			Status:           "ACTIVE",
+			CurrentStockKg:   12,
+			CapacityPerDayKg: 120,
+			ProvinceCode:     "620000",
+			Province:         "甘肃省",
+			City:             "兰州市",
+			SceneType:        "校园",
+			UrbanRural:       "城区",
+		},
+		{
+			Name:             "彭家坪校区东门回收点",
+			Address:          "甘肃省兰州市七里河区彭家坪路36号兰州理工大学彭家坪校区东门",
+			Lat:              36.056462,
+			Lng:              103.742257,
+			OpeningHours:     "08:00-20:00",
+			Status:           "ACTIVE",
+			CurrentStockKg:   0,
+			CapacityPerDayKg: 100,
+			ProvinceCode:     "620000",
+			Province:         "甘肃省",
+			City:             "兰州市",
+			SceneType:        "校园",
+			UrbanRural:       "城区",
+		},
+		{
+			Name:             "兰州西站回收点",
+			Address:          "甘肃省兰州市七里河区兰州西站",
+			Lat:              36.068819,
+			Lng:              103.752106,
+			OpeningHours:     "06:30-22:30",
+			Status:           "ACTIVE",
+			CurrentStockKg:   64,
+			CapacityPerDayKg: 80,
+			ProvinceCode:     "620000",
+			Province:         "甘肃省",
+			City:             "兰州市",
+			SceneType:        "其他",
+			UrbanRural:       "城区",
+		},
+	}
+	return r.db.Create(&points).Error
+}
+
 // ListActive retrieves all active recovery points
 func (r *RecoveryPointRepository) ListActive() ([]model.RecoveryPoint, error) {
 	var points []model.RecoveryPoint

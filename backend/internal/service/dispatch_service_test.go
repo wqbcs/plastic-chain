@@ -298,3 +298,7 @@ func (s *stubLocationService) HaversineKm(aLat, aLng, bLat, bLng float64) float6
 func (s *stubLocationService) Nearest(lat, lng float64, limit int) ([]RecoveryPointWithDist, error) {
 	return nil, nil
 }
+
+func (s *stubLocationService) ListActive(limit int) ([]RecoveryPointWithDist, error) {
+	return nil, nil
+}

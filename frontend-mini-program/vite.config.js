@@ -36,6 +36,9 @@ function manualChunks(id) {
   if (id.includes('node_modules')) {
     if (id.match(/node_modules[\\/](vue|vue-router|pinia|@vue)[\\/]/)) return 'vendor-vue'
     if (id.includes('node_modules/vant')) return 'vendor-vant'
+    // Leaflet 只被 PointMap（异步组件）引用，必须独立成 chunk。
+    // 若落进通用 vendor，它会随入口一起进主包，等于把 150KB 地图库挂在首屏。
+    if (id.match(/node_modules[\\/]leaflet[\\/]/)) return 'vendor-leaflet'
     return 'vendor'
   }
   // 将页面文件按所属分包归类（按 '@/pages/<Name>.vue' 命中）

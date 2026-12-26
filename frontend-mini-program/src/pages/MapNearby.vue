@@ -1,130 +1,174 @@
 <template>
-  <van-nav-bar :title="t('mapNearby.title')" :left-text="t('common.back')" left-arrow @click-left="goBack" :border="false" fixed />
+  <van-nav-bar
+    :title="t('mapNearby.title')"
+    :left-text="t('common.back')"
+    left-arrow
+    :border="false"
+    fixed
+    @click-left="goBack"
+  />
 
   <view class="map-page">
     <ErrorBoundary :error="error" @retry="locateThenLoad">
-      <view v-if="!hasLocation && !loading" class="locate-tip">
-        <van-icon name="location-o" size="40" />
-        <view class="tip-text">{{ t('mapNearby.permission') }}</view>
-        <van-button type="primary" size="small" color="var(--su-primary)" @click="locateThenLoad">{{ t('mapNearby.get_location') }}</van-button>
+      <!-- 定位中：先给状态，不留白屏 -->
+      <view v-if="locating" class="locating">
+        <van-loading size="22" vertical>{{ t('mapNearby.locating') }}</van-loading>
       </view>
 
-      <van-pull-refresh v-else :model-value="loading" @refresh="onRefresh">
-        <SkeletonLoader :loading="loading" :row="6">
-          <!-- 概览地图卡 -->
-          <view v-if="!loading" class="map-summary">
-            <view class="map-summary-pin">
-              <van-icon name="location" size="30" color="#fff" />
-            </view>
-            <view class="map-pills">
-              <span class="map-pill dark">{{ t('mapNearby.nearest', { value: nearestDist }) }}</span>
-              <span class="map-pill light">{{ t('mapNearby.open', { value: openCount }) }}</span>
-            </view>
+      <template v-else>
+        <!-- 定位缺失：如实说明，可重试；列表仍然可用（无距离） -->
+        <view v-if="!origin" class="geo-tip" role="status">
+          <van-icon name="location-o" size="24" />
+          <view class="geo-tip__text">
+            <div class="geo-tip__title">{{ t('mapNearby.permission') }}</div>
+            <div class="geo-tip__sub">{{ t('mapNearby.no_geo') }}</div>
           </view>
+          <van-button type="primary" size="small" color="var(--su-primary)" @click="relocate">
+            {{ t('mapNearby.get_location') }}
+          </van-button>
+        </view>
 
-          <view class="section-head">
-            <span class="section-title">{{ t('mapNearby.title') }}</span>
-            <span class="section-count">{{ t('mapNearby.count', { value: points.length }) }}</span>
+        <!-- 真实地图 -->
+        <view class="map-card">
+          <PointMap
+            :points="points"
+            :origin="origin"
+            :active-id="activeId"
+            height="260px"
+            :label="t('mapNearby.map_label')"
+            :degraded-text="t('mapNearby.map_degraded')"
+            @select="selectPoint"
+          />
+          <view class="map-pills">
+            <span class="map-pill dark">{{ t('mapNearby.nearest', { value: nearestDist }) }}</span>
+            <span class="map-pill light">{{ t('mapNearby.open', { value: openCount }) }}</span>
           </view>
+        </view>
 
-          <view class="pt-list">
-            <view v-for="p in points" :key="p.id" class="pt-card" @click="onNavigate(p)">
-              <view class="pt-icon">
-                <van-icon name="location" size="20" />
-              </view>
-              <view class="pt-main">
-                <div class="pt-name">{{ p.name }}</div>
-                <div class="pt-addr">{{ p.address || '—' }}</div>
-                <div class="pt-tags">
-                  <span class="pt-dist">{{ formatDist(p.distance_m) }}</span>
-                  <span class="pt-status" :class="{ off: p.status !== 'ACTIVE' }">{{ statusText(p) }}</span>
-                </div>
-              </view>
-              <view class="pt-nav">
-                <van-icon name="arrow" size="16" color="#fff" />
+        <view class="section-head">
+          <span class="section-title">{{ t('mapNearby.list_title') }}</span>
+          <span class="section-count">{{ t('mapNearby.count', { value: points.length }) }}</span>
+        </view>
+
+        <van-pull-refresh :model-value="loading" @refresh="onRefresh">
+          <SkeletonLoader :loading="loading" :row="6">
+            <view class="pt-list">
+              <view
+                v-for="p in points"
+                :id="`pt-${p.id}`"
+                :key="p.id"
+                class="pt-card"
+                :class="{ 'is-active': String(p.id) === String(activeId) }"
+                role="button"
+                tabindex="0"
+                @click="selectPoint(p.id)"
+                @keydown.enter="selectPoint(p.id)"
+              >
+                <view class="pt-icon" :class="`is-${availabilityOf(p)}`">
+                  <van-icon :name="p.status === 'ACTIVE' ? 'location' : 'close'" size="20" />
+                </view>
+                <view class="pt-main">
+                  <div class="pt-name">{{ p.name }}</div>
+                  <div class="pt-addr">{{ p.address || '—' }}</div>
+                  <div class="pt-tags">
+                    <span class="pt-dist">{{ formatDistance(p.distance_m) }}</span>
+                    <span class="pt-status" :class="`is-${availabilityOf(p)}`">{{ statusText(p) }}</span>
+                    <span v-if="p.opening_hours" class="pt-hours">{{ t('mapNearby.hours', { value: p.opening_hours }) }}</span>
+                  </div>
+                </view>
+                <view class="pt-nav" role="button" tabindex="0" :aria-label="t('mapNearby.navigate')" @click.stop="onNavigate(p)">
+                  <van-icon name="guide-o" size="18" color="#fff" />
+                </view>
               </view>
             </view>
-          </view>
 
-          <van-empty v-if="!loading && !points.length" :description="t('mapNearby.empty')" />
-        </SkeletonLoader>
-      </van-pull-refresh>
+            <van-empty v-if="!loading && !points.length" :description="t('mapNearby.empty')" />
+          </SkeletonLoader>
+        </van-pull-refresh>
+      </template>
     </ErrorBoundary>
   </view>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+/**
+ * 附近回收点（CO-1 / UX-2）。
+ *
+ * 数据链路：定位（wx → 浏览器 → 无）→ GET /recovery-points/near → 真实地图 + 列表。
+ * 三条硬规则：
+ *   1. 没有定位就不带坐标请求，列表照常展示但不编造距离（后端 distance_m=null）。
+ *   2. 地图与列表共用同一个 activeId，点地图 marker 滚到卡片，点卡片地图飞过去。
+ *   3. 可交投状态用「颜色 + 图标形状 + 文案」三重表达，不只靠颜色（WCAG 1.4.1）。
+ */
+import { ref, computed, onMounted, defineAsyncComponent } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { getNearby, openNavigation } from '@/api/map'
 import { useI18nStore } from '@/locale/i18n'
+import { locate } from '@/utils/geo'
+import { availabilityOf, amapMarkerUrl, formatDistance, sortPoints } from '@/utils/mapMarker'
+import ErrorBoundary from '@/components/ErrorBoundary.vue'
+import SkeletonLoader from '@/components/SkeletonLoader.vue'
+
+// 地图组件按需加载：Leaflet + 瓦片 CSS 只在进入本页时才下载，
+// 不进主包（分包体积红线 OP-1）。
+const PointMap = defineAsyncComponent({
+  loader: () => import('@/components/PointMap.vue'),
+  delay: 120,
+  timeout: 12000,
+})
 
 const router = useRouter()
 const { t } = useI18nStore()
 
+const locating = ref(true)
 const loading = ref(false)
 const error = ref(null)
-const hasLocation = ref(false)
-const origin = ref({ lat: 0, lng: 0 })
+const origin = ref(null)
 const points = ref([])
+const activeId = ref(null)
 
 const nearestDist = computed(() => {
-  const d = points.value.map((p) => p.distance_m).filter((d) => d != null)
-  if (!d.length) return '—'
-  return formatDist(Math.min(...d))
+  const list = points.value.map((p) => p.distance_m).filter((d) => d !== null && d !== undefined)
+  if (!list.length) return '—'
+  return formatDistance(Math.min(...list))
 })
 
-const openCount = computed(() => points.value.filter((p) => p.status === 'ACTIVE').length)
+const openCount = computed(() => points.value.filter((p) => availabilityOf(p) === 'open').length)
 
 function goBack() {
   if (typeof wx !== 'undefined' && wx.navigateBack) wx.navigateBack()
   else router.back()
 }
 
-function formatDist(m) {
-  if (m == null) return '—'
-  if (m < 1000) return `${Math.round(m)} m`
-  return `${(m / 1000).toFixed(1)} km`
-}
-
 function statusText(p) {
-  if (p.status === 'ACTIVE') return t('mapNearby.active')
-  return p.status || '—'
+  const a = availabilityOf(p)
+  if (a === 'open') return t('mapNearby.active')
+  if (a === 'full') return t('mapNearby.full')
+  return t('mapNearby.closed')
 }
 
-// 先取定位，再拉附近回收点（UX-2：弱网/拒绝授权时降级为列表 + 提示）。
-function locateThenLoad() {
-  if (typeof wx === 'undefined' || !wx.getLocation) {
-    // 非小程序环境：用 0,0 兜底（后端按 haversine 计算，结果仍可展示）。
-    origin.value = { lat: 0, lng: 0 }
-    hasLocation.value = true
-    return load()
-  }
-  wx.getLocation({
-    type: 'gcj02',
-    success: (res) => {
-      origin.value = { lat: res.latitude, lng: res.longitude }
-      hasLocation.value = true
-      load()
-    },
-    fail: () => {
-      // 拒绝授权：降级为「无定位列表」提示，仍可手动查看全部回收点。
-      hasLocation.value = false
-      error.value = t('mapNearby.locate_failed')
-      origin.value = { lat: 0, lng: 0 }
-      load()
-    },
-  })
+async function locateThenLoad() {
+  locating.value = true
+  error.value = null
+  origin.value = await locate()
+  locating.value = false
+  if (!origin.value) error.value = null // 无定位不是错误，是降级态
+  await load()
+}
+
+function relocate() {
+  locateThenLoad()
 }
 
 async function load() {
   if (loading.value) return
   loading.value = true
-  error.value = null
   try {
-    const data = await getNearby(origin.value.lat, origin.value.lng, 20)
-    points.value = Array.isArray(data.points) ? data.points : []
+    const data = await getNearby(origin.value ? origin.value.lat : null, origin.value ? origin.value.lng : null, 20)
+    points.value = sortPoints(Array.isArray(data.points) ? data.points : [])
+    // 定位成功且有点位时，默认选中最近的一个，地图与列表开局就对齐。
+    if (!activeId.value && points.value.length) activeId.value = points.value[0].id
   } catch (e) {
     error.value = (e && e.message) || t('mapNearby.load_failed')
   } finally {
@@ -133,12 +177,21 @@ async function load() {
 }
 
 async function onRefresh() {
+  origin.value = (await locate()) || origin.value
   await load()
   showToast(t('mapNearby.refreshed'))
 }
 
+function selectPoint(id) {
+  activeId.value = id
+  if (typeof document !== 'undefined') {
+    const el = document.getElementById(`pt-${id}`)
+    if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }
+}
+
 function onNavigate(p) {
-  openNavigation({ lat: p.lat, lng: p.lng, name: p.name, address: p.address })
+  openNavigation({ lat: p.lat, lng: p.lng, name: p.name, address: p.address }, amapMarkerUrl(p))
 }
 
 onMounted(locateThenLoad)
@@ -151,53 +204,66 @@ onMounted(locateThenLoad)
   background: var(--su-ground);
 }
 
-.locate-tip {
-  margin-top: 80px;
-  text-align: center;
-  color: var(--su-text-2);
-}
-.tip-text {
-  margin: 12px 0;
-  font-size: 14px;
-}
-
-/* 概览地图卡 */
-.map-summary {
-  position: relative;
+.locating {
   display: flex;
-  align-items: center;
-  gap: 16px;
-  height: 150px;
-  margin-top: 4px;
-  padding: 20px;
-  border-radius: var(--su-radius-card);
-  background: linear-gradient(150deg, var(--su-primary-tint) 0%, #F0EFE6 100%);
-  box-shadow: var(--su-shadow);
-  overflow: hidden;
-}
-.map-summary-pin {
-  display: inline-flex;
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  background: var(--su-primary);
   align-items: center;
   justify-content: center;
-  flex: none;
-  box-shadow: 0 6px 14px rgba(31, 77, 51, 0.28);
+  padding: 96px 0;
+  color: var(--su-text-2);
+}
+
+.geo-tip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0 14px;
+  padding: 14px 16px;
+  border-radius: var(--su-radius-card);
+  background: var(--su-surface);
+  box-shadow: var(--su-shadow);
+  color: var(--su-primary);
+}
+.geo-tip__text {
+  flex: 1;
+  min-width: 0;
+}
+.geo-tip__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--su-text-1);
+}
+.geo-tip__sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--su-text-2);
+  line-height: 1.4;
+}
+
+.map-card {
+  position: relative;
+  border-radius: var(--su-radius-card);
+  overflow: hidden;
+  box-shadow: var(--su-shadow);
+  background: var(--su-surface);
 }
 .map-pills {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 500;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+  align-items: flex-start;
+  pointer-events: none;
 }
 .map-pill {
   display: inline-flex;
   align-items: center;
-  height: 30px;
-  padding: 0 14px;
+  height: 28px;
+  padding: 0 12px;
   border-radius: 999px;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
 }
 .map-pill.dark {
@@ -205,7 +271,7 @@ onMounted(locateThenLoad)
   color: #fff;
 }
 .map-pill.light {
-  background: var(--su-surface);
+  background: rgba(255, 255, 255, 0.94);
   color: var(--su-text-2);
 }
 
@@ -239,6 +305,11 @@ onMounted(locateThenLoad)
   box-shadow: var(--su-shadow);
   padding: 16px;
   cursor: pointer;
+  border: 1px solid transparent;
+  transition: border-color 0.18s ease;
+}
+.pt-card.is-active {
+  border-color: var(--su-primary);
 }
 .pt-icon {
   display: inline-flex;
@@ -250,6 +321,14 @@ onMounted(locateThenLoad)
   align-items: center;
   justify-content: center;
   flex: none;
+}
+.pt-icon.is-full {
+  background: rgba(224, 163, 60, 0.16);
+  color: var(--su-accent);
+}
+.pt-icon.is-closed {
+  background: var(--su-line);
+  color: var(--su-text-3);
 }
 .pt-main {
   flex: 1;
@@ -273,6 +352,7 @@ onMounted(locateThenLoad)
   align-items: center;
   gap: 8px;
   margin-top: 8px;
+  flex-wrap: wrap;
 }
 .pt-dist {
   display: inline-flex;
@@ -295,9 +375,17 @@ onMounted(locateThenLoad)
   color: var(--su-primary);
   font-size: 12px;
 }
-.pt-status.off {
+.pt-status.is-full {
+  background: rgba(224, 163, 60, 0.14);
+  color: var(--su-accent);
+}
+.pt-status.is-closed {
   background: var(--su-line);
   color: var(--su-text-3);
+}
+.pt-hours {
+  font-size: 12px;
+  color: var(--su-text-2);
 }
 .pt-nav {
   display: inline-flex;

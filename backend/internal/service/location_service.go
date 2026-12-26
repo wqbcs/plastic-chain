@@ -15,15 +15,23 @@ import (
 
 // RecoveryPointWithDist is a recovery point decorated with its haversine
 // distance (meters) from the caller's location.
+//
+// DistanceM 是 *float64 而不是 float64：没有调用方坐标时必须能表达「距离未知」。
+// 用 0 表示未知会在前端排到第一位——「0 米，就在脚下」是最坏的一种撒谎方式，
+// 用户按它走过去只会白跑一趟。指针让 JSON 里如实出现 null。
 type RecoveryPointWithDist struct {
 	model.RecoveryPoint
-	DistanceM float64 `json:"distance_m"`
+	DistanceM *float64 `json:"distance_m"`
 }
 
 // LocationService computes nearby active recovery points and their distances.
 type LocationService interface {
 	HaversineKm(aLat, aLng, bLat, bLng float64) float64
 	Nearest(lat, lng float64, limit int) ([]RecoveryPointWithDist, error)
+	// ListActive 返回无坐标场景下的点位列表（distance_m 为 null）。
+	// 定位被拒/浏览器不支持地理定位时，前端仍要能列出真实点位，
+	// 但不能编造距离——所以这条路径存在。
+	ListActive(limit int) ([]RecoveryPointWithDist, error)
 }
 
 type locationService struct {
@@ -56,14 +64,36 @@ func (s *locationService) Nearest(lat, lng float64, limit int) ([]RecoveryPointW
 	}
 	out := make([]RecoveryPointWithDist, 0, len(points))
 	for _, p := range points {
+		d := s.HaversineKm(lat, lng, p.Lat, p.Lng) * 1000.0
 		out = append(out, RecoveryPointWithDist{
 			RecoveryPoint: p,
-			DistanceM:     s.HaversineKm(lat, lng, p.Lat, p.Lng) * 1000.0,
+			DistanceM:     &d,
 		})
 	}
+	// 每个元素各自持有独立的 d，循环变量 d 在 Go 1.22+ 每轮独立；这里仍
+	// 显式在循环体内取地址，避免低版本语义下全部指向同一个变量。
 	sort.SliceStable(out, func(i, j int) bool {
-		return out[i].DistanceM < out[j].DistanceM
+		return *out[i].DistanceM < *out[j].DistanceM
 	})
+	if limit > 0 && limit < len(out) {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+// ListActive returns up to limit active recovery points without distances.
+//
+// 排序刻意用「名称 ASC」而不是任何与位置有关的量：既然不知道调用方在哪，
+// 就没有任何一个顺序比字母序更「近」。前端会按可用状态分组展示。
+func (s *locationService) ListActive(limit int) ([]RecoveryPointWithDist, error) {
+	points, err := s.recoveryRepo.ListActive()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]RecoveryPointWithDist, 0, len(points))
+	for _, p := range points {
+		out = append(out, RecoveryPointWithDist{RecoveryPoint: p})
+	}
 	if limit > 0 && limit < len(out) {
 		out = out[:limit]
 	}

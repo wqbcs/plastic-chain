@@ -1,0 +1,348 @@
+<template>
+  <div class="point-map" :style="{ height }">
+    <div ref="host" class="point-map__canvas" role="application" :aria-label="label" tabindex="0"></div>
+
+    <div v-if="degraded" class="point-map__notice" role="status">
+      <van-icon name="warning-o" size="14" />
+      <span>{{ degradedText }}</span>
+    </div>
+
+    <div v-if="!ready" class="point-map__mask" aria-hidden="true">
+      <van-loading size="20" />
+    </div>
+  </div>
+</template>
+
+<script setup>
+/**
+ * PointMap —— 回收点真实地图（Leaflet + 高德 GCJ-02 瓦片）。
+ *
+ * 为什么是 Leaflet：底图只需要「瓦片 + 标记 + 视野自适应」，Leaflet（BSD-2，
+ * 42KB gz）是这件事的公认最优解；自研瓦片引擎是在重复造一个已经被造了 15 年
+ * 的轮子。选高德瓦片而不是 OSM，是因为点位坐标本身是 GCJ-02（微信 getLocation
+ * 与高德地理编码都返回 GCJ-02），配 OSM 会整体偏 300–700 米。
+ *
+ * 组件只负责画：不请求接口、不做定位、不排序，全部由页面传入，避免地图组件
+ * 变成第二个数据源。
+ */
+import { ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import L from 'leaflet'
+import 'leaflet/dist/leaflet.css'
+import { availabilityOf, boundsOf, markerModifier } from '@/utils/mapMarker'
+
+const props = defineProps({
+  points: { type: Array, default: () => [] },
+  origin: { type: Object, default: null },
+  activeId: { type: [Number, String], default: null },
+  height: { type: String, default: '240px' },
+  label: { type: String, default: '回收点分布地图' },
+  degradedText: { type: String, default: '底图加载失败，点位按真实坐标排布' },
+})
+
+const emit = defineEmits(['select'])
+
+const AMAP_TILES =
+  'https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}'
+
+const host = ref(null)
+const ready = ref(false)
+const degraded = ref(false)
+
+let map = null
+let markers = new Map() // id -> L.Marker
+let originLayer = null
+let resizeObserver = null
+let tileErrors = 0
+
+function iconFor(point) {
+  const mod = markerModifier(point)
+  const badge = availabilityOf(point) === 'closed' ? '<i class="su-marker__bar"></i>' : ''
+  return L.divIcon({
+    className: `su-marker ${mod}`,
+    html: `<span class="su-marker__dot">${badge}</span>`,
+    iconSize: [28, 28],
+    iconAnchor: [14, 14],
+    popupAnchor: [0, -12],
+  })
+}
+
+function clearMarkers() {
+  markers.forEach((m) => m.remove())
+  markers = new Map()
+}
+
+function renderPoints() {
+  if (!map) return
+  clearMarkers()
+  ;(props.points || []).forEach((p) => {
+    const lat = Number(p && p.lat)
+    const lng = Number(p && p.lng)
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return
+    const marker = L.marker([lat, lng], {
+      icon: iconFor(p),
+      keyboard: true,
+      title: p.name || '',
+      alt: p.name || '',
+    })
+    marker.on('click', () => emit('select', p.id))
+    marker.addTo(map)
+    markers.set(p.id, marker)
+  })
+  syncActive()
+}
+
+function renderOrigin() {
+  if (!map) return
+  if (originLayer) {
+    originLayer.remove()
+    originLayer = null
+  }
+  const o = props.origin
+  if (!o) return
+  const lat = Number(o.lat)
+  const lng = Number(o.lng)
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return
+  originLayer = L.marker([lat, lng], {
+    icon: L.divIcon({
+      className: 'su-origin',
+      html: '<span class="su-origin__pulse"></span><span class="su-origin__dot"></span>',
+      iconSize: [24, 24],
+      iconAnchor: [12, 12],
+    }),
+    interactive: false,
+    zIndexOffset: 500,
+  }).addTo(map)
+}
+
+function syncActive() {
+  markers.forEach((marker, id) => {
+    const el = marker.getElement()
+    if (!el) return
+    el.classList.toggle('is-active', String(id) === String(props.activeId))
+  })
+}
+
+function fit() {
+  if (!map) return
+  const b = boundsOf(props.points, props.origin)
+  if (!b) {
+    // 完全没有可画点时，停在默认城市中心，别让用户看到一片灰。
+    map.setView([36.054778, 103.777496], 12)
+    return
+  }
+  map.fitBounds(b, { padding: [28, 28], maxZoom: 16 })
+}
+
+function focusActive() {
+  if (!map || props.activeId === null || props.activeId === undefined) return
+  const marker = markers.get(props.activeId)
+  if (!marker) return
+  const ll = marker.getLatLng()
+  if (map.getZoom() < 15) map.setView(ll, 16)
+  else map.panTo(ll)
+}
+
+onMounted(async () => {
+  await nextTick()
+  if (!host.value) return
+  map = L.map(host.value, {
+    zoomControl: false,
+    attributionControl: true,
+    preferCanvas: true,
+    // 高德瓦片的最小/最大级别
+    minZoom: 3,
+    maxZoom: 18,
+  })
+  L.control.zoom({ position: 'bottomright' }).addTo(map)
+
+  const tiles = L.tileLayer(AMAP_TILES, {
+    subdomains: ['1', '2', '3', '4'],
+    minZoom: 3,
+    maxZoom: 18,
+    attribution: '© 高德地图',
+  })
+  tiles.on('tileerror', () => {
+    tileErrors += 1
+    // 零星失败（弱网）不打扰用户；连续失败说明底图不可用，如实提示。
+    if (tileErrors >= 6) degraded.value = true
+  })
+  tiles.on('tileload', () => {
+    tileErrors = 0
+  })
+  tiles.addTo(map)
+
+  map.setView([36.054778, 103.777496], 13)
+  renderOrigin()
+  renderPoints()
+  fit()
+  ready.value = true
+
+  if (typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(() => {
+      if (map) map.invalidateSize()
+    })
+    resizeObserver.observe(host.value)
+  }
+})
+
+watch(
+  () => props.points,
+  () => {
+    renderPoints()
+    fit()
+  }
+)
+
+watch(
+  () => props.origin,
+  () => {
+    renderOrigin()
+    fit()
+  }
+)
+
+watch(
+  () => props.activeId,
+  () => {
+    syncActive()
+    focusActive()
+  }
+)
+
+onBeforeUnmount(() => {
+  if (resizeObserver) {
+    resizeObserver.disconnect()
+    resizeObserver = null
+  }
+  clearMarkers()
+  if (originLayer) {
+    originLayer.remove()
+    originLayer = null
+  }
+  if (map) {
+    map.remove()
+    map = null
+  }
+})
+</script>
+
+<style scoped>
+.point-map {
+  position: relative;
+  width: 100%;
+  border-radius: var(--su-radius-card);
+  overflow: hidden;
+  background: #eef0ea;
+}
+.point-map__canvas {
+  width: 100%;
+  height: 100%;
+  /* Leaflet 需要明确的容器尺寸；这里跟随外层 height 撑满。 */
+  min-height: 160px;
+}
+.point-map__mask {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--su-ground);
+}
+.point-map__notice {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 12px;
+  z-index: 500;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(31, 77, 51, 0.92);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.4;
+}
+</style>
+
+<style>
+/* Leaflet 的 DOM 由插件自己创建，作用域样式打不到，故此处使用全局样式。
+   类名统一加 su- 前缀，避免与页面其他样式碰撞。 */
+.su-marker {
+  background: transparent;
+  border: 0;
+}
+.su-marker__dot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50% 50% 50% 4px;
+  transform: rotate(-45deg);
+  border: 2px solid #fff;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.24);
+  background: #1f4d33;
+}
+.su-marker__dot > i {
+  width: 12px;
+  height: 2px;
+  border-radius: 2px;
+  background: #fff;
+  transform: rotate(45deg);
+}
+.su-marker.is-full .su-marker__dot {
+  background: #e0a33c;
+}
+.su-marker.is-closed .su-marker__dot {
+  background: #9aa39c;
+}
+.su-marker.is-active .su-marker__dot {
+  outline: 3px solid rgba(224, 163, 60, 0.55);
+  outline-offset: 2px;
+  z-index: 700;
+}
+.su-origin {
+  background: transparent;
+  border: 0;
+}
+.su-origin__pulse,
+.su-origin__dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+.su-origin__pulse {
+  width: 24px;
+  height: 24px;
+  background: rgba(46, 106, 214, 0.28);
+  animation: su-origin-pulse 2s ease-out infinite;
+}
+.su-origin__dot {
+  width: 10px;
+  height: 10px;
+  background: #2e6ad6;
+  border: 2px solid #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+@keyframes su-origin-pulse {
+  0% {
+    transform: translate(-50%, -50%) scale(0.6);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.2);
+    opacity: 0;
+  }
+}
+/* 尊重系统「减少动态效果」设置（UX-7 动效强度联动）。 */
+@media (prefers-reduced-motion: reduce) {
+  .su-origin__pulse {
+    animation: none;
+    opacity: 0.5;
+  }
+}
+</style>

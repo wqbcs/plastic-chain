@@ -489,7 +489,9 @@ func (h *MallHandler) GetRecoveryPoints(c *gin.Context) {
 	}
 	filtered := make([]service.RecoveryPointWithDist, 0, len(nearest))
 	for _, p := range nearest {
-		if maxDistanceM > 0 && p.DistanceM > maxDistanceM {
+		// 带 max_distance 时「距离未知」一律排除：证明不了它在半径内，
+		// 就不能把它算进结果（fail-closed）。不带半径时无距离也可保留。
+		if maxDistanceM > 0 && (p.DistanceM == nil || *p.DistanceM > maxDistanceM) {
 			continue
 		}
 		filtered = append(filtered, p)
