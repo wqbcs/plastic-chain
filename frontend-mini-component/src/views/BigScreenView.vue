@@ -31,7 +31,8 @@
           </el-table-column>
           <el-table-column label="段位" width="70">
             <template #default="{ row }">
-              <el-tag :type="tierTag(row.tier)" size="small">{{ row.tier }}</el-tag>
+              <el-tag v-if="row.tier" :type="tierTag(row.tier)" size="small">{{ row.tier }}</el-tag>
+              <span v-else>—</span>
             </template>
           </el-table-column>
         </el-table>

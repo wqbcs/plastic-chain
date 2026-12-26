@@ -1,5 +1,5 @@
 <template>
-  <PageContainer title="回收点管理">
+  <PageContainer title="回收点管理" :subtitle="`共 ${points.length} 个回收点`">
     <el-table :data="points" v-loading="loading" empty-text="暂无回收点">
       <el-table-column prop="id" label="ID" width="80" />
       <el-table-column prop="name" label="名称" />
