@@ -1,6 +1,6 @@
 <template>
   <div class="page-container">
-    <van-nav-bar :title="t('myImpact.title')" left-text="返回" left-arrow @click-left="goBack" :border="false" fixed />
+    <van-nav-bar :title="t('myImpact.title')" :left-text="t('common.back')" left-arrow @click-left="goBack" :border="false" fixed />
 
     <ErrorBoundary :error="error" @retry="load">
       <SkeletonLoader :loading="loading && !impact" :row="6">

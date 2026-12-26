@@ -1,5 +1,5 @@
 <template>
-  <van-nav-bar :title="t('challenge.title')" left-text="返回" left-arrow @click-left="goBack" :border="false" fixed />
+  <van-nav-bar :title="t('challenge.title')" :left-text="t('common.back')" left-arrow @click-left="goBack" :border="false" fixed />
 
   <view class="challenges-page">
     <ErrorBoundary :error="error" @retry="load">

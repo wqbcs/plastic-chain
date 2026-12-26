@@ -2,11 +2,14 @@
 <!-- Follows Vue3 Composition API pattern, inspired by vue-lazyload best practices -->
 <template>
   <img :src="src" :alt="alt" v-if="loaded" class="lazy-img" />
-  <div v-else class="lazy-placeholder">加载中...</div>
+  <div v-else class="lazy-placeholder">{{ t('common.loading') }}</div>
 </template>
 
 <script setup>
 import { ref, onMounted } from 'vue'
+import { useI18nStore } from '@/locale/i18n'
+
+const { t } = useI18nStore()
 
 const props = defineProps({
   src: {

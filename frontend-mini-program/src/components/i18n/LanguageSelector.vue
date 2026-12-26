@@ -51,6 +51,7 @@ import { useI18nStore, LOCALES } from '@/locale/i18n'
 import { showToast } from 'vant'
 
 const store = useI18nStore()
+const { t } = store
 const showPicker = ref(false)
 
 const currentLocale = store.locale
@@ -65,7 +66,7 @@ function selectLanguage(code) {
   store.setLocale(code)
   showPicker.value = false
   showToast({
-    message: `已切换至 ${LOCALES[code]?.name}`,
+    message: t('profile.language_switched', { name: LOCALES[code]?.name }),
     type: 'success',
     duration: 1500,
   })

@@ -247,3 +247,13 @@
   - 兑换订单空态：深绿「去兑换好物」CTA 与上方灰字「暂无兑换订单」间距偏紧，按钮贴在文案下缘，后续可给空态卡片补纵向间距。
   - 无头截图中部分 Vant 图标字形显示为占位方块（AI 回收页操作卡图标块、页脚 label-o）；图标 CSS 内 `label-o` 等类名在 Vant 字体表中存在，疑为无头环境下图标字体（base64/远端 woff）加载问题，真实浏览器待复核，非本轮新引入缺陷。
 - 门禁基线：C 端 vue-tsc 干净、vitest 58 文件 531 例全绿、vite build 成功（30.12s）；后台 vue-tsc 干净、vitest 4 文件 53 例全绿、vite build 成功（1m24s）。
+
+### i18n 残留硬编码收口（2026-12-25 轮五，§3.5 复核）
+
+- **问题**：按 dev-workflows §3.5 清单复扫 C 端 `.vue`（剥离注释后逐行查 CJK），定位到四处绕过 i18n 的渲染态硬编码中文：
+  - 语言选择器切换成功提示 `已切换至 {name}` 写死在 `LanguageSelector.vue`，en/ja/ko 下仍弹中文；
+  - 挑战 / 游戏化中心 / 我的影响三页导航栏 `left-text="返回"` 写死；
+  - `LazyLoad.vue` 图片占位 `加载中...` 写死。
+- **已收口**：新增 `profile.language_switched`（zh-CN/en-US/ja-JP/ko-KR 四语言，`{name}` 插值）；导航返回统一绑 `common.back`；占位改 `common.loading`。其余 `.vue` 经剥离注释复扫无渲染态中文。
+- **遗留（不动契约）**：`VerifyScan.vue` 拒绝回调 `rejectOrder(code, '核验员拒绝')` 的 reason 为后端留存审计字段，当前后台核验审核表不回显该理由；前端未做理由选项本地化。待后端若在审核详情展示理由时，再走「稳定理由码 + 前端词表」方案。
+- 门禁基线：C 端 vue-tsc 干净、vitest 58 文件 531 例全绿、vite build 成功（33.12s）。
