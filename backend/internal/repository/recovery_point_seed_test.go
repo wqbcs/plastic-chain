@@ -43,7 +43,25 @@ func TestRecoveryPointSeedIfEmptyWritesLanzhouDemoPoints(t *testing.T) {
 		require.Less(t, p.Lat, 36.1)
 		require.Greater(t, p.Lng, 103.6)
 		require.Less(t, p.Lng, 103.9)
+		// 服务半径来自千舆实测的等时圈面积换算，必须在 400–900 米这一档，
+		// 且不能为空——空值会让地图静默地少一层服务圈，看不出是数据没填。
+		require.NotNil(t, p.ServiceRadiusM, "点位的步行服务半径必须播种")
+		require.GreaterOrEqual(t, *p.ServiceRadiusM, 400)
+		require.LessOrEqual(t, *p.ServiceRadiusM, 900)
 	}
+}
+
+func TestIsoAreaRadiusMatchesQianyuMeasuredAreas(t *testing.T) {
+	// 千舆 2026-12-26 实测：1.14 / 1.83 / 0.91 km² → r=√(A/π) → 602 / 763 / 538 米。
+	cases := map[float64]int{1.14: 602, 1.83: 763, 0.91: 538}
+	for area, want := range cases {
+		got := isoAreaRadius(area)
+		require.NotNil(t, got)
+		require.Equal(t, want, *got, "面积 %.2f km² 的等面积半径应为 %d 米", area, want)
+	}
+	// 一点点常识校验：面积越大半径必须越大，否则换算公式写反了。
+	require.Less(t, *isoAreaRadius(0.91), *isoAreaRadius(1.14))
+	require.Less(t, *isoAreaRadius(1.14), *isoAreaRadius(1.83))
 }
 
 func TestRecoveryPointSeedIfEmptyIsIdempotent(t *testing.T) {

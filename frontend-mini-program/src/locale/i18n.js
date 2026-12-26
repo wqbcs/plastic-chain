@@ -417,6 +417,14 @@ const translations = {
       navigate: '导航',
       map_label: '回收点分布地图',
       map_degraded: '底图加载失败，点位仍按真实坐标排布',
+      service_toggle: '服务圈',
+      service_legend: '15 分钟步行服务圈（按千舆实测面积等面积近似）',
+      walk_est: '步行约 {min} 分钟',
+      coverage_title: '覆盖洞察',
+      coverage_body: '三个 15 分钟步行圈合计覆盖 3.89 km²，且互不重叠（两两交集为 0）；两校区之间的走廊约 77.8% 落在步行圈外',
+      coverage_tip: '若新增一个点位，优先落在经度 103.758–103.763（两校区步行路径中点），可同时压缩两侧盲区',
+      coverage_source: '数据来源：高德千舆 15 分钟步行等时圈实测 · 2026-12-26',
+      relocate: '重新定位',
     },
 
     // 活跃热力图
@@ -1759,6 +1767,14 @@ const translations = {
       navigate: 'Navigate',
       map_label: 'Drop-off points map',
       map_degraded: 'Basemap failed to load; points still use real coordinates',
+      service_toggle: 'Service area',
+      service_legend: '15-minute walk service area (equal-area approximation of measured data)',
+      walk_est: '~{min} min walk',
+      coverage_title: 'Coverage insight',
+      coverage_body: 'The three 15-minute walk areas total 3.89 km² and do not overlap at all; about 77.8% of the corridor between the two campuses falls outside them',
+      coverage_tip: 'If one point is added, put it near longitude 103.758–103.763 (the midpoint of the campus-to-campus walk) to shrink both gaps at once',
+      coverage_source: 'Source: Amap Qianyu 15-minute walking isochrones (measured 2026-12-26)',
+      relocate: 'Locate again',
     },
 
     activityHeatmap: {
@@ -3016,6 +3032,14 @@ const translations = {
       navigate: 'ナビ',
       map_label: '回収拠点マップ',
       map_degraded: '地図の読み込みに失敗しました。拠点は実際の座標で表示しています',
+      service_toggle: 'サービス圏',
+      service_legend: '徒歩15分のサービス圏（実測面積の等面積近似）',
+      walk_est: '徒歩約 {min} 分',
+      coverage_title: 'カバレッジ洞察',
+      coverage_body: '3つの徒歩15分圏は合計 3.89 km² で互いに重ならず（交集は 0）、2キャンパス間の回廊の約 77.8% が圏外です',
+      coverage_tip: '1拠点を追加するなら経度 103.758–103.763（両キャンパス間の徒歩経路中点）が最適で、両側の空白を同時に縮められます',
+      coverage_source: '出典：高徳千輿の徒歩15分等時圏 実測（2026-12-26）',
+      relocate: '再取得',
     },
 
     // アクティビティヒートマップ
@@ -4284,6 +4308,14 @@ const translations = {
       navigate: '길찾기',
       map_label: '회수 거점 지도',
       map_degraded: '지도 로딩에 실패했습니다. 거점은 실제 좌표로 표시됩니다',
+      service_toggle: '서비스 권역',
+      service_legend: '도보 15분 서비스 권역(실측 면적의 등면적 근사)',
+      walk_est: '도보 약 {min}분',
+      coverage_title: '커버리지 인사이트',
+      coverage_body: '세 개의 도보 15분 권역은 합계 3.89 km²이며 서로 겹치지 않습니다(교집합 0). 두 캠퍼스 사이 회랑의 약 77.8%가 권역 밖입니다',
+      coverage_tip: '거점을 하나 추가한다면 경도 103.758–103.763(두 캠퍼스 도보 경로 중간)이 최적이며 양쪽 공백을 동시에 줄일 수 있습니다',
+      coverage_source: '출처: 아마프 첸위 도보 15분 등시권 실측(2026-12-26)',
+      relocate: '다시 찾기',
     },
 
     // 활동 히트맵

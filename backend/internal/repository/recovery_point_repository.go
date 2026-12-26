@@ -2,6 +2,7 @@ package repository
 
 import (
 	"errors"
+	"math"
 	"time"
 
 	"github.com/plastic-chain/backend/internal/model"
@@ -60,6 +61,7 @@ func (r *RecoveryPointRepository) SeedIfEmpty() error {
 			City:             "兰州市",
 			SceneType:        "校园",
 			UrbanRural:       "城区",
+			ServiceRadiusM:   isoAreaRadius(1.14),
 		},
 		{
 			Name:             "彭家坪校区东门回收点",
@@ -75,6 +77,7 @@ func (r *RecoveryPointRepository) SeedIfEmpty() error {
 			City:             "兰州市",
 			SceneType:        "校园",
 			UrbanRural:       "城区",
+			ServiceRadiusM:   isoAreaRadius(1.83),
 		},
 		{
 			Name:             "兰州西站回收点",
@@ -90,9 +93,18 @@ func (r *RecoveryPointRepository) SeedIfEmpty() error {
 			City:             "兰州市",
 			SceneType:        "其他",
 			UrbanRural:       "城区",
+			ServiceRadiusM:   isoAreaRadius(0.91),
 		},
 	}
 	return r.db.Create(&points).Error
+}
+
+// isoAreaRadius 把千舆实测的「15 分钟步行等时圈覆盖面积（km²）」换算成等面积圆
+// 半径（米）：r = √(A/π)。等时圈真实边界顶点是付费字段，落库面积、显示等面积圆，
+// 是「有真实数据支撑的近似」，比随手写一个 500 米更诚实，也比买边界便宜。
+func isoAreaRadius(areaKm2 float64) *int {
+	m := int(math.Round(math.Sqrt(areaKm2/math.Pi) * 1000))
+	return &m
 }
 
 // ListActive retrieves all active recovery points

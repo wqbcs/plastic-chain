@@ -59,16 +59,52 @@
             :active-id="activeId"
             :pick-mode="pickMode"
             :pick-hint="t('mapNearby.pick_hint')"
+            :show-service="showService"
+            :service-legend="t('mapNearby.service_legend')"
             height="260px"
             :label="t('mapNearby.map_label')"
             :degraded-text="t('mapNearby.map_degraded')"
             @select="selectPoint"
             @pick="onPick"
           />
+          <!-- 地图工具：重新定位 + 服务圈开关。两个都是「看完地图才想做的事」，
+               所以浮在地图上，而不是藏进下拉刷新。 -->
+          <view class="map-tools">
+            <button
+              class="map-tool"
+              type="button"
+              :aria-label="t('mapNearby.relocate')"
+              :aria-pressed="false"
+              @click="relocate"
+            >
+              <van-icon name="aim" size="16" :class="{ 'is-busy': retrying }" />
+            </button>
+          </view>
           <view class="map-pills">
             <span class="map-pill dark">{{ t('mapNearby.nearest', { value: nearestDist }) }}</span>
             <span class="map-pill light">{{ t('mapNearby.open', { value: openCount }) }}</span>
+            <button
+              class="map-pill toggle"
+              :class="{ 'is-on': showService }"
+              type="button"
+              :aria-pressed="showService ? 'true' : 'false'"
+              @click="showService = !showService"
+            >
+              <van-icon name="cluster-o" size="12" />
+              {{ t('mapNearby.service_toggle') }}
+            </button>
           </view>
+        </view>
+
+        <!-- 覆盖洞察：用千舆实测的等时圈数据说清「哪里还没有覆盖」，比只列点位有信息量 -->
+        <view class="coverage">
+          <view class="coverage__head">
+            <van-icon name="chart-trending-o" size="16" />
+            <span class="coverage__title">{{ t('mapNearby.coverage_title') }}</span>
+          </view>
+          <view class="coverage__body">{{ t('mapNearby.coverage_body') }}</view>
+          <view class="coverage__tip">{{ t('mapNearby.coverage_tip') }}</view>
+          <view class="coverage__source">{{ t('mapNearby.coverage_source') }}</view>
         </view>
 
         <view class="section-head">
@@ -98,6 +134,7 @@
                   <div class="pt-addr">{{ p.address || '—' }}</div>
                   <div class="pt-tags">
                     <span class="pt-dist">{{ formatDistance(p.distance_m) }}</span>
+                    <span v-if="walkLabel(p)" class="pt-walk">{{ walkLabel(p) }}</span>
                     <span class="pt-status" :class="`is-${availabilityOf(p)}`">{{ statusText(p) }}</span>
                     <span v-if="p.opening_hours" class="pt-hours">{{ t('mapNearby.hours', { value: p.opening_hours }) }}</span>
                   </div>
@@ -135,6 +172,7 @@ import { getNearby, openNavigation } from '@/api/map'
 import { useI18nStore } from '@/locale/i18n'
 import { locateWithReason, permissionState, LOCATION_REASON, LOCATION_SOURCE, PERMISSION_STATE } from '@/utils/geo'
 import { availabilityOf, amapMarkerUrl, formatDistance, sortPoints } from '@/utils/mapMarker'
+import { walkMinutes } from '@/utils/serviceArea'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 
@@ -157,6 +195,8 @@ const error = ref(null)
 const origin = ref(null)
 const points = ref([])
 const activeId = ref(null)
+/** 服务圈图层开关（默认关：先让用户看到点位，圈是他主动要看的信息）。 */
+const showService = ref(false)
 /** 最近一次定位失败原因（LOCATION_REASON）；决定提示条文案。 */
 const failReason = ref('')
 /** 失败时的浏览器授权状态：把「被阻止 / 没弹框 / 系统定位关闭」区分开。 */
@@ -202,6 +242,15 @@ function statusText(p) {
   if (a === 'open') return t('mapNearby.active')
   if (a === 'full') return t('mapNearby.full')
   return t('mapNearby.closed')
+}
+
+/**
+ * 步行时长估算文案。口径见 utils/serviceArea：直线距离 × 千舆实测绕行系数 ÷ 常速。
+ * 没有距离（未定位）就不显示——「步行约 1 分钟」这种假精确比不显示更糟。
+ */
+function walkLabel(p) {
+  const min = walkMinutes(p && p.distance_m)
+  return min ? t('mapNearby.walk_est', { min }) : ''
 }
 
 /** 记下失败原因，并在被拒时补查一次浏览器授权状态（文案要靠它分流）。 */
@@ -389,6 +438,93 @@ onMounted(locateThenLoad)
   background: rgba(255, 255, 255, 0.94);
   color: var(--su-text-2);
 }
+.map-pill.toggle {
+  gap: 4px;
+  border: 0;
+  font-family: inherit;
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--su-primary);
+  pointer-events: auto;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+.map-pill.toggle.is-on {
+  background: var(--su-primary);
+  color: #fff;
+}
+.map-tools {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  z-index: 500;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.map-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.95);
+  color: var(--su-primary);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+  cursor: pointer;
+}
+.map-tool .is-busy {
+  animation: map-tool-spin 1s linear infinite;
+}
+@keyframes map-tool-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-tool .is-busy {
+    animation: none;
+  }
+}
+
+.coverage {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: var(--su-radius-card);
+  background: var(--su-surface);
+  box-shadow: var(--su-shadow);
+  border-left: 3px solid var(--su-primary);
+}
+.coverage__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--su-primary);
+}
+.coverage__title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--su-text-1);
+}
+.coverage__body {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--su-text-2);
+}
+.coverage__tip {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--su-accent);
+}
+.coverage__source {
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--su-text-3);
+}
 
 .section-head {
   display: flex;
@@ -477,6 +613,17 @@ onMounted(locateThenLoad)
   border-radius: 999px;
   background: rgba(224, 163, 60, 0.14);
   color: var(--su-accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+.pt-walk {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--su-primary-tint);
+  color: var(--su-primary);
   font-size: 12px;
   font-weight: 600;
 }

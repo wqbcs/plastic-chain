@@ -15,6 +15,11 @@
       <span>{{ pickHint }}</span>
     </div>
 
+    <div v-if="showService && serviceRings.length" class="point-map__legend" role="note">
+      <span class="point-map__legend-swatch" aria-hidden="true"></span>
+      <span>{{ serviceLegend }}</span>
+    </div>
+
     <div v-if="degraded" class="point-map__notice" role="status">
       <van-icon name="warning-o" size="14" />
       <span>{{ degradedText }}</span>
@@ -38,10 +43,11 @@
  * 组件只负责画：不请求接口、不做定位、不排序，全部由页面传入，避免地图组件
  * 变成第二个数据源。
  */
-import { ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { availabilityOf, boundsOf, markerModifier } from '@/utils/mapMarker'
+import { serviceRingsOf, ringBounds } from '@/utils/serviceArea'
 
 const props = defineProps({
   points: { type: Array, default: () => [] },
@@ -53,6 +59,12 @@ const props = defineProps({
   /** 手动选点模式：点地图即回传经纬度（定位被拒/不可用时的兜底入口）。 */
   pickMode: { type: Boolean, default: false },
   pickHint: { type: String, default: '点一下你所在的位置' },
+  /**
+   * 服务圈图层。圈半径来自点位自身的 service_radius_m（千舆实测等时圈的等面积半径），
+   * 没测算过的点位不画圈——宁可少一层，也不拿默认值凑一个假圆。
+   */
+  showService: { type: Boolean, default: false },
+  serviceLegend: { type: String, default: '15 分钟步行服务圈（等面积近似）' },
 })
 
 const emit = defineEmits(['select', 'pick'])
@@ -63,10 +75,12 @@ const AMAP_TILES =
 const host = ref(null)
 const ready = ref(false)
 const degraded = ref(false)
+const serviceRings = computed(() => (props.showService ? serviceRingsOf(props.points) : []))
 
 let map = null
 let markers = new Map() // id -> L.Marker
 let originLayer = null
+let serviceLayer = null
 let resizeObserver = null
 let tileErrors = 0
 
@@ -107,6 +121,31 @@ function renderPoints() {
   syncActive()
 }
 
+function renderService() {
+  if (!map) return
+  if (serviceLayer) {
+    serviceLayer.remove()
+    serviceLayer = null
+  }
+  const rings = serviceRings.value
+  if (!rings.length) return
+  serviceLayer = L.layerGroup()
+  rings.forEach((r) => {
+    L.circle([r.lat, r.lng], {
+      radius: r.radius,
+      color: '#1f4d33',
+      weight: 1.5,
+      opacity: 0.7,
+      dashArray: '6 6',
+      fillColor: '#1f4d33',
+      fillOpacity: 0.08,
+      // 圈只表达范围，不可点：点圈抢走 marker 的点击会让「点了没反应」再次出现。
+      interactive: false,
+    }).addTo(serviceLayer)
+  })
+  serviceLayer.addTo(map)
+}
+
 function renderOrigin() {
   if (!map) return
   if (originLayer) {
@@ -145,13 +184,29 @@ function syncActive() {
 
 function fit() {
   if (!map) return
-  const b = boundsOf(props.points, props.origin)
-  if (!b) {
+  let box = boundsOf(props.points, props.origin)
+  // 打开服务圈时视野要包住圈，否则圈被裁在屏幕外，用户会以为没生效。
+  // 注意 boundsOf 返回的是 [[s,w],[n,e]] 数组，不是 L.LatLngBounds，
+  // 所以这里自己合并，不用 bounds.extend()。
+  serviceRings.value.forEach((r) => {
+    const rb = ringBounds(r)
+    if (!rb) return
+    box = box
+      ? [
+          [Math.min(box[0][0], rb[0][0]), Math.min(box[0][1], rb[0][1])],
+          [Math.max(box[1][0], rb[1][0]), Math.max(box[1][1], rb[1][1])],
+        ]
+      : rb
+  })
+  if (!box) {
     // 完全没有可画点时，停在默认城市中心，别让用户看到一片灰。
     map.setView([36.054778, 103.777496], 12)
     return
   }
-  map.fitBounds(b, { padding: [28, 28], maxZoom: 16 })
+  // 上一次缩放动画还没结束就再 setView，Leaflet 会在过渡回调里拿到已销毁的 pane
+  // 并抛错，因此每次改动视野前先 stop()（幂等）。
+  map.stop()
+  map.fitBounds(box, { padding: [28, 28], maxZoom: 16 })
 }
 
 function focusActive() {
@@ -202,6 +257,7 @@ onMounted(async () => {
   })
   renderOrigin()
   renderPoints()
+  renderService()
   fit()
   ready.value = true
 
@@ -217,6 +273,15 @@ watch(
   () => props.points,
   () => {
     renderPoints()
+    renderService()
+    fit()
+  }
+)
+
+watch(
+  () => props.showService,
+  () => {
+    renderService()
     fit()
   }
 )
@@ -243,11 +308,21 @@ onBeforeUnmount(() => {
     resizeObserver = null
   }
   clearMarkers()
+  if (serviceLayer) {
+    serviceLayer.remove()
+    serviceLayer = null
+  }
   if (originLayer) {
     originLayer.remove()
     originLayer = null
   }
   if (map) {
+    // 先停动画再销毁：动画回调晚到一步会去访问已经被移除的 pane。
+    try {
+      map.stop()
+    } catch (e) {
+      /* 已经处于销毁流程中，停不了就算了 */
+    }
     map.remove()
     map = null
   }
@@ -311,6 +386,33 @@ onBeforeUnmount(() => {
   color: #fff;
   font-size: 12px;
   line-height: 1.4;
+}
+/* 图例压在缩放按钮上方（bottom-right），避开左下角的距离/开放中 pill。 */
+.point-map__legend {
+  position: absolute;
+  right: 10px;
+  bottom: 76px;
+  z-index: 500;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 168px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  color: var(--su-text-2);
+  font-size: 11px;
+  line-height: 1.35;
+  pointer-events: none;
+}
+.point-map__legend-swatch {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px dashed #1f4d33;
+  background: rgba(31, 77, 51, 0.08);
 }
 </style>
 

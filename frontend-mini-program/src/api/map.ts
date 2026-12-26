@@ -19,6 +19,11 @@ export interface RecoveryPoint {
   current_stock_kg: number
   capacity_per_day_kg: number
   qr_code_url: string
+  /**
+   * 步行 15 分钟服务半径（米），由千舆实测等时圈面积换算的等面积半径。
+   * 为 null/缺省表示该点位没做过测算，地图上不画服务圈。
+   */
+  service_radius_m?: number | null
   created_at: string
   updated_at: string
 }

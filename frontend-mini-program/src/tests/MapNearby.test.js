@@ -56,6 +56,7 @@ const POINTS = [
     current_stock_kg: 12,
     capacity_per_day_kg: 120,
     distance_m: 320,
+    service_radius_m: 602,
   },
   {
     id: 2,
@@ -68,13 +69,14 @@ const POINTS = [
     current_stock_kg: 64,
     capacity_per_day_kg: 80,
     distance_m: 2100,
+    service_radius_m: 538,
   },
 ]
 
 const STUBS = {
   PointMap: {
     name: 'PointMap',
-    props: ['points', 'origin', 'activeId', 'pickMode', 'pickHint'],
+    props: ['points', 'origin', 'activeId', 'pickMode', 'pickHint', 'showService', 'serviceLegend'],
     emits: ['select', 'pick'],
     template: '<div class="stub-map" />',
   },
@@ -290,5 +292,63 @@ describe('MapNearby - 交互', () => {
     expect(openNavigation.mock.calls[0][0]).toMatchObject({ lat: POINTS[0].lat, lng: POINTS[0].lng })
     // 第二个参数是浏览器兜底链接
     expect(openNavigation.mock.calls[0][1]).toContain('position=103.777496,36.054778')
+  })
+})
+
+describe('MapNearby - 服务圈与覆盖洞察（千舆实测数据落地）', () => {
+  beforeEach(mockLocated)
+
+  it('服务圈默认关闭：先给点位，圈是用户主动要看的信息', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'PointMap' }).props('showService')).toBe(false)
+    expect(wrapper.find('.map-pill.toggle').classes()).not.toContain('is-on')
+  })
+
+  it('点「服务圈」把图层打开，开关状态传到地图组件', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+    const toggle = wrapper.find('.map-pill.toggle')
+    await toggle.trigger('click')
+    expect(wrapper.findComponent({ name: 'PointMap' }).props('showService')).toBe(true)
+    expect(toggle.classes()).toContain('is-on')
+    expect(toggle.attributes('aria-pressed')).toBe('true')
+    await toggle.trigger('click')
+    expect(wrapper.findComponent({ name: 'PointMap' }).props('showService')).toBe(false)
+  })
+
+  it('列表卡片给出步行时长估算（不是只有直线距离）', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+    const labels = wrapper.findAll('.pt-walk').map((n) => n.text())
+    // 320 m 直线 × 1.3625 ÷ 80 ≈ 5 分钟；2100 m ≈ 36 分钟
+    expect(labels).toEqual(['步行约 5 分钟', '步行约 36 分钟'])
+  })
+
+  it('没有距离时不显示步行估算，避免「步行约 1 分钟」这类假精确', async () => {
+    mockDenied(true)
+    const wrapper = mountPage()
+    await flushPromises()
+    expect(wrapper.findAll('.pt-walk')).toHaveLength(0)
+  })
+
+  it('覆盖洞察带真实数字与数据来源，不写空话', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+    const card = wrapper.find('.coverage')
+    expect(card.exists()).toBe(true)
+    expect(card.text()).toContain('3.89 km²')
+    expect(card.text()).toContain('77.8%')
+    expect(card.text()).toContain('103.758–103.763')
+    expect(card.text()).toContain('高德千舆')
+  })
+
+  it('地图浮动按钮可以直接重新定位，不必靠下拉刷新', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+    const before = locateWithReason.mock.calls.length
+    await wrapper.find('.map-tool').trigger('click')
+    await flushPromises()
+    expect(locateWithReason.mock.calls.length).toBeGreaterThan(before)
   })
 })

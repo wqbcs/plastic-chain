@@ -223,6 +223,17 @@ type RecoveryPoint struct {
 	SceneType    string `gorm:"column:scene_type;type:varchar(16);index" json:"scene_type"`   // 校园/社区/园区/商圈/其他
 	UrbanRural   string `gorm:"column:urban_rural;type:varchar(16);index" json:"urban_rural"` // 城区/县域/乡镇
 
+	// ServiceRadiusM 是「步行 15 分钟服务半径」（米），供地图叠加服务圈图层。
+	//
+	// 来源：高德千舆对三个示例点位做的 15 分钟步行等时圈实测（按真实路网批量
+	// 测距），返回的是覆盖面积——兰工坪东门 1.14 km²、彭家坪东门 1.83 km²、
+	// 兰州西站 0.91 km²。等时圈边界顶点属付费字段，因此这里落库的是**等面积圆
+	// 半径** r=√(A/π)（602 / 763 / 538 米），用于可视化近似，不能反过来当精确
+	// 可达性判定用（真实边界不规则，站场与快速路会把西站的圈切掉一角）。
+	//
+	// 为 nil 表示该点位没做过测算——前端不画圈，绝不用默认值凑一个圆出来。
+	ServiceRadiusM *int `gorm:"column:service_radius_m" json:"service_radius_m"`
+
 	CreatedAt time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at"`
 	UpdatedAt time.Time `gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`
 }
