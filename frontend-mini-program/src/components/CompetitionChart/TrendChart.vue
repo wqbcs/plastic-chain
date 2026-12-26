@@ -30,6 +30,8 @@ const canvasId = ref(`comp-chart-${Date.now()}`)
 let chart = null
 
 function initChart() {
+  // H5 浏览器无 uni 运行时：跳过小程序 canvas 查询，不抛错。
+  if (typeof uni === 'undefined' || !uni.createSelectorQuery) return
   const query = uni.createSelectorQuery()
   query.select(`#${canvasId.value}`)
     .fields({ node: true, size: true })

@@ -225,7 +225,7 @@
 
 ### 遗留 IMP 卡（非样式，按优先级跟进）
 
-- **`/my-impact` 浏览器侧 401**：直连 `GET /api/v1/carbon-accounts/me/impact`（Bearer 头）200 且数据完整；无头浏览器内该请求报 401（missing/invalid token），ErrorBoundary 落错误态。已核：前端 `request()` 对所有接口经同一 `setAuthHeader` 挂 Bearer，后端 `/carbon-accounts/me/impact` 与 `/users/me` 同属 `AuthRequired` 分组、中间件 `auth.go` 无路由差异；401 仅在该请求时刻 Bearer 缺失/失效时出现，最可能是整页 reload 后内存 `authToken` ref 尚未由 `/auth/refresh` 引导恢复、页面即挂载发请求的竞态。修复点应在鉴权引导/路由守卫（等 bootstrap 完成再渲染受保护页），不在本页；已对主数字 `.toFixed` 做空值加固。链路问题，非视觉缺陷。
+- **`/my-impact` 错误态（已收口 2026-12-25）**：无头浏览器整页落 ErrorBoundary「出错了，请点击重试」。先前猜测为 401 竞态，实测排除——后端 `/carbon-accounts/me/impact` 返回 200 且数据完整，无 pageerror。真实根因：`SharePoster.onMounted → draw()` 直调 `uni.createSelectorQuery()` 且未做运行时守卫，H5 浏览器无 `uni` 全局，抛 ReferenceError，被子组件 `onErrorCaptured` 捕获进错误边界。已在 SharePoster 及同类未守卫的 ActivityHeatmap / RecycleBarChart / TrendChart 统一加 `typeof uni === 'undefined' || !uni.createSelectorQuery` 早退（与 RecyclePieChart / CarbonTrendChart / Dashboard 既有范式一致），H5 画布留空但不崩。遗留：这些小程序 canvas 图表在 H5 浏览器仍无法绘制（见 Dashboard H5 图表初始化缺口），待补原生 DOM canvas 分支。
 - **后台双 toast 叠加（已收口）**：拦截器负责后端错误提示，视图层 catch 不再重复 `ElMessage.error('…失败')`，仅保留本地校验 warning 与成功提示；SatisfactionView 死导入已清。
 - **后台核验详情对话框（已收口）**：原 raw JSON `<pre>` 改为 `el-descriptions` 标签列表；加工坊分配/推进/成品录入对话框已是表单，无 JSON 泄漏。
 - **PageContainer 副标题（已收口，2026-12-25 轮三）**：订单/团队/商品/组织/加工坊/核验/派单/改派/赛事配置 9 个列表页均补实时 `total` 副标题（共 N 笔/支/件/家…），与用户表「共 N 位注册用户」范式一致；提交 `734137b`。回收点为全量数组无分页 total，本轮按 `points.length` 补「共 N 个回收点」副标题。

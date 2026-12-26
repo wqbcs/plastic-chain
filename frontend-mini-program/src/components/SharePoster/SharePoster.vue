@@ -47,6 +47,8 @@ let canvas = null
 let ctx = null
 
 async function draw() {
+  // H5 浏览器无 uni 运行时：跳过小程序 canvas 查询，画布留空但不抛错。
+  if (typeof uni === 'undefined' || !uni.createSelectorQuery) return
   const query = uni.createSelectorQuery()
   query.select(`#${canvasId.value}`)
     .fields({ node: true, size: true })

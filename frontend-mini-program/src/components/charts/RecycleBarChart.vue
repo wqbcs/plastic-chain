@@ -49,6 +49,8 @@ let chart = null
 const barColors = ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#ef4444', '#ec4899', '#06b6d4', '#84cc16']
 
 function initChart() {
+  // H5 浏览器无 uni 运行时：跳过小程序 canvas 查询，不抛错。
+  if (typeof uni === 'undefined' || !uni.createSelectorQuery) return
   const query = uni.createSelectorQuery()
   query.select(`#${canvasId.value}`)
     .fields({ node: true, size: true })

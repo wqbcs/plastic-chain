@@ -46,6 +46,8 @@ const days = computed(() => Array.from({ length: 7 }, (_, i) => t(`activityHeatm
 const hours = computed(() => Array.from({ length: 24 }, (_, i) => t('activityHeatmap.hour', { hour: i })))
 
 function initChart() {
+  // H5 浏览器无 uni 运行时：跳过小程序 canvas 查询，不抛错。
+  if (typeof uni === 'undefined' || !uni.createSelectorQuery) return
   const query = uni.createSelectorQuery()
   query.select(`#${canvasId.value}`)
     .fields({ node: true, size: true })
