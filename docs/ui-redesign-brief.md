@@ -257,3 +257,8 @@
 - **已收口**：新增 `profile.language_switched`（zh-CN/en-US/ja-JP/ko-KR 四语言，`{name}` 插值）；导航返回统一绑 `common.back`；占位改 `common.loading`。其余 `.vue` 经剥离注释复扫无渲染态中文。
 - **遗留（不动契约）**：`VerifyScan.vue` 拒绝回调 `rejectOrder(code, '核验员拒绝')` 的 reason 为后端留存审计字段，当前后台核验审核表不回显该理由；前端未做理由选项本地化。待后端若在审核详情展示理由时，再走「稳定理由码 + 前端词表」方案。
 - 门禁基线：C 端 vue-tsc 干净、vitest 58 文件 531 例全绿、vite build 成功（33.12s）。
+
+### 后台分页接线复核（2026-12-25 轮六，§3.6）
+
+- 复核 10 个后台 `el-pagination`：7 个走 `v-model:current-page`（页码由 v-model 回写，`@current-change="load"` 安全）；3 个单向 `:current-page`（DispatchAudit / DispatchList / ProcessingShop）均有 `onPageChange(p)` 先写 `page.value` 再 `load()`，无受控分页只读旧闭包页码的 stale-closure 缺陷。
+- C 端渲染器无硬编码 `slice(0, N)` 导航切片；命中的均为哈希 / 昵称首字符截断，非分页切片。本轮未发现需改动的列表边界缺陷。
