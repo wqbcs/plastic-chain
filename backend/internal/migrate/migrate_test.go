@@ -45,7 +45,14 @@ func TestRun_IdempotentOnExistingDB(t *testing.T) {
 
 	var total int64
 	require.NoError(t, db.Raw("SELECT COUNT(*) FROM goose_db_version").Scan(&total).Error)
-	require.Equal(t, int64(7), total, "重放不应产生新的版本记录（0 初始化行 + 1 baseline + 2 supply_type + 3 contact_phone + 4 task_claims + 5 task_shares + 6 notification_preferences）")
+	require.Equal(t, int64(8), total, "重放不应产生新的版本记录（0 初始化行 + 1 baseline + 2 supply_type + 3 contact_phone + 4 task_claims + 5 task_shares + 6 notification_preferences + 7 dispatch/passport/metering）")
+
+	var v7Applied int64
+	require.NoError(t, db.Raw("SELECT COUNT(*) FROM goose_db_version WHERE version_id=7 AND is_applied=1").Scan(&v7Applied).Error)
+	require.Equal(t, int64(1), v7Applied, "00007（dispatch/passport/metering）必须被记录为已应用")
+	require.True(t, db.Migrator().HasTable("dispatch_tasks"), "00007 之后必须有 dispatch_tasks 表（否则后台碳减排汇总 500）")
+	require.True(t, db.Migrator().HasTable("batch_passports"), "00007 之后必须有 batch_passports 表（否则 DPP 护照查询 500）")
+	require.True(t, db.Migrator().HasTable("metering_events"), "00007 之后必须有 metering_events 表（否则订阅计量审计落库 500）")
 
 	var supplyTypeApplied int64
 	require.NoError(t, db.Raw("SELECT COUNT(*) FROM goose_db_version WHERE version_id=2 AND is_applied=1").Scan(&supplyTypeApplied).Error)

@@ -186,6 +186,7 @@
 - 任务中心：已对齐 gamification 家族——分组白卡、浅绿图标块、进度条、琥珀奖励/领取按钮齐备；仅剩全局无障碍 FAB 偶压「分享给好友」行右侧，按 IMP 卡复核底部安全距。
 - 证书中心（顶部裁切已修复 2026-12-25）：统计卡顶部留白提到 56px，不再被固定导航裁切；已有空态插画（合格），证书卡列表复用 gamification/trace 家族样式，暂不另出 moodboard。
 - 异常上报（按钮色已修复 2026-12-25）：提交按钮由 Vant warning 橙改为 primary 深绿；表单仍为 cell-group 标签左置，与登记库存同族，后续可统一升级为标签上置的卡片表单。
+- 扫码核验（占位符已修复 2026-12-25）：核验码输入框占位符四语言内原本泄漏英文键 `verification_code`，已改为本地化验码提示；`batch_no` 为真实字段标识，保留在 DPP 批次占位符中。
 - 后台用户表：标题重复（面包屑「用户管理」+ 页标题「用户管理」）；段位 BRONZE 为纯文本（参考稿琥珀药丸）；注册时间裸 ISO 时间戳；表格表头浅绿行已对齐参考稿。
 
 **待补新参考稿家族**：AI 识别录入（拍照/相册入口 + 识别结果卡）、任务/挑战进度卡、核验流程页（扫码/上传/报告）、证书中心列表卡、后台调度看板、后台表单/配置页。其余兄弟页复用既有家族参考稿。
@@ -202,6 +203,7 @@
 - **兑换订单空态**：由一行灰字升级为 `van-empty` 家族空态（图标 + 说明 + 深绿「去兑换好物」CTA，路由 `/mall`）；卡片圆角/阴影/图标块收口到 token，状态药丸与错误提示改用 token 透明度底。
 - **扫描/核验页家族化**：DPPScan、VerifyScan、VerifyStock、VerifyReport 卡片圆角 `--su-radius-card`、阴影 `--su-shadow`、按钮高 44px、圆角 `--su-radius-btn`，与 AI 回收页家族一致。
 - 门禁基线：C 端 vue-tsc 通过、vitest 58 文件 529 例全绿、vite build 成功。
+- **缺迁移导致后台调度汇总 500（已修复 2026-12-25）**：`DispatchTask`、`BatchPassport` 两个模型在仓储/服务层被生产代码落库，却既不在 00001 baseline 清单，也无 00002–00006 迁移；旧库早已把 00001 标记已应用、不会重跑 baseline，便携库上 `dispatch_tasks`/`batch_passports` 缺失，后台碳减排汇总 `SumSavedCarbon` SELECT 时直接 500（board 接口逐点 COUNT 吞错，只表现为空表）。新增 `00007_dispatch_passport_metering.go`，以 AutoMigrate 补齐两表；`metering_events` 归 baseline 地板、不在本迁移重复 AutoMigrate（对既有表再跑 AutoMigrate 会触发 GORM 在 MySQL 上误删唯一索引的 Error 1091）。后端 go vet/build/test 全绿；重启后 `/admin/dispatch/board` 与 `/carbon-summary` 均 code 0。
 
 ### 后台 EP 视图收口（2026-12-25 轮）
 
@@ -230,4 +232,6 @@
 - **无障碍 FAB 遮挡**：全局 `.a11y-toolbar` 固定 `bottom:80 right:20`，密集列表/统计卡下缘可能被压；按需在页面预留底部安全距，或评估 FAB 折叠态。任务中心 `.task-content` 已补 28px 底部安全距（2026-12-25 轮三）；其余密集页按需复核。
 - **待补 AIGC 参考稿**：AI 识别录入家族、任务/挑战进度卡、核验流程页、证书中心列表卡、后台调度看板、后台表单/配置页；动效视频尚未启动（旗舰页优先）。**阻塞（2026-12-25）**：试用团队「12.19体验」积分仅余 1，单次出图约耗 5 积分，暂不可生成；待额度恢复后按 wuli-ai 流程逐族补图与动效视频，在此之前不做凭空臆造的新视觉方向。
 - **duck.ai 备用通道（2026-12-25 晚）**：聊天/文本模式可用；图像后端在生成中途会掉线（"已离线/网络连接出现问题·再试一次"），但可在后续轮次自行恢复——本轮恢复后成功产出挑战页锚定 moodboard（program/challenges-duck-v1.jpg，已落地复刻）。注意离线横幅可能与已完成成图并存，取图前先读最后一张 data-URL 图，不要见横幅即判失败；浏览器渲染进程偶发整站卡死，冷却 20–30s 再单次轻探。排障经验已沉淀到 `D:\xinjian\prompt\duckUSE` Skill。
+- **后台用户表缺真实碳减排 kg 列**：当前「等级」列绑定的是 `carbon_level`（段位徽章码，已本地化为青铜/白银/黄金）；后端用户列表未联表碳账户，真实人均碳减排 kg（`total_carbon_reduction_kg`）暂未下发。若运营需要按碳减排排序/展示，需后端在 ListAdminFilter 联表碳账户聚合后再补列，属后端缺口，前端不臆造数值。
+- **休眠模型未入迁移（待路由落地再补）**：ADR-025 已砍扩展面（scenario / carbon_asset / marketplace / treeproject：`ScenarioActivity`、`UserScenarioProgress`、`ScenarioLeaderboard`、`EnterpriseCarbonAccount`、`CarbonQuotaTransaction`、`CarbonCredit`、`CarbonTrade`、`CarbonFootprintReport`、`TreeProject`、`UserTreePlanting`、`CarbonCreditTransaction`）与纯内存目录（`Planet`、`UserPlanet`、`Task`、`UserTaskProgress`）在生产代码中无落库方，故 00007 未建表；一旦其 handler/仓储重新接线，需同步补对应 goose 迁移，避免重蹈本次缺表 500。
 - **临时钩子**：`frontend-mini-program/src/main.js` 的 `window.__router` DEV 截图钩子仍在工作区，最终提交前必须删除并复测无引用残留。
