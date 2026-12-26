@@ -23,13 +23,15 @@ function render(feed) {
 
 describe('HomeFeed · 今日动态只讲真实数据', () => {
   it('按后端聚合原样展示今日回收量、本周减碳、参与人数与动态', () => {
+    const recent = new Date(Date.now() - 3 * 60000).toISOString()
+    const hourAgo = new Date(Date.now() - 60 * 60000).toISOString()
     const wrapper = render({
       today_total_recycled_kg: 2.5,
       this_week_carbon_reduction_kg: 1.2,
       total_participants: 3,
       recent_activities: [
-        { action: '投放了PET 塑料瓶', anonymous: true, time_ago: '3分钟前' },
-        { action: '兑换了Recycled Water Bottle', anonymous: true, time_ago: '1小时前' },
+        { kind: 'recycle', material_type: 'PET', anonymous: true, acted_at: recent },
+        { kind: 'exchange', item_name: 'Recycled Water Bottle', anonymous: true, acted_at: hourAgo },
       ],
     })
 
@@ -40,7 +42,27 @@ describe('HomeFeed · 今日动态只讲真实数据', () => {
     const items = wrapper.findAll('.feed-item')
     expect(items.length).toBe(2)
     expect(items[0].text()).toContain('投放了PET 塑料瓶')
-    expect(items[0].text()).toContain('3分钟前')
+    expect(items[0].text()).toContain('分钟前')
+    expect(items[1].text()).toContain('兑换了Recycled Water Bottle')
+    expect(items[1].text()).toContain('小时前')
+  })
+
+  it('未知材质码与空商品名安全降级，不臆造译名', () => {
+    const recent = new Date(Date.now() - 5 * 60000).toISOString()
+    const wrapper = render({
+      today_total_recycled_kg: 0,
+      this_week_carbon_reduction_kg: 0,
+      total_participants: 1,
+      recent_activities: [
+        { kind: 'recycle', material_type: 'rPET', anonymous: true, acted_at: recent },
+        { kind: 'exchange', item_name: '', anonymous: true, acted_at: recent },
+      ],
+    })
+
+    const items = wrapper.findAll('.feed-item')
+    expect(items.length).toBe(2)
+    expect(items[0].text()).toContain('rPET')
+    expect(items[1].text()).toContain('积分好物')
   })
 
   it('聚合为 0 时展示如实空态，不伪造参与人数之外的任何数字', () => {

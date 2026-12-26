@@ -22,8 +22,8 @@
     <div v-if="stats.activities.length" class="feed-list">
       <div v-for="(a, i) in stats.activities" :key="i" class="feed-item">
         <span class="feed-dot" aria-hidden="true"></span>
-        <span class="feed-action">{{ a.action }}</span>
-        <span class="feed-time">{{ a.time_ago }}</span>
+        <span class="feed-action">{{ activityText(a) }}</span>
+        <span class="feed-time">{{ relativeAgo(a.acted_at) }}</span>
       </div>
     </div>
     <div v-else class="feed-empty">{{ t('feed.empty') }}</div>
@@ -36,10 +36,12 @@
  *
  * 输入是后端 `GET /api/v1/feed/recent` 的原始 data 块：
  *   { today_total_recycled_kg, this_week_carbon_reduction_kg,
- *     total_participants, recent_activities: [{ action, anonymous, time_ago }] }
+ *     total_participants, recent_activities:
+ *       [{ kind, material_type, item_name, anonymous, acted_at }] }
  *
  * 约束：这里只做展示与数字格式化，不做任何估算、放大或占位；
  * 后端没给（feed=null）就整块不渲染，聚合为 0 就显示 0 + 如实空态。
+ * 动态文案与相对时间由前端按当前语言组装，后端只回结构化事实。
  */
 import { computed } from 'vue'
 import { useI18nStore } from '@/locale/i18n'
@@ -64,6 +66,35 @@ const stats = computed(() => {
       : [],
   }
 })
+
+// 后端只回结构化事实（kind/material_type/item_name/acted_at），文案在前端按当前语言组装。
+// 材质码缺词条时回退原始码，不臆造译名。
+function materialLabel(code) {
+  if (!code) return ''
+  const key = 'feed.material.' + code
+  const label = t(key)
+  return label === key ? code : label
+}
+
+function activityText(a) {
+  if (a.kind === 'recycle') {
+    return t('feed.action_recycle', { material: materialLabel(a.material_type) })
+  }
+  const name = a.item_name || t('feed.exchange_default')
+  return t('feed.action_exchange', { name })
+}
+
+function relativeAgo(iso) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (isNaN(d.getTime())) return ''
+  const deltaMin = Math.floor((Date.now() - d.getTime()) / 60000)
+  if (deltaMin < 1) return t('feed.just_now')
+  if (deltaMin < 60) return t('feed.minutes_ago', { n: deltaMin })
+  const hours = Math.floor(deltaMin / 60)
+  if (hours < 24) return t('feed.hours_ago', { n: hours })
+  return t('feed.days_ago', { n: Math.floor(deltaMin / 1440) })
+}
 </script>
 
 <style scoped>

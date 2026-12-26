@@ -663,14 +663,10 @@ func TestMallGetRecentFeed(t *testing.T) {
 	var body struct {
 		Code int `json:"code"`
 		Data struct {
-			TodayTotalRecycledKg      float64 `json:"today_total_recycled_kg"`
-			ThisWeekCarbonReductionKg float64 `json:"this_week_carbon_reduction_kg"`
-			TotalParticipants         int64   `json:"total_participants"`
-			RecentActivities          []struct {
-				Action    string `json:"action"`
-				Anonymous bool   `json:"anonymous"`
-				TimeAgo   string `json:"time_ago"`
-			} `json:"recent_activities"`
+			TodayTotalRecycledKg      float64     `json:"today_total_recycled_kg"`
+			ThisWeekCarbonReductionKg float64     `json:"this_week_carbon_reduction_kg"`
+			TotalParticipants         int64       `json:"total_participants"`
+			RecentActivities          []feedItem  `json:"recent_activities"`
 		} `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
@@ -680,15 +676,22 @@ func TestMallGetRecentFeed(t *testing.T) {
 	require.InDelta(t, 1.2, body.Data.ThisWeekCarbonReductionKg, 0.001)
 	require.EqualValues(t, 1, body.Data.TotalParticipants)
 	require.Len(t, body.Data.RecentActivities, 2)
-	actions := make([]string, 0, len(body.Data.RecentActivities))
+
+	var recycleMat, exchangeName string
 	for _, a := range body.Data.RecentActivities {
-		actions = append(actions, a.Action)
 		require.True(t, a.Anonymous)
-		require.NotEmpty(t, a.TimeAgo)
+		require.NotEmpty(t, a.ActedAt, "必须回 RFC3339 时间戳，相对时间由前端本地化组装")
+		switch a.Kind {
+		case "recycle":
+			recycleMat = a.MaterialType
+		case "exchange":
+			exchangeName = a.ItemName
+		default:
+			t.Fatalf("未知活动类型: %q", a.Kind)
+		}
 	}
-	require.Contains(t, actions, "投放了PET 塑料瓶")
-	require.Contains(t, actions, "兑换了Recycled Water Bottle")
-	require.NotContains(t, actions, "投放了PP 塑料盒", "未核销订单不得出现在动态中")
+	require.Equal(t, "PET", recycleMat)
+	require.Equal(t, "Recycled Water Bottle", exchangeName)
 }
 
 // 空库时必须是真实的 0 与空数组，而不是 null 或占位文案：
@@ -761,14 +764,18 @@ func TestMallGetRecentFeed_CrossDayBoundary(t *testing.T) {
 	require.Zero(t, body.Data.TodayTotalRecycledKg, "昨天 23:59 的核销不得计入今日回收")
 	require.EqualValues(t, 1, body.Data.TotalParticipants, "参与人数是全时段口径")
 	require.Len(t, body.Data.RecentActivities, 1)
-	require.Equal(t, "投放了HDPE 塑料桶", body.Data.RecentActivities[0].Action)
+	require.Equal(t, "recycle", body.Data.RecentActivities[0].Kind)
+	require.Equal(t, "HDPE", body.Data.RecentActivities[0].MaterialType)
+	require.NotEmpty(t, body.Data.RecentActivities[0].ActedAt)
 }
 
 // feedItem 与 handler 内 feedActivity 的 JSON 形状一一对应，用于本文件的响应断言。
 type feedItem struct {
-	Action    string `json:"action"`
-	Anonymous bool   `json:"anonymous"`
-	TimeAgo   string `json:"time_ago"`
+	Kind         string `json:"kind"`
+	MaterialType string `json:"material_type"`
+	ItemName     string `json:"item_name"`
+	Anonymous    bool   `json:"anonymous"`
+	ActedAt      string `json:"acted_at"`
 }
 
 // 虚拟权益不需要自提点：不下传 pickup_point_id 也能真实下单。

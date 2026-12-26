@@ -262,3 +262,11 @@
 
 - 复核 10 个后台 `el-pagination`：7 个走 `v-model:current-page`（页码由 v-model 回写，`@current-change="load"` 安全）；3 个单向 `:current-page`（DispatchAudit / DispatchList / ProcessingShop）均有 `onPageChange(p)` 先写 `page.value` 再 `load()`，无受控分页只读旧闭包页码的 stale-closure 缺陷。
 - C 端渲染器无硬编码 `slice(0, N)` 导航切片；命中的均为哈希 / 昵称首字符截断，非分页切片。本轮未发现需改动的列表边界缺陷。
+
+### feed 动态流后端中文预合成收口（2026-12-25 轮七，§3.5 / §3.10）
+
+- **问题**：`GET /feed/recent` 后端在 `recentActivities` 里预合成中文 `action`（"投放了PET 塑料瓶" / "兑换了…"）与 `time_ago`（"3分钟前"），`HomeFeed.vue` 直接渲染 `a.action` / `a.time_ago`；en/ja/ko 环境下动态行仍泄漏中文。属 §3.5「渲染串绕过 i18n」在后端预合成侧的同类缺陷。
+- **已收口（结构化契约，非后端改译）**：后端只回事实字段——`kind`（`recycle` / `exchange`）、`material_type`（原始材质码）、`item_name`（查不到为空串）、`anonymous`、`acted_at`（RFC3339）；前端 `HomeFeed` 按当前语言走 `t()` 合成动词 + 材质译名 + 相对时间。未知材质码回退原始码（不臆造译名），空商品名回退默认词。四语言补 `feed.action_recycle/action_exchange/exchange_default/material/*` 与相对时间桶词条。
+- **归属复核结论（无 IDOR）**：兑换订单 `ConfirmPickup` / `CancelOrder` 均在条件更新 WHERE 带 `user_id`（`CompletePendingForUser` / `CancelPendingForUser`），跨账号或不存在订单回 404（不泄露存在性）；取消回补积分 / 库存 / 写 RETURN 流水与状态迁移同事务，任一步失败整笔回滚。本轮未发现归属或事务一致性缺陷。
+- **门禁基线**：后端 `go vet` / `go build` / `go test ./...` 0 FAIL；C 端 vue-tsc 干净、vitest 58 文件 532 例全绿、vite build 成功。
+- **测试环境注意**：跑 `go test` 前不要导出 `DB_PORT=3307`——`internal/config` 的 `TestLoad_Success` 断言默认端口 3306，部署用的 env 覆盖泄漏进测试进程会误判失败；后端测试在干净 env 下复跑即通过。

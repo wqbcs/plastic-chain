@@ -567,7 +567,7 @@ func (h *MallHandler) GetRecentFeed(c *gin.Context) {
 		return
 	}
 
-	activities, err := h.recentActivities(c.Request.Context(), loc)
+	activities, err := h.recentActivities(c.Request.Context())
 	if err != nil {
 		response.InternalError(c, "failed to load feed")
 		return
@@ -581,10 +581,17 @@ func (h *MallHandler) GetRecentFeed(c *gin.Context) {
 	})
 }
 
+// feedActivity 是首页动态流的一条结构化记录。
+//
+// 契约原则（§i18n）：后端只回原始事实字段（事件类型、材质码、商品名、时间戳），
+// 绝不在这里预合成自然语言句子。动词、材质译名、相对时间一律由前端按当前语言
+// 组装——否则其它语言环境下动态行会直接泄漏后端硬编码的中文。
 type feedActivity struct {
-	Action    string `json:"action"`
-	Anonymous bool   `json:"anonymous"`
-	TimeAgo   string `json:"time_ago"`
+	Kind         string `json:"kind"`          // recycle | exchange
+	MaterialType string `json:"material_type"` // 原始材质码（recycle 事件）
+	ItemName     string `json:"item_name"`     // 商品名（exchange 事件；查不到为空串）
+	Anonymous    bool   `json:"anonymous"`
+	ActedAt      string `json:"acted_at"` // RFC3339 时间戳
 }
 
 type timedActivity struct {
@@ -592,7 +599,7 @@ type timedActivity struct {
 	activity feedActivity
 }
 
-func (h *MallHandler) recentActivities(ctx context.Context, loc *time.Location) ([]feedActivity, error) {
+func (h *MallHandler) recentActivities(ctx context.Context) ([]feedActivity, error) {
 	// 两类活动各取最近 8 条，合并排序后截断 10 条，避免为"动态"做全表扫描。
 	orders := make([]model.RecyclingOrder, 0, 8)
 	err := h.db.WithContext(ctx).
@@ -623,9 +630,10 @@ func (h *MallHandler) recentActivities(ctx context.Context, loc *time.Location) 
 		merged = append(merged, timedActivity{
 			at: at,
 			activity: feedActivity{
-				Action:    "投放了" + materialDisplayName(o.MaterialType),
-				Anonymous: true,
-				TimeAgo:   timeAgo(at),
+				Kind:         "recycle",
+				MaterialType: strings.ToUpper(strings.TrimSpace(o.MaterialType)),
+				Anonymous:    true,
+				ActedAt:      at.Format(time.RFC3339),
 			},
 		})
 	}
@@ -634,16 +642,17 @@ func (h *MallHandler) recentActivities(ctx context.Context, loc *time.Location) 
 		if o.CompletedAt != nil {
 			at = *o.CompletedAt
 		}
-		name := "积分好物"
+		name := ""
 		if item, ierr := h.itemRepo.FindByID(o.ItemID); ierr == nil && item != nil && item.Name != "" {
 			name = item.Name
 		}
 		merged = append(merged, timedActivity{
 			at: at,
 			activity: feedActivity{
-				Action:    "兑换了" + name,
+				Kind:      "exchange",
+				ItemName:  name,
 				Anonymous: true,
-				TimeAgo:   timeAgo(at),
+				ActedAt:   at.Format(time.RFC3339),
 			},
 		})
 	}
@@ -657,39 +666,6 @@ func (h *MallHandler) recentActivities(ctx context.Context, loc *time.Location) 
 		out = append(out, m.activity)
 	}
 	return out, nil
-}
-
-func materialDisplayName(materialType string) string {
-	switch strings.ToUpper(strings.TrimSpace(materialType)) {
-	case "PET":
-		return "PET 塑料瓶"
-	case "HDPE":
-		return "HDPE 塑料桶"
-	case "LDPE":
-		return "LDPE 气泡膜"
-	case "PP":
-		return "PP 塑料盒"
-	case "PS":
-		return "PS 泡沫"
-	case "PVC":
-		return "PVC 制品"
-	default:
-		return "塑料制品"
-	}
-}
-
-func timeAgo(at time.Time) string {
-	delta := time.Since(at)
-	if delta < time.Minute {
-		return "刚刚"
-	}
-	if delta < time.Hour {
-		return strconv.Itoa(int(delta/time.Minute)) + "分钟前"
-	}
-	if delta < 24*time.Hour {
-		return strconv.Itoa(int(delta/time.Hour)) + "小时前"
-	}
-	return strconv.Itoa(int(delta/(24*time.Hour))) + "天前"
 }
 
 // buildOrderNo 生成订单号。
