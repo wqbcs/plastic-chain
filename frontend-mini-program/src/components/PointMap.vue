@@ -65,6 +65,11 @@ const props = defineProps({
    */
   showService: { type: Boolean, default: false },
   serviceLegend: { type: String, default: '15 分钟步行服务圈（等面积近似）' },
+  /**
+   * 点位气泡里除了名字之外的文字行（距离 / 状态 / 营业时间），由页面注入。
+   * 做成函数而不是在组件里写文案，是为了让 i18n 与状态口径只存在于页面一处。
+   */
+  popupMeta: { type: Function, default: null },
 })
 
 const emit = defineEmits(['select', 'pick'])
@@ -101,6 +106,58 @@ function clearMarkers() {
   markers = new Map()
 }
 
+/**
+ * 点位气泡。用 DOM 逐节点拼，不用 innerHTML：点位名字来自数据库（管理端可编辑），
+ * 拼字符串等于把 XSS 口子开在地图上。
+ */
+function popupFor(point) {
+  const box = document.createElement('div')
+  box.className = 'su-popup'
+
+  const name = document.createElement('div')
+  name.className = 'su-popup__name'
+  name.textContent = point && point.name ? String(point.name) : ''
+  box.appendChild(name)
+
+  let lines = []
+  if (typeof props.popupMeta === 'function') {
+    try {
+      lines = props.popupMeta(point) || []
+    } catch (e) {
+      lines = []
+    }
+  }
+  const meta = document.createElement('div')
+  meta.className = 'su-popup__meta'
+  lines
+    .filter((s) => s !== null && s !== undefined && String(s).trim() !== '')
+    .forEach((s) => {
+      const chip = document.createElement('span')
+      chip.textContent = String(s)
+      meta.appendChild(chip)
+    })
+  if (meta.childNodes.length) box.appendChild(meta)
+  return box
+}
+
+function openPopup(point, marker) {
+  if (!map || !marker) return
+  marker.bindPopup(popupFor(point), {
+    closeButton: false,
+    offset: [0, -10],
+    autoPanPadding: [24, 24],
+    className: 'su-popup-wrap',
+  })
+  marker.openPopup()
+}
+
+function closePopups() {
+  if (!map) return
+  markers.forEach((m) => {
+    if (m.isPopupOpen && m.isPopupOpen()) m.closePopup()
+  })
+}
+
 function renderPoints() {
   if (!map) return
   clearMarkers()
@@ -114,7 +171,11 @@ function renderPoints() {
       title: p.name || '',
       alt: p.name || '',
     })
-    marker.on('click', () => emit('select', p.id))
+    marker.on('click', () => {
+      emit('select', p.id)
+      // 点 marker 必须有东西出现：只把列表卡片描边高亮，用户会以为地图没反应。
+      openPopup(p, marker)
+    })
     marker.addTo(map)
     markers.set(p.id, marker)
   })
@@ -216,6 +277,8 @@ function focusActive() {
   const ll = marker.getLatLng()
   if (map.getZoom() < 15) map.setView(ll, 16)
   else map.panTo(ll)
+  // 这里刻意不自动弹气泡：260px 高的地图上，进页面就盖住半张图会挡住「附近有几个点」
+  // 这个更重要的信息，而卡片本身已经把这条点位的信息说全了。气泡只在用户点 marker 时出现。
 }
 
 onMounted(async () => {
@@ -299,6 +362,14 @@ watch(
   () => {
     syncActive()
     focusActive()
+  }
+)
+
+watch(
+  () => props.pickMode,
+  (on) => {
+    // 进选点模式前先关气泡：气泡盖在图上会吃掉那一下点击。
+    if (on) closePopups()
   }
 )
 
@@ -452,6 +523,41 @@ onBeforeUnmount(() => {
   outline: 3px solid rgba(224, 163, 60, 0.55);
   outline-offset: 2px;
   z-index: 700;
+}
+/* 点位气泡：Leaflet 自己生成 DOM，作用域样式打不到，用全局 su- 前缀。 */
+.su-popup-wrap .leaflet-popup-content-wrapper {
+  border-radius: 12px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+}
+.su-popup-wrap .leaflet-popup-content {
+  margin: 10px 12px;
+  font-family: inherit;
+}
+.su-popup {
+  min-width: 132px;
+}
+.su-popup__name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1f2d24;
+  line-height: 1.35;
+}
+.su-popup__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.su-popup__meta > span {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: #eef3ee;
+  color: #3f5747;
+  font-size: 11px;
+  white-space: nowrap;
 }
 .su-origin {
   background: transparent;

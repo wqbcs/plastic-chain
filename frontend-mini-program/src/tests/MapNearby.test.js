@@ -76,7 +76,7 @@ const POINTS = [
 const STUBS = {
   PointMap: {
     name: 'PointMap',
-    props: ['points', 'origin', 'activeId', 'pickMode', 'pickHint', 'showService', 'serviceLegend'],
+    props: ['points', 'origin', 'activeId', 'pickMode', 'pickHint', 'showService', 'serviceLegend', 'popupMeta'],
     emits: ['select', 'pick'],
     template: '<div class="stub-map" />',
   },
@@ -350,5 +350,17 @@ describe('MapNearby - 服务圈与覆盖洞察（千舆实测数据落地）', (
     await wrapper.find('.map-tool').trigger('click')
     await flushPromises()
     expect(locateWithReason.mock.calls.length).toBeGreaterThan(before)
+  })
+
+  it('给地图注入气泡文案：距离 + 步行估算 + 状态 + 营业时间（点 marker 才有东西出现）', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+    const meta = wrapper.findComponent({ name: 'PointMap' }).props('popupMeta')
+    expect(typeof meta).toBe('function')
+    expect(meta(POINTS[0])).toEqual(['320 m', '步行约 5 分钟', '营业中', '营业 07:30-21:30'])
+    // 没定位时不能编距离，也不能编步行时长
+    const offline = meta({ ...POINTS[0], distance_m: null })
+    expect(offline[0]).toBe('—')
+    expect(offline[1]).toBe('')
   })
 })

@@ -61,6 +61,7 @@
             :pick-hint="t('mapNearby.pick_hint')"
             :show-service="showService"
             :service-legend="t('mapNearby.service_legend')"
+            :popup-meta="popupMeta"
             height="260px"
             :label="t('mapNearby.map_label')"
             :degraded-text="t('mapNearby.map_degraded')"
@@ -251,6 +252,16 @@ function statusText(p) {
 function walkLabel(p) {
   const min = walkMinutes(p && p.distance_m)
   return min ? t('mapNearby.walk_est', { min }) : ''
+}
+
+/** 地图气泡里的附加信息（名称由地图组件自己渲染，这里只给数字与状态）。 */
+function popupMeta(p) {
+  return [
+    formatDistance(p && p.distance_m),
+    walkLabel(p),
+    statusText(p),
+    p && p.opening_hours ? t('mapNearby.hours', { value: p.opening_hours }) : '',
+  ]
 }
 
 /** 记下失败原因，并在被拒时补查一次浏览器授权状态（文案要靠它分流）。 */
