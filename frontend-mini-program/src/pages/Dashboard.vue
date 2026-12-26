@@ -70,6 +70,7 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import * as echarts from 'echarts'
 import DashboardSocket, {
+  RealtimeSocket,
   shapeSnapshot,
   appendToRingBuffer,
   buildRingBuffer,
@@ -93,8 +94,13 @@ const props = defineProps({
   autoConnect: { type: Boolean, default: true }
 })
 
+// 浏览器 H5 与微信小程序分别走原生 WebSocket / wx.connectSocket；
+// 默认 WS 基址与 Home.vue 通知通道一致（剥离 /api/v1 后缀，dev 直连 8080）。
+const WS_BASE = (import.meta.env.VITE_WS_BASE_URL || 'ws://localhost:8080').replace(/\/api\/v1$/, '')
 const WS_URL =
-  props.url || (import.meta.env.VITE_WS_DASHBOARD_URL || 'wss://localhost/ws/dashboard')
+  props.url || (import.meta.env.VITE_WS_DASHBOARD_URL || `${WS_BASE}/ws/dashboard`)
+// 有 wx 全局（小程序）走 DashboardSocket；否则浏览器原生 RealtimeSocket。
+const useNativeSocket = typeof wx === 'undefined' && typeof WebSocket !== 'undefined'
 
 // 冷启动：先渲染缓存，再后台刷新（异常降级，不白屏）
 const latest = ref(getCache('dashboard.latest', null))
@@ -234,7 +240,9 @@ function applySnapshot(snap) {
 function openStream() {
   return new Promise((resolve, reject) => {
     try {
-      socket = new DashboardSocket({ url: WS_URL })
+      socket = useNativeSocket
+        ? new RealtimeSocket({ url: WS_URL })
+        : new DashboardSocket({ url: WS_URL })
     } catch (e) {
       reject(e)
       return
