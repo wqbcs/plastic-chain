@@ -79,8 +79,9 @@ func TestInviteRelation_MarkRewarded(t *testing.T) {
 
 	db.Create(&model.InviteRelation{InviterID: 1, InviteeID: 2, Status: "PENDING"})
 
-	err := repo.MarkRewarded(2, 50)
+	rows, err := repo.MarkRewardedTx(db, 2, 50)
 	require.NoError(t, err)
+	require.Equal(t, int64(1), rows)
 
 	// Verify status changed
 	rel, _ := repo.FindByInvitee(2)
@@ -94,9 +95,10 @@ func TestInviteRelation_MarkRewarded_AlreadyRewarded(t *testing.T) {
 
 	db.Create(&model.InviteRelation{InviterID: 1, InviteeID: 2, Status: "REWARDED", RewardPoints: 100})
 
-	// Should be no-op
-	err := repo.MarkRewarded(2, 50)
+	// Should be no-op: conditional flip affects zero rows.
+	rows, err := repo.MarkRewardedTx(db, 2, 50)
 	require.NoError(t, err)
+	require.Equal(t, int64(0), rows)
 
 	rel, _ := repo.FindByInvitee(2)
 	require.Equal(t, 100, rel.RewardPoints) // Should not change

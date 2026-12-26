@@ -9,6 +9,8 @@ import (
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/repository"
 	"github.com/plastic-chain/backend/pkg/errcode"
+
+	"gorm.io/gorm"
 )
 
 // DefaultInviteRewardPoints is credited to the inviter when the invitee
@@ -87,7 +89,9 @@ func (s *inviteService) BindInvite(inviteeID uint64, code string) error {
 }
 
 // RewardInviterIfFirstOrder credits the inviter exactly once, on the invitee's
-// first recycling order.
+// first recycling order. The relation flip, balance increment and ledger row
+// land in one transaction so a partial failure cannot leave a credited but
+// unlogged (or flipped but uncredited) referral reward.
 func (s *inviteService) RewardInviterIfFirstOrder(userID uint64) error {
 	rel, err := s.inviteRepo.FindByInvitee(userID)
 	if err != nil {
@@ -101,37 +105,46 @@ func (s *inviteService) RewardInviterIfFirstOrder(userID uint64) error {
 		return nil
 	}
 
-	// Load the inviter to adjust their balance.
-	inviter, err := s.userRepo.FindByID(rel.InviterID)
-	if err != nil {
-		return err
-	}
+	var balanceAfter int
+	err = s.inviteRepo.Transaction(func(tx *gorm.DB) error {
+		// Conditional flip: only a PENDING relation can move to REWARDED.
+		// Rows == 0 means a racing request already won the reward; treat it as a
+		// no-op and do not credit the inviter a second time.
+		rows, ferr := s.inviteRepo.MarkRewardedTx(tx, userID, DefaultInviteRewardPoints)
+		if ferr != nil {
+			return ferr
+		}
+		if rows == 0 {
+			return nil
+		}
 
-	// Atomically flip the relation to REWARDED and record the reward points.
-	if err := s.inviteRepo.MarkRewarded(userID, DefaultInviteRewardPoints); err != nil {
-		return err
-	}
+		// Atomic balance increment (expression, not a stale read-then-write);
+		// re-read the post-credit balance inside the tx for the ledger row.
+		creditRows, ferr := s.userRepo.CreditPoints(tx, rel.InviterID, DefaultInviteRewardPoints)
+		if ferr != nil {
+			return ferr
+		}
+		if creditRows == 0 {
+			return errcode.ErrNotFound
+		}
+		balanceAfter, ferr = s.userRepo.BalanceTx(tx, rel.InviterID)
+		if ferr != nil {
+			return ferr
+		}
 
-	// Credit the inviter's balance and write the earning transaction.
-	newBalance := inviter.PointsBalance + DefaultInviteRewardPoints
-	if err := s.userRepo.Update(inviter.ID, map[string]interface{}{
-		"points_balance": newBalance,
-	}); err != nil {
-		return err
-	}
-
-	tx := &model.PointsTransaction{
-		UserID:       inviter.ID,
-		Amount:       DefaultInviteRewardPoints,
-		BalanceAfter: newBalance,
-		Type:         "EARN",
-		SourceType:   points.SourceInviteReward,
-		SourceID:     fmt.Sprintf("invite_%d", userID),
-		Description:  "邀请好友奖励积分",
-		Status:       "CREDITED",
-		CreatedAt:    time.Now(),
-	}
-	return s.pointsRepo.Create(tx)
+		return s.pointsRepo.CreateTx(tx, &model.PointsTransaction{
+			UserID:       rel.InviterID,
+			Amount:       DefaultInviteRewardPoints,
+			BalanceAfter: balanceAfter,
+			Type:         "EARN",
+			SourceType:   points.SourceInviteReward,
+			SourceID:     fmt.Sprintf("invite_%d", userID),
+			Description:  "邀请好友奖励积分",
+			Status:       "CREDITED",
+			CreatedAt:    time.Now(),
+		})
+	})
+	return err
 }
 
 // ListInvitees returns the caller's recent invitees. Empty is returned as a

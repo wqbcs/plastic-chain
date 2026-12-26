@@ -53,17 +53,23 @@ func (r *InviteRelationRepository) CountByInviter(inviterID uint64) (total int64
 	return total, rewarded, nil
 }
 
-// MarkRewarded flips a PENDING relation for the given invitee to REWARDED and
-// records the reward points. It is a no-op (affecting zero rows) when the
-// relation is missing or already rewarded, which prevents double-rewarding.
-func (r *InviteRelationRepository) MarkRewarded(inviteeID uint64, points int) error {
-	return r.db.Model(&model.InviteRelation{}).
+// MarkRewardedTx flips a PENDING relation for the given invitee to REWARDED and
+// records the reward points, inside the caller-supplied transaction.
+//
+// The `status = 'PENDING'` guard is evaluated by the database in the same
+// UPDATE statement, so a racing second reward cannot also flip an already
+// rewarded relation. RowsAffected is the only reliable success signal: 0
+// means the relation is missing or was already rewarded, and the caller must
+// treat the reward as a no-op (never credit a second time).
+func (r *InviteRelationRepository) MarkRewardedTx(tx *gorm.DB, inviteeID uint64, points int) (int64, error) {
+	res := tx.Model(&model.InviteRelation{}).
 		Where("invitee_id = ? AND status = ?", inviteeID, "PENDING").
 		Updates(map[string]interface{}{
 			"status":        "REWARDED",
 			"reward_points": points,
 			"updated_at":    time.Now(),
-		}).Error
+		})
+	return res.RowsAffected, res.Error
 }
 
 // CountByInviterInWindow counts invite relations created by the inviter within
