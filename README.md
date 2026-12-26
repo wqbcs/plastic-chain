@@ -13,7 +13,7 @@
 | `frontend-mini-program/` | C 端用户前台（Vue 3 + Vant 4 + Pinia + Vite，**当前为 H5 SPA 形态**，非原生小程序） |
 | `frontend-mini-component/` | 运营管理后台（Vue 3 + Element Plus + Vite） |
 | `scripts/` | 门禁脚本：契约审计 `audit_contract.py`、文档引用完整性 `check_git_refs.py`、同形字扫描 `check_homoglyphs.py`、变异测试台 |
-| `docs/` | R8–R19 设计/审计/改进文档、ADR、部署与设计文档（历史口径以 `docs/PROJECT_OVERVIEW_2026-10-02.md` 与 `docs/plans/` 最新方案为准） |
+| `docs/` | R8–R19 设计/审计/改进文档、ADR（全部在 `docs/adr/`）、部署与设计文档。**先读 `docs/README.md`（文档地图 + 哪份有效）** |
 | `deliverables/` | 调研与方案交付物 |
 
 ## 快速开始
@@ -45,9 +45,11 @@ python scripts/audit_contract.py --strict   # 前后端契约审计（硬门禁�
 
 ## 当前状态与改进路线
 
-- 最新事实基线与改进清单：`docs/plans/improvement-plan-2026-11-02.md`
+- **文档入口：`docs/README.md`**（阅读顺序、文档裁决表、ADR 索引、维护规则）
+- 当前迭代方案：`docs/plans/round20-refocus-and-repo-tidy-2026-12-26.md`（模块定位复核 + 仓库梳理 + 批次）
+- 需求池与负面清单：`docs/R14-improvement-roadmap.md`
 - 项目定位与信任层设计：`docs/PROJECT_OVERVIEW_2026-10-02.md`
-- 历史 R 系列文档为过程档案，口径冲突时以上两份为准。
+- 历史 R 系列文档为过程档案，口径冲突时以 `docs/README.md` 的裁决表为准。
 
 ## ⚠️ 许可证风险声明（先读再商用）
 
