@@ -6,7 +6,15 @@
  * 会让重试按钮看起来没反应。
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { locate, locateWithReason, LOCATION_REASON, LOCATION_SOURCE, DEFAULT_CENTER } from '@/utils/geo'
+import {
+  locate,
+  locateWithReason,
+  permissionState,
+  LOCATION_REASON,
+  LOCATION_SOURCE,
+  PERMISSION_STATE,
+  DEFAULT_CENTER,
+} from '@/utils/geo'
 
 const realGeo = navigator.geolocation
 
@@ -20,6 +28,7 @@ beforeEach(() => {
 
 afterEach(() => {
   Object.defineProperty(navigator, 'geolocation', { value: realGeo, configurable: true })
+  Object.defineProperty(navigator, 'permissions', { value: undefined, configurable: true })
   vi.useRealTimers()
 })
 
@@ -86,6 +95,33 @@ describe('geo - 浏览器定位', () => {
     const res = await pending
     expect(res.point).toBeNull()
     expect(res.reason).toBe(LOCATION_REASON.TIMEOUT)
+  })
+})
+
+describe('geo - 授权状态查询', () => {
+  it('没有 Permissions API 时返回 unknown', async () => {
+    Object.defineProperty(navigator, 'permissions', { value: undefined, configurable: true })
+    await expect(permissionState()).resolves.toBe(PERMISSION_STATE.UNKNOWN)
+  })
+
+  it('把浏览器返回的状态原样透出（denied / prompt / granted）', async () => {
+    Object.defineProperty(navigator, 'permissions', {
+      value: { query: async () => ({ state: 'prompt' }) },
+      configurable: true,
+    })
+    await expect(permissionState()).resolves.toBe(PERMISSION_STATE.PROMPT)
+  })
+
+  it('query 抛错时不炸，降级成 unknown', async () => {
+    Object.defineProperty(navigator, 'permissions', {
+      value: {
+        query: async () => {
+          throw new Error('unsupported name')
+        },
+      },
+      configurable: true,
+    })
+    await expect(permissionState()).resolves.toBe(PERMISSION_STATE.UNKNOWN)
   })
 })
 

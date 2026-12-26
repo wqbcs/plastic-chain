@@ -20,6 +20,7 @@ vi.mock('@/api/map', () => ({
 
 vi.mock('@/utils/geo', () => ({
   locateWithReason: vi.fn(),
+  permissionState: vi.fn(),
   LOCATION_REASON: {
     OK: 'ok',
     UNSUPPORTED: 'unsupported',
@@ -29,6 +30,7 @@ vi.mock('@/utils/geo', () => ({
     INVALID: 'invalid',
   },
   LOCATION_SOURCE: { WECHAT: 'wechat', BROWSER: 'browser', MANUAL: 'manual' },
+  PERMISSION_STATE: { GRANTED: 'granted', PROMPT: 'prompt', DENIED: 'denied', UNKNOWN: 'unknown' },
 }))
 
 vi.mock('vant', () => ({
@@ -39,7 +41,7 @@ vi.mock('vant', () => ({
 
 import MapNearby from '@/pages/MapNearby.vue'
 import { getNearby, openNavigation } from '@/api/map'
-import { locateWithReason } from '@/utils/geo'
+import { locateWithReason, permissionState } from '@/utils/geo'
 import { showToast } from 'vant'
 
 const POINTS = [
@@ -106,6 +108,8 @@ beforeEach(() => {
   setActivePinia(createPinia())
   vi.clearAllMocks()
   global.wx = undefined
+  // 默认：站点已被明确阻止（最常见的一种 code=1）
+  permissionState.mockResolvedValue('denied')
 })
 
 describe('MapNearby - 定位成功路径', () => {
@@ -171,6 +175,22 @@ describe('MapNearby - 定位失败降级', () => {
     const wrapper = mountPage()
     await flushPromises()
     expect(wrapper.find('.geo-tip').text()).toContain('浏览器已阻止定位')
+  })
+
+  it('权限状态是 prompt（根本没弹过框）时换文案，不再让用户去地址栏找开关', async () => {
+    permissionState.mockResolvedValue('prompt')
+    const wrapper = mountPage()
+    await flushPromises()
+    const text = wrapper.find('.geo-tip').text()
+    expect(text).toContain('没有弹出授权框')
+    expect(text).not.toContain('地址栏的权限图标')
+  })
+
+  it('权限已允许但系统定位关闭时，指向系统设置而不是浏览器', async () => {
+    permissionState.mockResolvedValue('granted')
+    const wrapper = mountPage()
+    await flushPromises()
+    expect(wrapper.find('.geo-tip').text()).toContain('系统定位服务关着')
   })
 
   it('给出「获取我的位置」入口，允许重试定位', async () => {

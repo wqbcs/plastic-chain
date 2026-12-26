@@ -133,7 +133,7 @@ import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { getNearby, openNavigation } from '@/api/map'
 import { useI18nStore } from '@/locale/i18n'
-import { locateWithReason, LOCATION_REASON, LOCATION_SOURCE } from '@/utils/geo'
+import { locateWithReason, permissionState, LOCATION_REASON, LOCATION_SOURCE, PERMISSION_STATE } from '@/utils/geo'
 import { availabilityOf, amapMarkerUrl, formatDistance, sortPoints } from '@/utils/mapMarker'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
@@ -159,6 +159,8 @@ const points = ref([])
 const activeId = ref(null)
 /** 最近一次定位失败原因（LOCATION_REASON）；决定提示条文案。 */
 const failReason = ref('')
+/** 失败时的浏览器授权状态：把「被阻止 / 没弹框 / 系统定位关闭」区分开。 */
+const permState = ref('')
 
 const isManual = computed(() => !!origin.value && origin.value.source === LOCATION_SOURCE.MANUAL)
 
@@ -166,6 +168,9 @@ const isManual = computed(() => !!origin.value && origin.value.source === LOCATI
 const tipSub = computed(() => {
   switch (failReason.value) {
     case LOCATION_REASON.DENIED:
+      // code=1 是三种情况共用的：站点被阻止、根本没弹框、系统定位关闭。
+      if (permState.value === PERMISSION_STATE.PROMPT) return t('mapNearby.geo_denied_noprompt')
+      if (permState.value === PERMISSION_STATE.GRANTED) return t('mapNearby.geo_denied_os')
       return t('mapNearby.geo_denied')
     case LOCATION_REASON.TIMEOUT:
       return t('mapNearby.geo_timeout')
@@ -199,13 +204,25 @@ function statusText(p) {
   return t('mapNearby.closed')
 }
 
+/** 记下失败原因，并在被拒时补查一次浏览器授权状态（文案要靠它分流）。 */
+async function noteFailure(reason) {
+  failReason.value = reason
+  permState.value = reason === LOCATION_REASON.DENIED ? await permissionState() : ''
+}
+
+function noteSuccess() {
+  failReason.value = LOCATION_REASON.OK
+  permState.value = ''
+}
+
 /** 首屏：只在这个时候铺整页 loading，之后的失败一律原地提示，不闪屏。 */
 async function locateThenLoad() {
   locating.value = true
   error.value = null
   const res = await locateWithReason()
   origin.value = res.point
-  failReason.value = res.point ? LOCATION_REASON.OK : res.reason
+  if (res.point) noteSuccess()
+  else await noteFailure(res.reason)
   locating.value = false
   await load()
 }
@@ -218,14 +235,14 @@ async function relocate() {
   retrying.value = false
   if (res.point) {
     origin.value = res.point
-    failReason.value = LOCATION_REASON.OK
+    noteSuccess()
     pickMode.value = false
     showToast(t('mapNearby.located'))
     await load()
     return
   }
-  failReason.value = res.reason
   // 已有定位时不要因为这次失败把距离清空：保留上一次的位置更接近用户预期。
+  await noteFailure(res.reason)
   showToast(tipSub.value)
 }
 
@@ -262,10 +279,10 @@ async function onRefresh() {
   if (res.point) {
     // 手动选过的位置在用户主动下拉刷新时才被真实定位替换，避免一次失败就丢掉。
     origin.value = res.point
-    failReason.value = LOCATION_REASON.OK
+    noteSuccess()
     showToast(t('mapNearby.refreshed'))
   } else {
-    failReason.value = res.reason
+    await noteFailure(res.reason)
     showToast(tipSub.value)
   }
   await load()

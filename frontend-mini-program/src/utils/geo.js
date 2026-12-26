@@ -44,6 +44,35 @@ export const LOCATION_REASON = {
 
 const GEO_TIMEOUT_MS = 8000
 
+/** Permissions API 的三种状态；不支持的浏览器统一报 unknown。 */
+export const PERMISSION_STATE = {
+  GRANTED: 'granted',
+  PROMPT: 'prompt',
+  DENIED: 'denied',
+  UNKNOWN: 'unknown',
+}
+
+/**
+ * 查询浏览器对这个源的定位授权状态。
+ *
+ * 为什么必须查：`getCurrentPosition` 的 code=1 把三件事混成一个错误码——
+ *   1. 站点被明确阻止（地址栏里能改）；
+ *   2. 浏览器根本没弹过框（内嵌浏览器、无痕模式、企业策略）；
+ *   3. 浏览器权限是「允许」，但操作系统定位服务是关的（Windows 常见）。
+ * 三者的处置完全不同，只报「已阻止」会让用户在地址栏里找不到任何东西。
+ */
+export async function permissionState() {
+  try {
+    if (typeof navigator === 'undefined' || !navigator.permissions || !navigator.permissions.query) {
+      return PERMISSION_STATE.UNKNOWN
+    }
+    const status = await navigator.permissions.query({ name: 'geolocation' })
+    return (status && status.state) || PERMISSION_STATE.UNKNOWN
+  } catch (e) {
+    return PERMISSION_STATE.UNKNOWN
+  }
+}
+
 /**
  * 取当前坐标（只要坐标，失败即 null）。
  * @returns {Promise<{lat:number,lng:number,source:string}|null>}
