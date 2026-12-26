@@ -2,7 +2,8 @@
   <van-nav-bar :title="teamName" :left-text="t('leaderboard.back')" left-arrow @click-left="goBack" :border="false" fixed />
 
   <view class="detail-page">
-    <ErrorBoundary :error="error" @retry="load">
+    <van-empty v-if="notFound" :description="t('teamGoal.team_not_found')" />
+    <ErrorBoundary v-else :error="error" @retry="load">
       <SkeletonLoader :loading="loading" :row="5">
         <!-- 团队概览 -->
         <view class="overview">
@@ -164,6 +165,8 @@ const members = ref([])
 const memberCount = ref(0)
 const loading = ref(true)
 const error = ref(null)
+// 404：团队不存在或已解散，渲染空态而非整页错误边界。
+const notFound = ref(false)
 // F4 团队集体目标（nil-safe：未配置时配置占位，不硬失败团队页）
 const goalView = ref(null)
 
@@ -197,9 +200,15 @@ async function load() {
   error.value = null
   try {
     const [carbonData, pointsData, memberData, goal] = await Promise.all([
-      teamApi.getTeamLeaderboard('all', 'carbon', 1000, false),
-      teamApi.getTeamLeaderboard('all', 'points', 1000, false),
-      teamApi.getTeamMembers(teamId),
+      teamApi.getTeamLeaderboard('all', 'carbon', 1000, false).catch(() => ({ entries: [] })),
+      teamApi.getTeamLeaderboard('all', 'points', 1000, false).catch(() => ({ entries: [] })),
+      teamApi.getTeamMembers(teamId).catch((e) => {
+        if (e && e.response && e.response.status === 404) {
+          notFound.value = true
+          return { members: [] }
+        }
+        throw e
+      }),
       teamApi.getTeamGoal(teamId).catch(() => null),
     ])
     applyEntry('carbon', carbonData)
