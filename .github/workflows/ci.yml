@@ -130,11 +130,24 @@ jobs:
         run: pnpm exec vitest run --coverage
 
       # i18n 缺键门禁（P1-04）：代码引用键必须在每种语言都存在 + 语言间平整。
-      # 存量 61 条走棘轮基线（scripts/i18n_missing_baseline.json，只减不增）；
+      # 存量缺键走棘轮基线（scripts/i18n_missing_baseline.json，只减不增，当前 0 条）；
       # 基线外新增缺键即非零退出（硬门禁，无豁免）。
       - name: i18n missing-keys gate
         if: matrix.app == 'frontend-mini-program'
         run: node scripts/check_i18n_keys.mjs
+
+      # 词条结构门禁：同一文件里出现重复模块/重复键即红。
+      # 重复键会被对象字面量里的后者静默覆盖，缺键门禁的并集口径看不到，
+      # 前端只会把裸键名渲染出来（2026-12 曾因此丢掉四语的登录失败提示）。
+      - name: i18n structure gate
+        if: matrix.app == 'frontend-mini-program'
+        run: node scripts/check_i18n_structure.mjs
+
+      # Vant 标签门禁：模板里的 van-* 必须在当前 Vant 版本里存在，且已在
+      # plugins/vant.js 按需注册（未注册会原样留在 DOM 里，页面静默少一块）。
+      - name: Vant tag gate
+        if: matrix.app == 'frontend-mini-program'
+        run: node scripts/check_vant_tags.mjs
 
       # 后台控制台: 当前 package.json 未内置 coverage provider, 仅运行单测。
       - name: Test
@@ -154,6 +167,12 @@ jobs:
       - name: Build
         working-directory: ${{ matrix.app }}
         run: pnpm build
+
+      # 首屏预算门禁：读刚构建出来的 dist/index.html，把同步引用的资源累加，
+      # 超过 560KB / gzip 200KB 即红。必须先 Build 才有 dist，所以放在这里。
+      - name: First-screen budget gate
+        if: matrix.app == 'frontend-mini-program'
+        run: node scripts/check_first_screen_budget.mjs --dist=frontend-mini-program/dist
 
       - name: Upload build dist artifact
         if: always()
