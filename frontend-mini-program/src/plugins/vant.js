@@ -73,6 +73,8 @@ import 'vant/es/tabs/style/index'
 import 'vant/es/tag/style/index'
 import 'vant/es/toast/style/index'
 import 'vant/es/uploader/style/index'
+// 必须最后：图标字体的本地覆盖要与 Vant 同 family，后声明的才生效。
+import '@/styles/vant-icon-font.css'
 
 export const VANT_COMPONENTS = [
   Button,

@@ -187,6 +187,13 @@ jobs:
         working-directory: ${{ matrix.app }}
         run: pnpm build
 
+      # 图标字体门禁：Vant 的 vant-icon 必须落到本地 woff2 收尾。
+      # Vant 原始 CSS 自带 at.alicdn.com 回退，体验站 CSP 是 font-src 'self' data:，
+      # 一旦回退被采用，全部 van-icon 静默空白（无报错、无占位方块），肉眼审不出来。
+      - name: Icon font self-host gate
+        if: matrix.app == 'frontend-mini-program'
+        run: node scripts/check_icon_font.mjs --dist=frontend-mini-program/dist
+
       # 首屏预算门禁：读刚构建出来的 dist/index.html，把同步引用的资源累加，
       # 超过 560KB / gzip 200KB 即红。必须先 Build 才有 dist，所以放在这里。
       - name: First-screen budget gate

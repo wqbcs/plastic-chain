@@ -1,0 +1,25 @@
+/**
+ * 把 Vant 的图标字体落到本机。
+ *
+ * 背景（别删，这条注释就是防回归的唯一说明）：Vant 4 的 icon 样式里，
+ * @font-face 写了两个 src —— 先是内嵌 data:font/woff2 的 base64，再是
+ * at.alicdn.com 上的 woff 回退。体验站的 CSP 是 `font-src 'self' data:`，
+ * 于是浏览器一旦没吃上内嵌那份，就去拉 CDN、被 CSP 拦掉，最后
+ * document.fonts.check('16px vant-icon') === false：
+ * 所有 <van-icon>、van-cell 的 icon、van-uploader 的相机图标统统空白，
+ * 页面上连个方块都不给你留，属于最典型的「静默坏」。
+ *
+ * 这里把字体文件（从构建产物里的 base64 解出来，25KB woff2，wOF2 magic 已校验）
+ * 收进 src/assets/fonts，并用同名 family 重新声明一次，让图标只剩一个来源：
+ * 自己的静态资源。构建时 Vite 会指纹化并随 CSS 一起发布，不额外联网。
+ *
+ * 为什么必须放在 Vant 组件样式之后：同一 family/style/weight 的后声明会覆盖
+ * 先声明，顺序反了这层就不生效（plugins/vant.js 末尾 import 本文件）。
+ */
+@font-face {
+  font-family: 'vant-icon';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url('../assets/fonts/vant-icon.woff2') format('woff2');
+}
