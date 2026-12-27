@@ -1,0 +1,47 @@
+{
+  "_comment": "C 端体验用的示例回收点。坐标是 2026-12 用高德千舆实测拿到的 GCJ-02 真值（免费对话内只有这三条），与 backend/cmd/seedpoints 播种的三条一致。改这里时请同步 seedpoints，否则体验站与真实库会对不上。",
+  "points": [
+    {
+      "id": 1,
+      "name": "兰工坪校区东门回收点",
+      "address": "甘肃省兰州市七里河区兰州理工大学兰工坪校区东门",
+      "lat": 36.054778,
+      "lng": 103.777496,
+      "opening_hours": "07:30-21:30",
+      "status": "ACTIVE",
+      "current_stock_kg": 12,
+      "capacity_per_day_kg": 120,
+      "service_radius_m": 602,
+      "accepted_materials": "PET,HDPE,PP",
+      "cleared_hours_ago": 20
+    },
+    {
+      "id": 2,
+      "name": "彭家坪校区东门回收点",
+      "address": "甘肃省兰州市七里河区彭家坪路36号兰州理工大学彭家坪校区东门",
+      "lat": 36.056462,
+      "lng": 103.742257,
+      "opening_hours": "08:00-20:00",
+      "status": "ACTIVE",
+      "current_stock_kg": 0,
+      "capacity_per_day_kg": 100,
+      "service_radius_m": 763,
+      "accepted_materials": "PET,PP",
+      "cleared_hours_ago": 2
+    },
+    {
+      "id": 3,
+      "name": "兰州西站回收点",
+      "address": "甘肃省兰州市七里河区兰州西站",
+      "lat": 36.068819,
+      "lng": 103.752106,
+      "opening_hours": "06:30-22:30",
+      "status": "ACTIVE",
+      "current_stock_kg": 64,
+      "capacity_per_day_kg": 80,
+      "service_radius_m": 538,
+      "accepted_materials": "PET,HDPE,PP,ABS",
+      "cleared_hours_ago": 144
+    }
+  ]
+}

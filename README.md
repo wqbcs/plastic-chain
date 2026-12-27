@@ -12,8 +12,9 @@
 | `ai-inference/` | Python + FastAPI + YOLO 塑料识别服务（诚实性契约：无真实权重默认 503，不伪造结果） |
 | `frontend-mini-program/` | C 端用户前台（Vue 3 + Vant 4 + Pinia + Vite，**当前为 H5 SPA 形态**，非原生小程序） |
 | `frontend-mini-component/` | 运营管理后台（Vue 3 + Element Plus + Vite） |
-| `scripts/` | 门禁脚本：契约审计 `audit_contract.py`、文档引用完整性 `check_git_refs.py`、同形字扫描 `check_homoglyphs.py`、首屏体积 `check_first_screen_budget.mjs`、Vant 组件体检 `check_vant_tags.mjs`、变异测试台 |
+| `scripts/` | 门禁脚本：契约审计 `audit_contract.py`、文档引用完整性 `check_git_refs.py`、同形字扫描 `check_homoglyphs.py`、首屏体积 `check_first_screen_budget.mjs`、Vant 组件体检 `check_vant_tags.mjs`、词条结构 `check_i18n_structure.mjs`、变异测试台 |
 | `docs/` | R8–R19 设计/审计/改进文档、ADR（全部在 `docs/adr/`）、部署与设计文档。**先读 `docs/README.md`（文档地图 + 哪份有效）** |
+| `tools/` | 本地开发工具：`demo-server.mjs` 体验站（假后端 + 托管 dist，见 `docs/deployment/DemoServer.md`） |
 | `deliverables/` | 调研与方案交付物 |
 
 ## 快速开始
@@ -35,6 +36,10 @@ cd frontend-mini-program && pnpm install && pnpm exec vitest run --coverage && p
 cd frontend-mini-component && pnpm install && pnpm test && pnpm build
 python scripts/audit_contract.py --strict   # 前后端契约审计（硬门禁）
 ```
+
+想直接看 C 端能点什么，不用等 MySQL：构建后跑 `node tools/demo-server.mjs --dist=frontend-mini-program/dist`，
+打开 `http://localhost:8099/map-nearby`（`--unauth` 复现匿名态）。说明与边界见
+[`docs/deployment/DemoServer.md`](docs/deployment/DemoServer.md)。
 
 ## 质量门禁（与 `.github/workflows/ci.yml` 一致）
 

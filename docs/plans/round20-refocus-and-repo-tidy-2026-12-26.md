@@ -401,3 +401,38 @@ JS 对象字面量允许重复键，**后者静默覆盖前者**。被覆盖的�
 去重只统一了「重复块」，没有重排词条顺序，也没有引入运行时缺键告警。
 下一步若要根治这类问题，方向是让词条文件由脚本生成/校验（单一来源），
 但那是词条治理的独立议题，不在本轮范围内。
+
+## 16. 体验站进仓库：`tools/demo-server.mjs`（2026-12-27）
+
+### 16.1 问题
+
+「给个体验链接我看看」这件事，此前每次都要现搭：%TEMP% 里一个 157 行的假后端 + 临时构建，
+换台机器就没了，还得重新对一遍 fixture 与后端口径。这是典型的「做了但没接通」——
+能力存在，但只存在于某个人的临时目录里。
+
+### 16.2 做法
+
+- `tools/demo-server.mjs`：零依赖 Node HTTP，托管 dist + 只实现体验链路需要的四个接口
+  （`/recovery-points/near`、`/auth/refresh`、`/recycling-orders/submit`、静态回落）。
+- `tools/demo-fixtures/recovery-points.json`：示例点位独立成数据文件（3 条高德千舆实测 GCJ-02 坐标，
+  与 `backend/cmd/seedpoints` 一致），`cleared_hours_ago` 用相对时间，避免时间越跑越旧。
+- 派单逻辑按 `DispatchService.recommendAll` 口径复刻：ACTIVE → 剩余容量 → 接受该材质 → 距离升序，
+  并且**只接受 `material_type`**，与后端「禁传 recovery_point_id」的口径一致。
+- `--selftest`：起临时端口自检 5 条断言（点数、距离升序、派单命中、积分换算、未知接口空信封），
+  可直接当门禁跑。
+- `--unauth` / `SL_UNAUTH=1`：复现真实后端的匿名 401，用来验收「需要登录」提示条。
+- 文档 `docs/deployment/DemoServer.md` 写清用法、参数表与三条边界（假后端不校验 token、默认态
+  不代表真实鉴权、要真数据走 `LocalDevDatabase.md`）。
+
+### 16.3 验收
+
+- `node tools/demo-server.mjs --selftest` → 5/5 通过。
+- 8099（正常态）实机 `/map-nearby`：3 个点位全部渲染，营业状态/库存/材质/「6 天未清运」与
+  fixture 一致；浏览器拒绝定位时落「需要定位权限」三态并给出手动选点入口。
+- 8100（`--unauth`）实机：只出现「附近回收点需要登录后查看 / 登录后查看」，
+  没有「共 0 处」这种误导信息。
+
+### 16.4 边界
+
+体验站不校验 token、不落库、不做幂等与限流，**不能当生产实现**；它的价值是让人能在
+五分钟内看到同一份可点的站点。真数据路径仍是「初始化本机库 → seedpoints → 起真后端」。

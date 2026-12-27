@@ -1,0 +1,263 @@
+#!/usr/bin/env node
+// 塑链 C 端体验站：托管 dist，并只实现「体验链路」需要的四个接口。
+//
+// 为什么仓库里要有这个东西：每次给人看 /map-nearby，都得先有一份能返回
+// recovery-points/near 的服务；真实后端要连 MySQL 与登录态，本机库没初始化时
+// 整条链路是空的。以前这个服务器写在 %TEMP% 里，换台机器就没了 —— 于是「体验链接」
+// 变成一次性的手工活。把它收进仓库，任何人都能一条命令复现同一份可点的站点。
+//
+// 它只做四件事（其余 /api/* 一律回空信封，静态资源回落到 index.html 以支持前端路由）：
+//   GET  /api/v1/recovery-points/near   按传入坐标算直线距离并升序（--unauth 时回 401）
+//   POST /api/v1/auth/refresh           发一个假 token，让未登录也能进受保护页面
+//   POST /api/v1/recycling-orders/submit 按 DispatchService.recommendAll 同口径派单
+//   静态文件                              dist 里的产物
+//
+// 明确边界：这是**开发/演示**用的假后端，不是生产实现。它不校验 token、不落库、
+// 不实现幂等与限流；任何与真实后端的差异都以后端为准。
+//
+// 用法：
+//   node tools/demo-server.mjs --dist=frontend-mini-program/dist
+//   node tools/demo-server.mjs --dist=... --port=8100 --unauth
+//   node tools/demo-server.mjs --selftest        # 起临时端口自检三条接口后退出
+import { createServer } from 'node:http'
+import { readFile, stat } from 'node:fs/promises'
+import { readFileSync } from 'node:fs'
+import { join, extname, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const args = new Map(
+  process.argv.slice(2).map((a) => {
+    const [k, v = 'true'] = a.replace(/^--/, '').split('=')
+    return [k, v]
+  }),
+)
+
+const DIST = args.get('dist') || join(HERE, '..', 'frontend-mini-program', 'dist')
+const PORT = Number(args.get('port') || process.env.SL_PORT || 8099)
+const UNAUTH = args.get('unauth') === 'true' || process.env.SL_UNAUTH === '1'
+const SELFTEST = args.get('selftest') === 'true'
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.map': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+}
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
+  'Access-Control-Allow-Headers': '*',
+}
+
+const FIXTURE = JSON.parse(readFileSync(join(HERE, 'demo-fixtures', 'recovery-points.json'), 'utf8'))
+
+/** 把 fixture 里的 cleared_hours_ago 换成相对当前时间的时间戳，避免时间越跑越旧 */
+function pointsNow() {
+  return FIXTURE.points.map(({ cleared_hours_ago, ...p }) => ({
+    ...p,
+    last_cleared_at: new Date(Date.now() - cleared_hours_ago * 3600 * 1000).toISOString(),
+    cleared_days_ago: Math.floor(cleared_hours_ago / 24),
+  }))
+}
+
+function json(res, code, body) {
+  res.writeHead(code, { 'Content-Type': MIME['.json'], ...CORS })
+  res.end(JSON.stringify(body))
+}
+
+function readBody(req) {
+  return new Promise((resolve) => {
+    let raw = ''
+    req.on('data', (c) => (raw += c))
+    req.on('end', () => {
+      try {
+        resolve(raw ? JSON.parse(raw) : {})
+      } catch {
+        resolve({})
+      }
+    })
+  })
+}
+
+function haversine(lat1, lng1, lat2, lng2) {
+  const R = 6371000
+  const rad = (x) => (x * Math.PI) / 180
+  const dLat = rad(lat2 - lat1)
+  const dLng = rad(lng2 - lng1)
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(dLng / 2) ** 2
+  return 2 * R * Math.asin(Math.sqrt(h))
+}
+
+function validOrigin(lat, lng) {
+  return Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0)
+}
+
+function handleNear(url) {
+  if (UNAUTH) {
+    // 真实后端把 /recovery-points/near 放在鉴权组里，匿名必然 401；
+    // 这里复现这一态，用来验收前端「需要登录」提示，而不是当正式行为。
+    return { code: 401, body: { code: 401, message: 'unauthorized', data: null } }
+  }
+  const lat = Number(url.searchParams.get('lat'))
+  const lng = Number(url.searchParams.get('lng'))
+  const has = validOrigin(lat, lng)
+  const limit = Number(url.searchParams.get('limit')) || 20
+  let points = pointsNow().map((p) => ({
+    ...p,
+    distance_m: has ? Math.round(haversine(lat, lng, p.lat, p.lng)) : null,
+  }))
+  if (has) points.sort((a, b) => a.distance_m - b.distance_m)
+  points = points.slice(0, limit)
+  return {
+    code: 200,
+    body: {
+      code: 0,
+      message: 'ok',
+      data: { origin: has ? { lat, lng } : null, points, count: points.length },
+    },
+  }
+}
+
+function handleSubmit(body) {
+  const lat = Number(body.origin_lat)
+  const lng = Number(body.origin_lng)
+  const has = validOrigin(lat, lng)
+  // 与 backend/internal/service/dispatch_service.go 的 recommendAll 同口径：
+  // 只留 ACTIVE 且还有剩余容量、且接受该材质的点，再按距离升序。
+  const material = String(body.material_type || '').toUpperCase()
+  const candidates = pointsNow()
+    .filter((p) => p.status === 'ACTIVE' && p.current_stock_kg < p.capacity_per_day_kg)
+    .filter((p) => !material || p.accepted_materials.split(',').includes(material))
+    .map((p) => ({
+      point_id: p.id,
+      name: p.name,
+      distance_m: has ? Math.round(haversine(lat, lng, p.lat, p.lng)) : null,
+      remaining_kg: p.capacity_per_day_kg - p.current_stock_kg,
+      lat: p.lat,
+      lng: p.lng,
+    }))
+    .sort((a, b) => (a.distance_m ?? 0) - (b.distance_m ?? 0))
+  return {
+    code: 200,
+    body: {
+      code: 0,
+      message: 'ok',
+      data: {
+        order_id: 1,
+        verification_code: 'DEMO01',
+        status: 'PENDING',
+        dispatch: {
+          assigned_point_id: has && candidates.length ? candidates[0].point_id : 0,
+          candidates: candidates.slice(0, 3),
+          saved_carbon_kg: 0.42,
+        },
+        estimate_points: Math.round((Number(body.est_weight_kg) || 0) * 12),
+      },
+    },
+  }
+}
+
+async function serveStatic(url, res) {
+  const rel = decodeURIComponent(url.pathname)
+  let filePath = join(DIST, rel)
+  try {
+    const s = await stat(filePath)
+    if (s.isDirectory()) filePath = join(filePath, 'index.html')
+  } catch {
+    filePath = join(DIST, 'index.html') // 前端路由（createWebHistory）刷新回落
+  }
+  try {
+    const buf = await readFile(filePath)
+    res.writeHead(200, { 'Content-Type': MIME[extname(filePath)] || 'application/octet-stream' })
+    res.end(buf)
+  } catch {
+    res.writeHead(404)
+    res.end('not found')
+  }
+}
+
+function makeServer() {
+  return createServer(async (req, res) => {
+    const url = new URL(req.url, `http://localhost:${PORT}`)
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, CORS)
+      res.end()
+      return
+    }
+    if (url.pathname.endsWith('/recovery-points/near')) {
+      const { code, body } = handleNear(url)
+      json(res, code, body)
+      return
+    }
+    if (url.pathname.endsWith('/auth/refresh')) {
+      json(res, 200, {
+        code: 0,
+        message: 'ok',
+        data: { access_token: 'demo-token', refresh_token: 'demo-refresh' },
+      })
+      return
+    }
+    if (url.pathname.endsWith('/recycling-orders/submit')) {
+      const { code, body } = handleSubmit(await readBody(req))
+      json(res, code, body)
+      return
+    }
+    if (url.pathname.startsWith('/api/')) {
+      json(res, 200, { code: 0, message: 'ok', data: {} })
+      return
+    }
+    await serveStatic(url, res)
+  })
+}
+
+async function selftest() {
+  const server = makeServer()
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  const base = `http://127.0.0.1:${server.address().port}`
+  const checks = []
+  try {
+    const near = await (await fetch(`${base}/api/v1/recovery-points/near?lat=36.054778&lng=103.777496`)).json()
+    checks.push(['near 返回 3 个点', near.data.points.length === 3])
+    checks.push(['near 距离升序且首个为 0m', near.data.points[0].distance_m === 0])
+    const submit = await (
+      await fetch(`${base}/api/v1/recycling-orders/submit`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ material_type: 'PET', est_weight_kg: 2, origin_lat: 36.054778, origin_lng: 103.777496 }),
+      })
+    ).json()
+    checks.push(['submit 派到最近的可收 PET 的点', submit.data.dispatch.assigned_point_id === 1])
+    checks.push(['submit 预估积分按 12/kg', submit.data.estimate_points === 24])
+    const empty = await (await fetch(`${base}/api/v1/whatever`)).json()
+    checks.push(['未知接口回空信封', empty.code === 0])
+  } finally {
+    server.close()
+  }
+  let ok = true
+  for (const [name, pass] of checks) {
+    console.log(`${pass ? '✓' : '✗'} ${name}`)
+    if (!pass) ok = false
+  }
+  process.exit(ok ? 0 : 1)
+}
+
+if (SELFTEST) {
+  await selftest()
+} else {
+  makeServer().listen(PORT, '0.0.0.0', () => {
+    console.log(`塑链体验站：http://localhost:${PORT}（dist=${DIST}${UNAUTH ? '，匿名态' : ''}）`)
+    if (UNAUTH) console.log('--unauth 已开：/recovery-points/near 会返回 401，用于验收「需要登录」提示')
+  })
+}
