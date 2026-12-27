@@ -65,14 +65,14 @@ export function classifyScanInput(raw) {
  *   对外签名   → 「这份内容确实是该签发方在此刻签的」，任何人拿公钥就能离线核。
  *
  * 页面这里**只陈述事实**：带没带签名、算法是什么、kid 是谁、公钥在哪。
- * 不做「已验证」的假承诺 —— 前端真去验 Ed25519 需要 JCS + WebCrypto，
- * 旧 WebView 未必支持，一旦在某个机型上静默失败，就会出现「页面盖了绿章但没人验过」，
- * 那比不显示更坏。真正的离线验由 tools/verify-offline.mjs 承担，第三方可复现。
+ * 「本机验一遍」交给 dppVerifyClient（WebCrypto）；这里不预先替它下结论，
+ * 因为旧 WebView 未必支持 Ed25519，一旦某个机型上静默失败，
+ * 就会出现「页面盖了绿章但没人验过」，那比不显示更坏。
  *
- * @returns {{present: boolean, algo: string, kid: string, signedAt: string, publicKeyUrl: string}}
+ * @returns {{present: boolean, algo: string, kid: string, signedAt: string, publicKeyUrl: string, signature: object|null}}
  */
 export function signatureState(result) {
-  const empty = { present: false, algo: '', kid: '', signedAt: '', publicKeyUrl: '' }
+  const empty = { present: false, algo: '', kid: '', signedAt: '', publicKeyUrl: '', signature: null }
   if (!result || typeof result !== 'object') return empty
   const list = result.signatures
   if (!Array.isArray(list) || list.length === 0) return empty
@@ -84,6 +84,7 @@ export function signatureState(result) {
     kid: typeof sig.kid === 'string' ? sig.kid : '',
     signedAt: typeof sig.signed_at === 'string' ? sig.signed_at : '',
     publicKeyUrl: typeof sig.public_key_url === 'string' ? sig.public_key_url : '',
+    signature: sig,
   }
 }
 

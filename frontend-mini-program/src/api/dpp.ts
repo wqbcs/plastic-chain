@@ -13,6 +13,15 @@ import type { RequestOptions } from '@/api'
 /** 护照视图（backend BatchPassportView，字段按需展示）。 */
 export type DPPView = Record<string, unknown>
 
+/** 对外签名条目（ADR-032：Ed25519 over JCS，可离线验证）。 */
+export interface DPPSignature {
+  algo: string
+  kid: string
+  signed_at: string
+  sig: string
+  public_key_url: string
+}
+
 /** 联合验证结果（S29 VerifyDPP）。 */
 export interface DPPVerifyResult {
   dpp: DPPView
@@ -20,6 +29,8 @@ export interface DPPVerifyResult {
   seal_algo: string
   content_valid: boolean
   eidas_valid: boolean
+  // 历史记录签发时还没有对外签名 → 空数组，绝不补造
+  signatures?: DPPSignature[]
 }
 
 /** GS1 Digital Link 解析结果。 */

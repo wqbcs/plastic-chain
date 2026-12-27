@@ -62,6 +62,15 @@
           :value="sig.present ? t('dpp.verifiable_anyone') : t('dpp.verifiable_platform_only')"
           :label="sig.present ? str(sig.publicKeyUrl) : ''"
         />
+        <van-cell
+          v-if="sig.present"
+          :title="t('dpp.local_verify')"
+          :value="localVerifyText"
+          :icon="localVerifyIcon"
+          :label="localVerify.detail"
+          clickable
+          @click="runLocalVerify"
+        />
       </van-cell-group>
 
       <!-- QR 码区域 — 点击加载，避免预请求 -->
@@ -145,6 +154,7 @@ import { requestWithRetry } from '@/utils/request'
 import { userFacingError } from '@/utils/apiFailure'
 import { getDPP, verifyDPP, resolveGS1DPP } from '@/api/dpp'
 import { signatureState } from '@/utils/dppProbe'
+import { fetchJwks, verifySignatureLocal } from '@/utils/dppVerifyClient'
 import ErrorState from '@/components/ErrorState.vue'
 import OfflineTip from '@/components/OfflineTip.vue'
 import { useI18nStore } from '@/locale/i18n'
@@ -176,6 +186,38 @@ const contentValid = computed(() => !!(verify.value && verify.value.content_vali
 // 不在这里下「已验证」的结论 —— 前端验 Ed25519 依赖 WebCrypto，
 // 旧 WebView 静默失败就会变成「盖了绿章但没人验过」。详见 utils/dppProbe.js。
 const sig = computed(() => signatureState(verify.value))
+
+// 本机验签（ADR-032 的闭环）：拿公钥在自己设备上算一遍，不向平台要结论。
+// 四态分开是为了不把「这台机器不支持」说成「验不过」，更不说成「通过」。
+const localVerify = ref({ status: 'idle', detail: '' })
+const localVerifyText = computed(() => {
+  const s = localVerify.value.status
+  if (s === 'running') return t('dpp.local_verify_running')
+  if (s === 'valid') return t('dpp.local_verify_ok')
+  if (s === 'invalid') return t('dpp.local_verify_bad')
+  if (s === 'unsupported_env') return t('dpp.local_verify_unsupported')
+  if (s === 'unknown_kid' || s === 'fetch_failed') return t('dpp.local_verify_nokey')
+  return t('dpp.local_verify_tap')
+})
+const localVerifyIcon = computed(() => {
+  const s = localVerify.value.status
+  if (s === 'valid') return 'passed'
+  if (s === 'invalid') return 'close'
+  if (s === 'unsupported_env' || s === 'unknown_kid' || s === 'fetch_failed') return 'warning'
+  return 'info-o'
+})
+
+async function runLocalVerify() {
+  if (localVerify.value.status === 'running') return
+  localVerify.value = { status: 'running', detail: '' }
+  try {
+    const jwks = await fetchJwks()
+    localVerify.value = await verifySignatureLocal(verify.value && verify.value.dpp, sig.value.signature, jwks)
+  } catch (e) {
+    // 取不到公钥是「缺材料」，不等于签名坏 —— 说清楚，别让用户以为护照有问题
+    localVerify.value = { status: 'fetch_failed', detail: '' }
+  }
+}
 const sealValidText = computed(() => (sealValid.value ? t('dpp.valid') : t('dpp.invalid')))
 // eIDAS 是三层校验里唯一需要外部证书体系的一层：演示/离线环境根本不签发，
 // 后端会回 eidas_status='absent'。旧文案把它和「印章错」并成「未配置/无效」，

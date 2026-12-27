@@ -53,6 +53,15 @@ vi.mock('@/api/dpp', () => ({
   resolveGS1DPP: (...args) => mockResolve(...args),
 }))
 
+// —— 桩：本机验签（WebCrypto 依赖，jsdom 下不真跑）——
+const mockFetchJwks = vi.fn()
+const mockVerifyLocal = vi.fn()
+
+vi.mock('@/utils/dppVerifyClient', () => ({
+  fetchJwks: (...args) => mockFetchJwks(...args),
+  verifySignatureLocal: (...args) => mockVerifyLocal(...args),
+}))
+
 function makeRouter() {
   return createRouter({
     history: createMemoryHistory(),
@@ -246,6 +255,7 @@ describe('DPPScan.vue - R17 AC-7 三态验证契约', () => {
   it('✓ 携带对外签名 → 展示算法与「任何人可离线核验」，并给出公钥地址', async () => {
     mockVerify.mockResolvedValue({
       ...SAMPLE_VERIFY,
+      dpp: { ...SAMPLE_DPP },
       signatures: [
         {
           algo: 'ED25519-JCS-V1',
@@ -281,6 +291,78 @@ describe('DPPScan.vue - R17 AC-7 三态验证契约', () => {
     // 没有签名时不该出现「任何人可离线核验」，而要如实说「仅平台可验」
     expect(html).not.toContain('任何人可离线核验')
     expect(html).toContain('仅平台可验')
+  })
+
+  it('✓ 点「本机验一遍」→ 用公钥在自己设备上算，结论由本机给（不向平台要）', async () => {
+    mockVerify.mockResolvedValue({
+      ...SAMPLE_VERIFY,
+      dpp: { ...SAMPLE_DPP },
+      signatures: [
+        { algo: 'ED25519-JCS-V1', kid: 'demo-2026-12', signed_at: '2026-12-27T00:00:00Z', sig: 'sig', public_key_url: '/k' },
+      ],
+    })
+    mockFetchJwks.mockResolvedValue({ keys: [{ kid: 'demo-2026-12', x: 'pub' }] })
+    mockVerifyLocal.mockResolvedValue({ status: 'valid', detail: 'ok' })
+
+    const wrapper = mount(DPPScan, { global: { plugins: [makeRouter()] } })
+    wrapper.vm.manualInput = 'BATCH-2026-001'
+    await wrapper.vm.onManual()
+    await flushPromises()
+
+    await wrapper.vm.runLocalVerify()
+    await flushPromises()
+
+    expect(mockFetchJwks).toHaveBeenCalled()
+    // 验的必须是**页面当前持有的字段**，不是服务器另外给的一份「干净副本」
+    expect(mockVerifyLocal.mock.calls[0][0]).toEqual({ ...SAMPLE_DPP })
+    expect(wrapper.html()).toContain('本机验证通过')
+  })
+
+  it('✓ 设备不支持 Ed25519 → 说「这台设备验不了」，绝口不提「通过」', async () => {
+    mockVerify.mockResolvedValue({
+      ...SAMPLE_VERIFY,
+      dpp: { ...SAMPLE_DPP },
+      signatures: [
+        { algo: 'ED25519-JCS-V1', kid: 'demo-2026-12', signed_at: '2026-12-27T00:00:00Z', sig: 'sig', public_key_url: '/k' },
+      ],
+    })
+    mockFetchJwks.mockResolvedValue({ keys: [{ kid: 'demo-2026-12', x: 'pub' }] })
+    mockVerifyLocal.mockResolvedValue({ status: 'unsupported_env', detail: '' })
+
+    const wrapper = mount(DPPScan, { global: { plugins: [makeRouter()] } })
+    wrapper.vm.manualInput = 'BATCH-2026-001'
+    await wrapper.vm.onManual()
+    await flushPromises()
+
+    await wrapper.vm.runLocalVerify()
+    await flushPromises()
+
+    const html = wrapper.html()
+    expect(html).toContain('这台设备不支持验签')
+    expect(html).not.toContain('本机验证通过')
+  })
+
+  it('✓ 公钥取不到 → 说「缺材料」，不暗示护照有问题', async () => {
+    mockVerify.mockResolvedValue({
+      ...SAMPLE_VERIFY,
+      dpp: { ...SAMPLE_DPP },
+      signatures: [
+        { algo: 'ED25519-JCS-V1', kid: 'demo-2026-12', signed_at: '2026-12-27T00:00:00Z', sig: 'sig', public_key_url: '/k' },
+      ],
+    })
+    mockFetchJwks.mockRejectedValue(new Error('公钥集取不到（HTTP 503）'))
+
+    const wrapper = mount(DPPScan, { global: { plugins: [makeRouter()] } })
+    wrapper.vm.manualInput = 'BATCH-2026-001'
+    await wrapper.vm.onManual()
+    await flushPromises()
+
+    await wrapper.vm.runLocalVerify()
+    await flushPromises()
+
+    const html = wrapper.html()
+    expect(html).toContain('取不到公钥')
+    expect(html).not.toContain('本机验证不通过')
   })
 
   it('✓ 空输入 → 不发起任何 API 调用（对抗性负空间）', async () => {    const wrapper = mount(DPPScan, { global: { plugins: [makeRouter()] } })
