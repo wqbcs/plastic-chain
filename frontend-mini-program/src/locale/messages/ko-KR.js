@@ -777,6 +777,8 @@ export default {
       valid_until: '유효 기간',
       verify_link: '검증 링크',
       tamper_hash: '변조 감지 해시',
+      open_passport: '디지털 여권 열기',
+      verify_unavailable: '이 검증 링크를 지금 사용할 수 없습니다',
       audit_timeline: '감사 타임라인',
       circulation_timeline: '유통 타임라인',
       scan: '스캔',

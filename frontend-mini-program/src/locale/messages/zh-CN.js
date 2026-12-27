@@ -632,6 +632,8 @@ export default {
       valid_until: '有效期至',
       verify_link: '核验链接',
       tamper_hash: '防篡改哈希',
+      open_passport: '打开数字护照',
+      verify_unavailable: '该核验链接暂不可用',
       audit_timeline: '审计时间线',
       circulation_timeline: '流转时间轴',
       scan: '扫码',

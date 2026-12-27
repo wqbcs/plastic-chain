@@ -777,6 +777,8 @@ export default {
       valid_until: '有効期限',
       verify_link: '検証リンク',
       tamper_hash: '改ざん検出ハッシュ',
+      open_passport: 'デジタルパスポートを開く',
+      verify_unavailable: 'この検証リンクは現在利用できません',
       audit_timeline: '監査タイムライン',
       circulation_timeline: '流通タイムライン',
       scan: 'スキャン',

@@ -761,6 +761,8 @@ export default {
       valid_until: 'Valid Until',
       verify_link: 'Verify Link',
       tamper_hash: 'Tamper Hash',
+      open_passport: 'Open product passport',
+      verify_unavailable: 'This verification link is not available',
       audit_timeline: 'Audit Timeline',
       circulation_timeline: 'Circulation Timeline',
       scan: 'Scan',

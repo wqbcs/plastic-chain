@@ -113,6 +113,17 @@
                   <text class="label">{{ t('trace.verify_link') }}</text>
                   <text class="value cert-link">{{ producer.verify_url || '—' }}</text>
                 </view>
+                <!-- 认证链的下一跳：就是这个批次的数字护照。链接给了却点不动，
+                     等于把「可核验」做成了装饰品。 -->
+                <van-button
+                  v-if="producer.verify_url"
+                  block
+                  size="small"
+                  plain
+                  type="primary"
+                  class="cert-verify-btn"
+                  @click="openVerifyUrl"
+                >{{ t('trace.open_passport') }}</van-button>
                 <view class="cert-detail-row">
                   <text class="label">{{ t('trace.tamper_hash') }}</text>
                   <text class="value cert-hash">{{ producer.payload_hash || '—' }}</text>
@@ -148,6 +159,16 @@
                   icon="calendar-o"
                   icon-color="var(--su-primary)"
                 />
+                <!-- 时间线上出现批次号的那一刻，观众心里问的就是「这一批的护照能验吗」。
+                     顺手给出这一跳，溯源叙述才闭合。 -->
+                <van-button
+                  v-if="stage.stage === 'PRODUCTION' && stage.batch_code"
+                  size="mini"
+                  plain
+                  type="primary"
+                  class="tl__verify"
+                  @click="openPassportBatch(stage.batch_code)"
+                >{{ t('trace.open_passport') }}</van-button>
               </div>
             </div>
             <van-empty v-else :description="t('trace.no_timeline')" />
@@ -177,8 +198,8 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, onMounted } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import { showToast } from 'vant'
 import api from '@/api'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
@@ -186,9 +207,11 @@ import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import SharePoster from '@/components/SharePoster/SharePoster.vue'
 import { getCache, setCache } from '@/utils/cache'
 import { captureError } from '@/utils/errorBoundary'
+import { resolveLinkTarget } from '@/utils/linkTarget'
 import { useI18nStore } from '@/locale/i18n'
 
 const router = useRouter()
+const route = useRoute()
 const { t, locale } = useI18nStore()
 const scanInput = ref('')
 const traceResult = ref(getCache('trace.last', null))
@@ -244,11 +267,18 @@ async function traceProduct(code) {
   traceLoading.value = true
   traceError.value = null
   try {
-    const response = await api.getSourceProduct(code)
-    traceResult.value = response.data
-    producer.value = response.data.producer || null
-    setCache('trace.last', response.data)
-    showToast(`${traceResult.value.product.product_name} ${t('trace.load_success')}`)
+    // api/index.ts 的每个函数都已经 `return res.data`（见该文件 request() 注释），
+    // 这里再取一次 .data 就会拿到 undefined —— 而空信封时代（data:{}）恰好不会报错，
+    // 于是一直没人发现：后端起真数据的那一刻，这一页才崩。
+    // 这就是「静默坏」的反面教材：错误被空数据掩盖了整整一个版本。
+    const data = await api.getSourceProduct(code)
+    if (!data || !data.product) {
+      throw new Error('trace payload missing product')
+    }
+    traceResult.value = data
+    producer.value = data.producer || null
+    setCache('trace.last', data)
+    showToast(`${data.product.product_name} ${t('trace.load_success')}`)
   } catch (err) {
     traceError.value = err
     captureError(err, { page: 'Trace', phase: 'trace', code })
@@ -266,6 +296,37 @@ function retryLast() {
     traceError.value = null
   }
 }
+
+// 溯源与护照是同一件事的两面：回收物从哪来是一面，这个批次的数字护照有没有被改是另一面。
+// 两面互相跳得通，体验站才演示得出「可信溯源」——否则只是两张各自好看的静态页。
+function openPassportBatch(batch) {
+  if (!batch) return
+  router.push({ path: '/dpp-scan', query: { batch: String(batch) } })
+}
+
+// 生产方给的是完整 URL（可能是站内相对路径，也可能是外部核验站），交给纯函数判态，
+// 不让 /trace 里再长一套 if (url.startsWith('http')) 的土办法。
+function openVerifyUrl() {
+  const target = resolveLinkTarget(producer.value && producer.value.verify_url)
+  if (target.kind === 'internal') {
+    router.push(target.href)
+    return
+  }
+  if (target.kind === 'external') {
+    window.open(target.href, '_blank', 'noopener')
+    return
+  }
+  showToast(t('trace.verify_unavailable'))
+}
+
+// 溯源码也要能被分享：/trace?code=SL-LZ-2026-001 打开即查，不用让观众看着你手输。
+// 分享卡片、二维码、聊天里贴出去的都是这一条链接。
+onMounted(() => {
+  const code = extractTraceCode((route && route.query && route.query.code) || '')
+  if (!code) return
+  scanInput.value = code
+  traceProduct(code)
+})
 
 // F7 分享海报：服务端持有可扫描真 QR（EN 18219 UPI + 材料真相块），客户端把
 // poster 载荷映射到 SharePoster 组件。该 computed 在 traceResult 缺失时返回空
@@ -430,6 +491,11 @@ function formatDate(dateString) {
   padding-left: 0;
 }
 
+/* 时间线节点上的「打开数字护照」小按钮：只给生产节点，别把整条时间线变成按钮墙 */
+.tl__verify {
+  margin: 2px 0 0 26px;
+}
+
 /* 统计标签：原来是 van-label（Vant 4 无此组件，等于什么都没渲染） */
 .stat-label {
   display: block;
@@ -474,6 +540,7 @@ function formatDate(dateString) {
       .value { flex: 1; color: var(--su-text-1); font-size: 13px; word-break: break-all; }
       .cert-link { color: #1565c0; }
       .cert-hash { font-family: monospace; font-size: 11px; color: var(--su-text-2); } }
+    .cert-verify-btn { margin-top: 12px; }
     .cert-audit { margin-top: 14px;
       .cert-audit-title { font-size: 14px; font-weight: bold; color: var(--su-text-1); display: block; margin-bottom: 8px; }
       .cert-audit-item { display: flex; justify-content: space-between; padding: 6px 0; font-size: 13px;
