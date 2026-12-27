@@ -72,6 +72,17 @@ jobs:
         working-directory: backend
         run: go test -count=1 -race -coverprofile=coverage.out -covermode=atomic ./...
 
+      # 跨实现口径：让 Go 去验 Node 签出的 fixture。
+      # go test ./... 已经覆盖这组断言，但那条命令红的时候不会告诉你是
+      # 「口径漂移」还是「任意一条无关测试挂了」。这一条专门指名问题。
+      - name: Set up Node ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Verify signer parity (Go vs Node fixtures)
+        run: node scripts/check_go_verifier_parity.mjs
+
       - name: Upload Go coverage artifact
         if: always()
         uses: actions/upload-artifact@v4

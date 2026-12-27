@@ -69,6 +69,7 @@ admin-static:
 # 没有 dist 时页面类断言自动 skip，所以本机不构建也能跑。
 verify-cross:
 	node scripts/check_independent_verifier.mjs
+	node scripts/check_go_verifier_parity.mjs
 
 demo-selftest:
 	node tools/demo-server.mjs --selftest
