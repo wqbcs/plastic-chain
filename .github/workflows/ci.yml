@@ -167,6 +167,13 @@ jobs:
         if: matrix.app == 'frontend-mini-component'
         run: node scripts/check_ep_tags.mjs
 
+      # 后台图标门禁：图标名必须「存在 + 已注册 + 有人用」。
+      # 这条来自一次真实事故：大屏封榜横幅写了 <Snowflake />，而图标包里没有 Snowflake，
+      # 上线以来那块一直是空白；改成按需注册时构建才把它吼出来。
+      - name: Element Plus icon gate
+        if: matrix.app == 'frontend-mini-component'
+        run: node scripts/check_ep_icons.mjs
+
       # TypeScript 类型门禁（vue-tsc）：R13 P0② 试点引入。
       # 本期为「报告态」(continue-on-error: true)，仅打印类型检查报告、不阻断其他 PR；
       # 阶段 6 全量 strict 通过且连续 3 次 PR 零报错后，由主理人拍板翻为 false（硬阻断）。
@@ -185,6 +192,12 @@ jobs:
       - name: First-screen budget gate
         if: matrix.app == 'frontend-mini-program'
         run: node scripts/check_first_screen_budget.mjs --dist=frontend-mini-program/dist
+
+      # 后台首屏预算：PC 后台不追求移动端那么紧，但需要一条数字线防回归。
+      # 基线（图标改按需注册后）：1431.7KB / gzip 405.7KB，这里留约 5% 余量。
+      - name: Admin first-screen budget gate
+        if: matrix.app == 'frontend-mini-component'
+        run: node scripts/check_first_screen_budget.mjs --dist=frontend-mini-component/dist --budget-kb=1500 --gzip-kb=430
 
       - name: Upload build dist artifact
         if: always()
