@@ -660,3 +660,34 @@ describe('MapNearby - 首屏不依赖定位', () => {
     expect(getNearby).toHaveBeenNthCalledWith(2, 36.054, 103.777, 20)
   })
 })
+
+
+describe('MapNearby - 点位就绪埋点', () => {
+  // 用真实 User Timing 断言（不去 spy performance.mark：jsdom 里它是只读的，
+  // 赋值会静默失败，spy 收不到调用，测试会给出「功能没打点」的假结论）
+  function marksOf(name) {
+    return performance.getEntriesByName(name).map((e) => ({ name: e.name, detail: e.detail || null }))
+  }
+
+  it('首屏点位到位后打一次 sl:map-points-ready，带点位条数', async () => {
+    performance.clearMarks('sl:map-points-ready')
+    mockLocated()
+    mountPage()
+    await flushPromises()
+
+    const hit = marksOf('sl:map-points-ready')
+    expect(hit).toHaveLength(1)
+    expect(hit[0].detail).toEqual({ points: 2 })
+  })
+
+  it('定位后的补请求不覆盖首屏那条埋点', async () => {
+    performance.clearMarks('sl:map-points-ready')
+    mockLocated()
+    const wrapper = mountPage()
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+    await flushPromises()
+
+    expect(marksOf('sl:map-points-ready')).toHaveLength(1)
+  })
+})

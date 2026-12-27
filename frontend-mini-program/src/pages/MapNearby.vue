@@ -458,7 +458,31 @@ async function load() {
       error.value = (e && e.message) || t('mapNearby.load_failed')
     }
   } finally {
-    if (seq === loadSeq) loading.value = false
+    if (seq === loadSeq) {
+      loading.value = false
+      markPointsReady(points.value.length)
+    }
+  }
+}
+
+/**
+ * 打一个「点位已渲染」的时间点。
+ *
+ * 为什么要埋这个点：这个页面在弱网下的体感延迟全部来自「页面能看见」到「点位出来」
+ * 这一段，而 FCP/LCP 只测到第一帧（骨架屏），根本量不到真实等待。埋点后可以用
+ * performance.getEntriesByName('sl:map-points-ready') 直接拿到与 navigationStart 的差值，
+ * 弱网基线和回归都能拿它当数字。
+ *
+ * 只在浏览器且支持 User Timing 时打点；一次页面导航只记第一条（首屏那次），
+ * 后续刷新/重试不覆盖首个数字——那才是用户真实感觉到的时间。
+ */
+function markPointsReady(count) {
+  if (typeof performance === 'undefined' || typeof performance.mark !== 'function') return
+  try {
+    if (performance.getEntriesByName('sl:map-points-ready').length) return
+    performance.mark('sl:map-points-ready', { detail: { points: count } })
+  } catch (e) {
+    /* 埋点失败绝不影响主流程 */
   }
 }
 

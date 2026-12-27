@@ -23,6 +23,8 @@ node tools/demo-server.mjs --dist=frontend-mini-program/dist --port=8099
 | `--port=` | `SL_PORT` | `8099` | 监听端口 |
 | `--unauth` | `SL_UNAUTH=1` | 关 | 让 `/recovery-points/near` 返回 401，用于验收「需要登录」这一态 |
 | `--selftest` | — | — | 起临时端口自检三条接口后退 0/1，可当门禁用 |
+| `--latency=` | `SL_LATENCY` | 0 | 每个响应注入固定延迟（毫秒），模拟弱网 RTT |
+| `--bandwidth=` | `SL_BANDWIDTH` | 0 | 响应体按 KB/s 慢速分块下发，模拟弱网带宽 |
 
 ## 它实现什么
 
@@ -34,8 +36,28 @@ node tools/demo-server.mjs --dist=frontend-mini-program/dist --port=8099
 | 其它 `/api/*` | 一律返回空信封 `{code:0,data:{}}` |
 | 其它路径 | 托管 dist；找不到文件回落到 `index.html`，支持 `createWebHistory` 的前端路由刷新 |
 
-## 边界（务必看清）
+## 弱网首屏基线（`--latency` / `--bandwidth`）
 
+**为什么要在服务端做节流**：浏览器侧真正的网络节流要走 CDP `Network.emulateNetworkConditions`，本机的浏览器通道不支持（`UNSUPPORTED_CAPABILITY`）。服务端注入对任何浏览器都生效、数字可复现，是当前环境下唯一能拿到「弱网下多久能看见点位」的可靠做法。它模拟的是「首屏资源 + 接口都慢」的合成场景，**不等同于真实 4G 波形**，用来做同机同版本的回归对比。
+
+**量什么**：`/map-nearby` 在 `load()` 完成时打 `performance.mark('sl:map-points-ready')`（一次导航只记第一条）。这个点比 FCP/LCP 更接近用户感受——用户看到骨架屏不算「能用」，点位出来才算。取数：
+
+```js
+performance.getEntriesByName('sl:map-points-ready')[0].startTime   // 相对 navigationStart 的毫秒
+```
+
+**基线（2026-12-27，本机同一次构建，三次取中位）**：
+
+| 场景 | TTFB | DOMContentLoaded | load | 点位就绪 |
+| --- | --- | --- | --- | --- |
+| 本地直连（8099） | 356 ms | 706 ms | 747 ms | **1555 ms** |
+| `--latency=300 --bandwidth=200`（8110） | 328 ms | 1862 ms | 2255 ms | **2917 ms** |
+
+读法：弱网额外代价约 **+1.36 s**，其中约 0.3 s 是固定 RTT、其余是 vendor 分包与接口排队。要压这段，方向是接口并行与分包预取，不是继续抠图标。
+
+**它为什么不做成 CI 硬门禁**：同一份代码在不同机器上点位就绪能差出 2–3 倍（CPU、磁盘、浏览器版本），硬门禁会变成随机红。CI 守的是**字节口径**（`check_first_screen_budget.mjs`），时间口径留在这里做人工回归：改完首屏相关代码，跑上面两组数字，和这张表比。
+
+## 边界（务必看清）
 - 这是**开发/演示**用的假后端，不校验 token、不落库、不做幂等与限流。
 - 关掉 `--unauth` 时它**不代表真实鉴权口径**：真实后端的 `/recovery-points/near` 在鉴权组里，
   匿名必然 401。想看真实口径就加 `--unauth`，或者去跑真后端。

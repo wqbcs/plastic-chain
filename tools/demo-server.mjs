@@ -37,6 +37,13 @@ const DIST = args.get('dist') || join(HERE, '..', 'frontend-mini-program', 'dist
 const PORT = Number(args.get('port') || process.env.SL_PORT || 8099)
 const UNAUTH = args.get('unauth') === 'true' || process.env.SL_UNAUTH === '1'
 const SELFTEST = args.get('selftest') === 'true'
+// 弱网模拟：服务端注入延迟与带宽，用于量「页面能看见 → 点位出来」这段真实等待。
+// 为什么在这里做而不在浏览器做：浏览器侧的网络节流要走 CDP
+// Network.emulateNetworkConditions，本机浏览器通道不支持（UNSUPPORTED_CAPABILITY）；
+// 而服务端节流对任何浏览器都生效、数字可复现、也不受本机是否装了 DevTools 影响。
+// 它模拟的是「首屏资源 + 接口都慢」的合成场景，够用来做回归对比，不等同于真实 4G 波形。
+const LATENCY_MS = Number(args.get('latency') || process.env.SL_LATENCY || 0)
+const BANDWIDTH_KBPS = Number(args.get('bandwidth') || process.env.SL_BANDWIDTH || 0)
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -72,9 +79,10 @@ function pointsNow() {
   }))
 }
 
-function json(res, code, body) {
+async function json(res, code, body) {
+  const buf = Buffer.from(JSON.stringify(body))
   res.writeHead(code, { 'Content-Type': MIME['.json'], ...CORS })
-  res.end(JSON.stringify(body))
+  await pacedWrite(res, buf)
 }
 
 function readBody(req) {
@@ -181,11 +189,34 @@ async function serveStatic(url, res) {
   try {
     const buf = await readFile(filePath)
     res.writeHead(200, { 'Content-Type': MIME[extname(filePath)] || 'application/octet-stream' })
-    res.end(buf)
+    await pacedWrite(res, buf)
   } catch {
     res.writeHead(404)
     res.end('not found')
   }
+}
+
+/**
+ * 按 --latency / --bandwidth 慢速写响应体。
+ * 两个参数都为 0 时退化成一次 res.end(buf)，与没有节流时完全一致（零开销）。
+ */
+async function pacedWrite(res, buf) {
+  if (!LATENCY_MS && !BANDWIDTH_KBPS) {
+    res.end(buf)
+    return
+  }
+  if (LATENCY_MS) await sleep(LATENCY_MS)
+  const chunk = BANDWIDTH_KBPS ? Math.max(512, Math.round(BANDWIDTH_KBPS * 1024 * 0.05)) : buf.length
+  const perChunkMs = BANDWIDTH_KBPS ? (chunk / (BANDWIDTH_KBPS * 1024)) * 1000 : 0
+  for (let off = 0; off < buf.length; off += chunk) {
+    res.write(buf.subarray(off, Math.min(off + chunk, buf.length)))
+    if (perChunkMs) await sleep(Math.round(perChunkMs))
+  }
+  res.end()
+}
+
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms))
 }
 
 function makeServer() {
@@ -198,11 +229,11 @@ function makeServer() {
     }
     if (url.pathname.endsWith('/recovery-points/near')) {
       const { code, body } = handleNear(url)
-      json(res, code, body)
+      await json(res, code, body)
       return
     }
     if (url.pathname.endsWith('/auth/refresh')) {
-      json(res, 200, {
+      await json(res, 200, {
         code: 0,
         message: 'ok',
         data: { access_token: 'demo-token', refresh_token: 'demo-refresh' },
@@ -211,11 +242,11 @@ function makeServer() {
     }
     if (url.pathname.endsWith('/recycling-orders/submit')) {
       const { code, body } = handleSubmit(await readBody(req))
-      json(res, code, body)
+      await json(res, code, body)
       return
     }
     if (url.pathname.startsWith('/api/')) {
-      json(res, 200, { code: 0, message: 'ok', data: {} })
+      await json(res, 200, { code: 0, message: 'ok', data: {} })
       return
     }
     await serveStatic(url, res)
