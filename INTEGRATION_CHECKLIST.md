@@ -44,8 +44,8 @@
 | requirements.txt | `ai-inference/requirements.txt` (包含ultralytics, torch等)                  | ✅ Complete |
 | config.yaml      | `ai-inference/config.yaml`                                               | ✅ Complete |
 | Tests            | `ai-inference/tests.py` (Pytest风格测试用例)                                   | ✅ Complete |
-| Architecture Doc | `docs/deployments/AI-Inference-Architecture.md`                          | ✅ Complete |
-| Design Doc       | `docs/deployments/AI-Inference-Service-Design.md`                        | ✅ Complete |
+| Architecture Doc | `docs/deployment/AI-Inference-Architecture.md`                          | ✅ Complete |
+| Design Doc       | `docs/deployment/AI-Inference-Service-Design.md`                        | ✅ Complete |
 
 ---
 

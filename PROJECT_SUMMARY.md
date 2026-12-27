@@ -70,8 +70,8 @@
 
 | 文件 | 内容 |
 |------|------|
-| `docs/deployments/AI-Inference-Architecture.md` (33KB) | ADRs/分层架构/数据流/部署拓扑/容错策略 |
-| `docs/deployments/AI-Inference-Service-Design.md` (28KB) | API规范/请求响应模型/安全考虑/扩展性设计 |
+| `docs/deployment/AI-Inference-Architecture.md` (33KB) | ADRs/分层架构/数据流/部署拓扑/容错策略 |
+| `docs/deployment/AI-Inference-Service-Design.md` (28KB) | API规范/请求响应模型/安全考虑/扩展性设计 |
 
 ---
 

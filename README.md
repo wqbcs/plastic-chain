@@ -50,6 +50,7 @@ python scripts/audit_contract.py --strict   # 前后端契约审计（硬门禁�
 - 需求池与负面清单：`docs/R14-improvement-roadmap.md`
 - 项目定位与信任层设计：`docs/PROJECT_OVERVIEW_2026-10-02.md`
 - 历史 R 系列文档为过程档案，口径冲突时以 `docs/README.md` 的裁决表为准。
+- 根目录另有 4 份中文方案（V1.0/V2.0 PRD、产品设计方案、冲刺营正式方案）与 5 份英文总结/路线（`PROJECT_SUMMARY.md`、`COMPETITION_RESEARCH.md`、`IMPROVEMENT_ROADMAP_v2.md`、`INTEGRATION_CHECKLIST.md`、`PROJECT_IMPROVEMENT_ROADMAP.md`），**均为历史档案，不再更新**；新文档一律进 `docs/`，不要再往根目录放。
 
 ## ⚠️ 许可证风险声明（先读再商用）
 

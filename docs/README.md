@@ -42,8 +42,7 @@ docs/
 ├── adr/                           架构决策记录 ADR-023 … ADR-031（新决策一律加在这里）
 ├── audit/                         专项审计（AI 诚实性、签章、核验完整性…）
 ├── plans/                         逐轮改进计划与阶段报告（roundN-日期.md）
-├── deployment/DockerOps.md        运维手册
-├── deployments/AI-Inference-*.md  AI 推理服务的架构与接口设计
+├── deployment/                    运维手册 DockerOps.md + AI 推理架构/接口设计（已合并，原 deployments/ 已撤）
 └── forge/                         冲刺营阶段产物（phase1-arch / pm / scout）
 ```
 
@@ -75,7 +74,7 @@ docs/
 
 | 项 | 现状 | 计划动作 |
 | --- | --- | --- |
-| `docs/plans/round13-go-test.log` | 一份测试输出被提交进计划目录 | 移到 `docs/audit/` 或删除，需确认无引用后处理 |
-| `docs/deployment/` 与 `docs/deployments/` | 两个近名目录（运维手册 vs AI 推理设计） | 暂保持（历史文档有路径引用），新文档按"运维→deployment，AI→deployments"归位 |
+| ~~`docs/plans/round13-go-test.log`~~ | 已隔离到 `.workbuddy/quarantine/docs-plans/`（可再生产物，不进版本库） | 已完成（Round 20 §11） |
+| ~~`docs/deployment/` 与 `docs/deployments/`~~ | 已合并：AI 推理两份文档归入 `docs/deployment/`，`docs/deployments/` 撤除 | 已完成（Round 20 §11）；今后运维与 AI 设计文档统一放 `docs/deployment/` |
 | 根目录 9 份 Markdown | 4 份中文方案 + 5 份英文总结/清单 | 冻结不新增；归档到 `docs/archive/` 需一次性 `git mv` + 引用修正，单独排期 |
 | 根目录临时文件 | `tmp_*.log`、`coverage_out.tmp`、`pnpm_force.log`、`.r11.patch`、`_alt_index` 等（均已在 `.gitignore`） | 属本地残留，可随时 `git clean -xdf` 清理，不影响仓库 |
