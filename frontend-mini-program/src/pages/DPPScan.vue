@@ -77,7 +77,15 @@
         <van-cell :title="t('dpp.material_type')" :value="str(dpp.material_type)" />
         <van-cell :title="t('dpp.recycled_content')" :value="pct(dpp.recycled_content_pct)" />
         <van-cell :title="t('dpp.carbon_footprint')" :value="kg(dpp.carbon_footprint_kg)" />
-        <van-cell v-if="dpp.certified" :title="t('dpp.certified')" :value="certLabel" />
+        <!-- 护照上写了证书号，就该点得进那一张证书。三条线（护照/证书/溯源）
+             互相跳得通，才叫一个能自证的系统，而不是三张互不相识的页面。 -->
+        <van-cell
+          v-if="dpp.certified"
+          :title="t('dpp.certified')"
+          :value="certLabel"
+          :is-link="!!dpp.cert_no"
+          @click="openCertificate"
+        />
         <van-cell :title="t('dpp.batch_no')" :value="str(dpp.batch_no)" />
         <van-cell v-if="dpp.product_id" :title="t('dpp.product_id')" :value="str(dpp.product_id)" />
         <van-cell v-if="dpp.registry_id" :title="t('dpp.registry_id')" :value="str(dpp.registry_id)" />
@@ -157,6 +165,15 @@ const eidasValidText = computed(() => {
 })
 
 const certLabel = computed(() => `${str(dpp.value && dpp.value.cert_type)} ${str(dpp.value && dpp.value.cert_no)}`)
+
+// 护照 → 证书：证书号是真字段，点进去就该看到那一张证书的减碳量与签发对象。
+// 没有 cert_no 的老数据不跳（is-link 也随之关掉），避免点了没反应。
+function openCertificate() {
+  const no = dpp.value && dpp.value.cert_no
+  if (!no) return
+  router.push(`/certificate/${encodeURIComponent(no)}`)
+}
+
 const algoLabel = computed(() => {
   const a = (verify.value && verify.value.seal_algo) || (dpp.value && dpp.value.algo) || ''
   return a || '—'
