@@ -11,9 +11,14 @@ import { getCenter, getAchievements } from '@/api/gamification'
 import { getCache, setCache } from '@/utils/cache'
 
 const CENTER_CACHE_KEY = 'gamification_center'
+const PLANET_CACHE_KEY = 'gamification_planet'
 
 export const useGamificationStore = defineStore('gamification', () => {
   const center = ref(getCache(CENTER_CACHE_KEY, null))
+  // 星球解锁状态（GET /planets）。星球页要用，别的页也可能读「当前星球」。
+  // 之前这里没有这个字段，而星球页却调了 setPlanetState —— 直接 TypeError，
+  // 页面在渲染期又拿 state.planets 求值，于是整页白屏。缺 action 是缺功能，不是笔误。
+  const planetState = ref(getCache(PLANET_CACHE_KEY, null))
   const loading = ref(false)
   const error = ref(null)
 
@@ -27,6 +32,24 @@ export const useGamificationStore = defineStore('gamification', () => {
   function setCenter(data) {
     center.value = data
     if (data) setCache(CENTER_CACHE_KEY, data)
+  }
+
+  /** 写入星球解锁状态；planets 缺失时归一成空数组，别把 undefined 交给下游渲染。 */
+  function setPlanetState(data) {
+    const safe = data && typeof data === 'object' ? data : {}
+    const normalized = {
+      planets: Array.isArray(safe.planets) ? safe.planets : [],
+      current_planet: safe.current_planet || '',
+      next_planet_kg: Number(safe.next_planet_kg) || 0,
+      total_unlocked: Number(safe.total_unlocked) || 0,
+      user_id: safe.user_id || 0,
+      // 累计减碳（可选）：后端 PlanetState 目前不带这个字段，缺了就是 null，
+      // 让页面回落到游戏化中心的 level_progress_kg，而不是把 0 当成真值。
+      current_carbon_kg: typeof safe.current_carbon_kg === 'number' ? safe.current_carbon_kg : null,
+    }
+    planetState.value = normalized
+    setCache(PLANET_CACHE_KEY, normalized)
+    return normalized
   }
 
   async function loadCenter(force = false) {
@@ -77,10 +100,13 @@ export const useGamificationStore = defineStore('gamification', () => {
 
   return {
     center,
+    planetState,
     loading,
     error,
     fxQueue,
     loadCenter,
+    setCenter,
+    setPlanetState,
     pushFx,
     consumeFx,
   }

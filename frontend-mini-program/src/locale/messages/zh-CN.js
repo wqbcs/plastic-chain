@@ -464,6 +464,8 @@ export default {
       current: '当前星球',
       default_planet: '地球',
       reward: '解锁 {name} 可得 {points} 积分',
+      empty: '还没有可解锁的星球数据，先完成一次投递再来看看',
+      load_failed: '星球数据加载失败，请稍后重试（下拉或重新进入本页）',
     },
 
     // 今日动态

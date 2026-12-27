@@ -82,6 +82,32 @@ const SEALED = PASSPORTS.map((p) => ({ ...p, ...sealRecord(p) }))
 const CERTS = JSON.parse(readFileSync(join(HERE, 'demo-fixtures', 'certificates.json'), 'utf8')).certificates
 const TRACES = JSON.parse(readFileSync(join(HERE, 'demo-fixtures', 'trace.json'), 'utf8')).sources
 const MALL_ITEMS = JSON.parse(readFileSync(join(HERE, 'demo-fixtures', 'exchange-items.json'), 'utf8')).items
+const PLANETS = JSON.parse(readFileSync(join(HERE, 'demo-fixtures', 'planets.json'), 'utf8'))
+
+/**
+ * 星球解锁状态：解锁判定只来自 current_carbon_kg 与门槛的比较。
+ * 不写死 is_unlocked —— 写死就等于让页面显示「碳足迹 0，解锁了 5 个星球」，
+ * 那是最容易被一眼看穿的假数据。
+ */
+function handlePlanets() {
+  const kg = Number(PLANETS.current_carbon_kg) || 0
+  const sorted = [...PLANETS.planets].sort((a, b) => a.order - b.order)
+  const planets = sorted.map((p) => ({
+    ...p,
+    is_unlocked: kg >= p.unlock_carbon_kg,
+  }))
+  const unlocked = planets.filter((p) => p.is_unlocked)
+  const nextPlanet = planets.find((p) => !p.is_unlocked) || null
+  return {
+    user_id: 1,
+    planets,
+    // 解锁状态就是按这个数算的，一起返回：前端进度条读它就不会和星球灯态打架。
+    current_carbon_kg: kg,
+    current_planet: unlocked.length ? unlocked[unlocked.length - 1].code : '',
+    next_planet_kg: nextPlanet ? nextPlanet.unlock_carbon_kg : kg,
+    total_unlocked: unlocked.length,
+  }
+}
 
 // 与 backend/internal/model.DeriveStockStatus 同一口径：>10 充足、1-10 紧张、<=0 售罄。
 // 抄一份规则而不抄数字：前端/体验站各自猜阈值，迟早出现两套「库存紧张」的定义。
@@ -479,6 +505,13 @@ function makeServer() {
       await json(res, 200, { code: 0, message: 'ok', data: { items: FIXTURE.points, total: FIXTURE.points.length } })
       return
     }
+    // 星球解锁（星球页）：解锁状态现算，避免写死。
+    // 必须精确匹配 API 路径：用 endsWith('/planets') 会把前台路由 GET /planets 也吃掉，
+    // 直接访问该页会得到一段 JSON，而不是渲染好的页面。
+    if (url.pathname === '/api/v1/planets') {
+      await json(res, 200, { code: 0, message: 'ok', data: handlePlanets() })
+      return
+    }
     // 积分商城列表：口径与后端 ListActive 一致 —— 售罄不进列表，stock_status 由库存派生。
     if (url.pathname.endsWith('/exchange-items')) {
       const list = MALL_ITEMS.filter((it) => it.is_active && it.stock_quantity > 0).map((it) => ({
@@ -654,6 +687,21 @@ async function selftest() {
     ])
     const pts = await (await fetch(`${base}/api/v1/recovery-points`)).json()
     checks.push(['回收点列表非空（商城自提点靠它）', Array.isArray(pts.data.items) && pts.data.items.length === 3])
+
+    // 星球：解锁状态必须是算出来的，不是写死的
+    const pl = await (await fetch(`${base}/api/v1/planets`)).json()
+    const plData = pl.data || {}
+    const unlockedCodes = (plData.planets || []).filter((p) => p.is_unlocked).map((p) => p.code)
+    checks.push(['星球数据有返回且解锁是按门槛算的', unlockedCodes.length === 2 && unlockedCodes.indexOf('SPROUT') >= 0])
+    checks.push(['下一个星球门槛与当前星球口径一致', plData.next_planet_kg === 20 && plData.current_planet === 'SPROUT'])
+    // 端点与前台路由同名时，endsWith 匹配会把页面请求当 API 吃掉（返回一段 JSON）。
+    // 直接访问 /planets 必须拿到 HTML 外壳，否则深链演示就废了。
+    const pageRes = await fetch(`${base}/planets`)
+    const pageBody = await pageRes.text()
+    checks.push([
+      '前台 /planets 仍返回页面而不是 JSON',
+      pageRes.status === 200 && /<div id="app"/.test(pageBody) && !/^{\"code\"/.test(pageBody.trim()),
+    ])
   } finally {
     server.close()
   }

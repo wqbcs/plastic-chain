@@ -458,6 +458,8 @@ export default {
       current: '현재 행성',
       default_planet: '지구',
       reward: '{name} 잠금 해제 시 {points} 포인트 획득',
+      empty: '아직 해금할 행성 데이터가 없습니다. 먼저 한 번 배출해 보세요',
+      load_failed: '행성 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요',
     },
 
     // 오늘의 현황

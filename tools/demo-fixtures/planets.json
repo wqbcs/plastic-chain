@@ -1,0 +1,66 @@
+{
+  "_comment": "星球解锁 fixture（C 端 /planets）。门槛与奖励是产品设定，不是实测值；is_unlocked / current_planet / next_planet_kg / total_unlocked 全部由 demo-server 按 current_carbon_kg 现算 —— 写死解锁状态就会造出一个「碳足迹 0 却解锁了 5 个星球」的假页面。字段与 backend gamification.Planet / PlanetState 对齐。",
+  "current_carbon_kg": 6.4,
+  "planets": [
+    {
+      "id": 1,
+      "code": "EARTH",
+      "name": "地球",
+      "description": "起点。只要完成过一次投递，这里就已经是你的。",
+      "image_url": "",
+      "unlock_carbon_kg": 0,
+      "reward_points": 0,
+      "order": 1
+    },
+    {
+      "id": 2,
+      "code": "SPROUT",
+      "name": "新芽",
+      "description": "第一次让塑料重新变成原料，土地上就会冒出这一颗。",
+      "image_url": "",
+      "unlock_carbon_kg": 5,
+      "reward_points": 50,
+      "order": 2
+    },
+    {
+      "id": 3,
+      "code": "FOREST",
+      "name": "森林",
+      "description": "累计减碳 20kg，相当于少烧约 8 升汽油的量。",
+      "image_url": "",
+      "unlock_carbon_kg": 20,
+      "reward_points": 150,
+      "order": 3
+    },
+    {
+      "id": 4,
+      "code": "REEF",
+      "name": "珊瑚礁",
+      "description": "海洋塑料是这条链的另一个战场，50kg 起进入。",
+      "image_url": "",
+      "unlock_carbon_kg": 50,
+      "reward_points": 300,
+      "order": 4
+    },
+    {
+      "id": 5,
+      "code": "OASIS",
+      "name": "绿洲",
+      "description": "120kg。这一档开始，你的投递记录会进入区域级汇总。",
+      "image_url": "",
+      "unlock_carbon_kg": 120,
+      "reward_points": 600,
+      "order": 5
+    },
+    {
+      "id": 6,
+      "code": "COSMOS",
+      "name": "星海",
+      "description": "300kg。目前只有长期坚持的几个人到过这里。",
+      "image_url": "",
+      "unlock_carbon_kg": 300,
+      "reward_points": 1200,
+      "order": 6
+    }
+  ]
+}

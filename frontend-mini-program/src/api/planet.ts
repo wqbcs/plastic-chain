@@ -37,10 +37,13 @@ export async function getPlanetState(): Promise<PlanetState> {
 }
 
 /**
- * 获取下一个要解锁的星球
+ * 获取下一个要解锁的星球。
+ * 非数组输入直接当「没有星球」处理：这个函数在 computed 里被求值，
+ * 上游一旦塞进 undefined（后端空信封），`.find` 抛错会把整页渲染干掉。
  */
 export function getNextPlanet(planets: Planet[]): Planet | null {
-  return planets.find(p => !p.is_unlocked) || null
+  if (!Array.isArray(planets)) return null
+  return planets.find((p) => !p.is_unlocked) || null
 }
 
 /**

@@ -458,6 +458,8 @@ export default {
       current: '現在の惑星',
       default_planet: '地球',
       reward: '{name}を解除すると{points}ポイント獲得',
+      empty: '解放できる惑星データがまだありません。まず1回投入してみてください',
+      load_failed: '惑星データの読み込みに失敗しました。しばらくしてから再度お試しください',
     },
 
     // 本日の動向

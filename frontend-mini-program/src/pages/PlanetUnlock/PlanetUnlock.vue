@@ -30,8 +30,13 @@
         </view>
       </view>
 
+      <!-- 加载失败/无数据时明说，别留一片只有渐变背景的空白 -->
+      <view v-if="loadError" class="planet-empty">
+        <text class="planet-empty__text">{{ loadError }}</text>
+      </view>
+
       <!-- 星球列表 -->
-      <view class="planet-grid">
+      <view v-else class="planet-grid">
         <view
           v-for="planet in planets"
           :key="planet.id"
@@ -79,6 +84,7 @@ const gamificationStore = useGamificationStore()
 
 const planets = ref([])
 const loading = ref(false)
+const loadError = ref('')
 
 const currentPlanet = computed(() => {
   const state = gamificationStore.planetState
@@ -91,7 +97,7 @@ const currentPlanetCode = computed(() => {
 })
 
 const nextPlanet = computed(() => {
-  return getNextPlanet(planets.value)
+  return getNextPlanet(Array.isArray(planets.value) ? planets.value : [])
 })
 
 const nextPlanetKg = computed(() => {
@@ -99,7 +105,11 @@ const nextPlanetKg = computed(() => {
 })
 
 const userCarbonKg = computed(() => {
-  return gamificationStore.center?.level_progress_kg || 0
+  // 优先用 /planets 自己带回来的累计减碳：这一页的解锁状态就是按它算的，
+  // 进度条若改读游戏化中心的数字，会出现「已解锁到新芽，进度却是 0/20」的自相矛盾。
+  const fromPlanetState = gamificationStore.planetState && gamificationStore.planetState.current_carbon_kg
+  if (typeof fromPlanetState === 'number') return fromPlanetState
+  return (gamificationStore.center && gamificationStore.center.level_progress_kg) || 0
 })
 
 const progressPercent = computed(() => {
@@ -126,12 +136,21 @@ function toFixed(v, n = 0) {
 
 async function loadPlanets() {
   loading.value = true
+  loadError.value = ''
   try {
     const state = await getPlanetState()
-    planets.value = state.planets
+    // 后端没返回 planets（空信封 / 字段变更）时不能把 undefined 塞进 ref：
+    // computed 里 getNextPlanet(planets.value) 会当场 .find of undefined，
+    // 整页白屏，而且控制台只有一句看不出因果的 TypeError。
+    const list = state && Array.isArray(state.planets) ? state.planets : []
+    planets.value = list
     gamificationStore.setPlanetState(state)
+    if (list.length === 0) loadError.value = t('planet.empty')
   } catch (e) {
+    // 以前只 console.error，页面上什么都不说，看着像页面坏了。
     console.error('Failed to load planets:', e)
+    planets.value = []
+    loadError.value = t('planet.load_failed')
   } finally {
     loading.value = false
   }
@@ -193,6 +212,21 @@ onMounted(loadPlanets)
   grid-template-columns: repeat(4, 1fr);
   gap: 12px;
   margin-bottom: 16px;
+}
+
+.planet-empty {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  padding: 20px 16px;
+  margin-bottom: 16px;
+  text-align: center;
+}
+
+.planet-empty__text {
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 .planet-card {
