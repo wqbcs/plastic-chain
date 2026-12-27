@@ -5,15 +5,16 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/glebarez/sqlite"
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/repository"
 	"github.com/plastic-chain/backend/internal/service"
-	"github.com/plastic-chain/backend/pkg/jwt"
 	"github.com/plastic-chain/backend/pkg/errcode"
-	"github.com/glebarez/sqlite"
+	"github.com/plastic-chain/backend/pkg/jwt"
 	"gorm.io/gorm"
 )
 
@@ -122,6 +123,51 @@ func TestCORSOptionsPreflight(t *testing.T) {
 
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("OPTIONS preflight status = %d, want %d", w.Code, http.StatusNoContent)
+	}
+}
+
+// CORS_ALLOWED_ORIGINS 让换端口不用改代码：白名单写死时，vite 换到 8113，
+// 浏览器里所有接口都会静默失败（后端连 Allow-Origin 都不返回，真实原因被浏览器藏起来）。
+// 这条测试钉住「环境变量里的 origin 能过」，并确保默认白名单仍然有效。
+func TestCORSHonorsEnvOrigins(t *testing.T) {
+	t.Setenv("CORS_ALLOWED_ORIGINS", " http://localhost:8113 , ,https://admin.plastic-chain.local ")
+
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(CORS())
+	r.GET("/ping", func(c *gin.Context) { c.String(http.StatusOK, "pong") })
+
+	for _, origin := range []string{"http://localhost:8113", "https://admin.plastic-chain.local"} {
+		req := httptest.NewRequest(http.MethodGet, "/ping", nil)
+		req.Header.Set("Origin", origin)
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		if got := w.Result().Header.Get("Access-Control-Allow-Origin"); got != origin {
+			t.Errorf("origin %q: Allow-Origin = %q, want %q", origin, got, origin)
+		}
+	}
+
+	// 未列入的 origin 仍然被拒（环境变量不是「放开一切」的开关）
+	req := httptest.NewRequest(http.MethodGet, "/ping", nil)
+	req.Header.Set("Origin", "https://evil.example.com")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if got := w.Result().Header.Get("Access-Control-Allow-Origin"); got != "" {
+		t.Errorf("evil origin: Allow-Origin = %q, want empty", got)
+	}
+}
+
+// 空白/逗号噪声不该被当成合法 origin 塞进白名单。
+func TestCORSAllowedOriginsSkipsBlank(t *testing.T) {
+	t.Setenv("CORS_ALLOWED_ORIGINS", " , ,  ")
+	got := corsAllowedOrigins()
+	if len(got) != len(defaultCORSOrigins) {
+		t.Fatalf("len = %d, want %d（空值应被忽略）", len(got), len(defaultCORSOrigins))
+	}
+	for _, o := range got {
+		if o != strings.TrimSpace(o) || o == "" {
+			t.Errorf("白名单里出现了未清洗的 origin %q", o)
+		}
 	}
 }
 

@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -14,24 +15,66 @@ import (
 // println(). Set it in tests to capture output without fighting stderr.
 var testLoggerSink func(line string)
 
+// defaultCORSOrigins 是本地开发与内网部署的兜底白名单。
+//
+// 为什么保留默认值而不是改成「只认环境变量」：这份列表是现存 dev 环境能跑起来的
+// 隐式契约，删掉会让所有本地前端突然全挂。所以在它之上叠加 CORS_ALLOWED_ORIGINS，
+// 而不是取代它。
+var defaultCORSOrigins = []string{
+	"https://admin.plastic-chain.local",
+	"http://localhost:5173",
+	"http://localhost:5174", // 管理后台 dev（frontend-mini-component，vite 默认端口）
+	"http://localhost:5175", // 5174 被占用时 Vite 自动回落端口
+	"http://localhost:3000",
+}
+
+// corsAllowedOrigins 返回「默认白名单 ∪ CORS_ALLOWED_ORIGINS（逗号分隔）」。
+//
+// 为什么要有环境变量：白名单写死在代码里时，把 dev server 换到别的端口（比如
+// 8113）就会出现最难受的一种故障 —— 浏览器里所有接口都失败，页面上只有一句
+// 「出错了，请点击重试」，因为 CORS 拒绝时后端连 Access-Control-Allow-Origin 都
+// 不返回，浏览器把真实原因藏起来了。端口不该需要改代码才能用。
+func corsAllowedOrigins() []string {
+	out := make([]string, 0, len(defaultCORSOrigins)+4)
+	out = append(out, defaultCORSOrigins...)
+	for _, raw := range strings.Split(os.Getenv("CORS_ALLOWED_ORIGINS"), ",") {
+		o := strings.TrimSpace(raw)
+		if o == "" {
+			continue
+		}
+		dup := false
+		for _, known := range out {
+			if known == o {
+				dup = true
+				break
+			}
+		}
+		if !dup {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
 // CORS enables cross-origin requests from allowed origins
 func CORS() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		origin := c.GetHeader("Origin")
-		allowedOrigins := []string{
-			"https://admin.plastic-chain.local",
-			"http://localhost:5173",
-			"http://localhost:5174", // 管理后台 dev（frontend-mini-component，vite 默认端口）
-			"http://localhost:5175", // 5174 被占用时 Vite 自动回落端口
-			"http://localhost:3000",
-		}
-
-		for _, o := range allowedOrigins {
+		allowed := false
+		for _, o := range corsAllowedOrigins() {
 			if origin == o || origin == "" {
 				c.Header("Access-Control-Allow-Origin", origin)
+				allowed = true
 				break
 			}
 		}
+
+		// 拒绝时留一条日志：浏览器端只会看到「CORS 错误」，看不到被拒的 origin，
+		// 没有这行日志就只能靠猜。只在 development 打，prod 不因扫描器噪音刷屏。
+		if !allowed && os.Getenv("APP_ENV") == "development" {
+			println("cors_rejected_origin", origin, "path", c.Request.URL.Path)
+		}
+		c.Header("Vary", "Origin")
 
 		c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 		c.Header("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Requested-With")
