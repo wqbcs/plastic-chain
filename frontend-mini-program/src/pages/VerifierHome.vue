@@ -91,6 +91,53 @@
         </div>
       </section>
     </template>
+
+    <!-- 公共核验：不需要账号。
+         下面是给「想看一眼这批料到底真不真」的人准备的 ——
+         审阅者拿到一个批次号就能自己核，不必先有核验员账号，也不必手工拼 API。 -->
+    <view class="v-card v-probe">
+      <div class="v-card-title">{{ t('verifierHome.probe_title') }}</div>
+      <div class="v-card-sub">{{ t('verifierHome.probe_sub') }}</div>
+
+      <div class="v-probe-row">
+        <div class="v-input v-probe-input">
+          <van-icon name="qr" class="v-input-icon" />
+          <input
+            v-model="probeBatch"
+            class="v-input-el"
+            :placeholder="t('verifierHome.probe_placeholder')"
+            placeholder-class="v-input-ph"
+          />
+        </div>
+        <van-button
+          round
+          color="var(--su-primary)"
+          class="v-probe-btn"
+          :loading="probeState === 'loading'"
+          @click="onProbe"
+        >
+          {{ t('verifierHome.probe_action') }}
+        </van-button>
+      </div>
+
+      <!-- 结果区状态用数组 class，不用静态 class + :class 混写 -->
+      <div v-if="probeState === 'valid' || probeState === 'invalid'" :class="['v-probe-result', probeState]">
+        <div class="v-probe-verdict">{{ probeVerdictText }}</div>
+        <div class="v-probe-facts">
+          <span>{{ t('verifierHome.probe_seal') }}：{{ sealText }}</span>
+          <span>{{ t('verifierHome.probe_content') }}：{{ contentText }}</span>
+        </div>
+        <div v-if="probeMeta.algo" class="v-probe-algo">{{ probeMeta.algo }}</div>
+      </div>
+      <div v-else-if="probeState === 'unknown'" class="v-probe-result unknown">
+        <div class="v-probe-verdict">{{ probeUnknownText }}</div>
+      </div>
+
+      <div v-if="probeState === 'valid' || probeState === 'invalid'" class="v-probe-links">
+        <span class="v-probe-link" @click="openPassport">{{ t('verifierHome.probe_open_passport') }}</span>
+        <span class="v-probe-link" @click="openTrace">{{ t('verifierHome.probe_open_trace') }}</span>
+      </div>
+    </view>
   </view>
 </template>
 
@@ -100,6 +147,8 @@ import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { useVerifierStore } from '@/store/verifier'
 import { useI18nStore } from '@/locale/i18n'
+import { verifyDPP } from '@/api/dpp'
+import { normalizeBatch, probeVerdict, probeDetail } from '@/utils/dppProbe'
 
 const router = useRouter()
 const store = useVerifierStore()
@@ -148,6 +197,62 @@ function goReport() {
 function onLogout() {
   store.logout()
   showToast(t('verifierHome.logged_out'))
+}
+
+/* ===== 公共核验（不需要账号） ===== */
+const probeBatch = ref('')
+// '' | 'loading' | 'valid' | 'invalid' | 'unknown'
+const probeState = ref('')
+const probeMeta = ref({ seal: null, content: null, algo: '', batch: '' })
+
+const probeVerdictText = computed(() =>
+  probeState.value === 'valid'
+    ? t('verifierHome.probe_valid')
+    : probeState.value === 'invalid'
+      ? t('verifierHome.probe_invalid')
+      : ''
+)
+const probeUnknownText = computed(() => t('verifierHome.probe_unknown'))
+
+// 布尔三态直译：服务端没说（null）就不替它下结论。
+function boolText(v) {
+  if (v === true) return t('verifierHome.probe_flag_true')
+  if (v === false) return t('verifierHome.probe_flag_false')
+  return t('verifierHome.probe_flag_missing')
+}
+const sealText = computed(() => boolText(probeMeta.value.seal))
+const contentText = computed(() => boolText(probeMeta.value.content))
+
+async function onProbe() {
+  const code = normalizeBatch(probeBatch.value)
+  if (!code) {
+    showToast(t('verifierHome.probe_empty'))
+    return
+  }
+  probeBatch.value = code
+  probeState.value = 'loading'
+  probeMeta.value = { seal: null, content: null, algo: '', batch: '' }
+  try {
+    const result = await verifyDPP(code)
+    probeMeta.value = probeDetail(result) || { seal: null, content: null, algo: '', batch: '' }
+    probeState.value = probeVerdict(result)
+  } catch (e) {
+    // 404（查无此批次）与网络故障在这条业务线上是两回事，但对核验者都是「拿不到证据」，
+    // 统一按 unknown 呈现，不冒充 invalid —— 否则一次断网就等于替人判了假。
+    probeState.value = 'unknown'
+  }
+}
+
+function openPassport() {
+  // 护照页要的是批次号（SL2026…），不是溯源码（SL-LZ-…）。
+  // 用户手输的多半是溯源码，所以优先用响应里带回来的 batch_no；没有就退到入口态。
+  const batch = probeMeta.value.batch
+  router.push(batch ? '/dpp-scan/' + encodeURIComponent(batch) : '/dpp-scan')
+}
+
+function openTrace() {
+  // 溯源码与批次号是两个体系：这里用用户输入的那个码，查不到就由溯源页给 404 提示。
+  router.push('/trace?code=' + encodeURIComponent(probeBatch.value))
 }
 </script>
 
@@ -269,6 +374,80 @@ function onLogout() {
   text-align: center;
   font-size: 12px;
   color: var(--su-text-3);
+}
+
+/* 公共核验 */
+.v-probe {
+  margin-top: 16px;
+}
+.v-probe-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+.v-probe-input {
+  flex: 1;
+  min-width: 0;
+}
+.v-probe-btn {
+  flex: none;
+  height: 48px;
+  padding: 0 20px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.v-probe-result {
+  margin-top: 16px;
+  border-radius: 12px;
+  padding: 14px;
+  background: rgba(31, 77, 51, 0.06);
+  border: 1px solid rgba(31, 77, 51, 0.16);
+}
+.v-probe-result.valid {
+  background: rgba(31, 77, 51, 0.08);
+  border-color: rgba(31, 77, 51, 0.28);
+}
+.v-probe-result.invalid {
+  background: rgba(183, 68, 44, 0.08);
+  border-color: rgba(183, 68, 44, 0.32);
+}
+.v-probe-result.unknown {
+  background: rgba(120, 120, 120, 0.08);
+  border-color: rgba(120, 120, 120, 0.24);
+}
+.v-probe-verdict {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--su-text-1);
+}
+.v-probe-result.invalid .v-probe-verdict {
+  color: #b7442c;
+}
+.v-probe-facts {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--su-text-2);
+}
+.v-probe-algo {
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--su-text-3);
+  word-break: break-all;
+}
+.v-probe-links {
+  margin-top: 12px;
+  display: flex;
+  gap: 18px;
+}
+.v-probe-link {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--su-primary);
 }
 
 /* 已登录欢迎卡 */

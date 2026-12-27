@@ -1,0 +1,69 @@
+/**
+ * 公共核验的三态判定测试。
+ *
+ * 这一侧是「可信」唯一对外的判断：把 invalid 说成 unknown，等于替一次篡改打掩护；
+ * 把 unknown 说成 valid，等于给假货盖章。所以三态必须逐条钉死。
+ */
+
+import { describe, it, expect } from 'vitest'
+import { normalizeBatch, probeVerdict, probeDetail } from '../utils/dppProbe'
+
+describe('normalizeBatch', () => {
+  it('去空格并转大写（扫码枪常带尾随空格）', () => {
+    expect(normalizeBatch('  sl2026pet001 ')).toBe('SL2026PET001')
+  })
+
+  it('null / undefined / 非字符串都归一成空串', () => {
+    expect(normalizeBatch(null)).toBe('')
+    expect(normalizeBatch(undefined)).toBe('')
+    expect(normalizeBatch(123)).toBe('123')
+  })
+})
+
+describe('probeVerdict - 只认服务端明确给出的判定', () => {
+  it('印章与内容都为 true 才算有效', () => {
+    expect(probeVerdict({ seal_valid: true, content_valid: true })).toBe('valid')
+  })
+
+  it('任一项为 false 即无效（篡改态）', () => {
+    expect(probeVerdict({ seal_valid: false, content_valid: false })).toBe('invalid')
+    expect(probeVerdict({ seal_valid: true, content_valid: false })).toBe('invalid')
+    expect(probeVerdict({ seal_valid: false, content_valid: true })).toBe('invalid')
+  })
+
+  it('字段缺失判 unknown，绝不因为「没有 false」就当有效', () => {
+    expect(probeVerdict({})).toBe('unknown')
+    expect(probeVerdict({ seal_valid: true })).toBe('unknown')
+    expect(probeVerdict(null)).toBe('unknown')
+    expect(probeVerdict(undefined)).toBe('unknown')
+    expect(probeVerdict('ok')).toBe('unknown')
+  })
+
+  it('字符串 "true" 不算布尔真（防后端序列化成字符串时放水）', () => {
+    expect(probeVerdict({ seal_valid: 'true', content_valid: 'true' })).toBe('unknown')
+  })
+})
+
+describe('probeDetail - 展示用的三态布尔', () => {
+  it('缺失字段是 null，不是 false', () => {
+    const d = probeDetail({ seal_valid: true })
+    expect(d.seal).toBe(true)
+    expect(d.content).toBeNull()
+  })
+
+  it('带出批次号与算法，供跳转与展示', () => {
+    const d = probeDetail({
+      seal_valid: true,
+      content_valid: true,
+      seal_algo: 'HMAC-SHA256-CHAIN-V1',
+      dpp: { batch_no: 'SL2026PET001' },
+    })
+    expect(d.algo).toBe('HMAC-SHA256-CHAIN-V1')
+    expect(d.batch).toBe('SL2026PET001')
+  })
+
+  it('非对象输入返回 null', () => {
+    expect(probeDetail(null)).toBeNull()
+    expect(probeDetail(42)).toBeNull()
+  })
+})
