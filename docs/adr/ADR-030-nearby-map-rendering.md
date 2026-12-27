@@ -135,6 +135,34 @@ PRD 原文写的是「就近预选点位 → 回填 `recovery_point_id`」。实
 
 
 
+### 5.6 R14 FE-9「实时可交投能力」的落地口径（2026-12-27）
+
+R14 把 FE-9 定为 P1，要求 `accepted_materials`、`last_cleared_at`、满溢状态。落地时做了三个判断：
+
+- **库存数字不够，可核事实才够。** `current_stock_kg` 是运营录入的估计值，用户真正怕的是「走过去发现早堆满了」。因此卡片除了「库存 12/120 kg」，再给两条可核事实：收哪些材质、上次清运什么时候。两条都不是新造概念，一个是运营登记，一个是清运记录。
+- **「几天没清运」由 Go 现算，不进 SQL。** 新增 `cleared_days_ago` 标 `gorm:"-"` 不落库，用 `model.ClearedDaysAgoOf(last, now)` 算：`nil → nil`（不编「刚清运」）、未来时间夹 0、整天向下取整。写 `DATEDIFF` / `julianday` 会让 sqlite（测试）与 MySQL（生产）算出不同天数，这类差异到线上才会露头。仓储引入可注入 `clock`，测试才能钉死时间基准。
+- **阈值 3 天，超阈值才升级文案。** `CLEARANCE_STALE_DAYS = 3`：校园/社区点位日处理能力 80–120 kg，连续三天没人清就该接近满溢。未到阈值只陈述事实（「1 天前清运」），不制造虚假紧迫感；0 天写「今天已清运」，不写机翻腔的「0 天前」。
+
+未登记一律不猜测：`accepted_materials` 空串 ⇒ 材质行不渲染；`last_cleared_at` 为 nil ⇒ 清运行不渲染。页面不替点位承诺「什么都收」。
+
+### 5.7 派单按材质筛点：宁可放行，也不误伤（2026-12-27）
+
+FE-9 让点位能说清「收什么材质」，但 `DispatchService.recommendAll` 此前只看容量——拿 PP 的人可能被派到近处只收 PET 的点，到了投不进去，比多走两百米糟得多。
+
+- 材质词汇表集中在 `model/material.go`，与 `ai-inference/app/models.py` 的 `PlasticMaterialType` 同源（PET/HDPE/PVC/LDPE/PP/PS）。识别输出、点位清单、派单过滤三处必须共用一套编码。
+- `RecoveryPoint.AcceptsMaterial` 三条放行规则：清单未登记、材质为空、`OTHER`/`MIXED`/不在词汇表，一律放行；只有「确定材质 + 已登记清单」才严格比对。理由：信息不足时替用户做减法，会把所有存量点位一次性下线。
+- 分隔符兼容中文逗号/分号/空白——管理端手填格式不稳时，一个字符不一致就让整条清单失效，比不校验更糟。
+
+### 5.8 P2 弱网降级：复制地址（2026-12-27）
+
+底图瓦片拉不下来时，页面只剩灰底 marker 和一段地址。此时用户需要的是把地址带走，而手机上长按选中极难操作。
+
+`utils/clipboard.js` 三路降级：`navigator.clipboard` → `wx.setClipboardData` → 临时 `textarea` + `execCommand`。第三条不是怀旧：局域网 http 是非安全上下文，没有它手机浏览器上会静默失败。返回布尔值而非抛异常，调用方只决定提示「已复制」还是「复制失败，请长按地址选中」。
+
+同批把材质/清运信息前移到 AI 回收页入口提示条：用户从地图点「去投放」进来时，query 只有 id/名字/坐标，按 id 回查 nearby 结果补齐，查不到就只说点位。
+
 ## 6. 复核点
 
 - 若后续接入高德 JS API（自购 Key），只需替换 `PointMap.vue` 的渲染层，`utils/{coord,geo,mapMarker}.js` 与后端契约不变 —— 这是把地图库隔离在一个组件里的原因。
+- 瓦片仍是高德栅格瓦片直连（无 Key）。对外正式发布前需换成自购 Key 的 JS API，否则是商用授权风险（Round 20 P2 未完成项）。
+
