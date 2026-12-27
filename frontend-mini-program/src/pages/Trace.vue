@@ -66,6 +66,19 @@
               <text v-if="!producer.is_expired" class="cert-arrow">›</text>
             </view>
 
+            <!-- 该批次护照「现在还站不站得住」：溯源记录是不可变的，内容被人动过只能靠
+                 重算印章发现。把这一跳直接放在溯源页上，篡改态才不用点进护照页才看得见。 -->
+            <view
+              v-if="passportState"
+              class="passport-state"
+              :class="'is-' + passportState"
+              @click="openPassport"
+            >
+              <text class="ps-label">{{ t('trace.passport_state') }}</text>
+              <text class="ps-value">{{ passportStateText }}</text>
+              <text class="ps-arrow">›</text>
+            </view>
+
             <!-- 视频卡（工厂参观）：URL 为空隐藏，非法静默降级 -->
             <view
               v-if="producer.factory_tour_url && isValidMediaURL(producer.factory_tour_url)"
@@ -202,6 +215,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { showToast } from 'vant'
 import api from '@/api'
+import { verifyDPP } from '@/api/dpp'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import SharePoster from '@/components/SharePoster/SharePoster.vue'
@@ -278,6 +292,8 @@ async function traceProduct(code) {
     traceResult.value = data
     producer.value = data.producer || null
     setCache('trace.last', data)
+    // 不 await：护照验证是画龙点睛，不该拖慢「产品+时间线」先出现的速度。
+    checkPassport()
     showToast(`${data.product.product_name} ${t('trace.load_success')}`)
   } catch (err) {
     traceError.value = err
@@ -299,6 +315,38 @@ function retryLast() {
 
 // 溯源与护照是同一件事的两面：回收物从哪来是一面，这个批次的数字护照有没有被改是另一面。
 // 两面互相跳得通，体验站才演示得出「可信溯源」——否则只是两张各自好看的静态页。
+const passportState = ref('') // '' 未查 | valid | invalid | unknown
+
+const passportStateText = computed(() => {
+  if (passportState.value === 'valid') return t('trace.passport_valid')
+  if (passportState.value === 'invalid') return t('trace.passport_invalid')
+  if (passportState.value === 'unknown') return t('trace.passport_unknown')
+  return ''
+})
+
+// 溯源记录本身不可变：里面那份 payload_hash 永远是签发时的值。
+// 内容被人动过这件事，只有拿批次现算一遍才看得出来 —— 所以这里主动问一次护照。
+async function checkPassport() {
+  const batch = traceResult.value && traceResult.value.batch_no
+  if (!batch) {
+    passportState.value = ''
+    return
+  }
+  try {
+    const v = await verifyDPP(batch)
+    // valid 由服务端把 seal/content/eIDAS 一起判过；这里只认它的结论，
+    // 不自己拼「哈希相等就算过」的土逻辑。
+    passportState.value = v && v.valid ? 'valid' : 'invalid'
+  } catch (err) {
+    passportState.value = 'unknown'
+  }
+}
+
+function openPassport() {
+  const batch = traceResult.value && traceResult.value.batch_no
+  if (batch) openPassportBatch(batch)
+}
+
 function openPassportBatch(batch) {
   if (!batch) return
   router.push({ path: '/dpp-scan', query: { batch: String(batch) } })
@@ -370,6 +418,7 @@ async function generateSharePoster() {
 function resetTrace() {
   traceResult.value = null
   scanInput.value = ''
+  passportState.value = ''
 }
 
 function getStageLabel(stage) {
@@ -510,6 +559,21 @@ function formatDate(dateString) {
 
 /* ===== CO-3 生产者认证区 ===== */
 .producer-cert-section { margin: 10px; }
+
+/* 批次护照状态条：有效=绿、被改动过=红、查不到=灰。点它进护照页看细节。 */
+.passport-state {
+  display: flex; align-items: center; gap: 8px; margin-top: 8px;
+  padding: 10px 14px; border-radius: var(--su-radius-card);
+  background: var(--su-surface); box-shadow: var(--su-shadow);
+  border-left: 3px solid var(--su-line);
+  .ps-label { font-size: 13px; color: var(--su-text-2); flex-shrink: 0; }
+  .ps-value { flex: 1; font-size: 13px; color: var(--su-text-1); }
+  .ps-arrow { color: var(--su-text-3); font-size: 16px; }
+  &.is-valid { border-left-color: #2E7D32; .ps-value { color: #2E7D32; } }
+  &.is-invalid { border-left-color: #C62828; .ps-value { color: #C62828; font-weight: 600; } }
+  &.is-unknown { border-left-color: #9E9E9E; .ps-value { color: var(--su-text-2); } }
+}
+
 .cert-badge-card {
   display: flex; align-items: center; background: linear-gradient(135deg, var(--su-primary-tint) 0%, #DCE9DE 100%);
   border-radius: var(--su-radius-card); padding: 14px 16px; box-shadow: var(--su-shadow);
