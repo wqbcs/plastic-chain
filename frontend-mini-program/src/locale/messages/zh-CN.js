@@ -697,6 +697,7 @@ export default {
       offline_verify: '对外可验证',
       signature_algo: '对外签名',
       signature_kid: '签名密钥版本',
+      signature_carried: '携带（可离线核）',
       signature_absent: '未携带（历史记录）',
       verifiable_by: '谁能验',
       verifiable_anyone: '任何人可离线核验（拿公钥即可，不必信任本平台）',

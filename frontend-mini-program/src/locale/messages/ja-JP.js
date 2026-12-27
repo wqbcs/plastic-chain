@@ -701,6 +701,7 @@ export default {
       offline_verify: '第三者による検証',
       signature_algo: '对外署名',
       signature_kid: '署名鍵バージョン',
+      signature_carried: '添付あり（オフライン検証可）',
       signature_absent: '未添付（履歴レコード）',
       verifiable_by: '検証できる人',
       verifiable_anyone: '公開鍵だけで誰でもオフライン検証できます（本プラットフォームを信頼する必要はありません）',

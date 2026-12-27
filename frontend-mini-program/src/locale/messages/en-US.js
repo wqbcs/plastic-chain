@@ -685,6 +685,7 @@ export default {
       offline_verify: 'Third-party verifiable',
       signature_algo: 'Public signature',
       signature_kid: 'Signing key version',
+      signature_carried: 'Carried (offline verifiable)',
       signature_absent: 'Not carried (historical record)',
       verifiable_by: 'Who can verify',
       verifiable_anyone: 'Anyone can verify offline with the public key, without trusting this platform',

@@ -129,8 +129,14 @@
         <div class="v-probe-facts">
           <span>{{ t('verifierHome.probe_seal') }}：{{ sealText }}</span>
           <span>{{ t('verifierHome.probe_content') }}：{{ contentText }}</span>
+          <span>{{ t('dpp.offline_verify') }}：{{ sigText }}</span>
         </div>
         <div v-if="probeMeta.algo" class="v-probe-algo">{{ probeMeta.algo }}</div>
+        <!-- 第三方可验的那一层：核验员可以当场自己算，不必相信平台这次的返回值 -->
+        <div class="v-probe-local">
+          <span v-if="probeSig.present" class="v-probe-local-btn" @click="onProbeLocalVerify">{{ localText }}</span>
+          <span v-else class="v-probe-local-note">{{ t('dpp.verifiable_platform_only') }}</span>
+        </div>
       </div>
       <div v-else-if="probeState === 'no_batch'" class="v-probe-result unknown">
         <div class="v-probe-verdict">{{ t('verifierHome.probe_trace_no_batch') }}</div>
@@ -161,7 +167,9 @@ import {
   probeDetail,
   classifyScanInput,
   batchFromTrace,
+  signatureState,
 } from '@/utils/dppProbe'
+import { fetchJwks, verifySignatureLocal } from '@/utils/dppVerifyClient'
 
 const router = useRouter()
 const store = useVerifierStore()
@@ -217,6 +225,11 @@ const probeBatch = ref('')
 // '' | 'loading' | 'valid' | 'invalid' | 'unknown'
 const probeState = ref('')
 const probeMeta = ref({ seal: null, content: null, algo: '', batch: '', via: '', input: '' })
+// 对外签名（ADR-032）：核验员正是那个「不该先信任平台」的人，
+// 所以这里必须给出签名状态，并能当场在本机算一遍。
+const probeSig = ref(signatureState(null))
+const probeView = ref(null)
+const probeLocal = ref({ status: 'idle', detail: '' })
 
 const probeVerdictText = computed(() =>
   probeState.value === 'valid'
@@ -235,6 +248,30 @@ function boolText(v) {
 }
 const sealText = computed(() => boolText(probeMeta.value.seal))
 const contentText = computed(() => boolText(probeMeta.value.content))
+// 签名状态只陈述事实：带没带、算法、kid。不带就直说「仅平台可验」。
+const sigText = computed(() =>
+  probeSig.value.present ? t('dpp.signature_carried') : t('dpp.signature_absent')
+)
+const localText = computed(() => {
+  const s = probeLocal.value.status
+  if (s === 'running') return t('dpp.local_verify_running')
+  if (s === 'valid') return t('dpp.local_verify_ok')
+  if (s === 'invalid') return t('dpp.local_verify_bad')
+  if (s === 'unsupported_env') return t('dpp.local_verify_unsupported')
+  if (s === 'unknown_kid' || s === 'fetch_failed') return t('dpp.local_verify_nokey')
+  return t('dpp.local_verify')
+})
+
+async function onProbeLocalVerify() {
+  if (probeLocal.value.status === 'running') return
+  probeLocal.value = { status: 'running', detail: '' }
+  try {
+    const jwks = await fetchJwks()
+    probeLocal.value = await verifySignatureLocal(probeView.value, probeSig.value.signature, jwks)
+  } catch (e) {
+    probeLocal.value = { status: 'fetch_failed', detail: '' }
+  }
+}
 
 async function onProbe() {
   const code = normalizeBatch(probeBatch.value)
@@ -245,6 +282,10 @@ async function onProbe() {
   probeBatch.value = code
   probeState.value = 'loading'
   probeMeta.value = { seal: null, content: null, algo: '', batch: '', via: '', input: code }
+  // 换一个码就必须清掉上一个码的签名与本机结论，否则会把 A 的「验证通过」挂在 B 上
+  probeSig.value = signatureState(null)
+  probeView.value = null
+  probeLocal.value = { status: 'idle', detail: '' }
   // 溯源码与批次号是两套编码：瓶身/袋子上印的多半是溯源码，
   // 直接拿去打批次号接口只会 404，用户看到「查不到」却不知道是自己扫错了还是货有问题。
   // 这里先分类，溯源码就多走一步换成批次号，再核验。
@@ -268,6 +309,9 @@ async function onProbe() {
       via,
       input: code,
     }
+    // 验的是**接口刚返回的这份字段**：核验员要判断的是眼前这份货，不是平台另存的一份
+    probeSig.value = signatureState(result)
+    probeView.value = result && result.dpp ? result.dpp : null
     probeState.value = probeVerdict(result)
   } catch (e) {
     // 404（查无此批次/此码）与网络故障在这条业务线上是两回事，但对核验者都是「拿不到证据」，
@@ -471,6 +515,24 @@ function openTrace() {
   font-size: 11px;
   color: var(--su-text-3);
   word-break: break-all;
+}
+/* 本机验签入口：核验员可以不问平台，自己算一遍。
+   没有签名时这里退化成一行说明（「仅平台可验」），不给一个点了必然失败的按钮。 */
+.v-probe-local {
+  margin-top: 10px;
+}
+.v-probe-local-btn {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--su-primary);
+  color: var(--su-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.v-probe-local-note {
+  font-size: 12px;
+  color: var(--su-text-3);
 }
 /* 换了哪一步才验到的，要写出来：否则用户以为「溯源码查通了」等于「这批是真的」，
    实际中间还隔着一次批次核验。 */

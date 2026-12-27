@@ -701,6 +701,7 @@ export default {
       offline_verify: '제3자 검증 가능',
       signature_algo: '대외 서명',
       signature_kid: '서명 키 버전',
+      signature_carried: '포함(오프라인 검증 가능)',
       signature_absent: '미포함(과거 기록)',
       verifiable_by: '검증 주체',
       verifiable_anyone: '공개키만 있으면 누구나 오프라인 검증 가능(플랫폼을 신뢰할 필요 없음)',
