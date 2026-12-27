@@ -29,9 +29,13 @@
 （`period.Month(now)` → `start, end, "2006-01"`）。这三处共用同一个窗口函数：
 
 1. **后台看板接口** `GET /admin/dashboard`
-   → `month_recycled_kg` + `month_label`（`internal/service/dashboard_service.go`）
+   → `month_recycled_kg` + `month_label` + `month_series`（近 12 个自然月走势，
+   升序、含当月、空月补 0）；实现在 `internal/service/dashboard_service.go`
+   的 `buildMonthSeries`
 2. **Prometheus** `plastic_chain_north_star_monthly_kg`（`internal/metrics/metrics.go`，每次 `/metrics` 抓取时刷新）
-3. 将来可能的周报/月报导出
+3. 赛事申报数据页（`ApplicationService.buildMonthly`）—— 它的月份枚举已改为
+   调用同一个 `period.MonthsBetween`，两处不会再各写一遍「哪些月份必须出现」
+4. 将来可能的周报/月报导出
 
 **为什么让 period 单独成包**：如果三处各写一遍 `time.Date(y, m, 1, ...)`，
 早晚有一处忘了 `AddDate`，造成跨月双计或少算一天。这种错在数字上只差零点几个
@@ -50,10 +54,12 @@
 
 1. **没有真实库数据**：MySQL `3306` 能连但认证失败（`ERROR 1045`），当前跑的是
    seed 数据。北极星口径已经写对、测试已经钉住，但数字本身还不是真实业务量。
-2. **没有月度历史序列**：现在只有「当前月」一个点，做不了环比/同比曲线。
-   要序列化需要按月扫描历史订单（`GROUP BY` 月份），并且要么在查询层做、
-   要么引入一个按天/月预聚合表。**这属于下一步，不属于本次**——先把口径固化，
-   再谈序列，否则会做出「一条曲线但口径错了」的东西。
+2. **月度序列是现算的，没有预聚合**：`month_series` 每次请求都拉一次窗口内的
+   已核验重量点（`ListVerifiedWeightSince`），在 Go 里分桶。校园规模（万级订单）
+   够用；到百万级要加按天预聚合表。刻意**没有**在 SQL 里按月 `GROUP BY` ——
+   `DATE_FORMAT`（MySQL）与 `strftime`（测试用的 sqlite）写法不同，两套代码
+   等于两套口径。分桶留在 Go 与既有 `buildMonthly` 一致。
+   另外：序列只有 12 个月，跨年同比（今年 8 月 vs 去年 8 月）还看不了。
 3. **无人值守监控告警未接**：gauge 已暴露，但还没有「本月重量低于阈值就报警」
    的规则。项目里没有 Prometheus server，接告警属部署阶段的事。
 4. **测试里用 `time.Local`**：仓库层测试验证了半开区间与跨月，但时区相关用例
@@ -68,3 +74,7 @@
 - [x] 看板快照 `month_recycled_kg` 与累计量并存且互不顶替（`dashboard_service_test.go`）
 - [x] gauge `plastic_chain_north_star_monthly_kg` 值与看板同口径（`metrics_test.go`）
 - [x] 前端 `fmtKg`：取不到值显示 `—`，千位分隔，非整数两位（`northStar.test.js`）
+- [x] 近 12 个月序列：升序、以当月结尾、空月为 0、当月点与北极星标量一致
+      （`dashboard_service_test.go: TestDashboardMonthSeriesBucketsByCardinality`）
+- [x] 月份枚举单一实现：月末锚点（3 月 31 日回推不出两个三月）、反序区间、
+      `count<=0` 返回 nil（`period_test.go`）

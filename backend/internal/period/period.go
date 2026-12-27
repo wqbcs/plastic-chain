@@ -30,6 +30,49 @@ func Month(now time.Time) (start, end time.Time, label string) {
 	return start, end, start.Format("2006-01")
 }
 
+// MonthWindow 是一个已经算好的自然月，供「连续 N 个月」这类序列使用。
+type MonthWindow struct {
+	Label string
+	Start time.Time
+	End   time.Time
+}
+
+// MonthsBetween returns every calendar month touched by [start, end], oldest
+// first. Both endpoints are inclusive at month granularity: a range ending
+// 2026-12-03 still includes 2026-12.
+//
+// 空的月份必须出现在结果里 —— 折线图跳过没数据的月份，会让「中间断了三个月」
+// 看起来像「一路平稳增长」，这正是月度报表最不该犯的错。
+func MonthsBetween(start, end time.Time) []MonthWindow {
+	if end.Before(start) {
+		start, end = end, start
+	}
+	cur, _, _ := Month(start)
+	last, _, _ := Month(end)
+	out := make([]MonthWindow, 0, 12)
+	for !cur.After(last) {
+		_, windowEnd, label := Month(cur)
+		out = append(out, MonthWindow{Label: label, Start: cur, End: windowEnd})
+		cur = cur.AddDate(0, 1, 0)
+	}
+	return out
+}
+
+// TrailingMonths returns the `count` most recent calendar months ending with
+// the one containing now, oldest first. count < 1 yields nil.
+//
+// 实现刻意先归一到「月初」再 AddDate：直接对月末做 AddDate(0, -1, 0) 会被
+// Go 归一化坑到（3 月 31 日减一个月 = 2 月 31 日 → 3 月 3 日），结果同一
+// 个月在序列里出现两次、另外一个整月消失。归一到 1 号之后每一步都落在当月。
+func TrailingMonths(now time.Time, count int) []MonthWindow {
+	if count < 1 {
+		return nil
+	}
+	anchor, _, _ := Month(now)
+	first := anchor.AddDate(0, -(count - 1), 0)
+	return MonthsBetween(first, anchor)
+}
+
 // Label renders the "2006-01" label of the month containing t. Handy for
 // naming a series point or a cache key without recomputing the window.
 func Label(t time.Time) string {

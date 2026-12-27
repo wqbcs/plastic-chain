@@ -166,3 +166,84 @@ func TestDashboardSnapshotNorthStarUsesCalendarMonth(t *testing.T) {
 		t.Fatalf("total recycled kg: expected 47.5 (all-time verified), got %v", snap.TotalRecycledKg)
 	}
 }
+
+// TestDashboardMonthSeriesBucketsByCardinality 守北极星序列的分桶：
+// 12 个点、升序、当月结尾、空月为 0，且跨月订单落在正确的桶里。
+// 序列错一位的后果是「趋势看起来在涨」而实际在跌 —— 比没有序列更危险。
+func TestDashboardMonthSeriesBucketsByCardinality(t *testing.T) {
+	db := setupTestDB(t)
+	orderRepo := repository.NewRecyclingOrderRepository(db)
+
+	seed := func(weight float64, createdAt time.Time) {
+		o := model.RecyclingOrder{UserId: 1, MaterialType: "PET", WeightKg: weight}
+		if err := orderRepo.Create(&o); err != nil {
+			t.Fatalf("seed order: %v", err)
+		}
+		if err := db.Model(&model.RecyclingOrder{}).Where("id = ?", o.ID).
+			Update("created_at", createdAt).Error; err != nil {
+			t.Fatalf("backdate order: %v", err)
+		}
+		if err := orderRepo.UpdateStatus(o.ID, "VERIFIED", nil); err != nil {
+			t.Fatalf("promote order: %v", err)
+		}
+	}
+
+	now := time.Now()
+	thisMonth := time.Date(now.Year(), now.Month(), 1, 9, 0, 0, 0, time.Local)
+	lastMonth := thisMonth.AddDate(0, -1, 0)
+	twoBack := thisMonth.AddDate(0, -2, 0)
+
+	seed(4.0, thisMonth) // 当月
+	seed(2.5, lastMonth) // 上月
+	seed(1.5, twoBack)   // 上上月
+
+	// seed 会把订单 promote 成 VERIFIED；未核验的情况单独造一条：
+	pending := model.RecyclingOrder{UserId: 2, MaterialType: "PP", WeightKg: 500}
+	if err := orderRepo.Create(&pending); err != nil {
+		t.Fatalf("seed pending: %v", err)
+	}
+
+	svc := NewDashboardService(
+		orderRepo,
+		repository.NewRecoveryPointRepository(db),
+		repository.NewUserRepository(db),
+		repository.NewPointsTransactionRepository(db),
+	)
+	snap, err := svc.BuildSnapshot()
+	if err != nil {
+		t.Fatalf("BuildSnapshot failed: %v", err)
+	}
+
+	if len(snap.MonthSeries) != MonthSeriesMonths {
+		t.Fatalf("series length = %d, want %d", len(snap.MonthSeries), MonthSeriesMonths)
+	}
+	last := snap.MonthSeries[len(snap.MonthSeries)-1]
+	if last.Month != snap.MonthLabel {
+		t.Fatalf("series ends at %s but month_label is %s", last.Month, snap.MonthLabel)
+	}
+	if last.Kg != snap.MonthRecycledKg {
+		t.Fatalf("series current month %v ≠ north star %v — 两处口径必须同源", last.Kg, snap.MonthRecycledKg)
+	}
+
+	kg := map[string]float64{}
+	for _, p := range snap.MonthSeries {
+		kg[p.Month] = p.Kg
+	}
+	if got := kg[thisMonth.Format("2006-01")]; got != 4 {
+		t.Fatalf("this month = %v, want 4", got)
+	}
+	if got := kg[lastMonth.Format("2006-01")]; got != 2.5 {
+		t.Fatalf("last month = %v, want 2.5", got)
+	}
+	if got := kg[twoBack.Format("2006-01")]; got != 1.5 {
+		t.Fatalf("two months back = %v, want 1.5", got)
+	}
+	// 中间那几个空月必须是 0，不是缺项
+	for _, p := range snap.MonthSeries {
+		if p.Month != thisMonth.Format("2006-01") && p.Month != lastMonth.Format("2006-01") && p.Month != twoBack.Format("2006-01") {
+			if p.Kg != 0 {
+				t.Fatalf("month %s should be 0, got %v", p.Month, p.Kg)
+			}
+		}
+	}
+}

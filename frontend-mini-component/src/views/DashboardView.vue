@@ -34,6 +34,18 @@
       </div>
     </el-card>
 
+    <!-- 北极星走势：只给「本月一个数」看不出这个月在变好还是变差。
+         空月由后端补 0，折线不会跳过死月份 —— 这是刻意的，跳过等于美化。 -->
+    <el-card shadow="never" class="series-card">
+      <template #header>
+        <div class="series-card__head">
+          <span>月度循环重量（近 12 个月）</span>
+          <span class="series-card__hint">按自然月，仅统计已核验订单</span>
+        </div>
+      </template>
+      <div :ref="northStarChart.el" class="chart"></div>
+    </el-card>
+
     <el-row :gutter="16">
       <el-col v-for="card in cards" :key="card.label" :xs="12" :sm="8" :md="4">
         <el-card class="stat-card" shadow="hover">
@@ -119,6 +131,31 @@ const cards = computed(() => [
 ])
 
 const recentOrders = computed(() => summary.value.recent_orders || [])
+const monthSeries = computed(() => summary.value.month_series || [])
+
+// 北极星折线：x 轴只显示「月」两位数，减少视觉噪声；y 轴单位 kg 写在 name 上。
+const northStarChart = useECharts(() => ({
+  animation: false,
+  grid: { left: 44, right: 16, top: 24, bottom: 28 },
+  tooltip: { trigger: 'axis', valueFormatter: (v) => `${v} kg` },
+  xAxis: {
+    type: 'category',
+    data: monthSeries.value.map((p) => p.month),
+    axisLabel: { formatter: (v) => String(v).slice(5) },
+  },
+  yAxis: { type: 'value', name: 'kg' },
+  series: [
+    {
+      type: 'line',
+      smooth: true,
+      symbolSize: 6,
+      data: monthSeries.value.map((p) => p.kg),
+      lineStyle: { color: '#1f4d33', width: 2 },
+      itemStyle: { color: '#1f4d33' },
+      areaStyle: { color: 'rgba(31, 77, 51, 0.10)' },
+    },
+  ],
+}))
 
 const rankChart = useECharts(() => ({
   animation: false,
@@ -204,6 +241,19 @@ onMounted(() => {
 }
 .north-star__dot {
   margin: 0 6px;
+}
+.series-card__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.series-card__hint {
+  color: var(--su-text-3);
+  font-size: 12px;
+}
+.series-card .chart {
+  height: 220px;
 }
 .stat-card {
   text-align: center;

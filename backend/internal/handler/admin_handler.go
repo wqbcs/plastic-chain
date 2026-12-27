@@ -104,6 +104,7 @@ func (h *AdminHandler) GetDashboard(c *gin.Context) {
 		"total_recycled_kg": snapshot.TotalRecycledKg,
 		"month_recycled_kg": snapshot.MonthRecycledKg,
 		"month_label":       snapshot.MonthLabel,
+		"month_series":      snapshot.MonthSeries,
 		"total_carbon_kg":   snapshot.TotalCarbonKg,
 		"active_points":     snapshot.ActivePoints,
 		"today_orders":      snapshot.TodayOrders,

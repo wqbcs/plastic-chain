@@ -90,4 +90,23 @@ describe('看板 store：北极星字段', () => {
     expect(store.summary.recovery_total).toBe(12)
     expect(store.summary.points_circulated).toBe(3456)
   })
+
+  it('month_series 原样保留，缺字段时降级为空数组', async () => {
+    m.getDashboard.mockResolvedValue({
+      month_series: [
+        { month: '2026-11', kg: 12.5 },
+        { month: '2026-12', kg: 42.75 },
+      ],
+    })
+
+    const store = useDashboardStore()
+    await store.load()
+
+    expect(store.summary.month_series).toHaveLength(2)
+    expect(store.summary.month_series[1]).toEqual({ month: '2026-12', kg: 42.75 })
+
+    m.getDashboard.mockResolvedValue({})
+    await store.load()
+    expect(store.summary.month_series).toEqual([])
+  })
 })

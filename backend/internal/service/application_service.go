@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/plastic-chain/backend/internal/model"
+	"github.com/plastic-chain/backend/internal/period"
 	"github.com/plastic-chain/backend/internal/repository"
 	"github.com/plastic-chain/backend/pkg/dataintegrity"
 )
@@ -307,14 +308,14 @@ func buildMonthly(start, end time.Time, orders []model.RecyclingOrder, registrat
 }
 
 // monthKeys lists every "2006-01" key from start's month to end's month.
+//
+// 枚举逻辑本身在 period.MonthsBetween：这份报表和后台看板的北极星序列
+// 用的是同一套「哪些月份必须出现」的规则，两处各写一遍迟早会差一天。
 func monthKeys(start, end time.Time) []string {
-	loc := start.Location()
-	cur := time.Date(start.Year(), start.Month(), 1, 0, 0, 0, 0, loc)
-	last := time.Date(end.Year(), end.Month(), 1, 0, 0, 0, 0, loc)
-	keys := make([]string, 0, 12)
-	for !cur.After(last) {
-		keys = append(keys, cur.Format("2006-01"))
-		cur = cur.AddDate(0, 1, 0)
+	windows := period.MonthsBetween(start, end)
+	keys := make([]string, 0, len(windows))
+	for _, w := range windows {
+		keys = append(keys, w.Label)
 	}
 	return keys
 }

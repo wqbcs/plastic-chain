@@ -31,10 +31,25 @@ type DashboardSnapshot struct {
 	// 自然月（"2026-12"）。这两个字段和 TotalRecycledKg（历史累计）并存是刻意的：
 	// 累计数只增不减，看着安心但说明不了「这个月做得怎么样」；评审问北极星时，
 	// 要的是能按月对比的那个数。
-	MonthRecycledKg float64             `json:"month_recycled_kg"`
-	MonthLabel      string              `json:"month_label"`
-	RecoveryPoints  []RecoveryPointStat `json:"recovery_points"`
+	MonthRecycledKg float64 `json:"month_recycled_kg"`
+	MonthLabel      string  `json:"month_label"`
+	// MonthSeries 是最近 12 个自然月的北极星走势（升序，含当月）。
+	// 只有当月一个点说明不了趋势；趋势是「这个月在变好还是变差」的唯一证据。
+	MonthSeries    []NorthStarMonthPoint `json:"month_series"`
+	RecoveryPoints []RecoveryPointStat   `json:"recovery_points"`
 }
+
+// NorthStarMonthPoint 是月度序列上的一个点：某自然月 + 该月循环塑料重量（kg）。
+//
+// 空月必须留在序列里、值为 0，不能因为「那个月没数据」就跳过去 ——
+// 跳过去的折线图会让人误以为一直有产出，而实际情况是中间断了两三个月。
+type NorthStarMonthPoint struct {
+	Month string  `json:"month"`
+	Kg    float64 `json:"kg"`
+}
+
+// MonthSeriesMonths 是北极星序列的默认长度：一年，够看季节性与同比。
+const MonthSeriesMonths = 12
 
 // DashboardService aggregates platform-wide metrics for the realtime dashboard.
 type DashboardService struct {
@@ -59,6 +74,41 @@ func NewDashboardService(
 	}
 }
 
+// buildMonthSeries 把最近 N 个自然月的已核验重量按桶累加。
+//
+// 只做一次 SQL（拉窗口起点之后的原始点），因为按月聚合的 SQL 在 MySQL 与
+// sqlite 上写法不同。窗口内订单量在校园场景是万级，一次扫描足够；等真的
+// 到百万级再谈预聚合表，现在上预聚合属于「为不存在的规模做优化」。
+func (s *DashboardService) buildMonthSeries(now time.Time) ([]NorthStarMonthPoint, error) {
+	windows := period.TrailingMonths(now, MonthSeriesMonths)
+	if len(windows) == 0 {
+		return nil, nil
+	}
+
+	points, err := s.orderRepo.ListVerifiedWeightSince(windows[0].Start)
+	if err != nil {
+		return nil, err
+	}
+
+	kgByMonth := make(map[string]float64, len(windows))
+	for _, p := range points {
+		// 窗口右端点属于下个月，这里用「落在哪个窗口」而不是字符串比较，
+		// 保证与 SumVerifiedInWindow 完全同一套边界。
+		for _, w := range windows {
+			if !p.CreatedAt.Before(w.Start) && p.CreatedAt.Before(w.End) {
+				kgByMonth[w.Label] += p.WeightKg
+				break
+			}
+		}
+	}
+
+	series := make([]NorthStarMonthPoint, 0, len(windows))
+	for _, w := range windows {
+		series = append(series, NorthStarMonthPoint{Month: w.Label, Kg: round2(kgByMonth[w.Label])})
+	}
+	return series, nil
+}
+
 // BuildSnapshot queries the repositories and assembles the current dashboard state.
 // A failure in any single aggregation short-circuits and returns the error; the hub
 // is responsible for skipping a failed tick rather than broadcasting a partial frame.
@@ -73,6 +123,11 @@ func (s *DashboardService) BuildSnapshot() (*DashboardSnapshot, error) {
 	// 北极星按月单独取一次：与累计量走同一张表但不同窗口，不能用累计量近似。
 	monthStart, monthEnd, monthLabel := period.Month(now)
 	monthKg, err := s.orderRepo.SumVerifiedInWindow(monthStart, monthEnd)
+	if err != nil {
+		return nil, err
+	}
+
+	monthSeries, err := s.buildMonthSeries(now)
 	if err != nil {
 		return nil, err
 	}
@@ -123,6 +178,7 @@ func (s *DashboardService) BuildSnapshot() (*DashboardSnapshot, error) {
 		PointsCirculated: pointsCirculated,
 		MonthRecycledKg:  monthKg,
 		MonthLabel:       monthLabel,
+		MonthSeries:      monthSeries,
 		RecoveryPoints:   ranked,
 	}, nil
 }

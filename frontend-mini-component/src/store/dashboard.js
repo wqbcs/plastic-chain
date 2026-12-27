@@ -16,6 +16,9 @@ export const useDashboardStore = defineStore('dashboard', {
       // 与 total_recycled_kg（历史累计）分开存：累计数只增不减，看不出这个月做得怎么样。
       month_recycled_kg: 0,
       month_label: '',
+      // 近 12 个自然月的北极星走势（[{ month: "2026-12", kg: 42.5 }, ...]）。
+      // 空月由后端补成 0 而不是省略：折线图跳过死月份会把「停了三个月」画成平滑增长。
+      month_series: [],
       total_carbon_kg: 0,
       today_orders: 0,
       points_circulated: 0,
@@ -43,6 +46,7 @@ export const useDashboardStore = defineStore('dashboard', {
           total_recycled_kg: d.total_recycled_kg || 0,
           month_recycled_kg: d.month_recycled_kg || 0,
           month_label: d.month_label || '',
+          month_series: d.month_series || [],
           total_carbon_kg: d.total_carbon_kg || 0,
           today_orders: d.today_orders || 0,
           points_circulated: d.points_circulated || 0,
@@ -62,6 +66,7 @@ export const useDashboardStore = defineStore('dashboard', {
           total_recycled_kg: 0,
           month_recycled_kg: 0,
           month_label: '',
+          month_series: [],
           total_carbon_kg: 0,
           today_orders: 0,
           points_circulated: 0,
