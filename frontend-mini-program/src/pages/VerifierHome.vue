@@ -437,6 +437,8 @@ function openTrace() {
   background: transparent;
   font-size: 15px;
   color: var(--su-text-1);
+    /* 触控目标：实测输入框只有 22px 高，手指点不中（AC-8） */
+    min-height: 44px;
   min-width: 0;
 }
 .v-input-ph {

@@ -23,7 +23,7 @@
  */
 
 import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -231,12 +231,32 @@ async function main() {
     process.exit(2)
   }
   const port = 9600 + Math.floor(Math.random() * 300)
+// Chrome profile 清理：process.exit 不会跑 finally，只有 exit 事件会，
+// 所以删目录挂在 exit 钩子上（rmSync 是同步的，来得及）。
+process.on('exit', () => {
+  if (!profileToClean) return
+  try {
+    rmSync(profileToClean, { recursive: true, force: true, maxRetries: 2, retryDelay: 100 })
+  } catch {
+    /* 清理失败不影响测量结果 */
+  }
+})
+let profileToClean = null
+  // Chrome 的 user-data-dir 必须用完就删（见 exit 钩子）
+  // 固定目录：不再按时间戳新建（每次新建会留下删不掉的 Chrome 子进程锁）
+  const profileDir = path.join(os.tmpdir(), 'sl-a11y-profile')
+  try {
+    rmSync(profileDir, { recursive: true, force: true, maxRetries: 2, retryDelay: 100 })
+  } catch {
+    /* 上次的锁还没放开，Chrome 会自己复用 */
+  }
   const proc = spawn(chrome, [
     '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--hide-scrollbars',
     '--window-size=390,844', // 手机尺寸：触控目标判定必须按真机视口来
-    `--user-data-dir=${path.join(os.tmpdir(), `sl-a11y-${Date.now()}`)}`,
+    `--user-data-dir=${profileDir}`,
     `--remote-debugging-port=${port}`, 'about:blank',
   ], { stdio: 'ignore' })
+  profileToClean = profileDir
 
   try {
     await waitForDevtools(port)
@@ -292,6 +312,11 @@ document.body.innerHTML = '<button style="width:12px;height:12px;color:#eee;back
       proc.kill()
     } catch {
       /* ignore */
+    }
+    try {
+      rmSync(profileDir, { recursive: true, force: true })
+    } catch {
+      /* 清理失败不影响测量结果 */
     }
   }
 }

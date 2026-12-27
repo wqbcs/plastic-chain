@@ -165,13 +165,15 @@ describe('MapNearby - 定位失败降级', () => {
     expect(getNearby).toHaveBeenCalledWith(null, null, 20)
   })
 
-  it('距离未知时显示「—」，不显示 0 m 或上万公里', async () => {
+  it('距离未知时不编造距离：不显示 0 m 或上万公里，也不留一枚「—」占位', async () => {
     const wrapper = mountPage()
     await flushPromises()
     const text = wrapper.text()
-    expect(text).toContain('—')
     expect(text).not.toContain('0 m')
     expect(text).not.toMatch(/\d{4,}\.\d km/)
+    // 未知距离直接不渲染这枚 chip（比挂一个「—」更安静）；
+    // 一旦渲染，里面必须是真数字。
+    wrapper.findAll(".pt-dist").forEach((chip) => expect(chip.text()).toMatch(/\d/))
   })
 
   it('把失败原因翻成可行动提示，而不是笼统的「定位失败」', async () => {
@@ -303,15 +305,15 @@ describe('MapNearby - 运营视角（服务圈 + 覆盖洞察）', () => {
     const wrapper = mountPage()
     await flushPromises()
     expect(wrapper.findComponent({ name: 'PointMap' }).props('showService')).toBe(false)
-    expect(wrapper.find('.map-pill.toggle').classes()).not.toContain('is-on')
+    expect(wrapper.find('.map-tool--layers').classes()).not.toContain('is-on')
     expect(wrapper.find('.coverage').exists()).toBe(false)
   })
 
   it('打开「运营视角」后服务圈与覆盖洞察一起出现，再点一次收回去', async () => {
     const wrapper = mountPage()
     await flushPromises()
-    const toggle = wrapper.find('.map-pill.toggle')
-    expect(toggle.text()).toContain('运营视角')
+    const toggle = wrapper.find('.map-tool--layers')
+    expect(toggle.attributes('aria-label')).toContain('运营视角')
 
     await toggle.trigger('click')
     expect(wrapper.findComponent({ name: 'PointMap' }).props('showService')).toBe(true)
@@ -342,7 +344,7 @@ describe('MapNearby - 运营视角（服务圈 + 覆盖洞察）', () => {
   it('覆盖洞察带真实数字与数据来源，并标明这是运营口径', async () => {
     const wrapper = mountPage()
     await flushPromises()
-    await wrapper.find('.map-pill.toggle').trigger('click')
+    await wrapper.find('.map-tool--layers').trigger('click')
 
     const card = wrapper.find('.coverage')
     expect(card.exists()).toBe(true)
@@ -414,14 +416,15 @@ describe('MapNearby - 最近点摘要（PRD 4.2 线框）', () => {
     expect(wrapper.find('.pt-stock').text()).toContain('12/120 kg')
   })
 
-  it('没有定位时不编点名与距离，徽标只给「—」', async () => {
+  it('没有定位时不编点名与距离：徽标不出现，交给顶部提示解释原因', async () => {
     mockDenied(true)
     const wrapper = mountPage()
     await flushPromises()
 
-    const pill = wrapper.find('.map-pill.dark').text()
-    expect(pill).toContain('—')
-    expect(pill).not.toContain('兰工坪校区东门回收点')
+    // 「最近 —」是纯噪声：既没点名也没距离，还占掉地图一块；
+    // 无定位时顶部 geo-tip 已经在教用户开权限，徽标直接不渲染。
+    expect(wrapper.find('.map-pill.dark').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('兰工坪校区东门回收点 ·')
   })
 })
 

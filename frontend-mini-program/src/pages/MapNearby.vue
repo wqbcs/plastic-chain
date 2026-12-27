@@ -54,6 +54,8 @@
 
       <!-- 真实地图 -->
       <view class="map-card">
+        <!-- 浮层（工具/统计胶囊）锚在这层：它只包地图画布，不含下面的材质筛选条 -->
+        <view class="map-canvas">
         <PointMap
           :points="visiblePoints"
           :origin="origin"
@@ -81,20 +83,22 @@
           >
             <van-icon name="aim" size="16" :class="{ 'is-busy': retrying }" />
           </button>
-        </view>
-        <view v-if="!needLogin" class="map-pills">
-          <span class="map-pill dark" :title="nearestText">{{ t('mapNearby.nearest', { value: nearestText }) }}</span>
-          <span class="map-pill light">{{ t('mapNearby.open', { value: openCount }) }}</span>
           <button
-            class="map-pill toggle"
+            class="map-tool map-tool--layers"
             :class="{ 'is-on': opsMode }"
             type="button"
+            :aria-label="t('mapNearby.ops_toggle')"
             :aria-pressed="opsMode ? 'true' : 'false'"
+            :title="t('mapNearby.ops_toggle')"
             @click="opsMode = !opsMode"
           >
-            <van-icon name="cluster-o" size="12" />
-            {{ t('mapNearby.ops_toggle') }}
+            <van-icon name="cluster-o" size="18" />
           </button>
+        </view>
+        <view v-if="!needLogin" class="map-pills">
+          <span v-if="nearestText !== '—'" class="map-pill dark" :title="nearestText">{{ t('mapNearby.nearest', { value: nearestText }) }}</span>
+          <span class="map-pill light">{{ t('mapNearby.open', { value: openCount }) }}</span>
+        </view>
         </view>
 
         <!-- 按材质筛选：只在真的有多种材质时才出现。
@@ -185,34 +189,36 @@
                 <div class="pt-name">{{ p.name }}</div>
                 <div class="pt-addr">{{ p.address || '—' }}</div>
                 <div class="pt-tags">
-                  <span class="pt-dist">{{ formatDistance(p.distance_m) }}</span>
+                  <span v-if="formatDistance(p.distance_m) !== '—'" class="pt-dist">{{ formatDistance(p.distance_m) }}</span>
                   <span v-if="walkLabel(p)" class="pt-walk">{{ walkLabel(p) }}</span>
                   <span class="pt-status" :class="`is-${availabilityOf(p)}`">{{ statusText(p) }}</span>
                   <span v-if="stockLabel(p)" class="pt-stock">{{ t('mapNearby.stock', { value: stockLabel(p) }) }}</span>
                   <span v-if="p.opening_hours" class="pt-hours">{{ t('mapNearby.hours', { value: p.opening_hours }) }}</span>
-                  <span
-                    v-if="canDropoff(p)"
-                    class="pt-go"
-                    role="button"
-                    tabindex="0"
-                    :aria-label="t('mapNearby.go_dropoff')"
-                    @click.stop="onDropoff(p)"
-                    @keydown.enter.stop="onDropoff(p)"
-                  >{{ t('mapNearby.go_dropoff') }}</span>
                 </div>
                 <div v-if="materialsLabel(p) || clearanceText(p) || p.address" class="pt-sub">
                   <span v-if="materialsLabel(p)" class="pt-material">{{ t('mapNearby.accepts', { value: materialsLabel(p) }) }}</span>
                   <span v-if="clearanceText(p)" class="pt-clear" :class="{ 'is-stale': isStale(p) }">{{ clearanceText(p) }}</span>
-                  <span
-                    v-if="p.address"
-                    class="pt-copy"
-                    role="button"
-                    tabindex="0"
-                    :aria-label="t('mapNearby.copy_address')"
-                    @click.stop="copyAddress(p)"
-                    @keydown.enter.stop="copyAddress(p)"
-                  >{{ t('mapNearby.copy_address') }}</span>
                 </div>
+                <view v-if="canDropoff(p) || p.address" class="pt-acts">
+                  <span
+                      v-if="canDropoff(p)"
+                      class="pt-go"
+                      role="button"
+                      tabindex="0"
+                      :aria-label="t('mapNearby.go_dropoff')"
+                      @click.stop="onDropoff(p)"
+                      @keydown.enter.stop="onDropoff(p)"
+                    >{{ t('mapNearby.go_dropoff') }}</span>
+                    <span
+                      v-if="p.address"
+                      class="pt-copy"
+                      role="button"
+                      tabindex="0"
+                      :aria-label="t('mapNearby.copy_address')"
+                      @click.stop="copyAddress(p)"
+                      @keydown.enter.stop="copyAddress(p)"
+                    >{{ t('mapNearby.copy_address') }}</span>
+                </view>
               </view>
               <view class="pt-nav" role="button" tabindex="0" :aria-label="t('mapNearby.navigate')" @click.stop="onNavigate(p)">
                 <van-icon name="guide-o" size="18" color="#fff" />
@@ -709,26 +715,16 @@ onMounted(locateThenLoad)
   text-overflow: ellipsis;
   white-space: nowrap;
   display: block;
-  line-height: 28px;
+  /* 44 高的胶囊里文字必须垂直居中：padding 上下各 12、行高 20 */
+  padding-top: 12px;
+  padding-bottom: 12px;
+  line-height: 20px;
 }
 .map-pill.light {
   background: rgba(255, 255, 255, 0.94);
   color: var(--su-text-2);
 }
-.map-pill.toggle {
-  gap: 4px;
-  border: 0;
-  font-family: inherit;
-  background: rgba(255, 255, 255, 0.94);
-  color: var(--su-primary);
-  pointer-events: auto;
-  cursor: pointer;
-  transition: background 0.16s ease, color 0.16s ease;
-}
-.map-pill.toggle.is-on {
-  background: var(--su-primary);
-  color: #fff;
-}
+
 .map-tools {
   position: absolute;
   right: 12px;
@@ -752,9 +748,15 @@ onMounted(locateThenLoad)
 }
 .mat-chip {
   flex: 0 0 auto;
-  padding: 0 12px;
-  height: 26px;
-  border-radius: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 14px;
+  /* 触控目标：26px 高的 chip 实测点不中，抬到 44（AC-8）；
+     宽度也要兜住 —— 短标签（「PP」）只有 39 宽，同样点不准 */
+  min-height: 44px;
+  min-width: 44px;
+  border-radius: 22px;
   border: 1px solid rgba(255, 255, 255, 0.9);
   background: rgba(255, 255, 255, 0.9);
   color: var(--su-text-2);
@@ -811,6 +813,14 @@ onMounted(locateThenLoad)
   color: var(--su-primary);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
   cursor: pointer;
+}
+.map-canvas {
+  /* 浮层锚点：只覆盖地图画布本身，不把下面的筛选条算进参照盒 */
+  position: relative;
+}
+.map-tool.is-on {
+  background: var(--su-primary);
+  color: #fff;
 }
 .map-tool .is-busy {
   animation: map-tool-spin 1s linear infinite;
@@ -955,7 +965,8 @@ onMounted(locateThenLoad)
   padding: 0 10px;
   border-radius: 999px;
   background: rgba(224, 163, 60, 0.14);
-  color: var(--su-accent);
+  /* --su-accent 是装饰金，作 12px 正文只有 2:1；改用深琥珀 */
+  color: var(--su-warn);
   font-size: 12px;
   font-weight: 600;
 }
@@ -1019,9 +1030,23 @@ onMounted(locateThenLoad)
   color: var(--su-warn);
   font-weight: 600;
 }
+/* 卡片底部操作区：行内 22/18px 的小动作实测点不中（AC-8），
+   统一收到这里做成一行 44 高的真按钮 —— 主按钮实底、次按钮文字。 */
+.pt-acts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
 /* 复制地址：弱网/底图失败时唯一还能带走的信息，做成低噪文字按钮 */
 .pt-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 12px;
   color: var(--su-primary);
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   text-decoration: underline;
@@ -1034,36 +1059,41 @@ onMounted(locateThenLoad)
 }
 .pt-nav {
   display: inline-flex;
-  width: 38px;
-  height: 38px;
+  /* 38px 实测点不中，抬到 44（AC-8）；图标视觉不变 */
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   background: var(--su-primary);
   align-items: center;
   justify-content: center;
   flex: none;
 }
-/* [去投放] 主 CTA：比 tags 里其他信息更重（实底），但只出现在真的能收的点上 */
+/* [去投放] 主 CTA：只出现在真的能收的点上；44 高，是这张卡片唯一的重心 */
 .pt-go {
   display: inline-flex;
   align-items: center;
-  padding: 2px 10px;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 16px;
   border-radius: 999px;
   background: var(--su-primary);
   color: #fff;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
-  line-height: 18px;
+  line-height: 20px;
   cursor: pointer;
 }
 .pt-go:focus-visible {
   outline: 2px solid var(--su-primary);
   outline-offset: 2px;
 }
-/* Leaflet 默认版权链接是 51×14 的细字，手指点不中；只加内边距，不放大字号 */
-.leaflet-control-attribution a {
+/* Leaflet 默认版权链接是 51×14 的细字，手指点不中；只加内边距，不放大字号。
+   注意必须用 :deep —— Leaflet 的 DOM 是运行时插入的，scoped 选择器打不到它
+   （第一版写成裸选择器，实测仍未生效，白改一轮）。 */
+:deep(.leaflet-control-attribution a) {
   display: inline-block;
   min-height: 44px;
   line-height: 44px;
-  padding: 0 4px;
+  padding: 0 6px;
 }
 </style>

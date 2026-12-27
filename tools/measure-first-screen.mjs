@@ -20,7 +20,7 @@
  */
 
 import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -165,7 +165,25 @@ async function main() {
     process.exit(2)
   }
   const port = 9300 + Math.floor(Math.random() * 400)
-  const profile = path.join(os.tmpdir(), `sl-fs-${Date.now()}`)
+// Chrome profile 清理：process.exit 不会跑 finally，只有 exit 事件会，
+// 所以删目录挂在 exit 钩子上（rmSync 是同步的，来得及）。
+process.on('exit', () => {
+  if (!profileToClean) return
+  try {
+    rmSync(profileToClean, { recursive: true, force: true, maxRetries: 2, retryDelay: 100 })
+  } catch {
+    /* 清理失败不影响测量结果 */
+  }
+})
+let profileToClean = null
+  // Chrome 的 user-data-dir 必须用完就删（见 exit 钩子），否则会把临时盘塞满
+  // 固定目录：不再按时间戳新建（每次新建会留下删不掉的 Chrome 子进程锁）
+  const profile = path.join(os.tmpdir(), 'sl-fs-profile')
+  try {
+    rmSync(profile, { recursive: true, force: true, maxRetries: 2, retryDelay: 100 })
+  } catch {
+    /* 上次的锁还没放开，Chrome 会自己复用 */
+  }
   const proc = spawn(
     chrome,
     [
@@ -180,6 +198,7 @@ async function main() {
     ],
     { stdio: 'ignore' }
   )
+  profileToClean = profile
 
   try {
     await waitForDevtools(port)
@@ -230,6 +249,11 @@ async function main() {
       proc.kill()
     } catch {
       /* ignore */
+    }
+    try {
+      rmSync(profile, { recursive: true, force: true })
+    } catch {
+      /* 清理失败不影响测量结果 */
     }
   }
 }

@@ -349,9 +349,11 @@ onMounted(init)
     justify-content: space-between;
     font-size: 12px;
     color: var(--su-text-2);
-    .points-required { color: var(--su-accent); font-weight: 700; }
+    /* --su-accent 是装饰金，作正文只有 2.22:1（App.vue 的注释里本来就写着「不作正文」）。
+       这里改用深琥珀（白底 6.1:1），保留「金色=积分」的语义。 */
+    .points-required { color: var(--su-warn); font-weight: 700; }
     .stock-status.sufficient { color: var(--su-primary); }
-    .stock-status.low { color: var(--su-accent); }
+    .stock-status.low { color: var(--su-warn); }
     .stock-status.out_of_stock { color: var(--su-danger); }
   }
 }
