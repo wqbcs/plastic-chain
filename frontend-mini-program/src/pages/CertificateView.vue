@@ -78,8 +78,11 @@ async function load() {
     if (env && env.code === 0 && env.data) {
       cert.value = env.data
       offline.value = false
-      // 等待 canvas 渲染后绘制
-      requestAnimationFrame(() => drawCertificate())
+      // 等一帧再画，确保 canvas 已经按 :width/:height 定好尺寸。
+      // 但 rAF 不是一定会来：视口 0 尺寸、某些 WebView、打印预览、隐藏 iframe 里
+      // 它都可能永远不触发，那样这张证书就是一片空白且没有任何提示（实测踩到过）。
+      // 所以 rAF 与 300ms 定时器谁先到谁画，只画一次。
+      schedulePaint()
     } else {
       error.value = (env && env.message) || t('certificate.load_failed')
     }
@@ -91,6 +94,20 @@ async function load() {
 }
 
 // 在 canvas 上绘制证书（标准 2D Context，DPR 缩放；测试可 mock ctx）。
+let painted = false
+function paintOnce() {
+  if (painted) return
+  painted = true
+  drawCertificate()
+}
+function schedulePaint() {
+  painted = false
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => requestAnimationFrame(paintOnce))
+  }
+  setTimeout(paintOnce, 300)
+}
+
 function drawCertificate() {
   const canvas = canvasRef.value
   if (!canvas) return
