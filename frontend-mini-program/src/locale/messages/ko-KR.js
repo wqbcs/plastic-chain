@@ -518,6 +518,17 @@ export default {
     login: {
       error_no_code: 'wx.login이 code를 반환하지 않았습니다',
       error_failed: 'wx.login 실패',
+      title: '플라스틱체인 로그인',
+      subtitle: '순환 디지털 트윈 시스템',
+      tagline: '기술로 녹색 미래를 지키다',
+      wechat_login: 'WeChat 원클릭 로그인',
+      demo_notice: '현재 브라우저 데모 환경입니다: 기기의 게스트 ID로 로그인하며, 같은 기기에서 다시 로그인해도 새 계정이 생성되지 않습니다.',
+      privacy: '개인정보처리방침',
+      agree: '동의',
+      login_loading: 'WeChat 로그인 호출 중...',
+      login_success: '환영합니다',
+      login_failed: '로그인 실패',
+      retry: '나중에 다시 시도해주세요',
     },
 
     competition: {
@@ -1002,16 +1013,20 @@ export default {
 
     gamification: {
       level: '레벨',
-      streak: '연속 체크인',
-      badges: '배지',
-      milestones: '마일스톤',
-      unlock: '잠금 해제',
-      earned: '획득함',
-      planet_unlocked: '행성 잠금 해제',
-      task_completed: '작업 완료',
-      daily_task: '일일 작업',
-      weekly_task: '주간 작업',
-      monthly_task: '월간 작업',
+      milestones: '탄소 마일스톤',
+      title: '게임화 센터',
+      level_newbie: 'L1 플라스틱 감소 초보자',
+      badge_wall: '배지 벽',
+      no_badges: '배지 없음',
+      no_milestones: '마일스톤 없음',
+      streak_days: '연속 체크인(일)',
+      first_throw: '오늘 첫 투척',
+      doubled: '2배 완료',
+      not_doubled: '2배 아님',
+      carbon_reduced: '감소된 탄소',
+      next_level: '다음 레벨까지',
+      max_level: '최대 레벨 🏆',
+      refresh_success: '새로고침 완료',
     },
 
     // 대시보드
@@ -1040,38 +1055,8 @@ export default {
     },
 
     // 로그인
-    login: {
-      title: '플라스틱체인 로그인',
-      subtitle: '순환 디지털 트윈 시스템',
-      tagline: '기술로 녹색 미래를 지키다',
-      wechat_login: 'WeChat 원클릭 로그인',
-      demo_notice: '현재 브라우저 데모 환경입니다: 기기의 게스트 ID로 로그인하며, 같은 기기에서 다시 로그인해도 새 계정이 생성되지 않습니다.',
-      privacy: '개인정보처리방침',
-      agree: '동의',
-      login_loading: 'WeChat 로그인 호출 중...',
-      login_success: '환영합니다',
-      login_failed: '로그인 실패',
-      retry: '나중에 다시 시도해주세요',
-    },
 
     // 게임화
-    gamification: {
-      title: '게임화 센터',
-      level: '레벨',
-      level_newbie: 'L1 플라스틱 감소 초보자',
-      badge_wall: '배지 벽',
-      milestones: '탄소 마일스톤',
-      no_badges: '배지 없음',
-      no_milestones: '마일스톤 없음',
-      streak_days: '연속 체크인(일)',
-      first_throw: '오늘 첫 투척',
-      doubled: '2배 완료',
-      not_doubled: '2배 아님',
-      carbon_reduced: '감소된 탄소',
-      next_level: '다음 레벨까지',
-      max_level: '최대 레벨 🏆',
-      refresh_success: '새로고침 완료',
-    },
 
     // 재활용 챌린지 (F3 행동 원형 · 자기적응 추천 카드)
     challenge: {

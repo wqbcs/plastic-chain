@@ -352,3 +352,52 @@ ADR-031 之后首屏里最大的一块是 `vendor-vant`（JS 197KB）+ `vant/lib
 清单仍是「扫出来 + 人工确认」的产物：新增页面用到新组件时，`plugins/vant.js` 要补一行
 （门禁会拦住漏加的情况，不会静默）。下一步若还要瘦，看的是 `shared` 里的 `utils/a11y.js`（24KB）
 与 `api/index.ts`（22KB）——但两者都是入口必需，ADR-031 §5 已判定不再细拆。
+
+## 15. 词条重复块导致的静默失效（2026-12-27）
+
+### 15.1 问题：i18n 里同一个模块被写了两遍
+
+`check_i18n_keys.mjs` 报 `trace.no_timeline` / `trace.scan_cancelled` 缺失于 zh-CN，
+但肉眼看 zh-CN 的 `trace` 块里明明有这两行。继续挖，真实原因是**同一个模块名在文件里出现两次**：
+
+| 语种 | 重复模块 |
+| --- | --- |
+| zh-CN | `login`（524 / 921）、`leaderboard`（571 / 1243）、`trace`（608 / 1280） |
+| en-US / ja-JP / ko-KR | `login`、`gamification` |
+
+JS 对象字面量允许重复键，**后者静默覆盖前者**。被覆盖的键不会报错，也不会被
+`check_i18n_keys` 的「并集口径」发现——它读的是解析后的对象，前一块早就丢了。
+前端于是把裸键名直接渲染到界面上。
+
+### 15.2 真实后果（都是线上可见的）
+
+- `login.error_no_code` / `login.error_failed`：**四语全丢**，登录失败时提示条显示英文键名。
+- `gamification.streak / badges / task_completed …` 等 9 个键：en/ja/ko 三语里是被覆盖的死键，
+  代码中无任何引用（zh-CN 也没有）→ 属于重复块夹带的垃圾，直接删。
+- `trace.scan_cancelled` / `no_timeline`（zh-CN）：正是本条门禁最初报的那两条。
+
+### 15.3 做法
+
+- 一次性的 `sl-i18n-dedupe.mjs`：字符串/花括号感知地切出顶层模块块，按「后者优先」求并集，
+  合并结果写回**第一处**位置，删掉后面的重复块。后者优先 = 与当前运行时取到的值一致，
+  所以文字一个字都没变，只是把被覆盖的键补回来。
+- 死键不翻译、直接删：`gamification` 那 9 个键在四语里都没有引用，补中文等于给垃圾加翻译。
+- 新增 `scripts/check_i18n_structure.mjs`：同一文件内重复顶层模块、任意对象内重复键、
+  四语顶层模块清单不一致，三者任一即红。
+
+### 15.4 验收
+
+- `check_i18n_keys.mjs`：并集 1083 键、引用 740、**缺键 0**（基线 0）。
+- `check_i18n_structure.mjs`：四语各 50 个顶层模块、无重复键、清单一致。
+- 负向自检：临时在 zh-CN 的 `trace` 块里插一个重复的 `scan_placeholder` → 门禁正确报
+  「重复键 trace.scan_placeholder（第 N 行与第 M 行）」，还原后转绿。
+- 四语 key 抽查（`login.error_no_code` / `login.error_failed` / `trace.scan_cancelled` /
+  `trace.no_timeline` / `gamification.title`）全部解析成功；8099 实机 `/login`、`/trace`
+  页面文本里 0 个裸键名。
+- 前端 65 文件 675 例全绿、`vue-tsc` exit 0。
+
+### 15.5 边界
+
+去重只统一了「重复块」，没有重排词条顺序，也没有引入运行时缺键告警。
+下一步若要根治这类问题，方向是让词条文件由脚本生成/校验（单一来源），
+但那是词条治理的独立议题，不在本轮范围内。

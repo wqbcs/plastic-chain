@@ -502,6 +502,17 @@ export default {
     login: {
       error_no_code: 'wx.login returned no code',
       error_failed: 'wx.login failed',
+      title: 'PlastiChain Login',
+      subtitle: 'Circular Digital Twin System',
+      tagline: 'Guarding a Green Future with Technology',
+      wechat_login: 'WeChat Login',
+      demo_notice: 'Browser demo: this signs you in as a local guest identity; reopening on the same device will not create a new account.',
+      privacy: 'Privacy Policy',
+      agree: 'Agree',
+      login_loading: 'Calling WeChat login...',
+      login_success: 'Welcome',
+      login_failed: 'Login Failed',
+      retry: 'Please try again later',
     },
 
     competition: {
@@ -986,16 +997,20 @@ export default {
 
     gamification: {
       level: 'Level',
-      streak: 'Streak',
-      badges: 'Badges',
-      milestones: 'Milestones',
-      unlock: 'Unlock',
-      earned: 'Earned',
-      planet_unlocked: 'Planet Unlocked',
-      task_completed: 'Task Completed',
-      daily_task: 'Daily Task',
-      weekly_task: 'Weekly Task',
-      monthly_task: 'Monthly Task',
+      milestones: 'Carbon Milestones',
+      title: 'Gamification Center',
+      level_newbie: 'L1 Plastic Reduction Rookie',
+      badge_wall: 'Badge Wall',
+      no_badges: 'No badges yet',
+      no_milestones: 'No milestones yet',
+      streak_days: 'Streak (days)',
+      first_throw: 'First Throw Today',
+      doubled: 'Doubled',
+      not_doubled: 'Not Doubled',
+      carbon_reduced: 'Carbon Reduced',
+      next_level: 'Next Level',
+      max_level: 'Max Level 🏆',
+      refresh_success: 'Refreshed',
     },
 
     // Dashboard
@@ -1024,38 +1039,8 @@ export default {
     },
 
     // Login
-    login: {
-      title: 'PlastiChain Login',
-      subtitle: 'Circular Digital Twin System',
-      tagline: 'Guarding a Green Future with Technology',
-      wechat_login: 'WeChat Login',
-      demo_notice: 'Browser demo: this signs you in as a local guest identity; reopening on the same device will not create a new account.',
-      privacy: 'Privacy Policy',
-      agree: 'Agree',
-      login_loading: 'Calling WeChat login...',
-      login_success: 'Welcome',
-      login_failed: 'Login Failed',
-      retry: 'Please try again later',
-    },
 
     // Gamification
-    gamification: {
-      title: 'Gamification Center',
-      level: 'Level',
-      level_newbie: 'L1 Plastic Reduction Rookie',
-      badge_wall: 'Badge Wall',
-      milestones: 'Carbon Milestones',
-      no_badges: 'No badges yet',
-      no_milestones: 'No milestones yet',
-      streak_days: 'Streak (days)',
-      first_throw: 'First Throw Today',
-      doubled: 'Doubled',
-      not_doubled: 'Not Doubled',
-      carbon_reduced: 'Carbon Reduced',
-      next_level: 'Next Level',
-      max_level: 'Max Level 🏆',
-      refresh_success: 'Refreshed',
-    },
 
     // Recycling challenges (F3 archetype adaptive recommend card)
     challenge: {

@@ -518,6 +518,17 @@ export default {
     login: {
       error_no_code: 'wx.login が code を返しませんでした',
       error_failed: 'wx.login に失敗しました',
+      title: '塑鏈ログイン',
+      subtitle: '循環デジタルツインシステム',
+      tagline: 'テクノロジーで緑の未来を守る',
+      wechat_login: 'WeChatでワンタップログイン',
+      demo_notice: 'ブラウザのデモ環境です：端末のゲストIDでログインします。同じ端末で再ログインしても新しいアカウントは作成されません。',
+      privacy: 'プライバシーポリシー',
+      agree: '同意する',
+      login_loading: 'WeChatログインを呼び出し中...',
+      login_success: 'ようこそ',
+      login_failed: 'ログイン失敗',
+      retry: 'しばらくしてから再試行してください',
     },
 
     competition: {
@@ -1002,16 +1013,20 @@ export default {
 
     gamification: {
       level: 'レベル',
-      streak: '連続チェックイン',
-      badges: 'バッジ',
-      milestones: 'マイルストーン',
-      unlock: 'アンロック',
-      earned: '獲得済み',
-      planet_unlocked: '惑星アンロック',
-      task_completed: 'タスク完了',
-      daily_task: 'デイリータスク',
-      weekly_task: 'ウィークリートタスク',
-      monthly_task: 'マンスリータスク',
+      milestones: 'カーボンマイルストーン',
+      title: 'ゲーム化センター',
+      level_newbie: 'L1 プラスチック削減新人',
+      badge_wall: 'バッジウォール',
+      no_badges: 'バッジなし',
+      no_milestones: 'マイルストーンなし',
+      streak_days: '連続チェックイン(日)',
+      first_throw: '今日の初回投げ',
+      doubled: '2倍済み',
+      not_doubled: '2倍なし',
+      carbon_reduced: 'カーボン削減',
+      next_level: '次回レベルまで',
+      max_level: '最大レベル 🏆',
+      refresh_success: '更新完了',
     },
 
     // ダッシュボード
@@ -1040,38 +1055,8 @@ export default {
     },
 
     // ログイン
-    login: {
-      title: '塑鏈ログイン',
-      subtitle: '循環デジタルツインシステム',
-      tagline: 'テクノロジーで緑の未来を守る',
-      wechat_login: 'WeChatでワンタップログイン',
-      demo_notice: 'ブラウザのデモ環境です：端末のゲストIDでログインします。同じ端末で再ログインしても新しいアカウントは作成されません。',
-      privacy: 'プライバシーポリシー',
-      agree: '同意する',
-      login_loading: 'WeChatログインを呼び出し中...',
-      login_success: 'ようこそ',
-      login_failed: 'ログイン失敗',
-      retry: 'しばらくしてから再試行してください',
-    },
 
     // ゲーム化
-    gamification: {
-      title: 'ゲーム化センター',
-      level: 'レベル',
-      level_newbie: 'L1 プラスチック削減新人',
-      badge_wall: 'バッジウォール',
-      milestones: 'カーボンマイルストーン',
-      no_badges: 'バッジなし',
-      no_milestones: 'マイルストーンなし',
-      streak_days: '連続チェックイン(日)',
-      first_throw: '今日の初回投げ',
-      doubled: '2倍済み',
-      not_doubled: '2倍なし',
-      carbon_reduced: 'カーボン削減',
-      next_level: '次回レベルまで',
-      max_level: '最大レベル 🏆',
-      refresh_success: '更新完了',
-    },
 
     // 回収チャレンジ（F3 行動原型・自适应推薦カード）
     challenge: {

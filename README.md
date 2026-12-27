@@ -43,6 +43,7 @@ python scripts/audit_contract.py --strict   # 前后端契约审计（硬门禁�
 - 契约：`scripts/audit_contract.py --strict`（前后端路由集合差，**硬门禁**，白名单须带 reason/owner/expires）
 - 前端体积：`scripts/check_first_screen_budget.mjs`（首屏同步资源 ≤560KB / gzip ≤200KB，见 ADR-031）
 - 前端组件：`scripts/check_vant_tags.mjs`（模板里的 van-* 必须是 Vant 真实存在的组件，且已在 `plugins/vant.js` 按需注册）
+- 词条：`scripts/check_i18n_keys.mjs`（键集与代码引用对齐，缺键只减不增）+ `scripts/check_i18n_structure.mjs`（同一文件内不得出现重复模块/重复键——重复键会被后者静默覆盖，前端只会渲染裸键名）
 - 部署：`docker compose config --quiet` 静态校验为硬门禁
 
 ## 当前状态与改进路线
