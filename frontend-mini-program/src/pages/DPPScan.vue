@@ -61,7 +61,7 @@
             <van-icon name="warning" size="24" color="var(--su-accent)" />
             <div>{{ t('dpp.qr_gen_failed') }}</div>
           </view>
-          <div class="qr-hint">{{ t('dpp.click_load_qr') }}</div>
+          <div v-if="!qrError" class="qr-hint">{{ t('dpp.click_load_qr') }}</div>
         </view>
         <van-cell
           v-if="qrUrl"
@@ -145,7 +145,16 @@ const sealValid = computed(() => !!(verify.value && verify.value.seal_valid))
 const eidasValid = computed(() => !!(verify.value && verify.value.eidas_valid))
 const contentValid = computed(() => !!(verify.value && verify.value.content_valid))
 const sealValidText = computed(() => (sealValid.value ? t('dpp.valid') : t('dpp.invalid')))
-const eidasValidText = computed(() => (eidasValid.value ? t('dpp.valid') : `${t('dpp.not_configured')}/${t('dpp.invalid')}`))
+// eIDAS 是三层校验里唯一需要外部证书体系的一层：演示/离线环境根本不签发，
+// 后端会回 eidas_status='absent'。旧文案把它和「印章错」并成「未配置/无效」，
+// 看的人会误判成护照有问题 —— 三态分开：通过 / 明确未应用 / 判失败。
+const eidasValidText = computed(() => {
+  if (eidasValid.value) return t('dpp.valid')
+  const status = (verify.value && verify.value.eidas_status) || ''
+  if (status === 'absent' || status === 'indeterminate') return t('dpp.not_applied')
+  return t('dpp.invalid')
+})
+
 const certLabel = computed(() => `${str(dpp.value && dpp.value.cert_type)} ${str(dpp.value && dpp.value.cert_no)}`)
 const algoLabel = computed(() => {
   const a = (verify.value && verify.value.seal_algo) || (dpp.value && dpp.value.algo) || ''

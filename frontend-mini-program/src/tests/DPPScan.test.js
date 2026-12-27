@@ -145,6 +145,52 @@ describe('DPPScan.vue - R17 AC-7 三态验证契约', () => {
     expect(productCell2.attributes('value')).toBe('再生聚酯瓶片')
   })
 
+  it('✓ eidas_status=absent → 显示「未应用」而不是「无效」（演示环境不签发 eIDAS）', async () => {
+    mockVerify.mockResolvedValue({
+      seal_valid: true,
+      eidas_valid: false,
+      eidas_status: 'absent',
+      content_valid: true,
+      seal_algo: 'HMAC-SHA256-CHAIN-V1',
+    })
+
+    const wrapper = mount(DPPScan, { global: { plugins: [makeRouter()] } })
+
+    wrapper.vm.manualInput = 'SL2026PET001'
+    await wrapper.vm.onManual()
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+
+    const cells3 = wrapper.findAll('van-cell')
+    const hmac = cells3.find((c) => c.attributes('title') === '防篡改印章 (HMAC)')
+    expect(hmac.attributes('value')).toBe('有效')
+    const eidas = cells3.find((c) => c.attributes('title') === 'eIDAS 电子签章')
+    // 关键：未被应用到 ≠ 被别人改过。旧文案把两者合并成「未配置/无效」，会误导读护照的人。
+    expect(eidas.attributes('value')).toBe('未应用')
+    expect(eidas.attributes('value')).not.toContain('无效')
+  })
+
+  it('✓ 字段被篡改（seal_valid=false）→ 印章与内容完整性同时判无效', async () => {
+    mockVerify.mockResolvedValue({
+      seal_valid: false,
+      eidas_valid: false,
+      eidas_status: 'absent',
+      content_valid: false,
+      seal_algo: 'HMAC-SHA256-CHAIN-V1',
+    })
+
+    const wrapper = mount(DPPScan, { global: { plugins: [makeRouter()] } })
+
+    wrapper.vm.manualInput = 'SL2026PET001'
+    await wrapper.vm.onManual()
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+
+    const cells4 = wrapper.findAll('van-cell')
+    expect(cells4.find((c) => c.attributes('title') === '防篡改印章 (HMAC)').attributes('value')).toBe('无效')
+    expect(cells4.find((c) => c.attributes('title') === '内容完整性').attributes('value')).toBe('无效')
+  })
+
   it('✓ verifyDPP 失败时展示错误态，且不渲染护照', async () => {
     mockVerify.mockRejectedValue(new Error('网络异常，请重试'))
 
