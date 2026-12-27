@@ -28,11 +28,23 @@ export const ED25519_SPKI_PREFIX_HEX = '302a300506032b6570032100'
  * seal_hash / algo 属于 HMAC 层，payload_hash 由链维护，都是「平台自证」字段，
  * 对外签名不该把手伸进去（否则等于让第三方替平台的内部簿记背书）。
  */
+const DISPLAY_SUFFIX = '_display'
+
 export function signableFields(view) {
   const out = { ...view }
   delete out.seal_hash
   delete out.algo
   delete out.payload_hash
+  // lang 是响应元信息（这份 JSON 被翻成了哪种语言），不是护照内容。
+  delete out.lang
+  // 展示层字段（*_display）不参与签名：它们是翻译/排版产物，不是数据承诺。
+  //
+  // 为什么要删：同一份护照在中文页和英文页若得到两份不同签名，第三方做跨语言
+  // 比对时会把「正常的本地化」判成「内容被改过」——那不是严谨，是制造假警报。
+  // 承诺的是数字与主体（192.40kg、兰工坪校区东门回收点），不是它此刻被翻成了哪种语言。
+  for (const k of Object.keys(out)) {
+    if (k.endsWith(DISPLAY_SUFFIX)) delete out[k]
+  }
   return out
 }
 

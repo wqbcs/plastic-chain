@@ -65,6 +65,16 @@ type BatchPassport struct {
 	// existed keep it empty and must be reported as "indeterminate" rather
 	// than "valid" — see service.VerifyDPP.
 	EidasSealPayload   string    `gorm:"column:eidas_seal_payload;type:text" json:"eidas_seal_payload,omitempty"`
+	// DppSignatures 是护照的对外 Ed25519 签名（ADR-032）—— **落库，不现算**。
+	//
+	// 为什么必须落库：若签名在每次读取时现算，那么「改库」之后下一次请求会
+	// 得到一个与改后内容匹配的新签名，签名就从「平台当时的承诺」退化成
+	// 「平台此刻愿意签的话」——第三方验得越认真，被骗得越彻底。
+	// 落库之后，改库不会带来新签名，第三方一验就露。
+	//
+	// 内容发生实质性变化（DONE → SHIPPED、合规字段补齐）时由 service 重签并覆盖：
+	// 历史防篡改由 HMAC 哈希链负责，签名只负责「这份内容 + 这个时间点是平台承诺过的」。
+	DppSignatures string `gorm:"column:dpp_signatures;type:text" json:"dpp_signatures,omitempty"`
 	Status             string    `gorm:"column:status;type:varchar(16);not null;default:'PENDING';index" json:"status"`
 	// GB/T 24067-2024 (ISO 14067) compliance fields. All optional; empty
 	// values are skipped by buildEnvelope so the HMAC remains stable across

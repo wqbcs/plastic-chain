@@ -306,3 +306,71 @@ func TestEscapedStringMatchesJS(t *testing.T) {
 		t.Fatal("中文被转成了 \\u 转义，JS 不会这么输出")
 	}
 }
+
+// TestSignableFieldsDropsDisplayAndLang 展示层字段与 lang 不得进入签名。
+//
+// 若不排除：同一份护照在中文页与英文页会得到两份不同签名，第三方跨语言比对
+// 会把「正常本地化」判成「内容被改」——制造假警报比漏报更伤信任。
+func TestSignableFieldsDropsDisplayAndLang(t *testing.T) {
+	view := map[string]any{
+		"batch_no":             "SL2026PET001",
+		"output_kg":            960.0,
+		"product_name_display": "再生 PET 切片",
+		"material_type_display": "聚对苯二甲酸乙二醇酯",
+		"status_display":       "已完成",
+		"lang":                 "en-US",
+		"seal_hash":            "deadbeef",
+		"algo":                 "HMAC-SHA256-CHAIN-V1",
+		"payload_hash":         "cafebabe",
+	}
+	got := SignableFields(view)
+	for _, k := range []string{"product_name_display", "material_type_display", "status_display", "lang", "seal_hash", "algo", "payload_hash"} {
+		if _, ok := got[k]; ok {
+			t.Fatalf("%q 不该参与签名（它属于展示层 / 元信息 / 内部簿记）", k)
+		}
+	}
+	if got["batch_no"] != "SL2026PET001" || got["output_kg"] != 960.0 {
+		t.Fatalf("业务字段被误删：%+v", got)
+	}
+}
+
+// TestKeyRingVerifyAcceptsRetiredKid 密钥轮换之后，旧 kid 签过的护照仍要能验过。
+//
+// 若验证只认当前 kid，轮换那一刻全量历史护照会集体「验不过」，
+// 用户体感等同于「护照被篡改」——那是信任事故，不是运维动作。
+func TestKeyRingVerifyAcceptsRetiredKid(t *testing.T) {
+	oldPub, oldPriv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("gen old key: %v", err)
+	}
+	_, curPriv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("gen cur key: %v", err)
+	}
+	retired, err := json.Marshal([]JWK{NewJWK("old-kid", oldPub, "2025-01-01T00:00:00Z", "2026-01-01T00:00:00Z")})
+	if err != nil {
+		t.Fatalf("marshal retired: %v", err)
+	}
+	ring, err := NewKeyRing(KeyRingConfig{
+		PrivateKey:  hex.EncodeToString(curPriv.Seed()),
+		Kid:         "new-kid",
+		RetiredKeys: string(retired),
+	})
+	if err != nil {
+		t.Fatalf("NewKeyRing: %v", err)
+	}
+	view := map[string]any{"batch_no": "SL2025HDPE005", "output_kg": 64.2}
+	oldSig, err := Sign(oldPriv, view, "old-kid", "2025-12-01T00:00:00Z")
+	if err != nil {
+		t.Fatalf("Sign old: %v", err)
+	}
+	if !ring.KnowsKid("old-kid") {
+		t.Fatal("退役 kid 未公示")
+	}
+	if !ring.Verify(view, oldSig) {
+		t.Fatal("退役 kid 的签名验不过：轮换会变成一次信任事故")
+	}
+	if ring.KnowsKid("never-existed") {
+		t.Fatal("未知 kid 被当成认识")
+	}
+}

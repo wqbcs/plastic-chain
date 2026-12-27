@@ -210,30 +210,30 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 	// F-A: DPP batch passport service — seals each production batch with an
 	// HMAC when all fields are final (DONE). nil-safe: tests without a seal
 	// key still pass (certSealer is nil when key is missing).
+		// ADR-032 对外可离线验证签名：密钥环在这里构造一次，JWKS 端点与护照签发共用。
+	//
+	// 配置的合法性已在 config.Load 里校验过（半开配置直接启动失败），所以这里
+	// 的 err 只会在「配置合法但密钥环构造仍有问题」时出现。此时**不签**也比
+	// 签一个别人验不过的东西好：ring=nil 会让 JWKS 端点老实返回「未启用」。
+	dppRing, dppRingErr := dppsig.NewKeyRing(dppsig.KeyRingConfig{
+		PrivateKey:  cfg.DPPSign.PrivateKey,
+		Kid:         cfg.DPPSign.Kid,
+		NotBefore:   cfg.DPPSign.NotBefore,
+		NotAfter:    cfg.DPPSign.NotAfter,
+		RetiredKeys: cfg.DPPSign.RetiredKeys,
+	})
+	if dppRingErr != nil {
+		log.Printf("warning: DPP signing key ring failed: %v (passports will be issued without offline-verifiable signature)", dppRingErr)
+		dppRing = nil
+	}
+	dppKeysHandler := handler.NewDPKeysHandler(dppRing)
 	batchPassportRepo := repository.NewBatchPassportRepository(db)
-	batchPassportSvc := service.NewBatchPassportService(batchPassportRepo, carbonRepo, certSealer, eidasMgr, orgRepo, sysConfigRepo)
+	batchPassportSvc := service.NewBatchPassportService(batchPassportRepo, carbonRepo, certSealer, eidasMgr, orgRepo, sysConfigRepo, service.WithDPPSigner(dppRing))
 	// Wire the passport service into the processing shop lifecycle hooks.
 	processingShopSvc = service.NewProcessingShopService(batchRepo, orgRepo, sourceRecordRepo, sysConfigRepo, batchPassportSvc)
 	certSvc := service.NewCertService(certRepo, carbonRepo, teamRepo, userRepo, certSealer)
 	processingShopHandler := handler.NewProcessingShopHandler(processingShopSvc)
-		// ADR-032 对外可离线验证签名：密钥环在这里构造一次，JWKS 端点与护照签发共用。
-		//
-		// 配置的合法性已在 config.Load 里校验过（半开配置直接启动失败），所以这里
-		// 的 err 只会在「配置合法但密钥环构造仍有问题」时出现。此时**不签**也比
-		// 签一个别人验不过的东西好：ring=nil 会让 JWKS 端点老实返回「未启用」。
-		dppRing, dppRingErr := dppsig.NewKeyRing(dppsig.KeyRingConfig{
-			PrivateKey:  cfg.DPPSign.PrivateKey,
-			Kid:         cfg.DPPSign.Kid,
-			NotBefore:   cfg.DPPSign.NotBefore,
-			NotAfter:    cfg.DPPSign.NotAfter,
-			RetiredKeys: cfg.DPPSign.RetiredKeys,
-		})
-		if dppRingErr != nil {
-			log.Printf("warning: DPP signing key ring failed: %v (passports will be issued without offline-verifiable signature)", dppRingErr)
-			dppRing = nil
-		}
-		dppKeysHandler := handler.NewDPKeysHandler(dppRing)
-	batchPassportHandler := handler.NewBatchPassportHandler(batchPassportSvc, eidasMgr).WithDPPSigner(dppRing)
+	batchPassportHandler := handler.NewBatchPassportHandler(batchPassportSvc, eidasMgr)
 	// audit#2：接入此前未引用的 GS1 Digital Link 解析器（batch 优先 + 紧凑段 + X-Resolver-Domain）。
 	dppResolverHandler := handler.NewDPPResolverHandler(batchPassportSvc)
 	// D-01: QR code generation for DPP GS1 Digital Link URIs.

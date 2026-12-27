@@ -159,17 +159,41 @@ C 端口径（对抗性审查后定）：前端**只报自己算出来的结论*
 | 算法内核 | `backend/pkg/dppsig`（**只用标准库** `crypto/ed25519`、`crypto/sha256`） | JCS（RFC 8785）、8 字节大端长度框定、`signableFields`、Sign/Verify、JWK/JWKS |
 | 密钥环 | `dppsig.KeyRing` + `DPP_SIGN_KEY` / `DPP_SIGN_KID` / `DPP_SIGN_RETIRED_KEYS` | 三档语义：全空=未启用、配齐=正常签、只配一半=**启动失败** |
 | 公钥公示 | `GET /api/v1/open/.well-known/dpp-keys.json`（`internal/handler/dp_keys.go`） | **免密钥**、裸 JWKS（不是本站信封）、`Cache-Control: max-age=300`、`Access-Control-Allow-Origin: *` 且去掉 `Allow-Credentials`（两者并存会被浏览器整体拒绝） |
-| 护照签发 | `internal/handler/batch_passport_handler.go` `signPassport` | 对**localize / redact 之后那份即将返回的 payload** 签名；`signed_at` 取 `updated_at`（同一份护照每次请求签名相同）；未启用时不出现 `signatures` 字段 |
+| 护照签发 | `internal/service/batch_passport_service.go` `refreshDPPSignature` | 在**内容定稿那一刻**签一次并写进 `dpp_signatures` 列；读取时从库里读，不现算；未启用时不出现 `signatures` 字段 |
 
 两处口径决策，写在这里免得后人改回去：
 
-1. **签 localize/redact 之后的 payload，不签数据库原值。**
-   第三方是拿响应逐字节重算的。若签的是本地化前的中文字段集合，
-   英文页面上永远验不过 —— 纸面承诺就只在中文语境里成立，等于没成立。
-   代价是同一护照不同语言下签名不同，这个代价是必要的，也是有据可查的。
-2. **未启用时返回 404 而不是空 `keys`。**
+1. **签名必须落库，不能在读取时现算。**
+   现算的致命处：改库之后下一次请求会自动得到一份与改后内容匹配的新签名，
+   签名就从「平台当时的承诺」退化成「平台此刻愿意签的话」——第三方越是认真验，
+   被糊弄得越是彻底。落库之后，改库不会带来新签名，一验就露（契约测试
+   `TestDatabaseTamperDoesNotRenewSignature` 守这一条）。
+   内容发生实质变化（DONE → SHIPPED、合规字段补齐）时由 service 重签并覆盖；
+   历史防篡改由 HMAC 哈希链负责，签名只负责「这份内容 + 这个时刻是平台承诺过的」。
+2. **展示层字段（`*_display`）与 `lang` 不参与签名。**
+   它们是翻译产物与响应元信息，不是数据承诺。若不排除，同一份护照在中文页与
+   英文页会得到两份不同签名，第三方做跨语言比对会把「正常本地化」判成「内容被改」——
+   那不是严谨，是制造假警报。承诺的是数字与主体，不是它此刻被翻成了哪种语言。
+3. **裁剪视图（`?view=consumer/recycler`）不挂签名。**
+   它清掉了大量被签字段，那份 JSON 本来就没有对应签名。此时不挂 `signatures`，
+   而是给出 `signatures_omitted` 说明该怎么验，避免第三方拿着一份注定验不过的
+   JSON 误判为「护照被篡改」。
+4. **未启用时返回 404 而不是空 `keys`。**
    空 `keys` 在第三方工具里表现成「配置事故」，404 + 一句说明才是准确的能力声明；
    C 端据此如实退化成「仅平台可验」。同理，护照响应里**不出现**空的 `signatures: []`。
+
+### 联合验证（S29）必须报签名层
+
+`GET /api/v1/open/cert/chain/dpp/:batch_no/verify` 此前只报 seal / eidas / content，
+`valid = seal_valid && content_valid` —— 第三方拿到 `valid:true` 会以为护照整体可信，
+而对外签名压根没被验过。这是「接口替架构说假话」的另一面：界面在展示「对外可验」，
+接口却在漏报签名层。
+
+现在该端点返回 `signature` / `signature_state` / `signature_kid` / `signature_signed_at`，
+四态与 eIDAS 同一套哲学：`valid` / `invalid` / `absent`（历史护照）/
+`not_configured`（本部署没配密钥）/ `unknown_kid`。只有 `invalid`
+（签名存在但与当前内容对不上）会直接令 `valid=false`；其余如实列出，
+不冒充通过，也不越权判成伪造。
 
 验证方式（不依赖 MySQL，`go test` 即可复现）：
 

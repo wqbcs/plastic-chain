@@ -8,12 +8,14 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/repository"
 	"github.com/plastic-chain/backend/pkg/certseal"
 	"github.com/plastic-chain/backend/pkg/dppval"
+	"github.com/plastic-chain/backend/pkg/dppsig"
 	"github.com/plastic-chain/backend/pkg/eidas"
 	"github.com/plastic-chain/backend/pkg/errcode"
 	"github.com/plastic-chain/backend/pkg/gs1ext"
@@ -66,6 +68,11 @@ type BatchPassportService interface {
 	// results. This is the primary public verification endpoint for
 	// OpenDPP compliance — a single call returns data + trust evidence.
 	VerifyDPP(batchNo string) (*DPPVerifyResult, error)
+	// DPPSignatures returns the **落库** 的对外签名条目（ADR-032）。
+	//
+	// 落库而非现算：现算会让「改库 → 下一次请求自动得到新签名」成立，
+	// 签名就从「当时的承诺」退化成「此刻愿意签的话」。
+	DPPSignatures(batchNo string) ([]dppsig.Signature, error)
 }
 
 // BatchPassportView is the response shape for admin endpoints. The seal_hash
@@ -130,7 +137,11 @@ type batchPassportService struct {
 	sysConfigRepo *repository.SysConfigRepository
 	// retentionPolicy enforces ESPR Art. 5(4) data retention requirements.
 	retentionPolicy *retention.Policy
+	// dppSigner 是 ADR-032 的对外 Ed25519 签名环。nil / 未启用时护照不带签名，
+	// 且**绝不**写入空签名数组 —— 「没配密钥」和「签了但为空」对外必须可区分。
+	dppSigner *dppsig.KeyRing
 }
+
 
 // NewBatchPassportService builds the service. Pass nil sealer to disable
 // HMAC sealing (e.g. in tests where CERT_SEAL_KEY is not configured).
@@ -142,8 +153,9 @@ func NewBatchPassportService(
 	eidasMgr *eidas.Manager,
 	orgRepo *repository.OrganizationRepository,
 	sysConfigRepo *repository.SysConfigRepository,
+	opts ...Option,
 ) BatchPassportService {
-	return &batchPassportService{
+	svc := &batchPassportService{
 		repo:            repo,
 		carbonRepo:      carbonRepo,
 		sealer:          sealer,
@@ -152,6 +164,21 @@ func NewBatchPassportService(
 		sysConfigRepo:   sysConfigRepo,
 		retentionPolicy: retention.NewDefaultPolicy(),
 	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(svc)
+		}
+	}
+	return svc
+}
+
+// Option 是服务构造选项。用变参而不是加第 7 个必填参数：既有 20 多处测试
+// 调用点不必为一项目标可选的依赖改动，新增依赖也不会再把构造签名撑长。
+type Option func(*batchPassportService)
+
+// WithDPPSigner 挂上 ADR-032 对外签名密钥环。
+func WithDPPSigner(ring *dppsig.KeyRing) Option {
+	return func(s *batchPassportService) { s.dppSigner = ring }
 }
 
 // OnBatchCreated mint an empty PENDING passport for the new batch.
@@ -277,7 +304,11 @@ func (s *batchPassportService) OnBatchDone(batch *model.ProductionBatch, outputK
 		updates["eidas_seal_hash"] = p.EidasSealHash
 		updates["eidas_seal_payload"] = p.EidasSealPayload
 	}
-	return s.repo.Update(batch.BatchNo, updates)
+	if err := s.repo.Update(batch.BatchNo, updates); err != nil {
+		return err
+	}
+	// 护照内容定稿即签：签完落库，之后改库不会带来新签名。
+	return s.refreshDPPSignature(batch.BatchNo)
 }
 
 // OnBatchShipped finalizes the row for the SHIPPED state. The seal is not
@@ -287,7 +318,12 @@ func (s *batchPassportService) OnBatchShipped(batchNo string) error {
 	if err != nil {
 		return err
 	}
-	return s.repo.Update(batchNo, map[string]interface{}{"status": model.PassportShipped})
+	if err := s.repo.Update(batchNo, map[string]interface{}{"status": model.PassportShipped}); err != nil {
+		return err
+	}
+	// 状态推进也意味着对外承诺变了（DONE → SHIPPED 会进 payload），必须重签，
+	// 否则第三方拿到的签名与内容对不上，会判成「护照被篡改」。
+	return s.refreshDPPSignature(batchNo)
 }
 
 // UpdateCompliance writes GB/T 24067-2024 compliance metadata. The seal is
@@ -299,7 +335,11 @@ func (s *batchPassportService) UpdateCompliance(batchNo string, updates map[stri
 	if err != nil {
 		return err
 	}
-	return s.repo.Update(batchNo, updates)
+	if err := s.repo.Update(batchNo, updates); err != nil {
+		return err
+	}
+	// 合规字段同样进 payload，改了就重签。
+	return s.refreshDPPSignature(batchNo)
 }
 
 // Get returns the passport view for a single batch.
@@ -592,6 +632,11 @@ type DPPVerifyResult struct {
 	// is true only when EIDASStatus == "ok".
 	EIDASStatus      string              `json:"eidas_status,omitempty"`
 	ContentValid     bool                `json:"content_valid"`
+	// Signature 是 ADR-032 对外签名层的结论。此前这个「联合验证」端点只报
+	// seal / eidas / content，完全不提对外签名 —— 第三方拿到 valid:true 会以为
+	// 护照整体可信，而对外签名可能压根没验过、甚至是伪造的。
+	Signature *SignatureVerdict `json:"signature,omitempty"`
+
 	// ConformanceStatus reports whether the DPP document satisfies the
 	// UNTP/ESPR baseline rules (pkg/dppval default rule set).
 	// "pass" / "fail" / "skip" (nil checker).
@@ -599,6 +644,28 @@ type DPPVerifyResult struct {
 	// ConformanceErrors lists rule failures when ConformanceStatus=="fail".
 	// Each entry is {"id":"schema.required.X","message":"..."}.
 	ConformanceErrors []ConformanceRuleError `json:"conformance_errors,omitempty"`
+}
+
+// 签名层三态（ADR-032）。与 eIDAS 的 absent/indeterminate/fail 同一套哲学：
+// 「没验」不能报成「验过了」，「验不过」不能报成「没配」。
+const (
+	// SigStateValid 用公示公钥验过了。
+	SigStateValid = "valid"
+	// SigStateInvalid 签名存在但与当前内容对不上 —— 这是唯一必须判护照无效的状态。
+	SigStateInvalid = "invalid"
+	// SigStateAbsent 该护照签署于签名能力上线之前（或本部署从未开签）。
+	SigStateAbsent = "absent"
+	// SigStateNotConfigured 护照带签名，但本部署没有密钥环（无法验）。
+	SigStateNotConfigured = "not_configured"
+	// SigStateUnknownKid 签名里的 kid 不在公示集合中。
+	SigStateUnknownKid = "unknown_kid"
+)
+
+// SignatureVerdict 是对外签名层的结论。
+type SignatureVerdict struct {
+	State    string `json:"state"`
+	Kid      string `json:"kid,omitempty"`
+	SignedAt string `json:"signed_at,omitempty"`
 }
 
 // ConformanceRuleError is a single rule failure returned in VerifyDPP.
@@ -672,6 +739,12 @@ func (s *batchPassportService) VerifyDPP(batchNo string) (*DPPVerifyResult, erro
 	// Status is "skip" when no checker is wired (e.g. during some tests),
 	// "fail" when any rule does not pass, and "pass" when all pass.
 	result.ConformanceStatus, result.ConformanceErrors = runConformanceCheck(&v)
+
+	// 签名层同样如实报：没带签名说没带，验不过说验不过。
+	// 这里验的是**落库的那份签名**与**当前 view**，不是现算一份再验自己 ——
+	// 后者永远通过，等于用一个恒真命题给护照背书。
+	verdict := s.signatureVerdict(p, &v)
+	result.Signature = &verdict
 
 	return result, nil
 }
@@ -975,4 +1048,99 @@ func FilterByView(v *BatchPassportView, viewCtx string) {
 		// Empty or unrecognized view → return full view (all fields present).
 		return
 	}
+}
+
+// refreshDPPSignature 重签并把签名**落库**。
+//
+// 为什么落库：若签名在读取时现算，那么「改库」之后下一次请求会自动得到一份
+// 与改后内容匹配的新签名 —— 签名就从「平台当时的承诺」退化成「平台此刻愿意
+// 签的话」，第三方越是认真验，被糊弄的越是彻底。落库之后，改库不会带来新
+// 签名，第三方一验就露。
+//
+// 什么时候重签：内容发生实质性变化（DONE → SHIPPED、合规字段补齐）。历史防篡改
+// 由 HMAC 哈希链负责；签名只负责「这份内容 + 这个签发时刻是平台承诺过的」。
+func (s *batchPassportService) refreshDPPSignature(batchNo string) error {
+	if s.dppSigner == nil || !s.dppSigner.Enabled() {
+		return nil
+	}
+	p, err := s.repo.FindByBatchNo(batchNo)
+	if err != nil {
+		return err
+	}
+	v := toView(p)
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	view, err := dppsig.DecodeView(raw)
+	if err != nil {
+		return err
+	}
+	sig, err := s.dppSigner.Sign(view, time.Now().UTC().Format(time.RFC3339))
+	if err != nil {
+		return err
+	}
+	blob, err := json.Marshal([]dppsig.Signature{sig})
+	if err != nil {
+		return err
+	}
+	return s.repo.Update(batchNo, map[string]interface{}{"dpp_signatures": string(blob)})
+}
+
+// DPPSignatures 返回落库的签名条目。空 = 该护照从未被签（历史数据），
+// 调用方必须把「空」与「有但不可解析」区分开 —— 后者是数据损坏，不是历史遗留。
+func (s *batchPassportService) DPPSignatures(batchNo string) ([]dppsig.Signature, error) {
+	p, err := s.repo.FindByBatchNo(batchNo)
+	if err != nil {
+		return nil, err
+	}
+	return decodeStoredSignatures(p.BatchNo, p.DppSignatures)
+}
+
+// decodeStoredSignatures 解析落库签名列。空串 → (nil, nil)。
+func decodeStoredSignatures(batchNo, blob string) ([]dppsig.Signature, error) {
+	blob = strings.TrimSpace(blob)
+	if blob == "" {
+		return nil, nil
+	}
+	var out []dppsig.Signature
+	if err := json.Unmarshal([]byte(blob), &out); err != nil {
+		return nil, fmt.Errorf("passport %s: 落库签名不可解析: %w", batchNo, err)
+	}
+	return out, nil
+}
+
+// signatureVerdict 判定对外签名层。判定顺序本身很重要：
+// 先看有没有签名（absent 不是错，是历史），再看能不能验（未配密钥不能冒充通过），
+// 最后才验 —— 且验的是落库签名对当前内容，改库必露。
+func (s *batchPassportService) signatureVerdict(p *model.BatchPassport, v *BatchPassportView) SignatureVerdict {
+	sigs, err := decodeStoredSignatures(p.BatchNo, p.DppSignatures)
+	if err != nil {
+		// 落库签名损坏：不能当「没签名」放过去，那就是把损坏洗成清白。
+		return SignatureVerdict{State: SigStateInvalid}
+	}
+	if len(sigs) == 0 {
+		return SignatureVerdict{State: SigStateAbsent}
+	}
+	head := sigs[0]
+	if s.dppSigner == nil || !s.dppSigner.Enabled() {
+		return SignatureVerdict{State: SigStateNotConfigured, Kid: head.Kid, SignedAt: head.SignedAt}
+	}
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return SignatureVerdict{State: SigStateInvalid, Kid: head.Kid, SignedAt: head.SignedAt}
+	}
+	view, err := dppsig.DecodeView(raw)
+	if err != nil {
+		return SignatureVerdict{State: SigStateInvalid, Kid: head.Kid, SignedAt: head.SignedAt}
+	}
+	for _, sig := range sigs {
+		if !s.dppSigner.KnowsKid(sig.Kid) {
+			return SignatureVerdict{State: SigStateUnknownKid, Kid: sig.Kid, SignedAt: sig.SignedAt}
+		}
+		if s.dppSigner.Verify(view, sig) {
+			return SignatureVerdict{State: SigStateValid, Kid: sig.Kid, SignedAt: sig.SignedAt}
+		}
+	}
+	return SignatureVerdict{State: SigStateInvalid, Kid: head.Kid, SignedAt: head.SignedAt}
 }

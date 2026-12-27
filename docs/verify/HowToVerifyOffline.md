@@ -40,8 +40,11 @@ python docs/verify/verify_without_our_code.py passport.json jwks.json
 ```
 SIG_ALGO = "ED25519-JCS-V1"
 
-signable_fields = dpp 去掉 seal_hash / algo / payload_hash
-                  （这三项属于平台内部印章层，不是对外承诺的一部分）
+signable_fields = dpp 去掉 seal_hash / algo / payload_hash / lang
+                  以及所有以 _display 结尾的字段
+                  （印章字段属平台内部簿记；lang 是响应元信息；
+                    *_display 是翻译产物 —— 承诺的是数字与主体，
+                   不是这份 JSON 此刻被翻成了哪种语言）
 
 message = frame(JCS(signable_fields))
         ‖ frame(signatures[0].signed_at)
@@ -53,6 +56,10 @@ signature       = Ed25519_sign(priv, signing_payload)   # base64url，无填充
 frame(x) = uint64_be(len(utf8(x))) ‖ utf8(x)
 JCS      = RFC 8785：键按 UTF-16 code unit 升序、数字用最短往返表示、字符串按 JSON 转义
 公钥      = jwks.keys[] 里 kid 相同的那个 OKP/Ed25519 key，x 为 32 字节裸公钥(base64url)
+
+> 签名是与内容**一起落库**的（不是每次请求现算）。所以：签名验得过 ⇒ 这份内容
+> 自签发那一刻起没被改动过。若验不过，先排除「你拿的是裁剪视图（?view=consumer）」
+> 这种情形 —— 裁剪视图会清掉被签字段，服务端而是以 `signatures_omitted` 明示。
 ```
 
 三个容易踩的点，写清楚以免你实现时也对不上：

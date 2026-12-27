@@ -55,7 +55,11 @@ def frame(text: str) -> bytes:
 # 这三项属于 HMAC 层与链维护，不是「对外承诺」的一部分。
 def signable_fields(view: dict) -> dict:
     out = dict(view)
-    for k in ("seal_hash", "algo", "payload_hash"):
+    for k in ("seal_hash", "algo", "payload_hash", "lang"):
+        out.pop(k, None)
+    # 展示层字段（*_display）是翻译产物，不参与签名：同一份护照在中文页与英文页
+    # 若得到两份不同签名，第三方跨语言比对会把正常本地化误判成篡改。
+    for k in [k for k in out if k.endswith("_display")]:
         out.pop(k, None)
     return out
 

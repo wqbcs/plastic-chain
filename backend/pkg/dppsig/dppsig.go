@@ -62,6 +62,9 @@ type Signature struct {
 	PublicKeyURL string `json:"public_key_url"`
 }
 
+// DisplaySuffix 标记「展示层」字段后缀：这些字段是翻译产物，不参与签名。
+const DisplaySuffix = "_display"
+
 // SignableFields 返回参与对外签名的字段集合 —— 删除内部印章字段后的浅拷贝。
 //
 // 删掉的是 seal_hash / algo / payload_hash：前两个属于平台内部 HMAC 层，
@@ -71,7 +74,12 @@ func SignableFields(view map[string]any) map[string]any {
 	out := make(map[string]any, len(view))
 	for k, v := range view {
 		switch k {
-		case "seal_hash", "algo", "payload_hash":
+		case "seal_hash", "algo", "payload_hash", "lang":
+			continue
+		}
+		// 展示层字段（*_display）不参与签名，理由见 shared/dpp-sign-core.mjs：
+		// 同一份护照在不同语言页面若得到不同签名，第三方跨语言比对会误判为篡改。
+		if strings.HasSuffix(k, DisplaySuffix) {
 			continue
 		}
 		out[k] = v

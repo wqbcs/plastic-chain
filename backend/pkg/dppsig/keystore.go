@@ -110,3 +110,40 @@ func (k *KeyRing) JWKS() JWKS {
 	copy(out.Keys, k.jwks.Keys)
 	return out
 }
+
+// Verify 用环内公钥验证一条签名条目 —— 包含**退役** kid。
+//
+// 为什么要含退役：护照是长期凭证，旧 kid 签过的护照在密钥轮换之后依然要能被
+// 验通过。若验证只认当前 kid，轮换那一刻全量历史护照会集体「验不过」，
+// 用户体感等同于「护照被篡改」——那是信任事故，不是运维动作。
+func (k *KeyRing) Verify(view map[string]any, sig Signature) bool {
+	if k == nil {
+		return false
+	}
+	for _, j := range k.jwks.Keys {
+		if j.Kid != sig.Kid {
+			continue
+		}
+		pub, err := ParseJWK(j)
+		if err != nil {
+			return false
+		}
+		return Verify(pub, view, sig)
+	}
+	// 未知 kid：不是「验过了」，也不能说「被篡改」——如实报「这个 kid 我不认识」。
+	// 调用方据 KnowsKid 区分这两种情况。
+	return false
+}
+
+// KnowsKid 报告环内是否公示过该 kid（含退役）。
+func (k *KeyRing) KnowsKid(kid string) bool {
+	if k == nil {
+		return false
+	}
+	for _, j := range k.jwks.Keys {
+		if j.Kid == kid {
+			return true
+		}
+	}
+	return false
+}

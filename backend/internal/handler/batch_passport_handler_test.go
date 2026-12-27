@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/service"
+	"github.com/plastic-chain/backend/pkg/dppsig"
 	"github.com/plastic-chain/backend/pkg/errcode"
 	"github.com/stretchr/testify/assert"
 )
@@ -24,6 +25,10 @@ type mockBatchPassportService struct {
 	productID     *service.BatchPassportView
 	productIDErr  error
 	verifyResult  *service.DPPVerifyResult
+	// signatures / signaturesErr 让「护照签名」这一层可在 handler 层被替换：
+	// GetDPP 现在读库里的签名，mock 必须能给出落库签名或读失败两种情形。
+	signatures    []dppsig.Signature
+	signaturesErr error
 	verifyErr     error
 }
 
@@ -54,6 +59,10 @@ func (m *mockBatchPassportService) VerifyDPP(_ string) (*service.DPPVerifyResult
 		return m.verifyResult, nil
 	}
 	return &service.DPPVerifyResult{DPP: m.getResult, SealValid: true, ContentValid: true}, nil
+}
+
+func (m *mockBatchPassportService) DPPSignatures(_ string) ([]dppsig.Signature, error) {
+	return m.signatures, m.signaturesErr
 }
 
 func newBatchPassportHandlerWithService(svc service.BatchPassportService) *BatchPassportHandler {
