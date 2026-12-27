@@ -18,6 +18,20 @@ function isNetworkError(error) {
 }
 
 /**
+ * 这次失败值得再试一次吗？
+ *
+ * 只有「过一会儿可能就好」的失败才重试：请求没走通（无 response / status 0）、5xx、408、429。
+ * 4xx 是**确定的结论**（404 查无此条、401 刷新后仍失效、422 参数不对），重试只是把
+ * 「几乎立刻的结论」拖成三秒假加载 —— 用户盯着一个不会变的结果，还得再点一次「重试」。
+ * 这个区别在护照页上很直观：未知批次本该立刻说「未找到护照数据」。
+ */
+function isRetryable(error) {
+  if (isNetworkError(error)) return true
+  const status = error.response.status
+  return status >= 500 || status === 408 || status === 429
+}
+
+/**
  * 带重试与离线检测的请求。
  * @param {object} options 与 @/api.request 相同的 { url, method, data, params, header }
  * @param {object} opts { retries, retryDelay, onOffline, onError }
@@ -51,6 +65,7 @@ export async function requestWithRetry(options, opts = {}) {
         throw e
       }
       if (attempt < retries) {
+        if (!isRetryable(err)) break
         await new Promise((r) => setTimeout(r, retryDelay * (attempt + 1)))
         continue
       }

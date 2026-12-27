@@ -50,6 +50,35 @@ describe('requestWithRetry 对抗 - 服务端 500 触发重试', () => {
   })
 })
 
+describe('requestWithRetry 对抗 - 4xx 不该重试', () => {
+  it('✓ 404 查无此条：只请求一次，不空转退避', async () => {
+    api.request.mockRejectedValue(Object.assign(new Error('request failed'), { response: { status: 404 } }))
+    await expect(requestWithRetry({ url: '/x' }, { retries: 2, retryDelay: 10 })).rejects.toMatchObject({
+      response: { status: 404 },
+    })
+    // 结论是确定的，重试只会把「立刻」拖成三秒。
+    expect(api.request).toHaveBeenCalledTimes(1)
+  })
+
+  it('✓ 401 刷新后仍失效 / 422 参数不对：也不重试', async () => {
+    for (const status of [401, 422, 400]) {
+      vi.clearAllMocks()
+      api.request.mockRejectedValue(Object.assign(new Error('x'), { response: { status } }))
+      await expect(requestWithRetry({ url: '/x' }, { retries: 2, retryDelay: 1 })).rejects.toBeTruthy()
+      expect(api.request).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('✓ 5xx / 408 / 429 仍然重试（这些过一会儿真的可能好）', async () => {
+    for (const status of [500, 503, 408, 429]) {
+      vi.clearAllMocks()
+      api.request.mockRejectedValue(Object.assign(new Error('x'), { response: { status } }))
+      await expect(requestWithRetry({ url: '/x' }, { retries: 2, retryDelay: 1 })).rejects.toBeTruthy()
+      expect(api.request).toHaveBeenCalledTimes(3)
+    }
+  })
+})
+
 describe('requestWithRetry 对抗 - 退避计时', () => {
   it('✓ 重试延迟随次数指数退避 retryDelay*(attempt+1)', async () => {
     // Spy on setTimeout (real timers) to capture the backoff delays actually used.
