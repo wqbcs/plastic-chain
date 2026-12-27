@@ -55,7 +55,7 @@
       <!-- 真实地图 -->
       <view class="map-card">
         <PointMap
-          :points="points"
+          :points="visiblePoints"
           :origin="origin"
           :active-id="activeId"
           :pick-mode="pickMode"
@@ -96,6 +96,31 @@
             {{ t('mapNearby.ops_toggle') }}
           </button>
         </view>
+
+        <!-- 按材质筛选：只在真的有多种材质时才出现。
+             一种料的时候显示这排 chip 纯属装饰，还占掉地图的一行高度。 -->
+        <view v-if="!needLogin && materialOptions.length > 1" class="mat-bar" role="group" :aria-label="t('mapNearby.filter_label')">
+          <button
+            class="mat-chip"
+            :class="{ 'is-on': !activeMaterial }"
+            type="button"
+            :aria-pressed="!activeMaterial"
+            @click="activeMaterial = ''"
+          >
+            {{ t('mapNearby.filter_all') }}
+          </button>
+          <button
+            v-for="code in materialOptions"
+            :key="code"
+            class="mat-chip"
+            :class="{ 'is-on': activeMaterial === code }"
+            type="button"
+            :aria-pressed="activeMaterial === code"
+            @click="toggleMaterial(code)"
+          >
+            {{ code }}
+          </button>
+        </view>
       </view>
 
       <!-- 覆盖洞察（运营视角，默认不显示）：用千舆实测的等时圈数据说清「哪里还没有覆盖」。
@@ -126,14 +151,24 @@
       <view class="section-head">
         <span class="section-title">{{ t('mapNearby.list_title') }}</span>
         <!-- 未登录时后端一条数据都没给：「共 0 处」会被读成「附近没有点位」，所以干脆不显示 -->
-        <span v-if="!needLogin" class="section-count">{{ t('mapNearby.count', { value: points.length }) }}</span>
+        <span v-if="!needLogin" class="section-count">{{ t('mapNearby.count', { value: visiblePoints.length }) }}</span>
       </view>
 
+      <!-- 筛出来是空的：说清是「这个料没人收」，不是「附近没有点位」。
+           这条分支只在「选中的材质在数据刷新后消失了」时出现——
+           平时点 chip 不会空，因为 chip 本身就是从数据里长出来的。 -->
+      <view v-if="!needLogin && !loading && activeMaterial && !visiblePoints.length" class="mat-empty" role="status">
+        <van-icon name="info-o" size="18" />
+        <div class="mat-empty__text">
+          <div>{{ t('mapNearby.filter_empty', { material: activeMaterial }) }}</div>
+          <button class="mat-empty__clear" type="button" @click="activeMaterial = ''">{{ t('mapNearby.filter_clear') }}</button>
+        </div>
+      </view>
       <van-pull-refresh :model-value="loading" @refresh="onRefresh">
         <SkeletonLoader :loading="loading" :row="6">
           <view class="pt-list">
             <view
-              v-for="p in points"
+              v-for="p in visiblePoints"
               :id="`pt-${p.id}`"
               :key="p.id"
               class="pt-card"
@@ -210,7 +245,7 @@ import { showToast } from 'vant'
 import { getNearby, openNavigation } from '@/api/map'
 import { useI18nStore } from '@/locale/i18n'
 import { locateWithReason, permissionState, LOCATION_REASON, LOCATION_SOURCE, PERMISSION_STATE } from '@/utils/geo'
-import { availabilityOf, amapMarkerUrl, clearanceOf, formatDistance, materialsLabel, sortPoints, stockLabel } from '@/utils/mapMarker'
+import { acceptsMaterial, availabilityOf, amapMarkerUrl, clearanceOf, collectMaterials, formatDistance, materialsLabel, sortPoints, stockLabel } from '@/utils/mapMarker'
 import { walkMinutes } from '@/utils/serviceArea'
 import { copyText } from '@/utils/clipboard'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
@@ -278,8 +313,22 @@ const tipSub = computed(() => {
   }
 })
 
+/* ===== 按材质筛选 =====
+   用户手上拿的东西决定了该去哪个点，而不是「离我最近的那个」。
+   选项从当前列表里现收集（collectMaterials），不写死一份材质全集：
+   数据里没有的料不出现，就不会出现「点了才发现没人收」。 */
+const activeMaterial = ref('')
+const materialOptions = computed(() => collectMaterials(points.value))
+const visiblePoints = computed(() => points.value.filter((p) => acceptsMaterial(p, activeMaterial.value)))
+// 数据刷新后选中的材质可能已经不存在（换了一片区域）：**不自动重置**。
+// 悄悄把筛选清掉，用户会以为自己点的筛选没生效；宁可列表空着，
+// 由空态明说「附近暂无回收 ABS 的点位」并给一个「查看全部点位」。
+function toggleMaterial(code) {
+  activeMaterial.value = activeMaterial.value === code ? '' : code
+}
+
 const nearestDist = computed(() => {
-  const list = points.value.map((p) => p.distance_m).filter((d) => d !== null && d !== undefined)
+  const list = visiblePoints.value.map((p) => p.distance_m).filter((d) => d !== null && d !== undefined)
   if (!list.length) return '—'
   return formatDistance(Math.min(...list))
 })
@@ -287,9 +336,10 @@ const nearestDist = computed(() => {
 /**
  * 「最近」到底指哪个点：可交投里距离最短的那一个。
  * 不是列表第一行——列表按「可交投优先」排过序，关着的点可能排在第一行但不该被叫「最近」。
+ * 筛选生效时只在筛出来的点里算：徽标说的必须与眼前列表一致。
  */
 const nearestOpen = computed(() => {
-  const usable = points.value.filter(
+  const usable = visiblePoints.value.filter(
     (p) => availabilityOf(p) === 'open' && p.distance_m !== null && p.distance_m !== undefined && Number.isFinite(Number(p.distance_m))
   )
   if (!usable.length) return null
@@ -302,7 +352,7 @@ const nearestText = computed(() => {
   return nearestDist.value
 })
 
-const openCount = computed(() => points.value.filter((p) => availabilityOf(p) === 'open').length)
+const openCount = computed(() => visiblePoints.value.filter((p) => availabilityOf(p) === 'open').length)
 
 function goBack() {
   if (typeof wx !== 'undefined' && wx.navigateBack) wx.navigateBack()
@@ -684,6 +734,65 @@ onMounted(locateThenLoad)
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+/* 材质筛选条：贴在药丸行下面，与地图一起滚走 —— 它不是常驻导航，不占满屏。 */
+.mat-bar {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.mat-bar::-webkit-scrollbar {
+  display: none;
+}
+.mat-chip {
+  flex: 0 0 auto;
+  padding: 0 12px;
+  height: 26px;
+  border-radius: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--su-text-2);
+  font-size: 12px;
+  font-family: inherit;
+  line-height: 24px;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+.mat-chip.is-on {
+  background: var(--su-primary);
+  border-color: var(--su-primary);
+  color: #fff;
+  font-weight: 600;
+}
+.mat-empty {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 4px 0 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--su-text-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.mat-empty__text {
+  flex: 1;
+  min-width: 0;
+}
+.mat-empty__clear {
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--su-primary);
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+  text-decoration: underline;
 }
 .map-tool {
   display: inline-flex;

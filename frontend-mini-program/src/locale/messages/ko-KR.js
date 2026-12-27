@@ -400,6 +400,10 @@ export default {
       coverage_tip: '거점을 하나 추가한다면 경도 103.758–103.763(두 캠퍼스 도보 경로 중간)이 최적이며 양쪽 공백을 동시에 줄일 수 있습니다',
       coverage_source: '출처: 아마프 첸위 도보 15분 등시권 실측(2026-12-26)',
       relocate: '다시 찾기',
+      filter_label: '재질로 수거점 필터',
+      filter_all: '전체',
+      filter_empty: '근처에 {material}를 받는 수거점이 없습니다',
+      filter_clear: '모든 수거점 보기',
     },
 
     // 활동 히트맵

@@ -97,6 +97,37 @@ export function materialsLabel(point) {
 }
 
 /**
+ * 这个点位收不收某种料。material 传空表示不筛。
+ *
+ * 用途是回答用户真正会问的那句话：「我手里这袋是 ABS，该去哪投」。
+ * 比较忽略大小写与首尾空白 —— 管理员手填 `abs` 和 `ABS` 是同一个料，
+ * 不该因为大小写让一个点位从筛选结果里消失。
+ */
+export function acceptsMaterial(point, material) {
+  const want = String(material == null ? '' : material).trim().toUpperCase()
+  if (!want) return true
+  return materialsOf(point).some((m) => String(m).trim().toUpperCase() === want)
+}
+
+/**
+ * 从一批点位里收集出现过的材质，用于筛选条。
+ *
+ * 刻意不硬编码全集（PET/PP/HDPE/ABS/…）：数据里没有的料不该出现在筛选条上，
+ * 否则用户点一个「没人收的料」只会得到空列表，还以为是自己这片区域没覆盖。
+ * 排序用字母序固定下来，避免每次刷新顺序跳动。
+ */
+export function collectMaterials(points) {
+  const set = new Set()
+  for (const p of Array.isArray(points) ? points : []) {
+    for (const m of materialsOf(p)) {
+      const code = String(m).trim().toUpperCase()
+      if (code) set.add(code)
+    }
+  }
+  return Array.from(set).sort()
+}
+
+/**
  * 清运新鲜度：`{ days, stale }`，未登记返回 null。
  *
  * 优先信任后端现算的 cleared_days_ago（Go 侧按同一时区算完整天数）；

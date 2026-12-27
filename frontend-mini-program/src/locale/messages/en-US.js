@@ -395,6 +395,10 @@ export default {
       coverage_tip: 'If one point is added, put it near longitude 103.758–103.763 (the midpoint of the campus-to-campus walk) to shrink both gaps at once',
       coverage_source: 'Source: Amap Qianyu 15-minute walking isochrones (measured 2026-12-26)',
       relocate: 'Locate again',
+      filter_label: 'Filter points by material',
+      filter_all: 'All',
+      filter_empty: 'No nearby point accepts {material} right now',
+      filter_clear: 'Show all points',
     },
 
     activityHeatmap: {

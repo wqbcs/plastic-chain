@@ -400,6 +400,10 @@ export default {
       coverage_tip: '1拠点を追加するなら経度 103.758–103.763（両キャンパス間の徒歩経路中点）が最適で、両側の空白を同時に縮められます',
       coverage_source: '出典：高徳千輿の徒歩15分等時圏 実測（2026-12-26）',
       relocate: '再取得',
+      filter_label: '素材で回収拠点を絞り込む',
+      filter_all: 'すべて',
+      filter_empty: '近くに {material} を受け付ける拠点はありません',
+      filter_clear: 'すべての拠点を見る',
     },
 
     // アクティビティヒートマップ

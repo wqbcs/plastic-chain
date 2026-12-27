@@ -19,6 +19,8 @@ import {
   CLEARANCE_STALE_DAYS,
   materialsOf,
   materialsLabel,
+  acceptsMaterial,
+  collectMaterials,
   clearanceOf,
 } from '@/utils/mapMarker'
 
@@ -263,5 +265,53 @@ describe('mapMarker - 清运新鲜度（R14 FE-9）', () => {
     expect(clearanceOf({}, NOW)).toBeNull()
     expect(clearanceOf({ last_cleared_at: 'not-a-date' }, NOW)).toBeNull()
     expect(clearanceOf(null, NOW)).toBeNull()
+  })
+})
+
+describe('acceptsMaterial - 这个点收不收我手上这袋', () => {
+  const pet = { accepted_materials: 'PET,HDPE,PP' }
+  const ppOnly = { accepted_materials: 'PET,PP' }
+
+  it('✓ 收就通过，不收就不通过（真实数据的材质组合）', () => {
+    expect(acceptsMaterial(pet, 'HDPE')).toBe(true)
+    expect(acceptsMaterial(ppOnly, 'HDPE')).toBe(false)
+    expect(acceptsMaterial(pet, 'PP')).toBe(true)
+    expect(acceptsMaterial(ppOnly, 'ABS')).toBe(false)
+  })
+
+  it('✓ 大小写与空白不影响判定（管理员手填 abs / ABS 是同一个料）', () => {
+    expect(acceptsMaterial({ accepted_materials: 'hdpe' }, ' HDPE ')).toBe(true)
+    expect(acceptsMaterial({ accepted_materials: ' hdpe , pp ' }, 'HDPE')).toBe(true)
+  })
+
+  it('✓ 空材质表示不筛，全部通过（筛选条「全部」靠这个）', () => {
+    expect(acceptsMaterial(ppOnly, '')).toBe(true)
+    expect(acceptsMaterial(ppOnly, null)).toBe(true)
+  })
+
+  it('✓ 未登记材质的点位不会被任何筛选命中（不替点位承诺）', () => {
+    expect(acceptsMaterial({ accepted_materials: '' }, 'PET')).toBe(false)
+    expect(acceptsMaterial({}, 'PET')).toBe(false)
+  })
+})
+
+describe('collectMaterials - 筛选选项从数据里长出来', () => {
+  it('✓ 合并去重并按字母序固定，刷新不跳序', () => {
+    const points = [
+      { accepted_materials: 'PET,HDPE,PP' },
+      { accepted_materials: 'PET,PP' },
+      { accepted_materials: 'PET,HDPE,PP,ABS' },
+    ]
+    expect(collectMaterials(points)).toEqual(['ABS', 'HDPE', 'PET', 'PP'])
+  })
+
+  it('✓ 不做大小写归一后重复出现（pet 与 PET 只出一个 PET）', () => {
+    expect(collectMaterials([{ accepted_materials: 'pet' }, { accepted_materials: 'PET' }])).toEqual(['PET'])
+  })
+
+  it('✓ 没有材质登记 / 非数组输入 → 空数组（筛选条整条不渲染）', () => {
+    expect(collectMaterials([{ accepted_materials: '' }, {}])).toEqual([])
+    expect(collectMaterials(null)).toEqual([])
+    expect(collectMaterials(undefined)).toEqual([])
   })
 })

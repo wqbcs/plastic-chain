@@ -406,6 +406,10 @@ export default {
       coverage_tip: '若新增一个点位，优先落在经度 103.758–103.763（两校区步行路径中点），可同时压缩两侧盲区',
       coverage_source: '数据来源：高德千舆 15 分钟步行等时圈实测 · 2026-12-26',
       relocate: '重新定位',
+      filter_label: '按材质筛选回收点',
+      filter_all: '全部',
+      filter_empty: '附近暂无回收 {material} 的点位',
+      filter_clear: '查看全部点位',
     },
 
     // 活跃热力图
