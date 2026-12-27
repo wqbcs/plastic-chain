@@ -21,7 +21,7 @@
 //   node tools/demo-server.mjs --selftest        # 起临时端口自检三条接口后退出
 import { createServer } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
-import { readFileSync, appendFileSync } from 'node:fs'
+import { readFileSync, appendFileSync, existsSync } from 'node:fs'
 import { join, extname, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
@@ -482,6 +482,20 @@ function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms))
 }
 
+/**
+ * 只在 `/api/<版本>/<子路径>` 这一层命中。
+ *
+ * 为什么不用 endsWith：体验站同一个端口既发 API 又发前端页面，路径空间是重叠的。
+ * `endsWith('/planets')` 曾经把前台路由 `GET /planets` 也吃掉，直接访问那一页
+ * 拿到一段 JSON —— 页面看起来「白屏」，控制台却一个错都没有。
+ * 判定规则只允许末尾多一个斜杠，其余一律不认。
+ */
+function isApiEndpoint(pathname, sub) {
+  const trimmed = pathname.replace(/\/+$/, '')
+  const m = trimmed.match(/^.*\/api\/[^/]+\/(.+)$/)
+  return !!m && `/${m[1]}` === sub
+}
+
 function makeServer() {
   return createServer(async (req, res) => {
     const url = new URL(req.url, `http://localhost:${PORT}`)
@@ -494,26 +508,26 @@ function makeServer() {
       res.end()
       return
     }
-    if (url.pathname.endsWith('/recovery-points/near')) {
+    if (isApiEndpoint(url.pathname, '/recovery-points/near')) {
       const { code, body } = handleNear(url)
       await json(res, code, body)
       return
     }
     // 回收点列表（不带坐标的「有哪些点位」）：商城选自提点、投放点下拉都靠它。
     // 早前这类请求落到 /api/ 兜底回 data:{}，页面上就是「一个点位都没有」。
-    if (url.pathname.endsWith('/recovery-points')) {
+    if (isApiEndpoint(url.pathname, '/recovery-points')) {
       await json(res, 200, { code: 0, message: 'ok', data: { items: FIXTURE.points, total: FIXTURE.points.length } })
       return
     }
     // 星球解锁（星球页）：解锁状态现算，避免写死。
-    // 必须精确匹配 API 路径：用 endsWith('/planets') 会把前台路由 GET /planets 也吃掉，
+    // 必须落在 API 段内：早前用 endsWith('/planets') 把前台路由 GET /planets 也吃掉，
     // 直接访问该页会得到一段 JSON，而不是渲染好的页面。
-    if (url.pathname === '/api/v1/planets') {
+    if (isApiEndpoint(url.pathname, '/planets')) {
       await json(res, 200, { code: 0, message: 'ok', data: handlePlanets() })
       return
     }
     // 积分商城列表：口径与后端 ListActive 一致 —— 售罄不进列表，stock_status 由库存派生。
-    if (url.pathname.endsWith('/exchange-items')) {
+    if (isApiEndpoint(url.pathname, '/exchange-items')) {
       const list = MALL_ITEMS.filter((it) => it.is_active && it.stock_quantity > 0).map((it) => ({
         ...it,
         stock_status: deriveStockStatus(it.stock_quantity),
@@ -713,20 +727,43 @@ async function selftest() {
     checks.push(['下一个星球门槛与当前星球口径一致', plData.next_planet_kg === 20 && plData.current_planet === 'SPROUT'])
     // 端点与前台路由同名时，endsWith 匹配会把页面请求当 API 吃掉（返回一段 JSON）。
     // 直接访问 /planets 必须拿到 HTML 外壳，否则深链演示就废了。
-    const pageRes = await fetch(`${base}/planets`)
-    const pageBody = await pageRes.text()
+    // 没有 dist 时这条断言在本机/CI 上都没意义（静态分支只能 404），
+    // 标成 skip 而不是 fail —— 否则要么假红，要么为了它硬加一次构建。
+    if (existsSync(join(DIST, 'index.html'))) {
+      const pageRes = await fetch(`${base}/planets`)
+      const pageBody = await pageRes.text()
+      checks.push([
+        '前台 /planets 仍返回页面而不是 JSON',
+        pageRes.status === 200 && /<div id="app"/.test(pageBody) && !/^{\"code\"/.test(pageBody.trim()),
+      ])
+    } else {
+      checks.push(['前台 /planets 仍返回页面而不是 JSON', 'skip'])
+    }
+    // 判定函数本身也要守：同名前台路由不能被当成 API。这是上面那条断言的通用形态，
+    // 换个端点复用时不用再各写一遍「有没有被吃掉」。
     checks.push([
-      '前台 /planets 仍返回页面而不是 JSON',
-      pageRes.status === 200 && /<div id="app"/.test(pageBody) && !/^{\"code\"/.test(pageBody.trim()),
+      'isApiEndpoint 不把同名前台路由当 API',
+      isApiEndpoint('/planets', '/planets') === false &&
+        isApiEndpoint('/api/v1/planets', '/planets') === true &&
+        isApiEndpoint('/api/v1/planets/', '/planets') === true &&
+        isApiEndpoint('/api/v2/recovery-points', '/recovery-points') === true &&
+        isApiEndpoint('/map-nearby/recovery-points', '/recovery-points') === false,
     ])
   } finally {
     server.close()
   }
   let ok = true
+  let skipped = 0
   for (const [name, pass] of checks) {
+    if (pass === 'skip') {
+      skipped++
+      console.log(`~ ${name}（跳过：没有 dist 构建产物）`)
+      continue
+    }
     console.log(`${pass ? '✓' : '✗'} ${name}`)
     if (!pass) ok = false
   }
+  if (skipped) console.log(`\n${checks.length - skipped} 项通过，${skipped} 项跳过（构建前端后再跑可覆盖）`)
   process.exit(ok ? 0 : 1)
 }
 
