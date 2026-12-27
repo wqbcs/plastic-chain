@@ -88,6 +88,7 @@ export default {
       menu_challenges: '에코 챌린지',
       menu_league: '교내 리그',
       menu_dpp: '디지털 제품 여권',
+      menu_verifier: '검증원 워크스페이스',
       guide_capture_title: 'AI 촬영 인식',
       guide_capture_desc: '플라스틱 포장에 카메라를 맞추고 촬영하면 AI가 소재와 재활용 카테고리를 몇 초 안에 식별합니다.',
       guide_deliver_title: '회수 거점에 투입',

@@ -87,6 +87,7 @@ export default {
       menu_challenges: 'Eco Challenges',
       menu_league: 'Campus League',
       menu_dpp: 'Digital Product Passport',
+      menu_verifier: 'Verifier Workstation',
       guide_capture_title: 'AI Photo Recognition',
       guide_capture_desc: 'Point at plastic packaging and take a photo; AI identifies the material and recyclable category in seconds.',
       guide_deliver_title: 'Drop Off at a Station',

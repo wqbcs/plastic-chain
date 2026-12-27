@@ -58,7 +58,7 @@ describe('「我的」抽屉二级入口', () => {
     }
   })
 
-  it('已完成的排行榜 / 证书 / 联赛 / 积分流水 / 护照都有入口', () => {
+  it('已完成的排行榜 / 证书 / 联赛 / 积分流水 / 护照 / 核验台都有入口', () => {
     const paths = HOME_MENU.map((m) => m.path)
     for (const expected of [
       '/leaderboard',
@@ -68,6 +68,8 @@ describe('「我的」抽屉二级入口', () => {
       '/points-ledger',
       '/share',
       '/dpp-scan',
+      // 核验链路（/verify-scan、/verify-stock、/verify-report）的唯一入口
+      '/verifier',
     ]) {
       expect(paths, `缺少 ${expected} 的入口`).toContain(expected)
     }

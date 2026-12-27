@@ -91,6 +91,7 @@ export default {
       menu_challenges: '环保挑战',
       menu_league: '跨校联赛',
       menu_dpp: '数字产品护照',
+      menu_verifier: '核验员工作台',
       guide_capture_title: 'AI 拍照识别',
       guide_capture_desc: '对准塑料包装拍张照，AI 自动识别材质与可回收品类，秒级出结果。',
       guide_deliver_title: '投递到回收点',

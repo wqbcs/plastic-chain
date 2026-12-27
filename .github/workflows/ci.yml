@@ -149,6 +149,12 @@ jobs:
         if: matrix.app == 'frontend-mini-program'
         run: node scripts/check_vant_tags.mjs
 
+      # 路由可达性门禁：每条路由都必须有入口，或进白名单并写清原因。
+      # 历史上多次出现「页面写完、测试也过，但没有任何入口」的情况。
+      - name: Route reachability gate
+        if: matrix.app == 'frontend-mini-program'
+        run: node scripts/check_route_reachability.mjs
+
       # 后台控制台: 当前 package.json 未内置 coverage provider, 仅运行单测。
       - name: Test
         if: matrix.app == 'frontend-mini-component'

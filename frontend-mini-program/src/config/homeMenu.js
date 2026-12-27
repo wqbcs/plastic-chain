@@ -7,6 +7,11 @@
  *
  * 不包含 /notification-settings：它已由通知中心内的按钮进入，避免重复入口。
  * 文案按当前语言惰性求值，避免配置里写死中文。
+ *
+ * 2026-12-27 补 /verifier：核验员工作台自己带手机号+密码登录，页面完整可用，
+ * 但它是整条核验链路（/verify-scan、/verify-stock、/verify-report）的唯一入口，
+ * 而它本身没有任何入口 —— 核验链路在 C 端是完全不可达的死链。核验/存证是
+ * 项目的信任层展示面，演示时打不开等于不存在，所以放进抽屉最底部。
  */
 import { translate } from '@/locale/i18n'
 
@@ -21,6 +26,7 @@ const MENU_DEFS = [
   { name: 'challenges', titleKey: 'home.menu_challenges', path: '/challenges' },
   { name: 'league', titleKey: 'home.menu_league', path: '/league' },
   { name: 'dpp', titleKey: 'home.menu_dpp', path: '/dpp-scan' },
+  { name: 'verifier', titleKey: 'home.menu_verifier', path: '/verifier' },
 ]
 
 export const HOME_MENU = MENU_DEFS.map((d) => ({

@@ -88,6 +88,7 @@ export default {
       menu_challenges: 'エコチャレンジ',
       menu_league: '学際リーグ',
       menu_dpp: 'デジタル製品パスポート',
+      menu_verifier: '検証員ワークスペース',
       guide_capture_title: 'AI 撮影識別',
       guide_capture_desc: 'プラ包装にカメラを向けて撮影すると、AI が素材とリサイクル可能なカテゴリを数秒で識別します。',
       guide_deliver_title: '回収拠点へ投入',
