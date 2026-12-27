@@ -42,7 +42,7 @@ docs/
 ├── adr/                           架构决策记录 ADR-023 … ADR-031（新决策一律加在这里）
 ├── audit/                         专项审计（AI 诚实性、签章、核验完整性…）
 ├── plans/                         逐轮改进计划与阶段报告（roundN-日期.md）
-├── deployment/                    运维手册 DockerOps.md + AI 推理架构/接口设计（已合并，原 deployments/ 已撤）
+├── deployment/                    运维手册 DockerOps.md + 本机开发库 LocalDevDatabase.md + AI 推理架构/接口设计（原 deployments/ 已撤）
 └── forge/                         冲刺营阶段产物（phase1-arch / pm / scout）
 ```
 
