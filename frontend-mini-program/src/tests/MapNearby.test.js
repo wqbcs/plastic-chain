@@ -366,6 +366,36 @@ describe('MapNearby - 服务圈与覆盖洞察（千舆实测数据落地）', (
   })
 })
 
+describe('MapNearby - 最近点摘要（PRD 4.2 线框）', () => {
+  it('深色徽标写清「哪个点 · 多远」，只给距离等于让用户自己去列表里配对', async () => {
+    mockLocated()
+    const wrapper = mountPage()
+    await flushPromises()
+
+    const pill = wrapper.find('.map-pill.dark')
+    expect(pill.text()).toContain('兰工坪校区东门回收点')
+    expect(pill.text()).toContain('320 m')
+  })
+
+  it('卡片带库存摘要（现存 / 日处理能力）', async () => {
+    mockLocated()
+    const wrapper = mountPage()
+    await flushPromises()
+
+    expect(wrapper.find('.pt-stock').text()).toContain('12/120 kg')
+  })
+
+  it('没有定位时不编点名与距离，徽标只给「—」', async () => {
+    mockDenied(true)
+    const wrapper = mountPage()
+    await flushPromises()
+
+    const pill = wrapper.find('.map-pill.dark').text()
+    expect(pill).toContain('—')
+    expect(pill).not.toContain('兰工坪校区东门回收点')
+  })
+})
+
 describe('MapNearby - [去投放] CTA（PRD 4.2 线框）', () => {
   let push
 

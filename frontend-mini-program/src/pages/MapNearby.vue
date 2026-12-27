@@ -82,7 +82,7 @@
             </button>
           </view>
           <view class="map-pills">
-            <span class="map-pill dark">{{ t('mapNearby.nearest', { value: nearestDist }) }}</span>
+            <span class="map-pill dark" :title="nearestText">{{ t('mapNearby.nearest', { value: nearestText }) }}</span>
             <span class="map-pill light">{{ t('mapNearby.open', { value: openCount }) }}</span>
             <button
               class="map-pill toggle"
@@ -137,6 +137,7 @@
                     <span class="pt-dist">{{ formatDistance(p.distance_m) }}</span>
                     <span v-if="walkLabel(p)" class="pt-walk">{{ walkLabel(p) }}</span>
                     <span class="pt-status" :class="`is-${availabilityOf(p)}`">{{ statusText(p) }}</span>
+                    <span v-if="stockLabel(p)" class="pt-stock">{{ t('mapNearby.stock', { value: stockLabel(p) }) }}</span>
                     <span v-if="p.opening_hours" class="pt-hours">{{ t('mapNearby.hours', { value: p.opening_hours }) }}</span>
                     <span
                       v-if="canDropoff(p)"
@@ -181,7 +182,7 @@ import { showToast } from 'vant'
 import { getNearby, openNavigation } from '@/api/map'
 import { useI18nStore } from '@/locale/i18n'
 import { locateWithReason, permissionState, LOCATION_REASON, LOCATION_SOURCE, PERMISSION_STATE } from '@/utils/geo'
-import { availabilityOf, amapMarkerUrl, formatDistance, sortPoints } from '@/utils/mapMarker'
+import { availabilityOf, amapMarkerUrl, formatDistance, sortPoints, stockLabel } from '@/utils/mapMarker'
 import { walkMinutes } from '@/utils/serviceArea'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
@@ -238,6 +239,24 @@ const nearestDist = computed(() => {
   const list = points.value.map((p) => p.distance_m).filter((d) => d !== null && d !== undefined)
   if (!list.length) return '—'
   return formatDistance(Math.min(...list))
+})
+
+/**
+ * 「最近」到底指哪个点：可交投里距离最短的那一个。
+ * 不是列表第一行——列表按「可交投优先」排过序，关着的点可能排在第一行但不该被叫「最近」。
+ */
+const nearestOpen = computed(() => {
+  const usable = points.value.filter(
+    (p) => availabilityOf(p) === 'open' && p.distance_m !== null && p.distance_m !== undefined && Number.isFinite(Number(p.distance_m))
+  )
+  if (!usable.length) return null
+  return usable.reduce((a, b) => (Number(b.distance_m) < Number(a.distance_m) ? b : a))
+})
+
+/** 地图上那颗深色徽标的文案：点名 + 距离。没有定位时退回全局最近距离，都没有给「—」。 */
+const nearestText = computed(() => {
+  if (nearestOpen.value) return `${nearestOpen.value.name} · ${formatDistance(nearestOpen.value.distance_m)}`
+  return nearestDist.value
 })
 
 const openCount = computed(() => points.value.filter((p) => availabilityOf(p) === 'open').length)
@@ -475,6 +494,13 @@ onMounted(locateThenLoad)
 .map-pill.dark {
   background: var(--su-primary);
   color: #fff;
+  /* 点名可能很长：一行截断，完整信息在 title 与列表里 */
+  max-width: 78%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+  line-height: 28px;
 }
 .map-pill.light {
   background: rgba(255, 255, 255, 0.94);
@@ -690,6 +716,11 @@ onMounted(locateThenLoad)
 .pt-hours {
   font-size: 12px;
   color: var(--su-text-2);
+}
+.pt-stock {
+  font-size: 12px;
+  color: var(--su-text-2);
+  font-variant-numeric: tabular-nums;
 }
 .pt-nav {
   display: inline-flex;

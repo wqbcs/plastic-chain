@@ -15,6 +15,7 @@ import {
   sortPoints,
   boundsOf,
   amapMarkerUrl,
+  stockLabel,
 } from '@/utils/mapMarker'
 
 const activePoint = (over = {}) => ({
@@ -176,5 +177,26 @@ describe('amapMarkerUrl', () => {
   it('坐标非法或 (0,0) 占位时返回空串（不生成坏链接）', () => {
     expect(amapMarkerUrl({ lat: 0, lng: 0 })).toBe('')
     expect(amapMarkerUrl({ lat: NaN, lng: 1 })).toBe('')
+  })
+})
+
+describe('mapMarker - stockLabel（PRD 4.2 库存摘要）', () => {
+  it('✓ 现存 / 日处理能力，原值口径', () => {
+    expect(stockLabel({ current_stock_kg: 86, capacity_per_day_kg: 100 })).toBe('86/100 kg')
+    expect(stockLabel({ current_stock_kg: 12, capacity_per_day_kg: 120 })).toBe('12/120 kg')
+  })
+
+  it('✓ 四舍五入到整数公斤（小数字段不该显示 0.0001 kg 这种尾数）', () => {
+    expect(stockLabel({ current_stock_kg: 11.6, capacity_per_day_kg: 120 })).toBe('12/120 kg')
+  })
+
+  it('✓ 容量缺失或为 0 时返回空串，不显示「0/0 kg」', () => {
+    expect(stockLabel({ current_stock_kg: 10, capacity_per_day_kg: 0 })).toBe('')
+    expect(stockLabel({ current_stock_kg: 10 })).toBe('')
+    expect(stockLabel(null)).toBe('')
+  })
+
+  it('✓ 负数库存按 0 显示（数据异常时不显示 -3/100 kg 吓人）', () => {
+    expect(stockLabel({ current_stock_kg: -3, capacity_per_day_kg: 100 })).toBe('0/100 kg')
   })
 })

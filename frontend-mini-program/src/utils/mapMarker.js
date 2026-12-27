@@ -38,6 +38,20 @@ export function markerModifier(point) {
 }
 
 /**
+ * 库存摘要（PRD 4.2 线框里的「库存 86/100kg」）。
+ *
+ * 口径就是后端两列原值：现存 / 日处理能力。不换算百分比、不猜剩余可用量，
+ * 因为「还能不能收」由 availabilityOf 判定，这里只负责把事实写清楚。
+ * 容量缺失或为 0 时返回空串——「0/0 kg」是没信息量的噪声。
+ */
+export function stockLabel(point) {
+  const stock = Number(point && point.current_stock_kg)
+  const capacity = Number(point && point.capacity_per_day_kg)
+  if (!Number.isFinite(stock) || !Number.isFinite(capacity) || capacity <= 0) return ''
+  return `${Math.max(0, Math.round(stock))}/${Math.round(capacity)} kg`
+}
+
+/**
  * 距离文案。距离未知时给「—」而不是 0 m：
  * 没有定位就没有距离，写 0 m 等于告诉用户「就在你脚下」。
  */
