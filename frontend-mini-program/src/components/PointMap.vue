@@ -102,8 +102,10 @@ function iconFor(point) {
   return L.divIcon({
     className: `su-marker ${mod}`,
     html: `<span class="su-marker__dot">${badge}</span>`,
-    iconSize: [28, 28],
-    iconAnchor: [14, 14],
+    // 触控热区 44×44（WCAG 2.5.5），圆点视觉仍是 28：热区只放大点击范围，
+    // 锚点仍取中心，所以图钉落点与之前完全一致。
+    iconSize: [44, 44],
+    iconAnchor: [22, 22],
     popupAnchor: [0, -12],
   })
 }

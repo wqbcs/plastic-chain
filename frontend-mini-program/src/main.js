@@ -13,6 +13,8 @@ import { installI18n } from '@/locale/i18n'
 import lazyDirective from '@/directives/lazy'
 import throttleDirective from '@/directives/throttle'
 import debounceDirective from '@/directives/debounce'
+// 对比度修正必须在 Vant 样式之后加载才能盖住它的 :root 默认值（R17 AC-8）
+import '@/styles/vant-contrast.css'
 
 const app = createApp(App)
 

@@ -41,6 +41,8 @@ async function flushStartup() {
 }
 
 describe('应用启动装配链', () => {
+  // 10s：这条用例要真的跑一遍 main.js 的插件安装链，机器在同时跑构建/其它测试时
+  // 实测 3.9–5.1s，默认 5s 会假红（2026-12-27 全量跑过一次 5021ms 超时，单独跑通过）。
   it('main.js 先安装 Pinia 再安装依赖 Store 的插件，能够完成 mount', async () => {
     document.body.innerHTML = '<div id="app"></div>'
 
@@ -55,5 +57,5 @@ describe('应用启动装配链', () => {
     expect(root).not.toBeNull()
     // mount 成功必然在 #app 下留下节点；白屏时这里是空的。
     expect(root.childNodes.length).toBeGreaterThan(0)
-  })
+  }, 15000)
 })

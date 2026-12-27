@@ -117,7 +117,8 @@ function relativeAgo(iso) {
 }
 .feed-participants {
   font-size: 12px;
-  color: #4caf50;
+  /* #4caf50 白底 2.78:1，实测不达 4.5:1（AC-8）；换成更深一档的绿 */
+  color: #2e7d32;
 }
 .feed-stats {
   display: flex;
@@ -175,11 +176,11 @@ function relativeAgo(iso) {
 .feed-time {
   flex: none;
   font-size: 12px;
-  color: #9e9e9e;
+  color: #565d66;
 }
 .feed-empty {
   margin-top: 10px;
   font-size: 13px;
-  color: #9e9e9e;
+  color: #565d66;
 }
 </style>

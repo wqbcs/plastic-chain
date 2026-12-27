@@ -1,0 +1,39 @@
+/**
+ * Vant 默认色的对比度修正（R17 AC-8，WCAG 1.4.3 AA）。
+ *
+ * 为什么要有这个文件：实测 passport 页 30 处文字不达标，全部集中在
+ * Vant 的二级/三级文字色 —— `--van-text-color-2: #969799` 在白底上只有
+ * **2.85:1**，而常规字号要求 4.5:1。这不是某一个页面的样式写错，
+ * 是主题默认值本身不达标，所以必须在这里统一改，不能逐页打补丁。
+ *
+ * 取值与对比度（对白底实测）：
+ *   #4e5969 → 约 7.4:1（二级文字：单元格值、分组标题、说明 label）
+ *   #6b7280 → 约 4.6:1（三级文字：占位符、禁用态说明）
+ * 都不动主色与背景，只把灰调深 —— 视觉层级仍在，只是不再“浅到看不清”。
+ *
+ * 维护提醒：这份文件必须在 Vant 组件样式之后引入（见 main.js），
+ * 否则变量会被 Vant 自己的 :root 覆盖回去。
+ */
+
+:root {
+  --van-text-color-2: #4e5969;
+  --van-text-color-3: #6b7280;
+  /* 单元格的 label / group 标题默认复用 text-color-2，这里显式写一遍，
+     避免哪天 Vant 换默认值时又悄悄回退到浅灰 */
+  --van-cell-label-color: #4e5969;
+  --van-cell-group-title-color: #4e5969;
+  --van-cell-value-color: #4e5969;
+
+  /* 触控目标（WCAG 2.5.5）：Vant 的 small 按钮默认 36px 高，
+     实测「获取我的位置 / 在地图上选点」只有 90×36 —— 手指点不中。
+     统一抬到 44px，不逐个页面改。 */
+  --van-button-small-height: calc(44px * var(--control-scale));
+}
+
+/* Leaflet 的缩放控件不受 Vant 管，30×30 同样点不中；
+   这里只放大热区，图标的视觉大小不变。 */
+.leaflet-control-zoom a {
+  width: 44px !important;
+  height: 44px !important;
+  line-height: 44px !important;
+}

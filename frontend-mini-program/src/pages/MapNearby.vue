@@ -693,7 +693,8 @@ onMounted(locateThenLoad)
 .map-pill {
   display: inline-flex;
   align-items: center;
-  height: 28px;
+  /* 触控目标：28px 高的胶囊实测点不中，抬到 44（AC-8） */
+  min-height: 44px;
   padding: 0 12px;
   border-radius: 999px;
   font-size: 12px;
@@ -800,8 +801,9 @@ onMounted(locateThenLoad)
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  /* 触控目标：34×34 实测点不中，抬到 44×44（AC-8） */
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 0;
   border-radius: 10px;
@@ -1056,5 +1058,12 @@ onMounted(locateThenLoad)
 .pt-go:focus-visible {
   outline: 2px solid var(--su-primary);
   outline-offset: 2px;
+}
+/* Leaflet 默认版权链接是 51×14 的细字，手指点不中；只加内边距，不放大字号 */
+.leaflet-control-attribution a {
+  display: inline-block;
+  min-height: 44px;
+  line-height: 44px;
+  padding: 0 4px;
 }
 </style>

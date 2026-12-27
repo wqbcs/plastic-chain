@@ -560,7 +560,8 @@ function shortHash(v) {
 .qr-hint {
   margin-top: 6px;
   font-size: 12px;
-  color: var(--su-text-3);
+  /* 12px 的浅灰在白底只有 2.24:1，实测不达 4.5:1；用二级文字色 */
+  color: var(--su-text-2);
 }
 /* 操作按钮 */
 .actions {

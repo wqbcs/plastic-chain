@@ -83,14 +83,21 @@ function onSkip() {
 }
 .onboarding-skip {
   position: absolute;
-  top: 12px;
-  right: 16px;
+  top: 8px;
+  right: 8px;
+  /* 触控目标：原样式下只有 26×17，手指点不中；颜色 #9e9e9e 也只有 2.68:1（AC-8）。
+     用 padding 撑到 44×44，视觉仍在右上角。 */
+  min-width: 44px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-size: 13px;
-  color: #9e9e9e;
+  color: #565D66;
   cursor: pointer;
 }
 .onboarding-icon {
-  color: #4caf50;
+  color: #2e7d32;
   margin-bottom: 12px;
 }
 .onboarding-title {
@@ -128,7 +135,8 @@ function onSkip() {
   background: #a5d6a7;
 }
 .onboarding-next {
-  background: #4caf50;
-  border-color: #4caf50;
+  /* 白字压 #4caf50 只有 2.78:1；换成主色深绿（白字约 9:1） */
+  background: var(--su-primary, #1f4d33);
+  border-color: var(--su-primary, #1f4d33);
 }
 </style>
