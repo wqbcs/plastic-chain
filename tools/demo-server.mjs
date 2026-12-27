@@ -404,6 +404,20 @@ function handleDPPVerify(batchNo) {
   // 字段被改过 → 哈希变了 → 印章对不上 → seal_valid=false。这就是完整性校验。
   const payloadHash = sha256Hex(buildEnvelope(p))
   const sealValid = sealPassport(payloadHash) === p.seal_hash
+  // 签名层：与后端同一套五态口径。这里验的是**冻结快照签出的那份签名**对**当前记录**——
+  // 有人改了内容而签名还停在旧快照时，必然 invalid。这正是「落库签名」的价值。
+  const sigs = passportSignatures(p)
+  let signatureState = 'absent'
+  let signatureKid = ''
+  let signatureSignedAt = ''
+  if (sigs.length > 0) {
+    signatureKid = sigs[0].kid
+    signatureSignedAt = sigs[0].signed_at
+    const r = verifyOffline(passportSignableFields(passportView(p)), sigs[0], buildJwks(DEMO_KEYS))
+    signatureState = r.valid ? 'valid' : 'invalid'
+  }
+  // 签名验不过 ⇒ 内容与承诺对不上，整体必须判无效；absent 是历史遗留，不据此判伪造。
+  const valid = sealValid && signatureState !== 'invalid'
   return {
     code: 200,
     body: {
@@ -413,7 +427,7 @@ function handleDPPVerify(batchNo) {
         dpp: passportView(p),
         // 双签：HMAC 管库内完整性，Ed25519 管「第三方可离线验」。
         // 历史记录只有 HMAC 时这里就是空数组，绝不补造签名。
-        signatures: passportSignatures(p),
+        signatures: sigs,
         seal_valid: sealValid,
         seal_algo: p.algo,
         // eIDAS 需要真实 RSA 证书与私钥，演示环境不做：诚实地报「未应用」，
@@ -421,10 +435,14 @@ function handleDPPVerify(batchNo) {
         eidas_valid: false,
         eidas_status: 'absent',
         content_valid: sealValid,
+        // 签名层状态：valid / invalid / absent（与后端同名同义）
+        signature_state: signatureState,
+        signature_kid: signatureKid,
+        signature_signed_at: signatureSignedAt,
         // 未跑 UNTP/ESPR 规则检查就报 pass 等于假绿，这里按后端语义报 skip。
         conformance_status: 'skip',
         conformance_errors: [],
-        valid: sealValid,
+        valid,
       },
     },
   }
@@ -717,6 +735,8 @@ async function selftest() {
     const ver = await (await fetch(`${base}/api/v1/open/cert/chain/dpp/SL2026PET001/verify`)).json()
     checks.push(['完好护照验证通过', ver.data.seal_valid === true && ver.data.content_valid === true])
     checks.push(['eIDAS 诚实报未应用', ver.data.eidas_status === 'absent' && ver.data.eidas_valid === false])
+    // 签名层必须出现在联合验证里：只看 seal 就报 valid，等于替「没验过的签名」背书。
+    checks.push(['联合验证报签名层且为 valid', ver.data.signature_state === 'valid' && ver.data.valid === true])
     // 篡改控制：同一进程内改字段、不重算印章，验证必须转红（验证不是摆设）
     const victim = SEALED.find((p) => p.batch_no === 'SL2026PET001')
     const savedCarbon = victim.carbon_footprint_kg
@@ -724,6 +744,8 @@ async function selftest() {
     const tampered = await (await fetch(`${base}/api/v1/open/cert/chain/dpp/SL2026PET001/verify`)).json()
     victim.carbon_footprint_kg = savedCarbon
     checks.push(['篡改后验证失败', tampered.data.seal_valid === false && tampered.data.valid === false])
+    // 签名是冻结快照签出的：内容被改而签名未变，签名层必须转红（这是「落库签名」的意义）
+    checks.push(['篡改后签名层报 invalid', tampered.data.signature_state === 'invalid'])
     const resolved = await (
       await fetch(`${base}/api/v1/open/cert/chain/dpp/resolve/${encodeURIComponent('https://x/01/0690123456789012/10/SL2026PET001')}`)
     ).json()
