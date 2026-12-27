@@ -152,6 +152,31 @@ func (r *RecyclingOrderRepository) SumVerified() (float64, float64, error) {
 	return weightKg, carbonKg, nil
 }
 
+// SumVerifiedInWindow returns the recycled weight (kg) of VERIFIED orders
+// created within [start, end). It backs the product north-star metric —
+// 月度循环塑料总重量 — which the PRD measures per calendar month, unlike
+// SumVerified() which is the all-time cumulative figure.
+//
+// 口径说明（写下来是因为这类数字最容易被误读）：
+//   · 用 created_at（投递时间）而不是 verified_at，与 VerifiedOrderStatsForUser
+//     同一口径 —— 一批订单不会因为核销时间跨月而被拆到两个月里，
+//     「本月投了多少」和「本月循环了多少」因此可以互相解释；
+//   · 只算 VERIFIED：PENDING_VERIFY（未核验）与 REJECTED（被拒）不进分子，
+//     否则北极星会随着「有人乱投」而虚高；
+//   · 窗口由调用方给（半开区间），repository 不替业务决定「一个月从哪天开始」
+//     —— 时区、财月、自然月这些规则属于服务层。
+func (r *RecyclingOrderRepository) SumVerifiedInWindow(start, end time.Time) (float64, error) {
+	var weightKg float64
+	row := r.db.Model(&model.RecyclingOrder{}).
+		Where("status = ? AND created_at >= ? AND created_at < ?", "VERIFIED", start, end).
+		Select("COALESCE(SUM(weight_kg), 0)").
+		Row()
+	if err := row.Scan(&weightKg); err != nil {
+		return 0, err
+	}
+	return weightKg, nil
+}
+
 // CountToday returns the number of recycling orders created since local midnight.
 func (r *RecyclingOrderRepository) CountToday() (int64, error) {
 	var count int64

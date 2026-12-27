@@ -12,6 +12,10 @@ export const useDashboardStore = defineStore('dashboard', {
       recovery_total: 0,
       order_total: 0,
       total_recycled_kg: 0,
+      // 北极星：本月循环塑料总重量（后端按调用时刻的自然月窗口算，并带上月份标签）。
+      // 与 total_recycled_kg（历史累计）分开存：累计数只增不减，看不出这个月做得怎么样。
+      month_recycled_kg: 0,
+      month_label: '',
       total_carbon_kg: 0,
       today_orders: 0,
       points_circulated: 0,
@@ -37,6 +41,8 @@ export const useDashboardStore = defineStore('dashboard', {
           recovery_total: d.active_points || 0,
           order_total: d.order_total || 0,
           total_recycled_kg: d.total_recycled_kg || 0,
+          month_recycled_kg: d.month_recycled_kg || 0,
+          month_label: d.month_label || '',
           total_carbon_kg: d.total_carbon_kg || 0,
           today_orders: d.today_orders || 0,
           points_circulated: d.points_circulated || 0,
@@ -54,6 +60,8 @@ export const useDashboardStore = defineStore('dashboard', {
           recovery_total: 0,
           order_total: 0,
           total_recycled_kg: 0,
+          month_recycled_kg: 0,
+          month_label: '',
           total_carbon_kg: 0,
           today_orders: 0,
           points_circulated: 0,

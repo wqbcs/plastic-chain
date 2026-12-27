@@ -16,6 +16,24 @@
       </template>
     </el-alert>
 
+    <!-- 北极星：月度循环塑料总重量。放在最上面，是因为这一屏别的数字都是过程量
+         （用户数、订单数、库存），只有它能回答「这个月到底让多少塑料重新进了循环」。
+         累计量也一并给出来：单看月度会被「基期太差」骗，单看累计会被「只增不减」骗。 -->
+    <el-card class="north-star" shadow="never">
+      <div class="north-star__body">
+        <div class="north-star__label">本月循环塑料总重量</div>
+        <div class="north-star__value">
+          <span class="north-star__num">{{ error ? '—' : fmtKg(summary.month_recycled_kg) }}</span>
+          <span class="north-star__unit">kg</span>
+        </div>
+        <div class="north-star__meta">
+          <span>{{ summary.month_label || '本月' }}</span>
+          <span class="north-star__dot">·</span>
+          <span>历史累计 {{ fmtKg(summary.total_recycled_kg) }} kg</span>
+        </div>
+      </div>
+    </el-card>
+
     <el-row :gutter="16">
       <el-col v-for="card in cards" :key="card.label" :xs="12" :sm="8" :md="4">
         <el-card class="stat-card" shadow="hover">
@@ -66,7 +84,7 @@ import { computed, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useDashboardStore } from '@/store/dashboard'
 import { useECharts } from '@/composables/useECharts'
-import { fmtDateTime } from '@/utils/format'
+import { fmtDateTime, fmtKg } from '@/utils/format'
 import TableEmpty from '@/components/TableEmpty.vue'
 
 const ORDER_STATUS = { PENDING: '待处理', COMPLETED: '已完成' }
@@ -90,7 +108,9 @@ function reload() {
 const cards = computed(() => [
   { label: '注册用户', value: summary.value.user_total },
   { label: '兑换商品', value: summary.value.item_total },
-  { label: '活跃积分', value: summary.value.recovery_total },
+  // recovery_total 装的是 active_points = 活跃回收点数，原来标成「活跃积分」是错的：
+  // 运营会拿这个数当积分池规模，跟 points_circulated 对不上就对不出账。
+  { label: '活跃回收点', value: summary.value.recovery_total },
   { label: '兑换订单', value: summary.value.order_total },
   { label: '总回收量(kg)', value: summary.value.total_recycled_kg },
   { label: '碳减排(kg)', value: summary.value.total_carbon_kg },
@@ -152,6 +172,38 @@ onMounted(() => {
 }
 .dash-error__hint {
   font-size: 13px;
+}
+.north-star {
+  border-left: 4px solid var(--su-primary);
+}
+.north-star__label {
+  color: var(--su-text-3);
+  font-size: 13px;
+}
+.north-star__value {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 6px;
+}
+.north-star__num {
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--su-primary);
+  font-variant-numeric: tabular-nums;
+}
+.north-star__unit {
+  font-size: 14px;
+  color: var(--su-text-3);
+}
+.north-star__meta {
+  margin-top: 6px;
+  color: var(--su-text-3);
+  font-size: 13px;
+}
+.north-star__dot {
+  margin: 0 6px;
 }
 .stat-card {
   text-align: center;

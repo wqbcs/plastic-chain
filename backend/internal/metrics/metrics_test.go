@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
@@ -226,4 +227,47 @@ func TestMain(m *testing.M) {
 		panic("jwt.Init failed: " + err.Error())
 	}
 	m.Run()
+}
+
+// TestNorthStarMonthlyGauge 把「月度循环塑料总重量」这条 gauge 的语义钉死：
+// 它必须是本月已核验重量，而不是累计量；未核验的订单不能把它抬上去。
+// 这个数会出现在监控告警和对外口径里，写错一次就没人再信第二次。
+func TestNorthStarMonthlyGauge(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	db := initTestDB(t)
+	orderRepo := repository.NewRecyclingOrderRepository(db)
+
+	// 本月已核验 6.5kg
+	counted := model.RecyclingOrder{UserId: 1, MaterialType: "PET", WeightKg: 6.5}
+	require.NoError(t, orderRepo.Create(&counted))
+	require.NoError(t, orderRepo.UpdateStatus(counted.ID, "VERIFIED", nil))
+
+	// 本月未核验 99kg：不能计入
+	skipped := model.RecyclingOrder{UserId: 2, MaterialType: "HDPE", WeightKg: 99}
+	require.NoError(t, orderRepo.Create(&skipped))
+
+	// 上月已核验 30kg：进累计、不进本月
+	backdated := model.RecyclingOrder{UserId: 3, MaterialType: "PP", WeightKg: 30}
+	require.NoError(t, orderRepo.Create(&backdated))
+	require.NoError(t, db.Model(&model.RecyclingOrder{}).Where("id = ?", backdated.ID).
+		Update("created_at", time.Now().AddDate(0, -1, 0)).Error)
+	require.NoError(t, orderRepo.UpdateStatus(backdated.ID, "VERIFIED", nil))
+
+	biz := NewBusinessMetrics(orderRepo, nil, nil, nil, nil, nil)
+	biz.Collect()
+
+	body := registryBody(t)
+	require.Contains(t, body, "plastic_chain_north_star_monthly_kg 6.5")
+	require.NotContains(t, body, "plastic_chain_north_star_monthly_kg 105.5")
+}
+
+// TestNorthStarMonthlyGaugeNilRepo guards the scrape path when the order repo
+// is unavailable: the gauge must stay at its previous value (0 by default)
+// instead of panicking and killing the whole /metrics scrape.
+func TestNorthStarMonthlyGaugeNilRepo(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	biz := NewBusinessMetrics(nil, nil, nil, nil, nil, nil)
+	biz.Collect()
+	body := registryBody(t)
+	require.Contains(t, body, "plastic_chain_north_star_monthly_kg")
 }

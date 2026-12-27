@@ -28,6 +28,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/plastic-chain/backend/internal/model"
+	"github.com/plastic-chain/backend/internal/period"
 	"github.com/plastic-chain/backend/internal/repository"
 )
 
@@ -192,6 +193,12 @@ var (
 		Name: "plastic_chain_notifications_read",
 		Help: "Number of read notification rows.",
 	})
+	// 北极星：月度循环塑料总重量（kg）。用 gauge 而不是 counter，因为它在月初
+	// 会回落 —— 这不是 bug，是「按月重算」的定义。抓到这个回落就知道跨月了。
+	northStarMonthlyKg = prometheus.NewGauge(prometheus.GaugeOpts{
+		Name: "plastic_chain_north_star_monthly_kg",
+		Help: "Recycled plastic weight (kg) of VERIFIED orders created within the current calendar month (server local time). Resets at month boundary by design.",
+	})
 	usersTotal = prometheus.NewGauge(prometheus.GaugeOpts{
 		Name: "plastic_chain_users_total",
 		Help: "Total number of registered users.",
@@ -209,6 +216,7 @@ func init() {
 	prometheus.MustRegister(recoveryPointsActive)
 	prometheus.MustRegister(notificationsTotal)
 	prometheus.MustRegister(notificationsRead)
+	prometheus.MustRegister(northStarMonthlyKg)
 	prometheus.MustRegister(usersTotal)
 }
 
@@ -282,6 +290,12 @@ func (bm *BusinessMetrics) Collect() {
 		}
 		if v, err := bm.recyclingRepo.CountToday(); err == nil {
 			recyclingToday.Set(float64(v))
+		}
+		// 北极星用与看板同一个窗口函数（period.Month），避免「接口显示的本月」
+		// 和「监控图上的本月」在跨月那几秒钟打架。
+		monthStart, monthEnd, _ := period.Month(time.Now())
+		if v, err := bm.recyclingRepo.SumVerifiedInWindow(monthStart, monthEnd); err == nil {
+			northStarMonthlyKg.Set(v)
 		}
 	}
 	if bm.batchPassportRepo != nil {

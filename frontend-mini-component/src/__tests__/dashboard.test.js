@@ -46,7 +46,7 @@ describe('useDashboardStore.load()', () => {
     expect(store.summary.user_total).toBe(10)
     expect(store.summary.item_total).toBe(20)
     expect(store.summary.order_total).toBe(30)
-    expect(store.summary.recovery_total).toBe(8800) // 活跃积分
+    expect(store.summary.recovery_total).toBe(8800) // active_points = 活跃回收点数（曾误标为「活跃积分」）
     expect(store.summary.total_recycled_kg).toBe(120.5)
     expect(store.summary.total_carbon_kg).toBe(45.2)
     expect(store.summary.today_orders).toBe(7)

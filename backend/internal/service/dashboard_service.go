@@ -4,6 +4,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/plastic-chain/backend/internal/period"
 	"github.com/plastic-chain/backend/internal/repository"
 )
 
@@ -18,15 +19,21 @@ type RecoveryPointStat struct {
 // It carries a fixed `type` discriminator and a `ts` timestamp (milliseconds) so that
 // the frontend can append it to a ring buffer without re-parsing the schema.
 type DashboardSnapshot struct {
-	Type             string              `json:"type"`
-	Ts               int64               `json:"ts"`
-	TotalRecycledKg  float64             `json:"total_recycled_kg"`
-	TotalCarbonKg    float64             `json:"total_carbon_kg"`
-	ActivePoints     int64               `json:"active_points"`
-	TodayOrders      int64               `json:"today_orders"`
-	TotalUsers       int64               `json:"total_users"`
-	PointsCirculated int                 `json:"points_circulated"`
-	RecoveryPoints   []RecoveryPointStat `json:"recovery_points"`
+	Type             string  `json:"type"`
+	Ts               int64   `json:"ts"`
+	TotalRecycledKg  float64 `json:"total_recycled_kg"`
+	TotalCarbonKg    float64 `json:"total_carbon_kg"`
+	ActivePoints     int64   `json:"active_points"`
+	TodayOrders      int64   `json:"today_orders"`
+	TotalUsers       int64   `json:"total_users"`
+	PointsCirculated int     `json:"points_circulated"`
+	// MonthRecycledKg 是北极星（月度循环塑料总重量）的当前值，MonthLabel 是它所属的
+	// 自然月（"2026-12"）。这两个字段和 TotalRecycledKg（历史累计）并存是刻意的：
+	// 累计数只增不减，看着安心但说明不了「这个月做得怎么样」；评审问北极星时，
+	// 要的是能按月对比的那个数。
+	MonthRecycledKg float64             `json:"month_recycled_kg"`
+	MonthLabel      string              `json:"month_label"`
+	RecoveryPoints  []RecoveryPointStat `json:"recovery_points"`
 }
 
 // DashboardService aggregates platform-wide metrics for the realtime dashboard.
@@ -56,7 +63,16 @@ func NewDashboardService(
 // A failure in any single aggregation short-circuits and returns the error; the hub
 // is responsible for skipping a failed tick rather than broadcasting a partial frame.
 func (s *DashboardService) BuildSnapshot() (*DashboardSnapshot, error) {
+	now := time.Now()
+
 	weightKg, carbonKg, err := s.orderRepo.SumVerified()
+	if err != nil {
+		return nil, err
+	}
+
+	// 北极星按月单独取一次：与累计量走同一张表但不同窗口，不能用累计量近似。
+	monthStart, monthEnd, monthLabel := period.Month(now)
+	monthKg, err := s.orderRepo.SumVerifiedInWindow(monthStart, monthEnd)
 	if err != nil {
 		return nil, err
 	}
@@ -105,6 +121,8 @@ func (s *DashboardService) BuildSnapshot() (*DashboardSnapshot, error) {
 		TodayOrders:      todayOrders,
 		TotalUsers:       totalUsers,
 		PointsCirculated: pointsCirculated,
+		MonthRecycledKg:  monthKg,
+		MonthLabel:       monthLabel,
 		RecoveryPoints:   ranked,
 	}, nil
 }

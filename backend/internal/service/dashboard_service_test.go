@@ -107,3 +107,62 @@ func TestDashboardSnapshotShape(t *testing.T) {
 		t.Fatalf("ranking[1]: expected P1/10, got %+v", snap.RecoveryPoints[1])
 	}
 }
+
+// TestDashboardSnapshotNorthStarUsesCalendarMonth 是北极星口径的守门测试：
+// 月度循环重量必须只算「本自然月 + 已核验」，不能退化成累计量或用 created_at
+// 之外的时间口径。造三条订单，只有一条属于本月且已核验。
+func TestDashboardSnapshotNorthStarUsesCalendarMonth(t *testing.T) {
+	db := setupTestDB(t)
+	orderRepo := repository.NewRecyclingOrderRepository(db)
+
+	// 本月：已核验，计入
+	thisMonth := model.RecyclingOrder{UserId: 1, MaterialType: "PET", WeightKg: 7.5}
+	if err := orderRepo.Create(&thisMonth); err != nil {
+		t.Fatalf("seed this-month order: %v", err)
+	}
+	if err := orderRepo.UpdateStatus(thisMonth.ID, "VERIFIED", nil); err != nil {
+		t.Fatalf("promote this-month order: %v", err)
+	}
+
+	// 上个月：已核验，但不属于本月 —— 只该进累计量，不该进月度北极星
+	lastMonthAt := time.Now().AddDate(0, -1, 0)
+	lastMonth := model.RecyclingOrder{UserId: 1, MaterialType: "HDPE", WeightKg: 40}
+	if err := orderRepo.Create(&lastMonth); err != nil {
+		t.Fatalf("seed last-month order: %v", err)
+	}
+	if err := db.Model(&model.RecyclingOrder{}).Where("id = ?", lastMonth.ID).
+		Update("created_at", lastMonthAt).Error; err != nil {
+		t.Fatalf("backdate last-month order: %v", err)
+	}
+	if err := orderRepo.UpdateStatus(lastMonth.ID, "VERIFIED", nil); err != nil {
+		t.Fatalf("promote last-month order: %v", err)
+	}
+
+	// 本月但未核验：不进任何重量口径
+	pending := model.RecyclingOrder{UserId: 2, MaterialType: "PP", WeightKg: 1000}
+	if err := orderRepo.Create(&pending); err != nil {
+		t.Fatalf("seed pending order: %v", err)
+	}
+
+	svc := NewDashboardService(
+		orderRepo,
+		repository.NewRecoveryPointRepository(db),
+		repository.NewUserRepository(db),
+		repository.NewPointsTransactionRepository(db),
+	)
+	snap, err := svc.BuildSnapshot()
+	if err != nil {
+		t.Fatalf("BuildSnapshot failed: %v", err)
+	}
+
+	if snap.MonthRecycledKg != 7.5 {
+		t.Fatalf("month recycled kg: expected 7.5 (this month, verified only), got %v", snap.MonthRecycledKg)
+	}
+	if want := time.Now().Format("2006-01"); snap.MonthLabel != want {
+		t.Fatalf("month label: expected %q, got %q", want, snap.MonthLabel)
+	}
+	// 累计量仍应含上月那 40kg —— 两个口径并存，不能互相顶替
+	if snap.TotalRecycledKg != 47.5 {
+		t.Fatalf("total recycled kg: expected 47.5 (all-time verified), got %v", snap.TotalRecycledKg)
+	}
+}

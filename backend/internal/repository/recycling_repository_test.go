@@ -338,3 +338,56 @@ func TestRecyclingOrder_ListByDateRange(t *testing.T) {
 	require.Equal(t, int64(2), total)
 	require.Len(t, orders, 2)
 }
+
+// TestRecyclingOrder_SumVerifiedInWindow pins the north-star (月度循环塑料总重量)
+// query semantics. Three things must hold, or the headline number lies:
+//
+//  1. only VERIFIED orders count — an unverified or rejected order is not yet
+//     "circular plastic", and counting it makes the metric rise when people
+//     submit junk;
+//  2. the window is half-open [start, end) — an order landing exactly on the
+//     first instant of next month must not be double-counted in both months;
+//  3. windowing is by created_at (submission time), matching
+//     VerifiedOrderStatsForUser, so a batch is never split across two months by
+//     a late verification.
+func TestRecyclingOrder_SumVerifiedInWindow(t *testing.T) {
+	db := setupRecyclingDB(t)
+	repo := NewRecyclingOrderRepository(db)
+
+	// create() stamps created_at = now, so each fixture gets its timestamp rewritten.
+	seed := func(weight float64, createdAt time.Time, status string) {
+		require.NoError(t, repo.Create(&model.RecyclingOrder{UserId: 1, MaterialType: "PET", WeightKg: weight}))
+		var last model.RecyclingOrder
+		require.NoError(t, db.Order("id DESC").First(&last).Error)
+		require.NoError(t, db.Model(&model.RecyclingOrder{}).Where("id = ?", last.ID).
+			Update("created_at", createdAt).Error)
+		if status == "VERIFIED" {
+			require.NoError(t, repo.UpdateStatus(last.ID, "VERIFIED", nil))
+		}
+	}
+
+	dec1 := time.Date(2026, 12, 1, 9, 0, 0, 0, time.Local)
+	dec31 := time.Date(2026, 12, 31, 23, 30, 0, 0, time.Local)
+	jan1 := time.Date(2027, 1, 1, 0, 0, 0, 0, time.Local) // 右边界：半开区间，必须落在窗外
+	jan2 := time.Date(2027, 1, 2, 8, 0, 0, 0, time.Local)
+
+	seed(5.0, dec1, "VERIFIED")          // 计入
+	seed(3.0, dec31, "VERIFIED")         // 计入（月末 23:30 仍属本月）
+	seed(7.0, jan2, "VERIFIED")          // 下月，不计入
+	seed(100.0, dec1, "PENDING_VERIFY")  // 未核验，不计入
+	seed(1000.0, jan1, "VERIFIED")       // 恰在右边界，不计入（防月份双计）
+
+	start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.Local)
+	end := time.Date(2027, 1, 1, 0, 0, 0, 0, time.Local)
+
+	kg, err := repo.SumVerifiedInWindow(start, end)
+	require.NoError(t, err)
+	require.InDelta(t, 8.0, kg, 0.001)
+
+	// 空窗口必须是 0 而不是报错或 NULL —— 新上线的月份一定是空的。
+	empty, err := repo.SumVerifiedInWindow(
+		time.Date(2026, 1, 1, 0, 0, 0, 0, time.Local),
+		time.Date(2026, 2, 1, 0, 0, 0, 0, time.Local))
+	require.NoError(t, err)
+	require.InDelta(t, 0.0, empty, 0.001)
+}
