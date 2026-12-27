@@ -234,6 +234,20 @@ type RecoveryPoint struct {
 	// 为 nil 表示该点位没做过测算——前端不画圈，绝不用默认值凑一个圆出来。
 	ServiceRadiusM *int `gorm:"column:service_radius_m" json:"service_radius_m"`
 
+	// —— R14 FE-9「实时可交投能力」——
+	//
+	// AcceptedMaterials 是该点位实际接收的材质，逗号分隔的大写编码（PET,HDPE,PP）。
+	// 为什么不用 JSON 列：管理端是人工补录，逗号串改起来最快，C 端 split 一次即可；
+	// 空串表示「未登记」——前端不显示这一行，不假设「什么都能收」。
+	AcceptedMaterials string `gorm:"column:accepted_materials;type:varchar(128)" json:"accepted_materials"`
+	// LastClearedAt 是最近一次清运时间。它回答的是用户真正的顾虑：
+	// 「这个点是不是已经堆满了」——库存数字是猜的，清运时间是可核的。
+	// 为 nil 表示从未清运或未登记，前端不猜「N 天前」。
+	LastClearedAt *time.Time `gorm:"column:last_cleared_at;type:datetime" json:"last_cleared_at"`
+	// ClearedDaysAgo 是「距上次清运多少天」，由 Go 侧按 now 现算后填进来
+	// （不落库、不走 SQL 的 DATEDIFF，避免数据库方言差异与时钟漂移）。
+	ClearedDaysAgo *int `gorm:"-" json:"cleared_days_ago"`
+
 	CreatedAt time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at"`
 	UpdatedAt time.Time `gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`
 }

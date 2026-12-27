@@ -151,6 +151,10 @@
                       @keydown.enter.stop="onDropoff(p)"
                     >{{ t('mapNearby.go_dropoff') }}</span>
                   </div>
+                  <div v-if="materialsLabel(p) || clearanceText(p)" class="pt-sub">
+                    <span v-if="materialsLabel(p)" class="pt-material">{{ t('mapNearby.accepts', { value: materialsLabel(p) }) }}</span>
+                    <span v-if="clearanceText(p)" class="pt-clear" :class="{ 'is-stale': isStale(p) }">{{ clearanceText(p) }}</span>
+                  </div>
                 </view>
                 <view class="pt-nav" role="button" tabindex="0" :aria-label="t('mapNearby.navigate')" @click.stop="onNavigate(p)">
                   <van-icon name="guide-o" size="18" color="#fff" />
@@ -184,7 +188,7 @@ import { showToast } from 'vant'
 import { getNearby, openNavigation } from '@/api/map'
 import { useI18nStore } from '@/locale/i18n'
 import { locateWithReason, permissionState, LOCATION_REASON, LOCATION_SOURCE, PERMISSION_STATE } from '@/utils/geo'
-import { availabilityOf, amapMarkerUrl, formatDistance, sortPoints, stockLabel } from '@/utils/mapMarker'
+import { availabilityOf, amapMarkerUrl, clearanceOf, formatDistance, materialsLabel, sortPoints, stockLabel } from '@/utils/mapMarker'
 import { walkMinutes } from '@/utils/serviceArea'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
@@ -291,14 +295,38 @@ function walkLabel(p) {
   return min ? t('mapNearby.walk_est', { min }) : ''
 }
 
-/** 地图气泡里的附加信息（名称由地图组件自己渲染，这里只给数字与状态）。 */
+/**
+ * 清运新鲜度文案（R14 FE-9）：未登记返回空串——不猜「N 天前」。
+ * 超过阈值换成告警口径（「6 天未清运」），而不是把同一句话染个色。
+ */
+function clearanceText(p) {
+  const info = clearanceOf(p)
+  if (!info) return ''
+  // 「0 天前清运」是机翻腔，中文里今天发生的事要直说今天。
+  if (info.days === 0) return t('mapNearby.cleared_today')
+  return info.stale
+    ? t('mapNearby.cleared_stale', { value: info.days })
+    : t('mapNearby.cleared_ago', { value: info.days })
+}
+
+function isStale(p) {
+  const info = clearanceOf(p)
+  return !!(info && info.stale)
+}
+
+/**
+ * 地图气泡里的附加信息（名称由地图组件自己渲染，这里只给数字与状态）。
+ * 空项直接丢掉：气泡里留一行空白会被读成「有信息但加载失败」。
+ */
 function popupMeta(p) {
   return [
     formatDistance(p && p.distance_m),
     walkLabel(p),
     statusText(p),
     p && p.opening_hours ? t('mapNearby.hours', { value: p.opening_hours }) : '',
-  ]
+    materialsLabel(p) ? t('mapNearby.accepts', { value: materialsLabel(p) }) : '',
+    clearanceText(p),
+  ].filter((line) => !!line)
 }
 
 /** 记下失败原因，并在被拒时补查一次浏览器授权状态（文案要靠它分流）。 */
@@ -736,6 +764,28 @@ onMounted(locateThenLoad)
   font-size: 12px;
   color: var(--su-text-2);
   font-variant-numeric: tabular-nums;
+}
+/* 第二行事实：收什么材质 / 上次清运。单独成行，否则会把 [去投放] CTA 挤出可见区 */
+.pt-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--su-text-3);
+}
+.pt-material {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 清运时间超过阈值才升为告警色；正常态保持次要信息灰，不制造虚假紧迫感 */
+.pt-clear.is-stale {
+  color: var(--su-warn);
+  font-weight: 600;
 }
 .pt-nav {
   display: inline-flex;

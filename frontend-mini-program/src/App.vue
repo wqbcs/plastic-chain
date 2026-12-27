@@ -132,6 +132,9 @@ body {
   --su-text-3: #9AA69D;         /* 浅灰：占位/禁用 */
   --su-line: #E6E2D8;           /* 分隔线/描边 */
   --su-danger: #C62828;
+  /* 需要提醒但还没到失败：清运超时、容量将满。取深琥珀（白底对比 6.1:1），
+     不复用 --su-accent（那是装饰金，作正文对比不足）。 */
+  --su-warn: #8A5200;
   --su-radius-card: 20px;
   --su-radius-btn: 14px;
   --su-radius-icon: 16px;

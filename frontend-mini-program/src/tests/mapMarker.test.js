@@ -16,6 +16,10 @@ import {
   boundsOf,
   amapMarkerUrl,
   stockLabel,
+  CLEARANCE_STALE_DAYS,
+  materialsOf,
+  materialsLabel,
+  clearanceOf,
 } from '@/utils/mapMarker'
 
 const activePoint = (over = {}) => ({
@@ -198,5 +202,66 @@ describe('mapMarker - stockLabel（PRD 4.2 库存摘要）', () => {
 
   it('✓ 负数库存按 0 显示（数据异常时不显示 -3/100 kg 吓人）', () => {
     expect(stockLabel({ current_stock_kg: -3, capacity_per_day_kg: 100 })).toBe('0/100 kg')
+  })
+})
+
+describe('mapMarker - 接受材质（R14 FE-9）', () => {
+  it('✓ 逗号串解析成大写编码数组，去重保序', () => {
+    expect(materialsOf({ accepted_materials: 'PET,HDPE,PP' })).toEqual(['PET', 'HDPE', 'PP'])
+    expect(materialsOf({ accepted_materials: 'pet, Pet ,HDPE' })).toEqual(['PET', 'HDPE'])
+  })
+
+  it('✓ 兼容中文逗号/分号/空格（管理端手填格式不稳时整行不消失）', () => {
+    expect(materialsOf({ accepted_materials: 'PET，PP；HDPE ABS' })).toEqual(['PET', 'PP', 'HDPE', 'ABS'])
+  })
+
+  it('✓ 空串/缺省 = 未登记 → 空数组（不替点位承诺「什么都收」）', () => {
+    expect(materialsOf({})).toEqual([])
+    expect(materialsOf({ accepted_materials: '' })).toEqual([])
+    expect(materialsOf({ accepted_materials: '   ' })).toEqual([])
+    expect(materialsOf(null)).toEqual([])
+  })
+
+  it('✓ 三种以内全量展示，超过三种折叠为「等 N 种」', () => {
+    expect(materialsLabel({ accepted_materials: 'PET,PP' })).toBe('PET · PP')
+    expect(materialsLabel({ accepted_materials: 'PET,HDPE,PP' })).toBe('PET · HDPE · PP')
+    expect(materialsLabel({ accepted_materials: 'PET,HDPE,PP,ABS,PVC' })).toBe('PET · HDPE · 等 5 种')
+  })
+
+  it('✓ 未登记时返回空串，页面据此整行不渲染', () => {
+    expect(materialsLabel({})).toBe('')
+    expect(materialsLabel(null)).toBe('')
+  })
+})
+
+describe('mapMarker - 清运新鲜度（R14 FE-9）', () => {
+  const NOW = Date.UTC(2026, 11, 26, 10, 0, 0)
+
+  it('✓ 优先用后端现算的 cleared_days_ago', () => {
+    expect(clearanceOf({ cleared_days_ago: 2 }, NOW)).toEqual({ days: 2, stale: false })
+    expect(clearanceOf({ cleared_days_ago: 0 }, NOW)).toEqual({ days: 0, stale: false })
+  })
+
+  it('✓ 达到阈值升级为告警（阈值 3 天）', () => {
+    expect(CLEARANCE_STALE_DAYS).toBe(3)
+    expect(clearanceOf({ cleared_days_ago: 2 }, NOW).stale).toBe(false)
+    expect(clearanceOf({ cleared_days_ago: 3 }, NOW).stale).toBe(true)
+    expect(clearanceOf({ cleared_days_ago: 6 }, NOW).stale).toBe(true)
+  })
+
+  it('✓ 缺省时用 last_cleared_at 兜底，口径同样是整天向下取整', () => {
+    const twoDaysAgo = new Date(NOW - 2 * 86400000 - 3600000).toISOString()
+    expect(clearanceOf({ last_cleared_at: twoDaysAgo }, NOW).days).toBe(2)
+  })
+
+  it('✓ 负数（时钟漂移/脏数据）夹到 0，不出现「-1 天前」', () => {
+    expect(clearanceOf({ cleared_days_ago: -1 }, NOW)).toEqual({ days: 0, stale: false })
+  })
+
+  it('✓ 从未清运/未登记 → null（不猜「刚清运」）', () => {
+    expect(clearanceOf({ cleared_days_ago: null }, NOW)).toBeNull()
+    expect(clearanceOf({}, NOW)).toBeNull()
+    expect(clearanceOf({ last_cleared_at: 'not-a-date' }, NOW)).toBeNull()
+    expect(clearanceOf(null, NOW)).toBeNull()
   })
 })

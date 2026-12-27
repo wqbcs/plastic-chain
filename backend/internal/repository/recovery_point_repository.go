@@ -14,10 +14,20 @@ import (
 // RecoveryPointRepository handles recovery point data access
 type RecoveryPointRepository struct {
 	*BaseRepository
+	// clock 允许测试钉住「现在」，否则「距上次清运几天」这类派生字段
+	// 会在跨零点时随机翻转，测试变成偶尔红。
+	clock func() time.Time
 }
 
 func NewRecoveryPointRepository(db *gorm.DB) *RecoveryPointRepository {
-	return &RecoveryPointRepository{NewBaseRepository(db)}
+	return &RecoveryPointRepository{BaseRepository: NewBaseRepository(db), clock: time.Now}
+}
+
+func (r *RecoveryPointRepository) now() time.Time {
+	if r.clock != nil {
+		return r.clock()
+	}
+	return time.Now()
 }
 
 // SeedIfEmpty 在 recovery_points 为空时插入一组示例点位，幂等，可每次启动调用。
@@ -48,55 +58,69 @@ func (r *RecoveryPointRepository) SeedIfEmpty() error {
 	}
 	points := []model.RecoveryPoint{
 		{
-			Name:             "兰工坪校区东门回收点",
-			Address:          "甘肃省兰州市七里河区兰州理工大学兰工坪校区东门",
-			Lat:              36.054778,
-			Lng:              103.777496,
-			OpeningHours:     "07:30-21:30",
-			Status:           "ACTIVE",
-			CurrentStockKg:   12,
-			CapacityPerDayKg: 120,
-			ProvinceCode:     "620000",
-			Province:         "甘肃省",
-			City:             "兰州市",
-			SceneType:        "校园",
-			UrbanRural:       "城区",
-			ServiceRadiusM:   isoAreaRadius(1.14),
+			Name:              "兰工坪校区东门回收点",
+			Address:           "甘肃省兰州市七里河区兰州理工大学兰工坪校区东门",
+			Lat:               36.054778,
+			Lng:               103.777496,
+			OpeningHours:      "07:30-21:30",
+			Status:            "ACTIVE",
+			CurrentStockKg:    12,
+			CapacityPerDayKg:  120,
+			ProvinceCode:      "620000",
+			Province:          "甘肃省",
+			City:              "兰州市",
+			SceneType:         "校园",
+			UrbanRural:        "城区",
+			ServiceRadiusM:    isoAreaRadius(1.14),
+			AcceptedMaterials: "PET,HDPE,PP",
+			LastClearedAt:     hoursAgo(20),
 		},
 		{
-			Name:             "彭家坪校区东门回收点",
-			Address:          "甘肃省兰州市七里河区彭家坪路36号兰州理工大学彭家坪校区东门",
-			Lat:              36.056462,
-			Lng:              103.742257,
-			OpeningHours:     "08:00-20:00",
-			Status:           "ACTIVE",
-			CurrentStockKg:   0,
-			CapacityPerDayKg: 100,
-			ProvinceCode:     "620000",
-			Province:         "甘肃省",
-			City:             "兰州市",
-			SceneType:        "校园",
-			UrbanRural:       "城区",
-			ServiceRadiusM:   isoAreaRadius(1.83),
+			Name:              "彭家坪校区东门回收点",
+			Address:           "甘肃省兰州市七里河区彭家坪路36号兰州理工大学彭家坪校区东门",
+			Lat:               36.056462,
+			Lng:               103.742257,
+			OpeningHours:      "08:00-20:00",
+			Status:            "ACTIVE",
+			CurrentStockKg:    0,
+			CapacityPerDayKg:  100,
+			ProvinceCode:      "620000",
+			Province:          "甘肃省",
+			City:              "兰州市",
+			SceneType:         "校园",
+			UrbanRural:        "城区",
+			ServiceRadiusM:    isoAreaRadius(1.83),
+			AcceptedMaterials: "PET,PP",
+			LastClearedAt:     hoursAgo(2),
 		},
 		{
-			Name:             "兰州西站回收点",
-			Address:          "甘肃省兰州市七里河区兰州西站",
-			Lat:              36.068819,
-			Lng:              103.752106,
-			OpeningHours:     "06:30-22:30",
-			Status:           "ACTIVE",
-			CurrentStockKg:   64,
-			CapacityPerDayKg: 80,
-			ProvinceCode:     "620000",
-			Province:         "甘肃省",
-			City:             "兰州市",
-			SceneType:        "其他",
-			UrbanRural:       "城区",
-			ServiceRadiusM:   isoAreaRadius(0.91),
+			Name:              "兰州西站回收点",
+			Address:           "甘肃省兰州市七里河区兰州西站",
+			Lat:               36.068819,
+			Lng:               103.752106,
+			OpeningHours:      "06:30-22:30",
+			Status:            "ACTIVE",
+			CurrentStockKg:    64,
+			CapacityPerDayKg:  80,
+			ProvinceCode:      "620000",
+			Province:          "甘肃省",
+			City:              "兰州市",
+			SceneType:         "其他",
+			UrbanRural:        "城区",
+			ServiceRadiusM:    isoAreaRadius(0.91),
+			AcceptedMaterials: "PET,HDPE,PP,ABS",
+			// 6 天没清运：示例数据里刻意留一个「该清运了」的点位，
+			// 否则新鲜度这条 UI 在演示环境永远只有正常态，等于没验证过。
+			LastClearedAt: hoursAgo(6 * 24),
 		},
 	}
 	return r.db.Create(&points).Error
+}
+
+// hoursAgo 返回相对播种时刻的过去时间点（种子数据用，避免写死日期）。
+func hoursAgo(h int) *time.Time {
+	t := time.Now().Add(-time.Duration(h) * time.Hour)
+	return &t
 }
 
 // isoAreaRadius 把千舆实测的「15 分钟步行等时圈覆盖面积（km²）」换算成等面积圆
@@ -111,7 +135,13 @@ func isoAreaRadius(areaKm2 float64) *int {
 func (r *RecoveryPointRepository) ListActive() ([]model.RecoveryPoint, error) {
 	var points []model.RecoveryPoint
 	err := r.db.Where("status = ?", "ACTIVE").Order("name ASC").Find(&points).Error
-	return points, err
+	if err != nil {
+		return points, err
+	}
+	// 新鲜度（距上次清运几天）在这里一次性算好：它依赖 now，
+	// 不该放进 SQL，也不该让每个 handler 各写一遍。
+	model.ApplyFreshnessAll(points, r.now())
+	return points, nil
 }
 
 // ListActivePaged 按页返回状态为 ACTIVE 的点位，供 C 端「就近自提点」列表使用。
@@ -135,7 +165,11 @@ func (r *RecoveryPointRepository) ListActivePaged(page, pageSize int) ([]model.R
 		return nil, 0, err
 	}
 	err := q.Order("name ASC").Offset((page - 1) * pageSize).Limit(pageSize).Find(&points).Error
-	return points, total, err
+	if err != nil {
+		return points, total, err
+	}
+	model.ApplyFreshnessAll(points, r.now())
+	return points, total, nil
 }
 
 // CreatePoint 新增一个点位（管理端补录真实点位）。
@@ -283,7 +317,12 @@ func (r *RecoveryPointRepository) AdminList(page, pageSize int) ([]model.Recover
 	r.db.Model(&model.RecoveryPoint{}).Count(&total)
 	offset := (page - 1) * pageSize
 	err := r.db.Order("created_at DESC").Offset(offset).Limit(pageSize).Find(&points).Error
-	return points, total, err
+	if err != nil {
+		return points, total, err
+	}
+	// 管理端也要看「几天没清运」：这是决定要不要派人过去的第一信号。
+	model.ApplyFreshnessAll(points, r.now())
+	return points, total, nil
 }
 
 // CountActive returns the number of currently active recovery points.

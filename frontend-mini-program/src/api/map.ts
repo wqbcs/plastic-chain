@@ -24,6 +24,18 @@ export interface RecoveryPoint {
    * 为 null/缺省表示该点位没做过测算，地图上不画服务圈。
    */
   service_radius_m?: number | null
+  /**
+   * 实际接收的材质，逗号分隔大写编码（PET,HDPE,PP）。
+   * 空串/缺省 = 未登记，前端不显示这一行，不假设「什么都能收」。
+   */
+  accepted_materials?: string
+  /** 最近一次清运时间（ISO 字符串），null 表示未登记。 */
+  last_cleared_at?: string | null
+  /**
+   * 距上次清运的整天数，由后端按当前时间现算（Go 侧 time，不走 SQL）。
+   * null 表示从未清运/未登记——前端不猜「N 天前」。
+   */
+  cleared_days_ago?: number | null
   created_at: string
   updated_at: string
 }

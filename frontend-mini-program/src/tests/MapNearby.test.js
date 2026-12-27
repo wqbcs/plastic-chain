@@ -368,10 +368,30 @@ describe('MapNearby - 运营视角（服务圈 + 覆盖洞察）', () => {
     const meta = wrapper.findComponent({ name: 'PointMap' }).props('popupMeta')
     expect(typeof meta).toBe('function')
     expect(meta(POINTS[0])).toEqual(['320 m', '步行约 5 分钟', '营业中', '营业 07:30-21:30'])
-    // 没定位时不能编距离，也不能编步行时长
+    // 没定位时不能编距离，也不能编步行时长（空项被丢掉，不留空行）
     const offline = meta({ ...POINTS[0], distance_m: null })
     expect(offline[0]).toBe('—')
-    expect(offline[1]).toBe('')
+    expect(offline).not.toContain('')
+    expect(offline.some((line) => line.includes('步行'))).toBe(false)
+  })
+
+  it('气泡补齐材质与清运时间（R14 FE-9）：未登记的项不出现', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+    const meta = wrapper.findComponent({ name: 'PointMap' }).props('popupMeta')
+
+    const rich = meta({ ...POINTS[0], accepted_materials: 'PET,HDPE', cleared_days_ago: 1 })
+    expect(rich).toContain('收 PET · HDPE')
+    expect(rich).toContain('1 天前清运')
+
+    // 今天清运过就直说今天，不写「0 天前」
+    const today = meta({ ...POINTS[0], cleared_days_ago: 0 })
+    expect(today).toContain('今天已清运')
+    expect(today.join(' ')).not.toContain('0 天前')
+
+    const stale = meta({ ...POINTS[0], accepted_materials: '', cleared_days_ago: 6 })
+    expect(stale).toContain('6 天未清运')
+    expect(stale.some((line) => line.startsWith('收 '))).toBe(false)
   })
 })
 
@@ -402,6 +422,71 @@ describe('MapNearby - 最近点摘要（PRD 4.2 线框）', () => {
     const pill = wrapper.find('.map-pill.dark').text()
     expect(pill).toContain('—')
     expect(pill).not.toContain('兰工坪校区东门回收点')
+  })
+})
+
+describe('MapNearby - 实时可交投能力（R14 FE-9）', () => {
+  beforeEach(mockLocated)
+
+  it('卡片写清「收什么材质」与「上次清运」，回答了用户真正的顾虑', async () => {
+    getNearby.mockResolvedValue({
+      origin: { lat: 36.054, lng: 103.777 },
+      points: [
+        { ...POINTS[0], accepted_materials: 'PET,HDPE,PP', cleared_days_ago: 1 },
+        { ...POINTS[1], accepted_materials: 'PET,PP', cleared_days_ago: 6 },
+      ],
+      count: 2,
+    })
+    const wrapper = mountPage()
+    await flushPromises()
+
+    const subs = wrapper.findAll('.pt-sub')
+    expect(subs).toHaveLength(2)
+    expect(subs[0].text()).toContain('收 PET · HDPE · PP')
+    expect(subs[0].text()).toContain('1 天前清运')
+    expect(subs[1].text()).toContain('收 PET · PP')
+    expect(subs[1].text()).toContain('6 天未清运')
+  })
+
+  it('今天清运过写「今天已清运」，不出现「0 天前」这种机翻文案', async () => {
+    getNearby.mockResolvedValue({
+      origin: { lat: 36.054, lng: 103.777 },
+      points: [{ ...POINTS[0], cleared_days_ago: 0 }],
+      count: 1,
+    })
+    const wrapper = mountPage()
+    await flushPromises()
+
+    const sub = wrapper.find('.pt-sub').text()
+    expect(sub).toContain('今天已清运')
+    expect(sub).not.toContain('0 天前')
+  })
+
+  it('超过阈值才把清运时间升为告警样式（不制造虚假紧迫感）', async () => {
+    getNearby.mockResolvedValue({
+      origin: { lat: 36.054, lng: 103.777 },
+      points: [
+        { ...POINTS[0], cleared_days_ago: 2 },
+        { ...POINTS[1], cleared_days_ago: 3 },
+      ],
+      count: 2,
+    })
+    const wrapper = mountPage()
+    await flushPromises()
+
+    const clears = wrapper.findAll('.pt-clear')
+    expect(clears).toHaveLength(2)
+    expect(clears[0].classes()).not.toContain('is-stale')
+    expect(clears[1].classes()).toContain('is-stale')
+  })
+
+  it('未登记材质/清运时间时整行不渲染，而不是留一行空白或编造文案', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+
+    expect(wrapper.find('.pt-sub').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('天前清运')
+    expect(wrapper.text()).not.toContain('天未清运')
   })
 })
 

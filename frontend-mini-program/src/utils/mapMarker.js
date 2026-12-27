@@ -52,6 +52,72 @@ export function stockLabel(point) {
 }
 
 /**
+ * 距上次清运多少天算「该清运了」的阈值。
+ *
+ * 3 天不是拍脑袋：校园/社区点位的日处理能力在 80–120 kg 之间，
+ * 连续三天没人清，按常见投递量就该接近满溢了。早于阈值只陈述事实
+ * （「1 天前清运」），过了阈值才升级为需要用户注意的告警文案。
+ */
+export const CLEARANCE_STALE_DAYS = 3
+
+/**
+ * 接受材质（R14 FE-9）：把后端 `accepted_materials`（逗号分隔大写编码）
+ * 解析成可展示的数组。
+ *
+ * 空串/缺省一律返回 [] —— 「未登记」不是「什么都收」，前端不替点位承诺。
+ * 兼容中文逗号与空格分隔，管理员手填格式不稳时也不会整行消失。
+ */
+export function materialsOf(point) {
+  const raw = point && point.accepted_materials
+  if (typeof raw !== 'string' || !raw.trim()) return []
+  const seen = new Set()
+  const list = []
+  raw
+    .split(/[,，;；\s]+/)
+    .forEach((token) => {
+      const code = token.trim().toUpperCase()
+      if (!code || seen.has(code)) return
+      seen.add(code)
+      list.push(code)
+    })
+  return list
+}
+
+/**
+ * 材质文案：`PET · HDPE · PP`，超过 3 种折叠成 `PET · HDPE · 等 4 种`。
+ *
+ * 为什么折叠：卡片一行只放得下三四个短码，溢出会把地址挤断行，
+ * 而「还收别的」这件事用一个后缀就能说清，用户点进详情能看全。
+ */
+export function materialsLabel(point) {
+  const list = materialsOf(point)
+  if (!list.length) return ''
+  if (list.length <= 3) return list.join(' · ')
+  return `${list.slice(0, 2).join(' · ')} · 等 ${list.length} 种`
+}
+
+/**
+ * 清运新鲜度：`{ days, stale }`，未登记返回 null。
+ *
+ * 优先信任后端现算的 cleared_days_ago（Go 侧按同一时区算完整天数）；
+ * 只有它会缺省（旧接口/缓存）时，才用 last_cleared_at 在前端兜底，
+ * 且按整天向下取整，与后端口径一致。负数（时钟漂移）夹到 0。
+ */
+export function clearanceOf(point, now = Date.now()) {
+  if (!point) return null
+  const raw = point.cleared_days_ago
+  let days = null
+  if (raw !== null && raw !== undefined && Number.isFinite(Number(raw))) {
+    days = Math.max(0, Math.floor(Number(raw)))
+  } else if (point.last_cleared_at) {
+    const ts = Date.parse(point.last_cleared_at)
+    if (Number.isFinite(ts)) days = Math.max(0, Math.floor((now - ts) / 86400000))
+  }
+  if (days === null) return null
+  return { days, stale: days >= CLEARANCE_STALE_DAYS }
+}
+
+/**
  * 距离文案。距离未知时给「—」而不是 0 m：
  * 没有定位就没有距离，写 0 m 等于告诉用户「就在你脚下」。
  */
