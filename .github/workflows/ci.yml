@@ -191,6 +191,13 @@ jobs:
         if: matrix.app == 'frontend-mini-program'
         run: node scripts/check_failure_copy.mjs
 
+      # 对外签名载荷口径只允许一处定义（shared/dpp-sign-core.mjs）。
+      # 两边各写一份「删哪些字段」，迟早一边删三个一边删两个，症状是
+      # 「签了却验不过」而各自单测全绿 —— 只有这条能拦。
+      - name: Sign core single-source gate
+        if: matrix.app == 'frontend-mini-program'
+        run: node scripts/check_sign_core_single_source.mjs
+
       # TypeScript 类型门禁（vue-tsc）：R13 P0② 试点引入。
       # 本期为「报告态」(continue-on-error: true)，仅打印类型检查报告、不阻断其他 PR；
       # 阶段 6 全量 strict 通过且连续 3 次 PR 零报错后，由主理人拍板翻为 false（硬阻断）。
@@ -323,6 +330,14 @@ jobs:
 
       - name: Run demo server selftest (API 层)
         run: node tools/demo-server.mjs --selftest --dist=nonexistent
+
+      # 离线验签（ADR-032）本身也要进 CI：这条工具是「第三方不必信任平台」的
+      # 唯一物证。它不访问任何接口，纯本地算，7 条契约（正常/改一字节/改时间点/
+      # 换 kid/键序变仍有效/无签名/算法不认识）跑在 30 秒内。
+      # 若哪天有人改坏了载荷口径，签名与验签会一起「自洽地错」——
+      # 那种错只有这份契约测试能抓出来（前端与后端测试都不算这份哈希）。
+      - name: Run offline signature contract (7 断言)
+        run: node tools/verify-offline.mjs --selftest
 
   # ---------------------------------------------------------------------------
   # 5) E2E 三条旅程 (make e2e)

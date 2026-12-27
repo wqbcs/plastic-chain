@@ -54,6 +54,7 @@ fe-static:
 	node scripts/check_icon_font.mjs --dist=$(FE_PROG)/dist
 	node scripts/check_route_reachability.mjs
 	node scripts/check_failure_copy.mjs
+	node scripts/check_sign_core_single_source.mjs
 	node scripts/check_first_screen_budget.mjs --dist=$(FE_PROG)/dist
 
 # 后台静态门禁：与 ci.yml 里 frontend-mini-component 那三条 node 门禁逐条对应。
