@@ -20,7 +20,7 @@
 //   node tools/demo-server.mjs --dist=... --port=8100 --unauth
 //   node tools/demo-server.mjs --selftest        # 起临时端口自检三条接口后退出
 import { createServer } from 'node:http'
-import { readFile, stat } from 'node:fs/promises'
+import { readFile, readdir, stat } from 'node:fs/promises'
 import { readFileSync, appendFileSync, existsSync } from 'node:fs'
 import { join, extname, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -741,8 +741,29 @@ async function selftest() {
     } else {
       checks.push(['前台 /planets 仍返回页面而不是 JSON', 'skip'])
     }
-    // 判定函数本身也要守：同名前台路由不能被当成 API。这是上面那条断言的通用形态，
-    // 换个端点复用时不用再各写一遍「有没有被吃掉」。
+    // 体验站产物必须是「同源」口径。正式部署口径（例如 api.plastic-chain.local）被打进
+    // 体验站 dist 时，浏览器会把接口发到一个不存在的域名（net::ERR_ADDRESS_UNREACHABLE），
+    // 整站只剩「点了没反应 / 数据全空」，而构建日志一切正常 —— 这条断言把它变成红灯。
+    if (existsSync(join(DIST, 'index.html'))) {
+      const hits = []
+      try {
+        const assetsDir = join(DIST, 'assets')
+        for (const f of (await readdir(assetsDir)).filter((n) => n.endsWith('.js'))) {
+          const src = await readFile(join(assetsDir, f), 'utf8')
+          const m = src.match(/https?:\/\/[a-z0-9.-]*\.local\b/gi)
+          if (m) hits.push(`${f} → ${m[0]}`)
+        }
+      } catch (e) {
+        hits.push(`读不到 dist/assets：${e.message}`)
+      }
+      checks.push([
+        hits.length ? `体验站产物不得把接口打到外部域名（命中 ${hits[0]}，用 npm run build:demo 重建）` : '体验站产物不把接口打到外部域名',
+        hits.length === 0,
+      ])
+    } else {
+      checks.push(['体验站产物不把接口打到外部域名', 'skip'])
+    }
+    // 判定函数本身也要守：同名前台路由不能被当成 API。这是上面那条断言的通用形态，    // 换个端点复用时不用再各写一遍「有没有被吃掉」。
     checks.push([
       'isApiEndpoint 不把同名前台路由当 API',
       isApiEndpoint('/planets', '/planets') === false &&
