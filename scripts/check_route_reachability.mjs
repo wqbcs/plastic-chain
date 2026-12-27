@@ -74,6 +74,11 @@ const sources = walk(SRC)
 
 function inbound(route) {
   const probes = []
+  // 可选参数（`/dpp-scan/:batch?`）的合法入口就是不带参数的那个地址：
+  // 入口代码里写 '/dpp-scan' 是完全正确的，不能因为它不带参数就判成「用户到不了」。
+  const opt = route.path.match(/\/:[^/]+\?$/)
+  const bare = opt ? route.path.slice(0, -opt[0].length) : ''
+  if (bare) probes.push(`'${bare}'`, `"${bare}"`, '`' + bare + '`')
   if (route.path.includes(':')) {
     const prefix = route.path.slice(0, route.path.indexOf(':'))
     probes.push(`'${prefix}'`, `"${prefix}"`, `\`${prefix}\``, `"${prefix}\``, `'${prefix}\``)

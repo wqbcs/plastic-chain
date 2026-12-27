@@ -20,13 +20,15 @@ beforeEach(() => {
 })
 
 // —— 真实 mock：vue-router（必须包含 createRouter/createMemoryHistory）——
+const mockRoute = vi.fn(() => ({ query: {}, params: { batch: undefined } }))
+
 vi.mock('vue-router', async () => {
   const actual = await vi.importActual('vue-router')
   return {
     __esModule: true,
     ...(actual || {}),
     useRouter: vi.fn(),
-    useRoute: vi.fn(),
+    useRoute: () => mockRoute(),
   }
 })
 
@@ -84,9 +86,40 @@ describe('DPPScan.vue - R17 AC-7 三态验证契约', () => {
     mockVerify.mockReset()
     mockGet.mockReset()
     mockResolve.mockReset()
+    mockRoute.mockClear()
+    mockRoute.mockReturnValue({ query: {}, params: { batch: undefined } })
     mockVerify.mockResolvedValue({ ...SAMPLE_VERIFY })
     mockGet.mockResolvedValue({ ...SAMPLE_DPP })
     mockResolve.mockResolvedValue({ dpp: { ...SAMPLE_DPP }, batch_no: 'BATCH-2026-001' })
+  })
+
+  it('✓ 链接带 ?batch= → 挂载即自动查询（演示要能一条链接直达护照）', async () => {
+    mockRoute.mockReturnValue({ query: { batch: 'BATCH-2026-001' }, params: {} })
+
+    const wrapper = mount(DPPScan, { global: { plugins: [makeRouter()] } })
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+
+    expect(mockVerify).toHaveBeenCalledWith('BATCH-2026-001')
+    expect(wrapper.vm.manualInput).toBe('BATCH-2026-001')
+  })
+
+  it('✓ 路径参数 /dpp-scan/:batch 同样自动查询', async () => {
+    mockRoute.mockReturnValue({ query: {}, params: { batch: 'SL2026PET001' } })
+
+    const wrapper = mount(DPPScan, { global: { plugins: [makeRouter()] } })
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+
+    expect(mockVerify).toHaveBeenCalledWith('SL2026PET001')
+  })
+
+  it('✓ 无批次参数 → 只渲染入口，不发起查询（负空间）', async () => {
+    mount(DPPScan, { global: { plugins: [makeRouter()] } })
+    await flushPromises()
+
+    expect(mockVerify).not.toHaveBeenCalled()
+    expect(mockGet).not.toHaveBeenCalled()
   })
 
   it('✓ 手动输入批次号 → 调用 verifyDPP + getDPP 并渲染产品信息与三态徽章', async () => {

@@ -113,8 +113,8 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, onMounted } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import { showLoadingToast, closeToast, showToast, showSuccessToast } from 'vant'
 import { requestWithRetry } from '@/utils/request'
 import { getDPP, verifyDPP, resolveGS1DPP } from '@/api/dpp'
@@ -127,6 +127,7 @@ import { useI18nStore } from '@/locale/i18n'
 const { t } = useI18nStore()
 
 const router = useRouter()
+const route = useRoute()
 
 const manualInput = ref('')
 const lastInput = ref('')
@@ -201,6 +202,16 @@ function onManual() {
   }
   loadFromInput(v)
 }
+
+// 演示/分享要能「一条链接直达护照」。旧版打开是一张空入口，讲解人得当场手输批次号。
+// 支持 /dpp-scan?batch=SL2026PET001 与 /dpp-scan/SL2026PET001 两种写法。
+onMounted(() => {
+  const prefill = (route && (route.query?.batch || route.params?.batch)) || ''
+  const v = String(prefill).trim()
+  if (!v) return
+  manualInput.value = v
+  loadFromInput(v)
+})
 
 async function loadFromInput(raw) {
   const input = (raw || '').trim()

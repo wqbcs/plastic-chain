@@ -212,7 +212,7 @@ const routes = [
   {
     // R17 旗舰：C 端消费者扫码验证数字产品护照。
     // 公开路由（meta 不声明 requiresAuth）——消费者扫码免登录只读验证。
-    path: '/dpp-scan',
+    path: '/dpp-scan/:batch?',
     name: 'dpp-scan',
     component: DPPScanView,
     meta: { titleKey: 'route.dpp_scan', subpackage: 'dpp' },
