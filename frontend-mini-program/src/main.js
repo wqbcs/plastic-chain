@@ -1,8 +1,7 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { createRouter, createWebHistory } from 'vue-router'
-import Vant from 'vant'
-import 'vant/lib/index.css'
+import { VANT_COMPONENTS } from '@/plugins/vant'
 import App from './App.vue'
 import router from './router'
 import { captureError } from '@/utils/errorBoundary'
@@ -24,12 +23,12 @@ const app = createApp(App)
 const pinia = createPinia()
 app.use(pinia)
 
-// —— Vant 4 全量注册 ——
-// 之前只有 Toast / showLoadingToast 等「函数式」入口从 vant 引入，组件本身
-// 从未 app.use 过：<van-icon>、<van-nav-bar> 等全部落到「未知组件」，
-// 控制台持续输出 "Failed to resolve component: van-icon"，图标也不渲染。
-// 组件与样式一起注册，才能让 van-* 真正是可用的组件而不是空壳自定义元素。
-app.use(Vant)
+// —— Vant 按需注册（见 plugins/vant.js）——
+// 之前是 `import Vant from 'vant'` + 全量 index.css：Vant 的每个组件与全部样式都会进首屏。
+// 工程只用到 32 个组件，按需注册把它们之外的 JS/CSS 全部留在产物外；
+// 组件清单由模板扫描生成，新增组件要同步加进 plugins/vant.js（否则那标签会变空壳，
+// scripts/check_vant_tags.mjs 只挡「Vant 里不存在」，挡不住「存在但没注册」，所以清单别手改漏）。
+VANT_COMPONENTS.forEach((c) => app.use(c))
 
 // —— XSS 防御指令（OWASP A03:2021）—— 富文本/用户 URL 一律走净化出口，
 // 让「随手写 v-html / :href」也无法引入未净化的用户内容。

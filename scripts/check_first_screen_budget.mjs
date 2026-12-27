@@ -12,7 +12,10 @@
  * 用法：
  *   node scripts/check_first_screen_budget.mjs                     # 读 frontend-mini-program/dist
  *   node scripts/check_first_screen_budget.mjs --dist=<目录>
- *   node scripts/check_first_screen_budget.mjs --budget-kb=760 --gzip-kb=230
+ *   node scripts/check_first_screen_budget.mjs --budget-kb=560 --gzip-kb=200
+ *
+ * 预算数字的来历：ADR-031 把首屏从 1909KB 压到 653KB，Vant 按需注册后又降到 493KB；
+ * 预算取「当前值 + 约 10% 余量」，谁想把数字往上调，必须在 ADR 里写清楚为什么。
  *
  * 退出码：0 = 在预算内；1 = 超预算（打印明细，指出超了多少）。
  */
@@ -28,8 +31,8 @@ const args = new Map(
 )
 
 const DIST = resolve(args.get('dist') || 'frontend-mini-program/dist')
-const BUDGET_KB = Number(args.get('budget-kb') || 760)
-const GZIP_BUDGET_KB = Number(args.get('gzip-kb') || 245)
+const BUDGET_KB = Number(args.get('budget-kb') || 560)
+const GZIP_BUDGET_KB = Number(args.get('gzip-kb') || 200)
 
 if (!existsSync(join(DIST, 'index.html'))) {
   console.error(`✗ 找不到 ${join(DIST, 'index.html')}，先构建：npx vite build`)

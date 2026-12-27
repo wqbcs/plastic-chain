@@ -41,8 +41,8 @@ python scripts/audit_contract.py --strict   # 前后端契约审计（硬门禁�
 - Go：`go build` + `go vet` + `go test -race`（原子覆盖率）+ gosec 高危扫描
 - 前端：vitest（C 端带覆盖率阈值：statements/lines 80%、branches 55%、functions 65%）+ `vite build` + vue-tsc（报告态）
 - 契约：`scripts/audit_contract.py --strict`（前后端路由集合差，**硬门禁**，白名单须带 reason/owner/expires）
-- 前端体积：`scripts/check_first_screen_budget.mjs`（首屏同步资源 ≤760KB / gzip ≤245KB，见 ADR-031）
-- 前端组件：`scripts/check_vant_tags.mjs`（模板里的 van-* 必须是当前 Vant 版本真实存在的组件）
+- 前端体积：`scripts/check_first_screen_budget.mjs`（首屏同步资源 ≤560KB / gzip ≤200KB，见 ADR-031）
+- 前端组件：`scripts/check_vant_tags.mjs`（模板里的 van-* 必须是 Vant 真实存在的组件，且已在 `plugins/vant.js` 按需注册）
 - 部署：`docker compose config --quiet` 静态校验为硬门禁
 
 ## 当前状态与改进路线

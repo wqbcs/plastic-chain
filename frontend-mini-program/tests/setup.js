@@ -22,22 +22,40 @@ vi.mock('vant', () => {
     warn: noop,
   })
   const LoadingBar = { start: noop, finish: noop, error: noop }
-  return {
+  // Vant 已改成按需注册（src/plugins/vant.js 里逐个具名 import 组件）。
+  // 这里不能把组件一个个抄一遍：抄漏一个，启动冒烟测试就会报
+  // "No "Xxx" export is defined on the "vant" mock"，而真实原因跟被测逻辑无关。
+  // 所以用 Proxy 兜底——未知具名导出统一给一个「可 install 的空组件」。
+  const stub = (name) => ({ name, install: noop, render: noop, props: {} })
+  const base = {
     __esModule: true,
-    // main.js 会 app.use(Vant)；mock 里必须有可 install 的默认导出，
+    // main.js 会 app.use(某个组件)；mock 里必须有可 install 的导出，
     // 否则启动冒烟测试会因 undefined.install 直接失败（与真实启动顺序无关）。
     default: { install: noop },
     Toast,
     showLoadingToast: noop,
     closeToast: noop,
     showToast: noop,
-    Dialog: {
-      alert: () => Promise.resolve(),
-      confirm: () => Promise.resolve(),
-    },
+    showSuccessToast: noop,
+    showFailToast: noop,
+    // Dialog 既是函数式 API（Dialog.alert）也是组件（按需注册时会 app.use(Dialog)），
+    // 所以必须同时带 install，否则启动冒烟会刷一条 "A plugin must ... have install" 警告。
+    Dialog: Object.assign(
+      { alert: () => Promise.resolve(), confirm: () => Promise.resolve() },
+      { install: noop }
+    ),
     showConfirmDialog: () => Promise.resolve(),
     LoadingBar,
   }
+  return new Proxy(base, {
+    get(target, key) {
+      if (key in target) return target[key]
+      // 别把它伪装成 thenable / 字符串标签，否则 await 与断言会误判
+      if (typeof key !== 'string' || key === 'then' || key === 'constructor') return undefined
+      return stub(key)
+    },
+    has: () => true,
+  })
 })
 
 // mock useRouter 钩子 - Vitest风格（同时导出 createRouter/createMemoryHistory 供 mount 时使用）

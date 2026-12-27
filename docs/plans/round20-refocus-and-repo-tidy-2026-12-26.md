@@ -308,3 +308,47 @@ PRD R12 CO-1 把点位明细当登录态数据，所以**不动鉴权边界**，
 - `node scripts/check_first_screen_budget.mjs` → ✓ 在预算内（703.9KB / 234.4KB）
 - 前端 65 文件 **675 例**全绿、`vue-tsc` exit 0、`check_i18n_keys` 0 缺键
 - 8099 实机：`/trace` 渲染出扫码输入框（未知标签 0 个）；`/mall` 渲染出「积分商城 / 当前积分 / 可用积分 / 分类页签」（改前这些标签全是空的）
+## 14. Vant 按需注册：首屏再降 30%（2026-12-27）
+
+### 14.1 问题
+
+ADR-031 之后首屏里最大的一块是 `vendor-vant`（JS 197KB）+ `vant/lib/index.css`（CSS 194KB）。
+原因是 `main.js` 里 `app.use(Vant)` + 全量 CSS：Vant 的**每个**组件都进了首屏，而工程只用到 31 个标签。
+
+### 14.2 做法
+
+- 新增 `src/plugins/vant.js`：**组件清单由模板扫描生成**（不是手抄），逐个具名 import，
+  并按需 `import 'vant/es/<name>/style/index'`（每个 style 入口只带自己的依赖 CSS：
+  base/icon/overlay 等由它自己链上）。
+- `main.js`：`VANT_COMPONENTS.forEach((c) => app.use(c))`，删掉 `import Vant` 与全量 CSS。
+- 测试侧：`vitest.config.js` 加 `server.deps.inline: ['vant']`（按需 style 入口是 `.mjs` 直接
+  import `.css`，被 Node 当外部依赖加载会报 `Unknown file extension ".css"`）；
+  `tests/setup.js` 的 Vant mock 改成 Proxy 兜底（未知具名导出给可 install 的空组件），
+  避免「插件里多一个组件，冒烟测试就假红」。
+
+### 14.3 数字
+
+| 项 | 改前 | 改后 |
+| --- | --- | --- |
+| 首屏合计（原始） | 703.9 KB | **492.9 KB** |
+| 首屏合计（gzip） | 234.4 KB | **178.7 KB** |
+| `vendor-vant` JS | 197.1 KB | 86.9 KB |
+| `vendor-vant` CSS | 194.4 KB | 109.3 KB |
+
+预算门禁同步收紧到 **560KB / 200KB**（当前值 + 约 10% 余量），并在脚本注释里写明：
+想把数字往上调，必须在 ADR 里写清为什么。
+
+### 14.4 验收
+
+- 27 条路由逐页巡检：DOM 里 **0 个未注册的 `van-*` 自定义元素**（未注册会原样留在 DOM，是最硬的探针）。
+- 样式实测：`--van-primary-color` = `#1F4D33`（被主题变量接管）、导航栏 46px、
+  按钮底色 = 品牌绿、图标字体 `vant-icon` 生效。
+- 前端 65 文件 **675 例**全绿、`vue-tsc` exit 0。
+- `check_vant_tags.mjs` 升级成两条判定：① 标签在 Vant 里存在；② 已在 `plugins/vant.js` 注册。
+  做了负向自检（临时删掉 `Button` 注册 → 报「van-button 未注册」，还原后转绿）。
+
+### 14.5 边界
+
+清单仍是「扫出来 + 人工确认」的产物：新增页面用到新组件时，`plugins/vant.js` 要补一行
+（门禁会拦住漏加的情况，不会静默）。下一步若还要瘦，看的是 `shared` 里的 `utils/a11y.js`（24KB）
+与 `api/index.ts`（22KB）——但两者都是入口必需，ADR-031 §5 已判定不再细拆。

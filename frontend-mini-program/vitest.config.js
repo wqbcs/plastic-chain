@@ -36,6 +36,14 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: './tests/setup.js',
+    // Vant 已改成按需注册（src/plugins/vant.js 里逐个 `import 'vant/es/x/style/index'`）。
+    // 那些入口是 .mjs 直接 import .css，被 Node 当外部依赖加载时会报
+    // "Unknown file extension .css"；inline 之后交给 Vite 处理，CSS 在测试里变成空操作。
+    server: {
+      deps: {
+        inline: ['vant'],
+      },
+    },
     coverage: {
       provider: 'v8',
       all: false,
