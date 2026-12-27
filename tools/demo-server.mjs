@@ -20,6 +20,7 @@
 //   node tools/demo-server.mjs --dist=... --port=8100 --unauth
 //   node tools/demo-server.mjs --selftest        # 起临时端口自检三条接口后退出
 import { createServer } from 'node:http'
+import { gzipSync } from 'node:zlib'
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { readFileSync, appendFileSync, existsSync } from 'node:fs'
 import { join, extname, dirname } from 'node:path'
@@ -45,12 +46,16 @@ const SELFTEST = args.get('selftest') === 'true'
 // Network.emulateNetworkConditions，本机浏览器通道不支持（UNSUPPORTED_CAPABILITY）；
 // 而服务端节流对任何浏览器都生效、数字可复现、也不受本机是否装了 DevTools 影响。
 // 它模拟的是「首屏资源 + 接口都慢」的合成场景，够用来做回归对比，不等同于真实 4G 波形。
-const LATENCY_MS = Number(args.get('latency') || process.env.SL_LATENCY || 0)
+// --no-gzip：故意回到「不压缩」的老形态，用来复现最坏情况的首屏数字（不是默认行为）。
+  const NO_GZIP = args.has('no-gzip') || process.env.SL_NO_GZIP === '1'
+  const LATENCY_MS = Number(args.get('latency') || process.env.SL_LATENCY || 0)
 const BANDWIDTH_KBPS = Number(args.get('bandwidth') || process.env.SL_BANDWIDTH || 0)
 // 篡改演示：启动时改掉某个批次的碳足迹、**不重算印章**，于是验证侧必然失败。
 // 这一条是「验证不是摆设」的唯一证据 —— 没有它，页面上的绿色对勾无法被质疑。
 const TAMPER = args.get('tamper') || process.env.SL_TAMPER || ''
 
+// 会被 gzip 的扩展名（文本类）。和下面的 MIME 清单是配套的两张表，改一处要看另一处。
+const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.txt', '.map'])
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -535,7 +540,8 @@ function handleCert(certNo) {
   return { code: 200, body: { code: 0, message: 'ok', data: cert } }
 }
 
-async function serveStatic(url, res) {  const rel = decodeURIComponent(url.pathname)
+async function serveStatic(req, url, res) {
+  const rel = decodeURIComponent(url.pathname)
   let filePath = join(DIST, rel)
   try {
     const s = await stat(filePath)
@@ -544,8 +550,15 @@ async function serveStatic(url, res) {  const rel = decodeURIComponent(url.pathn
     filePath = join(DIST, 'index.html') // 前端路由（createWebHistory）刷新回落
   }
   try {
-    const buf = await readFile(filePath)
-    res.writeHead(200, { 'Content-Type': MIME[extname(filePath)] || 'application/octet-stream' })
+    const raw = await readFile(filePath)
+    // 只压文本类产物：图片/字体本来就不该再压一遍（压了反而更大、还白费 CPU）
+    const ext = extname(filePath)
+    const compressible = COMPRESSIBLE.has(ext) && raw.length > 1024
+    const acceptsGzip = String(req.headers['accept-encoding'] || '').includes('gzip')
+    const buf = compressible && acceptsGzip && !NO_GZIP ? gzipSync(raw) : raw
+    const headers = { 'Content-Type': MIME[ext] || 'application/octet-stream', Vary: 'Accept-Encoding' }
+    if (buf !== raw) headers['Content-Encoding'] = 'gzip'
+    res.writeHead(200, headers)
     await pacedWrite(res, buf)
   } catch {
     res.writeHead(404)
@@ -704,7 +717,7 @@ function makeServer() {
       await json(res, 200, { code: 0, message: 'ok', data: {} })
       return
     }
-    await serveStatic(url, res)
+    await serveStatic(req, url, res)
   })
 }
 
@@ -803,6 +816,12 @@ async function selftest() {
     checks.push(['历史护照不携带对外签名（不补签）', Array.isArray(legacySigs) && legacySigs.length === 0])
     checks.push(['历史护照的 HMAC 印章仍然有效（库内完整）', legacy.data && legacy.data.seal_valid === true])
 
+    // 静态资源必须支持 gzip：线上托管默认就压，体验站不压的话「弱网首屏」测出来的
+    // 是一份不存在的部署形态 —— 原始 502KB 按 1.6Mbps 传要 2.5s，全算到首屏账上。
+    const gz = await fetch(`${base}/`, { headers: { 'Accept-Encoding': 'gzip' } })
+    checks.push(['首页响应带 Content-Encoding: gzip', gz.headers.get('content-encoding') === 'gzip'])
+    const plain = await fetch(`${base}/`, { headers: { 'Accept-Encoding': 'identity' } })
+    checks.push(['不接受 gzip 时回原始字节（Vary 守住了缓存正确性）', plain.headers.get('content-encoding') === null && plain.headers.get('vary') === 'Accept-Encoding'])
     // 密钥轮换：JWKS 必须同时列出当前与旧 kid，旧凭证用旧公钥仍能验通。
     // 删掉旧公钥的后果不是「少一条记录」，而是把一批真凭证判成「无法验证」——
     // 在用户那儿跟「被篡改」是一回事。
