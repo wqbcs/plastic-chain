@@ -68,6 +68,9 @@ const menus = [
   { path: '/organization-manage', title: '组织管理', icon: 'School' },
   { path: '/contest-config', title: '赛事配置', icon: 'Trophy' },
   { path: '/processing-shop-manage', title: '加工坊协作', icon: 'Shop' },
+  // 护照是这套系统对外最硬的凭证（离线可验签），运营却一直没地方看：
+  // 印章、eIDAS、DPP 注册、证书四个状态全散在接口里。单独一页把它摆出来。
+  { path: '/passports', title: '批次护照', icon: 'Tickets' },
   { path: '/dispatch-board', title: '调度看板', icon: 'Odometer' },
   { path: '/dispatch-list', title: '派单列表', icon: 'Sort' },
   { path: '/dispatch-audit', title: '改派审计', icon: 'DocumentChecked' },

@@ -27,6 +27,7 @@ const routes = [
       { path: 'organization-manage', name: 'organization-manage', component: () => import('@/views/OrganizationManage.vue'), meta: { title: '组织管理' } },
       { path: 'contest-config', name: 'contest-config', component: () => import('@/views/ContestConfig.vue'), meta: { title: '赛事配置' } },
       { path: 'processing-shop-manage', name: 'processing-shop-manage', component: () => import('@/views/ProcessingShopManage.vue'), meta: { title: '加工坊协作' } },
+  { path: 'passports', name: 'passports', component: () => import('@/views/PassportListView.vue'), meta: { title: '批次护照' } },
       { path: 'dispatch-board', name: 'dispatch-board', component: () => import('@/views/DispatchBoardView.vue'), meta: { title: '调度看板' } },
       { path: 'dispatch-list', name: 'dispatch-list', component: () => import('@/views/DispatchListView.vue'), meta: { title: '派单列表' } },
       { path: 'dispatch-audit', name: 'dispatch-audit', component: () => import('@/views/DispatchAuditView.vue'), meta: { title: '改派审计' } },
