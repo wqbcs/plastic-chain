@@ -2,7 +2,7 @@
   <div class="bigscreen">
     <!-- 封榜遮罩 -->
     <div v-if="frozen" class="freeze-banner">
-      <el-icon><Snowflake /></el-icon>
+      <el-icon><VideoPause /></el-icon>
       <span>封榜中 · {{ freezeLabel }}</span>
       <span v-if="freezeCountdown > 0" class="countdown">距封榜 {{ freezeCountdown }}s</span>
     </div>
