@@ -4,11 +4,19 @@
 差异化核心是**信任层**：每次回收/再生/减碳都可追溯、可审计、可防篡改
 （哈希链 + Merkle 证明 + eIDAS 签章 + 一致性校验，对齐 EU ESPR/DPP 与 GS1 数据形态）。
 
+信任层里最硬的一条是**不必信任平台**：护照携带 Ed25519 对外签名，公钥在
+`GET /api/v1/open/.well-known/dpp-keys.json` 免密钥公示，第三方可以拿公钥自己验、
+不必调用我们的任何接口。仓库里有四份独立实现验同一份签名（Node 工具 / 浏览器
+WebCrypto / 只用标准库的 Python / Go 后端），并交叉断言结论一致。
+口径见 [`docs/adr/ADR-032-offline-verifiable-seal.md`](docs/adr/ADR-032-offline-verifiable-seal.md)
+与 [`docs/verify/HowToVerifyOffline.md`](docs/verify/HowToVerifyOffline.md)。
+**注意**：ADR-032 状态仍为「提议」——「是否对外承诺第三方可离线验证」是产品/合规决策，尚未拍板。
+
 ## 仓库结构
 
 | 目录 | 说明 |
 |---|---|
-| `backend/` | Go 1.27 + Gin + GORM 业务服务（handler/service/repository/pkg 分层，信任层在 `pkg/certseal`、`pkg/eidas`、`pkg/dataintegrity`、`pkg/gs1`、`pkg/opendpp`） |
+| `backend/` | Go 1.27 + Gin + GORM 业务服务（handler/service/repository/pkg 分层，信任层在 `pkg/certseal`、`pkg/dppsig`、`pkg/eidas`、`pkg/dataintegrity`、`pkg/gs1`、`pkg/opendpp`） |
 | `ai-inference/` | Python + FastAPI + YOLO 塑料识别服务（诚实性契约：无真实权重默认 503，不伪造结果） |
 | `frontend-mini-program/` | C 端用户前台（Vue 3 + Vant 4 + Pinia + Vite，**当前为 H5 SPA 形态**，非原生小程序） |
 | `frontend-mini-component/` | 运营管理后台（Vue 3 + Element Plus + Vite） |
@@ -51,6 +59,9 @@ python scripts/audit_contract.py --strict   # 前后端契约审计（硬门禁�
 - 图标：`scripts/check_ep_icons.mjs`（后台图标名必须**存在 + 已注册 + 有人用**。未知图标名不会报错，只会让那块 UI 变成空白——大屏封榜横幅的 `<Snowflake />` 就这么空了一整个版本）
 - 词条：`scripts/check_i18n_keys.mjs`（键集与代码引用对齐，缺键只减不增）+ `scripts/check_i18n_structure.mjs`（同一文件内不得出现重复模块/重复键——重复键会被后者静默覆盖，前端只会渲染裸键名）
 - 路由可达性：`scripts/check_route_reachability.mjs`（每条路由必须有入口，或进白名单并写清为什么允许「只可直达」）
+- 宣称诚实性：`scripts/check_claim_honesty.mjs`（界面不得替架构吹牛：四语词条与页面模板里不许出现「链上存证 / 区块链 / 不可篡改 / 银行级 / 永久保存」这类会被用户当成承诺或资质的说法，注释剔除后判定）
+- 验签口径单一来源：`scripts/check_sign_core_single_source.mjs`（签名字段集合、JCS、长度框定只能有一处定义；两侧各写一份迟早「签了却验不过」）
+- 跨实现验签一致：`scripts/check_independent_verifier.mjs`（自家 Node 工具与只用标准库的 Python 在同一份样例上同结论）+ `scripts/check_go_verifier_parity.mjs`（Go 验 Node 签出的 fixture：正常必须过、篡改必须不过）
 - 部署：`docker compose config --quiet` 静态校验为硬门禁
 
 ## 当前状态与改进路线
