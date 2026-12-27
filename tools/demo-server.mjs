@@ -24,6 +24,7 @@ import { readFile, stat } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { join, extname, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { sealRecord, buildEnvelope, sha256Hex, sealPassport } from './dpp-seal.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const args = new Map(
@@ -44,6 +45,9 @@ const SELFTEST = args.get('selftest') === 'true'
 // 它模拟的是「首屏资源 + 接口都慢」的合成场景，够用来做回归对比，不等同于真实 4G 波形。
 const LATENCY_MS = Number(args.get('latency') || process.env.SL_LATENCY || 0)
 const BANDWIDTH_KBPS = Number(args.get('bandwidth') || process.env.SL_BANDWIDTH || 0)
+// 篡改演示：启动时改掉某个批次的碳足迹、**不重算印章**，于是验证侧必然失败。
+// 这一条是「验证不是摆设」的唯一证据 —— 没有它，页面上的绿色对勾无法被质疑。
+const TAMPER = args.get('tamper') || process.env.SL_TAMPER || ''
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -69,6 +73,22 @@ const CORS = {
 }
 
 const FIXTURE = JSON.parse(readFileSync(join(HERE, 'demo-fixtures', 'recovery-points.json'), 'utf8'))
+const PASSPORTS = JSON.parse(readFileSync(join(HERE, 'demo-fixtures', 'passports.json'), 'utf8')).passports
+
+// 护照展示链路：fixture 里只存原始字段，印章在启动时按 certseal 同口径现算。
+// 这样「验证通过」是真算出来的，不是写死的 true —— 演示页最不能出的问题就是假绿。
+const SEALED = PASSPORTS.map((p) => ({ ...p, ...sealRecord(p) }))
+
+// 篡改演示：改字段、保留原印章。真实世界里这就是「有数据库写权限的人改了一行」。
+if (TAMPER) {
+  for (const p of SEALED) {
+    if (p.batch_no === TAMPER) p.carbon_footprint_kg = round4(p.carbon_footprint_kg * 3)
+  }
+}
+
+function round4(v) {
+  return Math.round(v * 10000) / 10000
+}
 
 /** 把 fixture 里的 cleared_hours_ago 换成相对当前时间的时间戳，避免时间越跑越旧 */
 function pointsNow() {
@@ -177,8 +197,145 @@ function handleSubmit(body) {
   }
 }
 
-async function serveStatic(url, res) {
-  const rel = decodeURIComponent(url.pathname)
+// ---------------------------------------------------------------------------
+// 数字产品护照（DPP）：扫码 → 护照内容 + 三层完整性校验
+//
+// 与后端 batch_passport_handler.go 的两条端点对齐：
+//   GET /api/v1/open/cert/chain/dpp/:batch_no          护照内容
+//   GET /api/v1/open/cert/chain/dpp/:batch_no/verify   联合验证
+// 判定全部**现算**，没有一个字面量 true。
+// ---------------------------------------------------------------------------
+
+/** 对外视图：字段与后端 BatchPassportView 同名同义，去掉内部字段 */
+function passportView(p) {
+  const { payload_hash, ...rest } = p
+  return {
+    batch_no: rest.batch_no,
+    product_name: rest.product_name,
+    product_name_display: rest.product_name_display,
+    product_id: rest.product_id,
+    registry_id: rest.registry_id,
+    material_type: rest.material_type,
+    material_type_display: rest.material_type_display,
+    input_kg: rest.input_kg,
+    output_kg: rest.output_kg,
+    recycled_content_pct: rest.recycled_content_pct,
+    carbon_footprint_kg: rest.carbon_footprint_kg,
+    certified: rest.certified,
+    cert_no: rest.cert_no,
+    cert_type: rest.cert_type,
+    seal_hash: rest.seal_hash,
+    algo: rest.algo,
+    status: rest.status,
+    status_display: rest.status_display,
+    created_at: rest.created_at,
+    updated_at: rest.updated_at,
+    ...optionalCompliance(rest),
+  }
+}
+
+/** GB/T 24067-2024 字段：非空才带出去，与后端 omitempty 同语义 */
+function optionalCompliance(p) {
+  const keys = [
+    'boundary',
+    'standard_version',
+    'pcr_reference',
+    'uncertainty_note',
+    'cutoff_note',
+    'allocation_method',
+    'primary_data_pct',
+    'temporal_scope',
+    'geo_scope',
+    'biogenic_carbon_kg',
+  ]
+  const out = {}
+  for (const k of keys) {
+    if (p[k] !== undefined && p[k] !== null && p[k] !== '' && p[k] !== 0) out[k] = p[k]
+  }
+  return out
+}
+
+function findPassport(batchNo) {
+  return SEALED.find((p) => p.batch_no === batchNo) || null
+}
+
+function handleDPP(batchNo) {
+  const p = findPassport(batchNo)
+  if (!p) return { code: 404, body: { code: 404, message: 'passport not found', data: null } }
+  return { code: 200, body: { code: 0, message: 'ok', data: { dpp: passportView(p) } } }
+}
+
+function handleDPPVerify(batchNo) {
+  const p = findPassport(batchNo)
+  if (!p) return { code: 404, body: { code: 404, message: 'passport not found', data: null } }
+  // 用**当前**记录重算信封哈希，再与签发时写下的印章比对：
+  // 字段被改过 → 哈希变了 → 印章对不上 → seal_valid=false。这就是完整性校验。
+  const payloadHash = sha256Hex(buildEnvelope(p))
+  const sealValid = sealPassport(payloadHash) === p.seal_hash
+  return {
+    code: 200,
+    body: {
+      code: 0,
+      message: 'ok',
+      data: {
+        dpp: passportView(p),
+        seal_valid: sealValid,
+        seal_algo: p.algo,
+        // eIDAS 需要真实 RSA 证书与私钥，演示环境不做：诚实地报「未应用」，
+        // 而不是拿一个未校验过的印章冒充通过。
+        eidas_valid: false,
+        eidas_status: 'absent',
+        content_valid: sealValid,
+        // 未跑 UNTP/ESPR 规则检查就报 pass 等于假绿，这里按后端语义报 skip。
+        conformance_status: 'skip',
+        conformance_errors: [],
+        valid: sealValid,
+      },
+    },
+  }
+}
+
+/**
+ * GS1 Digital Link 解析：支持完整 URI 与紧凑 QR 段。
+ * 只做「从链接里捞批号」这一件事，捞不到就 404 —— 猜一个批号比报错更坏。
+ */
+function handleResolve(raw) {
+  const uri = decodeURIComponent(raw)
+  let batchNo = ''
+  const q = uri.match(/[?&](?:batch|batch_no|21)=([^&]+)/i)
+  if (q) batchNo = q[1]
+  if (!batchNo) {
+    // 形如 /01/<gtin>/10/<batch> 或 /01/<gtin>/254/<batch>。
+    // 第 5 位是 GS1 应用标识（AI），后端 batch_passport_handler 用的是 254，
+    // 只认 10 会让「后端签发的二维码扫回来」这条路在体验站里失效。
+    const seg = uri.match(/\/01\/(\d{8,14})(?:\/(?:\d{2,4}\/)?([^/?#]+))?/)
+    if (seg) batchNo = seg[2] || ''
+  }
+  if (!batchNo) {
+    const compact = uri.match(/(SL\d{4}[A-Z]{3,6}\d{2,4})/i)
+    if (compact) batchNo = compact[1]
+  }
+  const p = batchNo ? findPassport(batchNo) : null
+  if (!p) return { code: 404, body: { code: 404, message: 'passport not found', data: null } }
+  return {
+    code: 200,
+    body: {
+      code: 0,
+      message: 'ok',
+      data: {
+        dpp: passportView(p),
+        uri,
+        domain: 'dpp.plastic-chain.demo',
+        gtin: p.product_id || '',
+        batch_no: p.batch_no,
+        serial_no: '',
+        gs1_digital_uri: `https://dpp.plastic-chain.demo/01/${p.product_id || ''}/10/${p.batch_no}`,
+      },
+    },
+  }
+}
+
+async function serveStatic(url, res) {  const rel = decodeURIComponent(url.pathname)
   let filePath = join(DIST, rel)
   try {
     const s = await stat(filePath)
@@ -232,6 +389,32 @@ function makeServer() {
       await json(res, code, body)
       return
     }
+    // 护照链路：必须排在 `/api/` 兜底之前，否则会被空信封吃掉（页面显示「无护照数据」）
+    const dppVerify = url.pathname.match(/\/open\/cert\/chain\/dpp\/([^/]+)\/verify$/)
+    if (dppVerify) {
+      const { code, body } = handleDPPVerify(decodeURIComponent(dppVerify[1]))
+      await json(res, code, body)
+      return
+    }
+    const dppResolve = url.pathname.match(/\/open\/cert\/chain\/dpp\/resolve\/(.+)$/)
+    if (dppResolve) {
+      const { code, body } = handleResolve(dppResolve[1])
+      await json(res, code, body)
+      return
+    }
+    // 二维码端点：真后端用 go-qrcode 出 PNG，体验站没有编码器。
+    // 必须**显式 404**，否则落到 /api/ 兜底回一个 200 JSON，
+    // 前端把 JSON 当图片塞进 <img> —— 页面变成一张破图且不报错（静默坏）。
+    if (/\/open\/cert\/chain\/dpp\/[^/]+\/qr$/.test(url.pathname)) {
+      await json(res, 404, { code: 404, message: 'qr issued by signing service; demo server has no encoder', data: null })
+      return
+    }
+    const dppOne = url.pathname.match(/\/open\/cert\/chain\/dpp\/([^/]+)$/)
+    if (dppOne && dppOne[1] !== 'search') {
+      const { code, body } = handleDPP(decodeURIComponent(dppOne[1]))
+      await json(res, code, body)
+      return
+    }
     if (url.pathname.endsWith('/auth/refresh')) {
       await json(res, 200, {
         code: 0,
@@ -273,6 +456,31 @@ async function selftest() {
     checks.push(['submit 预估积分按 12/kg', submit.data.estimate_points === 24])
     const empty = await (await fetch(`${base}/api/v1/whatever`)).json()
     checks.push(['未知接口回空信封', empty.code === 0])
+
+    // 护照链路：这三条守的是「验证是真的」
+    const dpp = await (await fetch(`${base}/api/v1/open/cert/chain/dpp/SL2026PET001`)).json()
+    checks.push(['护照内容可取', dpp.data && dpp.data.dpp && dpp.data.dpp.seal_hash.length === 64])
+    const ver = await (await fetch(`${base}/api/v1/open/cert/chain/dpp/SL2026PET001/verify`)).json()
+    checks.push(['完好护照验证通过', ver.data.seal_valid === true && ver.data.content_valid === true])
+    checks.push(['eIDAS 诚实报未应用', ver.data.eidas_status === 'absent' && ver.data.eidas_valid === false])
+    // 篡改控制：同一进程内改字段、不重算印章，验证必须转红（验证不是摆设）
+    const victim = SEALED.find((p) => p.batch_no === 'SL2026PET001')
+    const savedCarbon = victim.carbon_footprint_kg
+    victim.carbon_footprint_kg = savedCarbon * 3
+    const tampered = await (await fetch(`${base}/api/v1/open/cert/chain/dpp/SL2026PET001/verify`)).json()
+    victim.carbon_footprint_kg = savedCarbon
+    checks.push(['篡改后验证失败', tampered.data.seal_valid === false && tampered.data.valid === false])
+    const resolved = await (
+      await fetch(`${base}/api/v1/open/cert/chain/dpp/resolve/${encodeURIComponent('https://x/01/0690123456789012/10/SL2026PET001')}`)
+    ).json()
+    checks.push(['GS1 链接解析出批号', resolved.data.batch_no === 'SL2026PET001'])
+    // 后端签发的 QR 链接用的是 AI=254，扫回来也要能解析
+    const resolved254 = await (
+      await fetch(`${base}/api/v1/open/cert/chain/dpp/resolve/${encodeURIComponent('https://id.example.eu/01/0690123456789012/254/SL2026PET001')}`)
+    ).json()
+    checks.push(['254 段链接解析出批号', resolved254.data.batch_no === 'SL2026PET001'])
+    const qrRes = await fetch(`${base}/api/v1/open/cert/chain/dpp/SL2026PET001/qr`)
+    checks.push(['QR 端点显式 404 不冒充图片', qrRes.status === 404])
   } finally {
     server.close()
   }
