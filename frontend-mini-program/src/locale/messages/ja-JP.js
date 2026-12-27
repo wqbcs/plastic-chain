@@ -263,6 +263,7 @@ export default {
       user_cert: '個人証明書',
       team_cert_label: 'チーム証明書',
       on_chain: 'チェーン保存',
+      verify_source: '由来バッチを検証',
       generating: '証明書を生成中…',
       save_image: '画像を保存',
       missing_cert_no: '証明書番号がありません',

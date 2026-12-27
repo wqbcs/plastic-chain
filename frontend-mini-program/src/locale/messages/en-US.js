@@ -262,6 +262,7 @@ export default {
       user_cert: 'User Certificate',
       team_cert_label: 'Team Certificate',
       on_chain: 'On-Chain',
+      verify_source: 'Verify Source Batch',
       generating: 'Generating certificate…',
       save_image: 'Save image',
       missing_cert_no: 'Certificate number is missing',

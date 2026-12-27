@@ -263,6 +263,7 @@ export default {
       user_cert: '개인 인증서',
       team_cert_label: '팀 인증서',
       on_chain: '체인 저장',
+      verify_source: '원본 배치 검증',
       generating: '인증서 생성 중…',
       save_image: '이미지 저장',
       missing_cert_no: '인증서 번호가 없습니다',

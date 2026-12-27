@@ -28,9 +28,9 @@
           <!-- 证书筛选 -->
           <view class="filter-tabs">
             <van-tabs :active="activeTab" @change="onTabChange">
-            <van-tab :title="$t('certificate.all')" name="all" />
-            <van-tab :title="$t('certificate.user')" name="user" />
-            <van-tab :title="$t('certificate.team')" name="team" />
+            <van-tab :title="$t('certificate.all')" name="all"></van-tab>
+            <van-tab :title="$t('certificate.user')" name="user"></van-tab>
+            <van-tab :title="$t('certificate.team')" name="team"></van-tab>
             </van-tabs>
           </view>
 
@@ -43,7 +43,7 @@
               @click="viewCertificate(cert)"
             >
               <view class="cert-badge">
-                <van-icon name="award" size="32" color="var(--su-accent)" />
+                <van-icon name="award" size="32" color="var(--su-accent)"></van-icon>
               </view>
               <view class="cert-info">
                 <view class="cert-no">{{ cert.cert_no }}</view>
@@ -58,7 +58,7 @@
                 <view class="carbon-unit">kg</view>
               </view>
             </view>
-            <van-empty v-if="!filteredCertificates.length" :description="$t('certificate.empty')" />
+            <van-empty v-if="!filteredCertificates.length" :description="$t('certificate.empty')"></van-empty>
           </view>
         </SkeletonLoader>
       </van-pull-refresh>
@@ -74,7 +74,7 @@
             <van-button size="small" type="primary" @click="issueForm.subjectType = 'TEAM'">{{ $t('certificate.team_type') }}</van-button>
           </template>
         </van-field>
-        <van-field v-if="issueForm.subjectType === 'TEAM'" v-model="issueForm.subjectId" :label="$t('certificate.team_id')" type="number" :placeholder="$t('certificate.team_id_placeholder')" />
+        <van-field v-if="issueForm.subjectType === 'TEAM'" v-model="issueForm.subjectId" :label="$t('certificate.team_id')" type="number" :placeholder="$t('certificate.team_id_placeholder')"></van-field>
         <view class="modal-actions">
           <van-button block @click="showIssueModal = false">{{ $t('common.cancel') }}</van-button>
           <van-button block type="primary" :loading="issuing" @click="submitIssue">{{ $t('certificate.issue_confirm') }}</van-button>
@@ -87,7 +87,7 @@
       <view v-if="selectedCert" class="detail-modal">
         <view class="detail-header">
           <view class="cert-icon">
-            <van-icon name="medal-o" size="48" color="var(--su-accent)" />
+            <van-icon name="medal-o" size="48" color="var(--su-accent)"></van-icon>
           </view>
           <view class="cert-title">{{ selectedCert.subject_name }}</view>
         </view>
@@ -102,11 +102,23 @@
           </view>
         </view>
         <view class="detail-info">
-          <van-cell :title="$t('certificate.cert_no')" :value="selectedCert.cert_no" />
-          <van-cell :title="$t('certificate.type')" :value="selectedCert.subject_type === 'USER' ? $t('certificate.user_cert') : $t('certificate.team_cert_label')" />
-          <van-cell :title="$t('certificate.on_chain')" :value="truncateHash(selectedCert.payload_hash)" />
+          <van-cell :title="$t('certificate.cert_no')" :value="selectedCert.cert_no"></van-cell>
+          <van-cell :title="$t('certificate.type')" :value="selectedCert.subject_type === 'USER' ? $t('certificate.user_cert') : $t('certificate.team_cert_label')"></van-cell>
+          <van-cell :title="$t('certificate.on_chain')" :value="truncateHash(selectedCert.payload_hash)"></van-cell>
         </view>
         <view class="detail-actions">
+          <!-- 证书只是「减碳了多少」，读者真正想核对的是「这一批料是不是真的」。
+               链路由后端给（verify_url），前端不拼批次号：source_ref 在真实库里
+               未必是批次号，猜一个跳过去只会跳到空页。 -->
+          <van-button
+            v-if="selectedCert.verify_url"
+            block
+            type="primary"
+            plain
+            @click="openVerifySource"
+          >
+            <van-icon name="scan"></van-icon> {{ $t('certificate.verify_source') }}
+          </van-button>
           <van-button block type="primary" @click="shareCertificate">{{ $t('certificate.share') }}</van-button>
           <van-button block @click="showDetailModal = false">{{ $t('common.back') }}</van-button>
         </view>
@@ -120,6 +132,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { showSuccessToast, showFailToast } from 'vant'
 import { getMyCertificates, issueCertificate } from '@/api/certificate'
+import { resolveLinkTarget } from '@/utils/linkTarget'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { useI18nStore } from '@/locale/i18n'
@@ -166,6 +179,20 @@ function onTabChange(name) {
 function viewCertificate(cert) {
   selectedCert.value = cert
   showDetailModal.value = true
+}
+
+// verify_url 可能是站内路由（/dpp-scan?batch=…），也可能是签发方给的绝对地址。
+// 判别逻辑在 utils/linkTarget（纯函数，可单测）：站内用 router.push 保住 SPA，
+// 站外整页跳转——把外链塞给 vue-router 会跳成站内 404。
+function openVerifySource() {
+  const target = resolveLinkTarget(selectedCert.value && selectedCert.value.verify_url)
+  if (target.kind === 'none' || target.kind === 'invalid') return
+  showDetailModal.value = false
+  if (target.kind === 'external') {
+    window.location.href = target.href
+    return
+  }
+  router.push(target.href)
 }
 
 async function load() {

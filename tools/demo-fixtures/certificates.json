@@ -1,0 +1,35 @@
+{
+  "_comment": "体验站碳减排证书 fixture。字段与 backend/internal/model 的 CertRecord 同名同义；payload_hash 直接取对应批次的护照信封哈希，说明『证书指向哪一批料』是可核对的，不是一句口号。",
+  "certificates": [
+    {
+      "id": 7001,
+      "cert_no": "CERT-CN-2026-0007",
+      "subject_type": "USER",
+      "subject_id": 4201,
+      "subject_name": "兰工坪校区东门回收点",
+      "carbon_kg": 192.4,
+      "source_ref": "SL2026PET001",
+      "payload_hash": "0b22aa8228d02cda730ddc02b171d0dcbad609d9e805b380243346bc8e2ad9fe",
+      "verify_url": "/dpp-scan?batch=SL2026PET001",
+      "issued_by": 9001,
+      "issued_at": "2026-11-20T10:06:00+08:00",
+      "created_at": "2026-11-20T10:06:00+08:00",
+      "updated_at": "2026-11-20T10:06:00+08:00"
+    },
+    {
+      "id": 7002,
+      "cert_no": "CERT-CN-2026-0008",
+      "subject_type": "TEAM",
+      "subject_id": 3301,
+      "subject_name": "兰州西站回收点",
+      "carbon_kg": 118.9,
+      "source_ref": "SL2026HDPE002",
+      "payload_hash": "",
+      "verify_url": "/dpp-scan?batch=SL2026HDPE002",
+      "issued_by": 9001,
+      "issued_at": "2026-11-28T08:10:00+08:00",
+      "created_at": "2026-11-28T08:10:00+08:00",
+      "updated_at": "2026-11-28T08:10:00+08:00"
+    }
+  ]
+}

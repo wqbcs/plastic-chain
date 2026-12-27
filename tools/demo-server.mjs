@@ -78,6 +78,7 @@ const PASSPORTS = JSON.parse(readFileSync(join(HERE, 'demo-fixtures', 'passports
 // 护照展示链路：fixture 里只存原始字段，印章在启动时按 certseal 同口径现算。
 // 这样「验证通过」是真算出来的，不是写死的 true —— 演示页最不能出的问题就是假绿。
 const SEALED = PASSPORTS.map((p) => ({ ...p, ...sealRecord(p) }))
+const CERTS = JSON.parse(readFileSync(join(HERE, 'demo-fixtures', 'certificates.json'), 'utf8')).certificates
 
 // 篡改演示：改字段、保留原印章。真实世界里这就是「有数据库写权限的人改了一行」。
 if (TAMPER) {
@@ -335,6 +336,20 @@ function handleResolve(raw) {
   }
 }
 
+/**
+ * 碳减排证书：`/certificates/:cert_no` 与 `/certificates/me`。
+ *
+ * 之前这两条落到 `/api/` 兜底 → 200 空信封，于是「我的证书」显示三行 0，
+ * 单张证书页画出一张 0.00 kg 的**看起来很像真的**证书。空信封比报错更坏：
+ * 报错会被看见，空数据会被人当成真实结果。
+ * 现在给真 fixture，查不到就 404（页面会显示加载失败，而不是伪造一张证书）。
+ */
+function handleCert(certNo) {
+  const cert = CERTS.find((c) => c.cert_no === certNo) || null
+  if (!cert) return { code: 404, body: { code: 404, message: 'certificate not found', data: null } }
+  return { code: 200, body: { code: 0, message: 'ok', data: cert } }
+}
+
 async function serveStatic(url, res) {  const rel = decodeURIComponent(url.pathname)
   let filePath = join(DIST, rel)
   try {
@@ -389,7 +404,22 @@ function makeServer() {
       await json(res, code, body)
       return
     }
-    // 护照链路：必须排在 `/api/` 兜底之前，否则会被空信封吃掉（页面显示「无护照数据」）
+    // 证书：`me` 必须在 `:cert_no` 之前，否则 "me" 会被当成一张证书号
+    if (url.pathname.endsWith('/certificates/me')) {
+      await json(res, 200, { code: 0, message: 'ok', data: { certificates: CERTS } })
+      return
+    }
+    // 签发：演示里点「签发证书」不该弹错，直接回第一条（假签发，不落库）
+    if (url.pathname.endsWith('/certificates/issue') && req.method === 'POST') {
+      await json(res, 201, { code: 0, message: 'ok', data: CERTS[0] })
+      return
+    }
+    const certOne = url.pathname.match(/\/certificates\/([^/]+)$/)
+    if (certOne) {
+      const { code, body } = handleCert(decodeURIComponent(certOne[1]))
+      await json(res, code, body)
+      return
+    }
     const dppVerify = url.pathname.match(/\/open\/cert\/chain\/dpp\/([^/]+)\/verify$/)
     if (dppVerify) {
       const { code, body } = handleDPPVerify(decodeURIComponent(dppVerify[1]))
@@ -481,6 +511,14 @@ async function selftest() {
     checks.push(['254 段链接解析出批号', resolved254.data.batch_no === 'SL2026PET001'])
     const qrRes = await fetch(`${base}/api/v1/open/cert/chain/dpp/SL2026PET001/qr`)
     checks.push(['QR 端点显式 404 不冒充图片', qrRes.status === 404])
+
+    // 证书：空信封会让页面画出一张 0.00 kg 的证书，必须给真数、查不到就 404
+    const mine = await (await fetch(`${base}/api/v1/certificates/me`)).json()
+    checks.push(['我的证书非空', Array.isArray(mine.data.certificates) && mine.data.certificates.length === 2])
+    const one = await (await fetch(`${base}/api/v1/certificates/CERT-CN-2026-0007`)).json()
+    checks.push(['单证书取到真减碳量', one.data.carbon_kg === 192.4 && one.data.source_ref === 'SL2026PET001'])
+    const missing = await fetch(`${base}/api/v1/certificates/CERT-NOPE`)
+    checks.push(['未知证书 404 而非造一张假证书', missing.status === 404])
   } finally {
     server.close()
   }

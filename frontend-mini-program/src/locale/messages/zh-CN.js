@@ -269,6 +269,7 @@ export default {
       user_cert: '个人证书',
       team_cert_label: '团队证书',
       on_chain: '链上存证',
+      verify_source: '验证来源批次',
       generating: '证书生成中…',
       save_image: '保存图片',
       missing_cert_no: '缺少证书编号',
