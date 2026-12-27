@@ -114,7 +114,13 @@ async function cdpSession(wsUrl) {
   }
 }
 
-/** 一次测量：注入慢 4G → 导航 → 轮询到应用挂载，取挂载时刻与 FCP。 */
+/**
+ * 一次测量：注入慢 4G → 导航 → 轮询到应用挂载 → 再等到首帧落地，取两个时刻。
+ *
+ * 为什么「挂载后还要再等」：第一版在检测到挂载的那一刻就把 FCP 一起返回了，
+ * 而 first-contentful-paint 往往比挂载晚一帧甚至几百毫秒 —— 于是 5 次里有 4 次读到 null，
+ * 打印成「FCP —」。那不是页面没画，是测量时间点选错了。
+ */
 async function measureOnce(cdp, url) {
   await cdp.send('Network.enable')
   await cdp.send('Network.setCacheDisabled', { cacheDisabled: true })
@@ -127,8 +133,7 @@ async function measureOnce(cdp, url) {
   await cdp.send('Page.enable')
   await cdp.send('Page.navigate', { url })
   const t0 = Date.now()
-  let mounted = null
-  while (Date.now() - t0 < 20000) {
+  const read = async () => {
     const { result } = await cdp.send('Runtime.evaluate', {
       expression: `(() => {
         const app = document.querySelector('#app');
@@ -141,14 +146,28 @@ async function measureOnce(cdp, url) {
       })()`,
       returnByValue: true,
     })
-    const v = result.value || {}
+    return result.value || {}
+  }
+
+  let mounted = null
+  while (Date.now() - t0 < 20000) {
+    const v = await read()
     if (v.mounted && v.text > 0) {
       mounted = Date.now() - t0
-      return { mountedMs: mounted, fcp: v.fcp }
+      break
     }
     await sleep(40)
   }
-  return { mountedMs: null, fcp: null }
+  if (mounted == null) return { mountedMs: null, fcp: null }
+
+  // 首帧可能还在下一帧：额外等最多 3s，拿到 FCP 就走；拿不到也照样返回挂载时刻。
+  let fcp = null
+  for (let i = 0; i < 75; i++) {
+    const v = await read()
+    if (typeof v.fcp === 'number') { fcp = v.fcp; break }
+    await sleep(40)
+  }
+  return { mountedMs: mounted, fcp }
 }
 
 function p95(values) {
