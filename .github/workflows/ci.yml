@@ -339,6 +339,11 @@ jobs:
       - name: Run offline signature contract (7 断言)
         run: node tools/verify-offline.mjs --selftest
 
+      # 双实现交叉：自家 Node 工具与「零依赖独立 Python 实现」必须在同一份样例上
+      # 给出同一个结论（正常都有效 / 篡改都无效）。只跑自家实现等于「改信我们的工具」。
+      - name: Cross-check with independent implementation
+        run: node scripts/check_independent_verifier.mjs
+
   # ---------------------------------------------------------------------------
   # 5) E2E 三条旅程 (make e2e)
   #    与 go-quality 分开的独立 job，理由：
