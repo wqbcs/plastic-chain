@@ -6,6 +6,8 @@
 #   make test-go     仅后端单测 (race + coverage)
 #   make test-fe     双前端单测 (C 端带覆盖率门禁)
 #   make build-fe    双前端构建
+#   make fe-static   C 端静态门禁 (i18n / Vant 标签 / 图标字体 / 路由可达 / 首屏预算)
+#   make demo-selftest 体验站自检 (tools/demo-server.mjs --selftest)
 #   make docs-integrity  文档 Git 引用可验证性门禁（含扫描器自证）
 #   make e2e         三条端到端旅程 (L1 账号 / L2 投递 / L3 兑换)，日志落 tmp/
 # 说明: 与 .github/workflows/ci.yml 中的命令保持一致, 避免本地/CI 漂移。
@@ -25,19 +27,37 @@ FE_PROG    := frontend-mini-program
 FE_COMP    := frontend-mini-component
 E2E_LOG_DIR := tmp
 
-.PHONY: help ci go-quality test-go test-fe build-fe docs-integrity e2e
+.PHONY: help ci go-quality test-go test-fe build-fe fe-static demo-selftest docs-integrity e2e
 
 help:
 	@echo "Targets:"
-	@echo "  make ci          全部本地门禁 (Go + 双前端)"
+	@echo "  make ci          全部本地门禁 (Go + 双前端 + C 端静态 + 体验站自检)"
 	@echo "  make go-quality  后端 build + vet + test(race+coverage)"
 	@echo "  make test-go     仅后端单测 (race + coverage)"
 	@echo "  make test-fe     双前端单测"
 	@echo "  make build-fe    双前端构建"
+	@echo "  make fe-static   C 端静态门禁 (i18n/Vant/图标/路由/首屏预算)"
+	@echo "  make demo-selftest  体验站自检 (API 层断言，无 dist 时页面断言 skip)"
 	@echo "  make docs-integrity  文档 Git 引用可验证性门禁（含扫描器自证）"
 	@echo "  make e2e          三条 E2E 旅程 (L1/L2/L3)，日志写 tmp/"
 
-ci: go-quality test-fe build-fe
+ci: go-quality test-fe build-fe fe-static demo-selftest
+
+# C 端静态门禁：这些检查不跑测试、不构建，只看源码与产物是否符合约定。
+# 与 .github/workflows/ci.yml 的 frontend-quality 逐条对应，避免本地能过、CI 红。
+fe-static:
+	node scripts/check_i18n_keys.mjs
+	node scripts/check_i18n_structure.mjs
+	node scripts/check_vant_tags.mjs
+	node scripts/check_icon_font.mjs --selftest
+	node scripts/check_icon_font.mjs --dist=$(FE_PROG)/dist
+	node scripts/check_route_reachability.mjs
+	node scripts/check_first_screen_budget.mjs --dist=$(FE_PROG)/dist
+
+# 体验站自检：跑的是体验站自己那份 fixture 与端点，前端/后端测试都覆盖不到它。
+# 没有 dist 时页面类断言自动 skip，所以本机不构建也能跑。
+demo-selftest:
+	node tools/demo-server.mjs --selftest
 
 # 三条 E2E 旅程一键跑（L1 账号 / L2 投递 / L3 兑换）。
 # -count=1 关闭 test cache：否则第二次跑会「命中缓存直接 PASS」，等于没跑。
