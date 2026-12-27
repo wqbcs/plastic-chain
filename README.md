@@ -45,7 +45,7 @@ python scripts/audit_contract.py --strict   # 前后端契约审计（硬门禁�
 
 - Go：`go build` + `go vet` + `go test -race`（原子覆盖率）+ gosec 高危扫描
 - 前端：vitest（C 端带覆盖率阈值：statements/lines 80%、branches 55%、functions 65%）+ `vite build` + vue-tsc（报告态）
-- 契约：`scripts/audit_contract.py --strict`（前后端路由集合差，**硬门禁**，白名单须带 reason/owner/expires）
+- 契约：`scripts/audit_contract.py --strict`（前后端路由集合差，**硬门禁**，白名单须带 reason/owner/expires）。孤儿路由走三分法：对外/系统端点、待接 UI（按域聚合）、未归类——**未归类即判负**（退出码 5），新端点必须表态是对外还是欠一个 UI，见 `docs/audit/2026-12-27-orphan-route-triage.md`
 - 前端体积：`scripts/check_first_screen_budget.mjs`（C 端首屏同步资源 ≤560KB / gzip ≤200KB，见 ADR-031；后台 ≤1500KB / gzip ≤430KB）
 - 前端组件：`scripts/check_vant_tags.mjs`（C 端模板里的 van-* 必须是 Vant 真实存在的组件，且已在 `plugins/vant.js` 按需注册）+ `scripts/check_ep_tags.mjs`（后台模板里的 el-* 必须是 Element Plus 真实存在的组件）
 - 图标：`scripts/check_ep_icons.mjs`（后台图标名必须**存在 + 已注册 + 有人用**。未知图标名不会报错，只会让那块 UI 变成空白——大屏封榜横幅的 `<Snowflake />` 就这么空了一整个版本）

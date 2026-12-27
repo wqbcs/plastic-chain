@@ -77,6 +77,7 @@ EXIT_CONTRACT = 1
 EXIT_EMPTY = 2
 EXIT_AUTHZ = 3
 EXIT_WAIVER = 4
+EXIT_ORPHAN = 5
 
 SEP = '-' * 78
 
@@ -178,6 +179,105 @@ SKIP_DIR_TOKENS = ('node_modules', '.git', 'dist', 'coverage', '.output')
 
 
 # ---------------------------------------------------------------------------
+# 孤儿路由三分法（orphan triage）
+#
+# 问题：以前只有「孤儿路由 N 条」一个数，94 条里混着三种完全不同的东西——
+#   ① 开放平台/探针端点：本来就该只给机器和第三方调，永远不会有前端 UI；
+#   ② 业务端点：后端先行、UI 还没接，是**真实待办**；
+#   ③ 谁也不认识的端点：新加的、没人用、也没人表态。
+# 混在一起数，这个数字只会越来越大、越来越没人看，最后连告警都失效。
+#
+# 现在按前缀规则归类：external（对外/系统）/ ui_pending（后台待接 UI）。
+# 规则未覆盖到的就是 unclassified —— **未归类即判负**：新加的后端端点必须当场
+# 表态「它是对外的，还是欠一个 UI」，不允许无声堆积。
+#
+# 与 BE_WAIVERS 的分工：BE_WAIVERS 是单条豁免（逐条写清为什么这一条合理）；
+# 这里是按前缀的成组归类（一个域几十条，逐条写没有信息增量）。先查 BE_WAIVERS。
+# ---------------------------------------------------------------------------
+ORPHAN_ROLES = ('external', 'ui_pending')
+
+ORPHAN_CLASSES: list[dict] = [
+    {
+        'pattern': r'^/api/v1/open/',
+        'role': 'external',
+        'domain': '开放平台对外 API',
+        'reason': ('开放平台面：供第三方系统 / 碳普惠平台 / 外部核验方直接调用，'
+                   '本端不消费自己的开放 API（链路核验走 C 端页面）'),
+        'owner': '开放平台负责人 /api/v1/open owner',
+        'expires': '2027-06-30',
+    },
+    {
+        'pattern': r'^/metrics$',
+        'role': 'external',
+        'domain': '运维可观测性',
+        'reason': 'Prometheus 抓取端点：由监控系统消费，不是业务端点',
+        'owner': '运维负责人 / 可观测性与探针 owner',
+        'expires': '2027-06-30',
+    },
+    {
+        'pattern': r'^/api/v1/csp-report$',
+        'role': 'external',
+        'domain': '安全管理',
+        'reason': 'CSP 违规上报入口：由浏览器按 report-uri 协议投递，无前端调用方',
+        'owner': '安全负责人 / CSP 与可观测性 owner',
+        'expires': '2027-06-30',
+    },
+    {
+        'pattern': r'^/api/v1/admin/saas/',
+        'role': 'ui_pending',
+        'domain': 'SaaS 多租户商业化',
+        'reason': ('租户/套餐/订阅/账单/伙伴 全套后端已就绪，后台一个页面都没接。'
+                   '属商业化变现线，优先级低于主链；接 UI 前先做产品决策'
+                   '（这一版是否对外售卖能力）'),
+        'owner': '产品负责人 / SaaS 商业化线 owner',
+        'expires': '2027-06-30',
+    },
+    {
+        'pattern': r'^/api/v1/admin/erp/',
+        'role': 'ui_pending',
+        'domain': 'ERP 供应链集成',
+        'reason': ('ERP 配置 / 拉取 / 同步 / 历史 已实现，后台无配置页。'
+                   '当前没有真实 ERP 对接方，接了也没人配；等首个合作方落地再接'),
+        'owner': '后端负责人 / 集成与同步 owner',
+        'expires': '2027-06-30',
+    },
+    {
+        'pattern': r'^/api/v1/admin/competition/',
+        'role': 'ui_pending',
+        'domain': '赛事申报材料',
+        'reason': ('路演稿、证据包、覆盖矩阵、对账表等**一次性申报材料导出**，'
+                   '按需 GET 即可拿到文件，做后台页面没有复用价值'),
+        'owner': '产品负责人 / 赛事与对外材料 owner',
+        'expires': '2027-06-30',
+    },
+    {
+        'pattern': (r'^/api/v1/admin/(bom|boms|compositions|suppliers|supplier-stats|'
+                    r'templates|validation-rules|batch-passports|data-requests|'
+                    r'data-submissions|share-tokens|audit-logs|carbon-coefficients|'
+                    r'carbon-hub)'),
+        'role': 'ui_pending',
+        'domain': '产业协同 / 数字护照数据',
+        'reason': ('BOM 结构、供应商与质量分、模板与校验规则、批次护照、数据请求/提交、'
+                   '共享令牌、审计日志、碳系数与碳枢纽 —— 都是 B 端客户才用得上的重后台，'
+                   '属 DPP 数据采集层，主链跑通后再按域逐个接'),
+        'owner': '后端负责人 / DPP 与产业协同 owner',
+        'expires': '2027-06-30',
+    },
+    {
+        'pattern': (r'^/api/v1/(planets/|tasks/|share/carbon/|'
+                    r'carbon/methodology$|saas/validate-key$)'),
+        'role': 'ui_pending',
+        'domain': 'C 端未接',
+        'reason': ('C 端已知缺口：星球进度、任务进度续报、碳分享落地页、碳方法论说明页、'
+                   'SaaS key 校验。其中任务进度与星球进度属游戏化延展，'
+                   '碳方法论与分享页属内容补全，按产品排期接入'),
+        'owner': '产品负责人 / C 端体验 owner',
+        'expires': '2027-06-30',
+    },
+]
+
+
+# ---------------------------------------------------------------------------
 # 通用工具
 # ---------------------------------------------------------------------------
 def walk(base: str, exts: tuple[str, ...]):
@@ -240,8 +340,59 @@ def validate_waivers(today: str | None = None) -> list[str]:
     return bad
 
 
-# ---------------------------------------------------------------------------
-# 后端：递归还原 Group 变量链后再拼路由
+def validate_orphan_rules(today: str | None = None) -> list[str]:
+    """孤儿归类规则自身的完整性：字段齐、owner 具体、未过期、角色合法。
+
+    另外要求 rules 能编译。正则写错会让「未归类」凭空变多，看起来像产品问题，
+    实际是门禁自己坏了 —— 所以规则本身也要被检查。
+    """
+    today = today or datetime.date.today().isoformat()
+    bad: list[str] = []
+    for idx, rule in enumerate(ORPHAN_CLASSES):
+        label = '孤儿归类规则 #%d %s' % (idx + 1, rule.get('pattern', '<缺 pattern>'))
+        if rule.get('role') not in ORPHAN_ROLES:
+            bad.append('%s 的 role=%r 不合法（只允许 %s）'
+                       % (label, rule.get('role'), ' / '.join(ORPHAN_ROLES)))
+        for field in WAIVER_FIELDS + ('domain',):
+            if not str(rule.get(field, '')).strip():
+                bad.append('%s 缺 %s' % (label, field))
+        owner = str(rule.get('owner', '')).strip().lower()
+        if owner in GENERIC_OWNERS:
+            bad.append('%s 的 owner 是无主体词 %r' % (label, rule.get('owner', '')))
+        expires = str(rule.get('expires', '')).strip()
+        if not RX_ISO_DATE.match(expires):
+            bad.append('%s 的 expires %r 不是 YYYY-MM-DD' % (label, expires))
+        elif expires < today:
+            bad.append('%s 已于 %s 过期（续期或删除该规则）' % (label, expires))
+        try:
+            re.compile(rule.get('pattern', ''))
+        except re.error as exc:
+            bad.append('%s 的正则编译失败：%s' % (label, exc))
+    return bad
+
+
+def classify_orphans(orphans: list[str]) -> tuple[list[dict], list[str], list[str]]:
+    """把孤儿路由按前缀规则归类。
+
+    返回 (归类明细, 未归类列表, 零匹配的规则 pattern 列表)。
+    规则顺序即优先级：先匹配者胜（越具体的前缀写在前面）。
+    """
+    compiled = [(re.compile(r['pattern']), r) for r in ORPHAN_CLASSES]
+    hits = {r['pattern']: 0 for r in ORPHAN_CLASSES}
+    classified: list[dict] = []
+    unclassified: list[str] = []
+    for key in orphans:
+        for rx, rule in compiled:
+            if rx.search(key):
+                hits[rule['pattern']] += 1
+                classified.append({'key': key, 'role': rule['role'],
+                                   'domain': rule['domain']})
+                break
+        else:
+            unclassified.append(key)
+    dead = [p for p, n in hits.items() if n == 0]
+    return classified, unclassified, dead
+
 #   路由散落在嵌套 Group 中（/api/v1 -> /admin -> /carbon-coefficients），
 #   只 grep 路由字面量会得到残缺片段，比对必然全是假阳性。
 # ---------------------------------------------------------------------------
@@ -472,6 +623,7 @@ def analyze(root: str = ROOT) -> dict:
     used = {match(u) for u in list(fe_c) + list(fe_a)} - {None}
     orphans = sorted(k for k in backend if k not in used and k not in BE_WAIVERS)
     orphan_waived = sorted(k for k in backend if k not in used and k in BE_WAIVERS)
+    triaged, orphan_unclassified, orphan_rules_dead = classify_orphans(orphans)
 
     return {
         'root': root,
@@ -486,6 +638,9 @@ def analyze(root: str = ROOT) -> dict:
         'waived': sum(len(s['waived']) for s in sides),
         'orphans': orphans,
         'orphan_waived': orphan_waived,
+        'orphan_triaged': triaged,
+        'orphan_unclassified': orphan_unclassified,
+        'orphan_rules_dead': orphan_rules_dead,
         'authz_bad': check_authz(chains),
         'empty_reasons': empty_reasons,
     }
@@ -536,12 +691,30 @@ def print_report(rep: dict, quiet: bool = False, out=sys.stdout) -> None:
 
     _emit(out)
     _emit(out, SEP)
-    _emit(out, '后端已注册但前端从未调用: %d 条（已白名单 %d 条）'
+    _emit(out, '后端已注册但前端从未调用: %d 条（已单条豁免 %d 条）'
           % (len(rep['orphans']), len(rep['orphan_waived'])))
-    _emit(out, SEP)
-    for key in rep['orphans']:
-        _emit(out, '  [WARN] %-11s %s'
-              % (','.join(sorted(rep['backend'][key])), key))
+    by_role = collections.defaultdict(list)
+    for item in rep['orphan_triaged']:
+        by_role[item['role']].append(item)
+    for role, desc in (('external', '对外/系统端点（本端不该有 UI）'),
+                       ('ui_pending', '业务端点（后端先行、UI 未接）')):
+        items = by_role.get(role, [])
+        _emit(out, '  %s: %d 条' % (desc, len(items)))
+        by_domain = collections.defaultdict(list)
+        for item in items:
+            by_domain[item['domain']].append(item['key'])
+        for domain, keys in sorted(by_domain.items(), key=lambda kv: -len(kv[1])):
+            _emit(out, '    - %-24s %2d 条' % (domain, len(keys)))
+            for key in keys:
+                _emit(out, '        [%s] %-11s %s'
+                      % ('EXT' if role == 'external' else 'TODO',
+                         ','.join(sorted(rep['backend'][key])), key))
+    if rep['orphan_unclassified']:
+        _emit(out, '  未归类: %d 条 —— **判负**（新端点必须表态：对外 or 欠一个 UI）'
+              % len(rep['orphan_unclassified']))
+        for key in rep['orphan_unclassified']:
+            _emit(out, '    [UNCLASSIFIED] %-11s %s'
+                  % (','.join(sorted(rep['backend'][key])), key))
     for key in rep['orphan_waived']:
         _emit(out, '  [WAIVED] %-11s %s'
               % (','.join(sorted(rep['backend'][key])), key))
@@ -601,16 +774,25 @@ def print_gate_summary(rep: dict, strict: bool, max_contract_fail: int,
             _emit(out, '                → 额度刚好用满，已无冗余')
     _emit(out, 'AUTHZ 违规     : %d 条 —— **不受配额保护**，存在即判负'
           % len(rep['authz_bad']))
-    _emit(out, '孤儿路由       : %d 条 —— 仅告警，不阻断' % len(rep['orphans']))
+    ext = sum(1 for i in rep['orphan_triaged'] if i['role'] == 'external')
+    pend = sum(1 for i in rep['orphan_triaged'] if i['role'] == 'ui_pending')
+    _emit(out, '孤儿路由       : %d 条 = 对外/系统 %d（正常）+ 待接 UI %d（存量）+ '
+                '未归类 %d（判负）'
+          % (len(rep['orphans']), ext, pend, len(rep['orphan_unclassified'])))
 
     _emit(out)
     if violations:
         _emit(out, '契约缺口 %d 条 —— 前端在调用后端不存在的端点。' % violations)
     else:
         _emit(out, '无契约缺口。')
-    if rep['orphans']:
-        _emit(out, '孤儿路由 %d 条 —— 仅告警，不阻断（可能是功能未接入或纯攻击面）。'
-              % len(rep['orphans']))
+    if rep['orphan_unclassified']:
+        _emit(out, '未归类孤儿 %d 条 —— **判负**：新端点必须在 ORPHAN_CLASSES 表态'
+                   '（对外 / 欠一个 UI），不允许无声堆积。'
+              % len(rep['orphan_unclassified']))
+    elif rep['orphans']:
+        _emit(out, '孤儿路由 %d 条全部已归类：对外/系统 %d 条本就不该有前端 UI，'
+                   '待接 UI %d 条属后端先行的存量。'
+              % (len(rep['orphans']), ext, pend))
     if rep['empty_reasons']:
         _emit(out, '空扫描 %d 项 —— 扫描器未覆盖面，**按故障处理**（禁止报绿）。'
               % len(rep['empty_reasons']))
@@ -618,9 +800,10 @@ def print_gate_summary(rep: dict, strict: bool, max_contract_fail: int,
 
 def evaluate(rep: dict, strict: bool, max_contract_fail: int | None,
              waiver_bad: list[str]) -> int:
-    """判定退出码。优先级：空扫描 > AUTHZ > 白名单 > 契约配额。
+    """判定退出码。优先级：空扫描 > AUTHZ > 白名单 > 未归类孤儿 > 契约配额。
 
     注意：AUTHZ 与空扫描都不进配额。预算可以买时间，买不到覆盖面和安全。
+    未归类孤儿也不进配额：它要求的是「表态」，不是「消灭」。
     """
     if rep['empty_reasons']:
         return EXIT_EMPTY
@@ -630,10 +813,13 @@ def evaluate(rep: dict, strict: bool, max_contract_fail: int | None,
             return EXIT_AUTHZ
         if waiver_bad:
             return EXIT_WAIVER
+        if rep['orphan_unclassified']:
+            return EXIT_ORPHAN
         budget = 0 if max_contract_fail is None else max_contract_fail
         if rep['violations'] > budget:
             return EXIT_CONTRACT
     return EXIT_OK
+
 
 
 # ---------------------------------------------------------------------------
@@ -687,11 +873,28 @@ def _write_fixture(root: str, c_content: str, admin: bool = True) -> None:
             fh.write(FIXTURE_ADMIN_OK)
 
 
+def _meta_bad(rep: dict, repo_root: bool = True) -> list[str]:
+    """白名单 + 公开写豁免 + 孤儿归类规则 + 零匹配规则，四类元数据一并校验。
+
+    repo_root=False 用于 --self-test 的隔离夹具：那里只有 /ping 与 /self-test/echo
+    两条 fixture 路由、且都被前端调用了，因此**必然**零孤儿、ORPHAN_CLASSES 里的
+    每条规则都必然零匹配。若在那里也判「规则零匹配」，自检会把「夹具里没有真实
+    业务路由」误判成「规则写错了」，自检本身先红——这是自伤，不是发现问题。
+    """
+    bad = (validate_waivers() + validate_public_write_allow()
+           + validate_orphan_rules())
+    if repo_root:
+        for pattern in rep.get('orphan_rules_dead', []):
+            bad.append('孤儿归类规则 %r 零匹配：前端已接上、或路由已删除 —— '
+                       '请删除/收窄该规则（规则留着只会让归类表骗人）' % pattern)
+    return bad
+
+
 def _run_isolated(root: str, **eval_kwargs) -> tuple[int, str]:
     buf = io.StringIO()
     rep = analyze(root)
     print_report(rep, quiet=True, out=buf)
-    waiver_bad = validate_waivers() + validate_public_write_allow()
+    waiver_bad = _meta_bad(rep, repo_root=False)
     print_gate_summary(rep, eval_kwargs.get('strict', True),
                        eval_kwargs.get('max_contract_fail'), waiver_bad, out=buf)
     code = evaluate(rep, eval_kwargs.get('strict', True),
@@ -771,7 +974,9 @@ func RegisterOpen(r *gin.Engine) {
             bad = validate_waivers(today='2026-01-01')
             code_block = evaluate(
                 {'empty_reasons': [], 'authz_bad': [], 'violations': 0,
-                 'orphans': [], 'orphan_waived': [], 'waived': 0},
+                 'orphans': [], 'orphan_waived': [], 'waived': 0,
+                 'orphan_triaged': [], 'orphan_unclassified': [],
+                 'orphan_rules_dead': []},
                 strict=True, max_contract_fail=0, waiver_bad=bad)
             results.append(('白名单控制：缺 expires + owner 写"团队"必须判负',
                             code_block == EXIT_WAIVER and len(bad) >= 2,
@@ -808,6 +1013,57 @@ func RegisterOpen(r *gin.Engine) {
         finally:
             PUBLIC_WRITE_ALLOW.clear()
             PUBLIC_WRITE_ALLOW.update(saved_pub)
+
+        # --- 控制 7：孤儿三分法 —— 未归类即便配额无限也必须判负 ---
+        # 语义是「表态」不是「消灭」：给再多配额也买不到免于归类的权利。
+        tri_base = {'empty_reasons': [], 'authz_bad': [], 'violations': 0,
+                    'orphans': ['/api/v1/ghost-orphan'],
+                    'orphan_waived': [], 'waived': 0,
+                    'orphan_triaged': [], 'orphan_rules_dead': []}
+        for budget in (0, 9999):
+            code_un = evaluate(
+                dict(tri_base, orphan_unclassified=['/api/v1/ghost-orphan']),
+                strict=True, max_contract_fail=budget, waiver_bad=[])
+            results.append((' 孤儿未归类控制：额度=%d 下仍判负' % budget,
+                            code_un == EXIT_ORPHAN, 'exit=%d' % code_un))
+
+        # 归类齐全时不得误判（反例）：external + ui_pending 各一条
+        code_tri = evaluate(
+            dict(tri_base,
+                 orphan_triaged=[{'key': '/api/v1/ghost-orphan',
+                                  'role': 'ui_pending', 'domain': '自检'}],
+                 orphan_unclassified=[]),
+            strict=True, max_contract_fail=0, waiver_bad=[])
+        results.append(('孤儿归类反例：全部归类后不判负（仅存量告警）',
+                        code_tri == EXIT_OK, 'exit=%d' % code_tri))
+
+        # 规则零匹配必须判负：规则留下的「假归类」比不归类更危险
+        bad_dead = _meta_bad({'orphan_rules_dead': ['^/api/v1/ghost-domain/']})
+        results.append((' 孤儿规则零匹配控制：规则死掉必须判负',
+                        any('零匹配' in b for b in bad_dead),
+                        'bad=%d' % len(bad_dead)))
+
+        # 规则元数据纪律：role 非法 / 缺 domain / 正则写坏，三种都要抓
+        saved_rules = [dict(r) for r in ORPHAN_CLASSES]
+        try:
+            ORPHAN_CLASSES.clear()
+            ORPHAN_CLASSES.append({
+                'pattern': '^(unclosed',
+                'role': 'not_a_role',
+                'domain': '',
+                'reason': '自检占位',
+                'owner': '团队',
+                'expires': '2020-01-01',
+            })
+            bad_rules = ' | '.join(validate_orphan_rules())
+            ok_rules = ('role' in bad_rules and 'domain' in bad_rules
+                        and '无主体词' in bad_rules and '正则编译失败' in bad_rules
+                        and '过期' in bad_rules)
+            results.append((' 孤儿规则元数据控制：role/domain/owner/expires/正则 五项',
+                            ok_rules, 'bad=%d' % len(bad_rules.split(' | '))))
+        finally:
+            ORPHAN_CLASSES.clear()
+            ORPHAN_CLASSES.extend(saved_rules)
     finally:
         # 自检造的临时文件必须自己清理干净
         shutil.rmtree(tmp, ignore_errors=True)
@@ -815,7 +1071,7 @@ func RegisterOpen(r *gin.Engine) {
             _emit(out, '  [SELFTEST-ERROR] 临时目录未清理: %s' % tmp)
 
     _emit(out, '=' * 78)
-    _emit(out, 'audit_contract.py 自检（三控制 + 配额/AUTHZ 绝缘）')
+    _emit(out, 'audit_contract.py 自检（三控制 + 配额/AUTHZ 绝缘 + 孤儿三分法）')
     _emit(out, '=' * 78)
     failed = 0
     for name, ok, detail in results:
@@ -863,10 +1119,10 @@ def main() -> int:
               file=sys.stderr)
 
     # 白名单元数据先校验：非法的白名单会污染后续所有计数口径
-    # 安全豁免（无鉴权公开写）与契约豁免同等纪律，一并校验
-    waiver_bad = validate_waivers() + validate_public_write_allow()
-
+    # 安全豁免（无鉴权公开写）、孤儿归类规则与契约豁免同等纪律，一并校验
     rep = analyze(ROOT)
+    waiver_bad = _meta_bad(rep)
+
     print_report(rep, quiet=args.quiet)
     print_gate_summary(rep, args.strict, args.max_contract_fail, waiver_bad)
 
