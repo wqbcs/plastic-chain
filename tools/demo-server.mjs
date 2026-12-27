@@ -644,6 +644,23 @@ async function selftest() {
     const missing = await fetch(`${base}/api/v1/certificates/CERT-NOPE`)
     checks.push(['未知证书 404 而非造一张假证书', missing.status === 404])
 
+    // 护照 → 证书这条跳转必须有落点：护照上的 cert_no 点过去 404，
+    // 演示时就变成「点一下没反应」，而且没有任何报错提示。
+    const passCertNo = (dpp.data && dpp.data.dpp && dpp.data.dpp.cert_no) || ''
+    const passCertRes = await fetch(`${base}/api/v1/certificates/${encodeURIComponent(passCertNo)}`)
+    checks.push(['护照上的认证编号点得进证书', !!passCertNo && passCertRes.status === 200])
+    if (passCertRes.status === 200) {
+      const passCertBody = await passCertRes.json()
+      checks.push(['证书回指同一批次（两条线双向可跳）', passCertBody.data.source_ref === 'SL2026PET001'])
+      // 护照对外视图按后端语义不暴露 payload_hash（只给 seal_hash + algo），
+      // 所以这里与服务端现算的信封信封比，而不是跟视图字段比。
+      const petSealed = SEALED.find((p) => p.batch_no === 'SL2026PET001')
+      checks.push([
+        '证书的 payload_hash 与该批次现算信封同源（不是各自写一份）',
+        !!petSealed && passCertBody.data.payload_hash === petSealed.payload_hash,
+      ])
+    }
+
     // 溯源：一个码走到底，且认证里的 verify_url 指回该批次护照（两条线得能互跳）
     const src = await (await fetch(`${base}/api/v1/source/SL-LZ-2026-001`)).json()
     checks.push([
