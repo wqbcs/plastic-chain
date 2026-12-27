@@ -25,13 +25,32 @@
 | AC-3 | 已签发护照三态徽章全绿并显示算法 | ✅ 通过 | 8112 `/dpp-scan/SL2026PET001` 页面文本：防篡改印章「有效」/ 内容完整性「有效」/ 签名「ED25519-JCS-V1」 | 真机视觉未截图（viewport 0x0） |
 | AC-4 | 篡改场景徽章转警示且**不隐藏数据** | ✅ 通过 | 8113 `verify`：`valid=False, seal_valid=False, signature_state=invalid`，同时 `dpp` 仍整份返回（`has_dpp=True`） | — |
 | AC-5 | 404 有空态引导不白屏 | ✅ 通过 | `GET …/dpp/NOSUCHBATCH2026/verify` → HTTP **404**；页面由 `dpp.no_dpp_data` 空态承接 | — |
-| AC-6 | 首屏 P95 ≤ 1.5s（弱网 4G 模拟） | ⚠️ 未达标（未测） | 只有构建体积门禁 `check_first_screen_budget.mjs --dist=…` 通过，量的是体积不是时延 | **缺 4G 时延实测**；CDP `Network.emulateNetworkConditions` 在本环境报 `UNSUPPORTED_CAPABILITY`，需换手段（真机 / 弱网代理） |
+| AC-6 | 首屏 P95 ≤ 1.5s（弱网 4G 模拟） | ❌ **实测不达标** | `node tools/measure-first-screen.mjs --url=http://127.0.0.1:8112/ --runs=5`（无头 Chrome 直连 CDP，注入 RTT 150ms / 1.6Mbps / 禁缓存）：挂载 **P95 ≈ 2809ms**、FCP P95 ≈ 3200ms，超预算 1309ms | 首屏 9 个文件共 501.9KB raw / **183.0KB gzip**，1.6Mbps ≈ 200KB/s → 纯传输下限就 ~0.92s，加 RTT 与解析约 2.8s。达标需要架构级手段（骨架屏内联 / 预渲染 / 首屏 JS 压到 ~100KB gzip 以内），不是调样式能解决的 |
 | AC-7 | 字段契约：C 端展示字段与 `BatchPassportView` 对应 | ✅ 通过 | `src/tests/DPPScan.test.js` 18 例（含「携带签名→展示算法/kid/公钥地址」「公钥地址必须是可打开的绝对地址」）；后端 `internal/contract_r12/dp_signatures_contract_test.go` | — |
 | AC-8 | 无障碍：对比度 / 触控目标达标 | ⚠️ 部分 | 页面有无障碍工具栏（AX 里可见 `toolbar "无障碍工具栏"` + `button "打开无障碍设置"`） | **对比度与 44px 触控目标没有自动断言**，属欠账 |
 
 ## 因此
 
-- **R17 实质完成 6/8**，AC-6（弱网时延）与 AC-8（对比度/触控）是欠账，不是「已完成」。
+- **R17 实质完成 6/8**，AC-6（弱网时延实测不达标）与 AC-8（对比度/触控无断言）是欠账，不是「已完成」。
+
+### AC-6 实测明细（2026-12-27）
+
+```
+条件：RTT 150ms / 1.6Mbps（慢 4G）/ 禁用缓存 / 5 次
+第 1 次：挂载 2809ms   第 2 次：2767ms   第 3 次：2729ms
+第 4 次：2724ms        第 5 次：2707ms
+挂载 P95 ≈ 2809ms（预算 1500ms）   FCP P95 ≈ 3200ms
+```
+
+结论不是「再调一下」能解决的：首屏 183KB gzip 在 200KB/s 带宽下传输下限约 0.92s，
+剩下的 1.9s 是往返与解析。要把 P95 压到 1.5s，可选项只有三条，都属架构改动：
+
+1. 首屏骨架内联进 HTML（FCP 能降到 ~0.4s，但要在 HTML 里维护一份首屏文案副本，与单一来源冲突，需先解决同步机制）
+2. 预渲染首屏（构建期出静态 HTML，成本在构建链）
+3. 首屏 JS 从 183KB gzip 砍到 ~100KB（Vue runtime 42KB + Vant 71KB 是硬骨头，属于换技术栈级别）
+
+在这三条里选哪条，是产品/架构决定，先记账，不擅自开工。
+
 - 与 R17 无关但已落地的签名链路（`pkg/dppsig`、`dpp_signatures`、JWKS、跨实现门禁）来自 **ADR-032（提议，未接受）**。
   在 ADR-032 被正式接受前：**保留、不删、不再扩展**；对外口径依 README 的「提议」说明，不承诺「第三方可离线验证」。
 - 接下来优先级：先补 AC-6 / AC-8 这两条欠账（它们是原始 PRD 写明的验收），再回到 V1.0 的 MVP 闭环真实性（真实库跑通、AI 确权链路、北极星可测量）。
