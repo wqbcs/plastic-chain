@@ -10,171 +10,184 @@
 
   <view class="map-page">
     <ErrorBoundary :error="error" @retry="locateThenLoad">
-      <!-- 首屏定位中：先给状态，不留白屏 -->
+      <!-- 定位中：只是一行状态，不接管整页。
+           定位最长要等 10s（浏览器权限、室内无信号），拿它挡首屏等于把「打开 ≤1s」作废，
+           所以列表与地图先渲染，定位回来再补距离。 -->
       <view v-if="locating" class="locating">
-        <van-loading size="22" vertical>{{ t('mapNearby.locating') }}</van-loading>
+        <van-loading size="16">{{ t('mapNearby.locating') }}</van-loading>
       </view>
 
-      <template v-else>
-        <!-- 定位缺失：说清原因 + 两个可行动作（重试定位 / 在地图上选点） -->
-        <view v-if="!origin" class="geo-tip" role="status">
-          <van-icon name="location-o" size="24" />
-          <view class="geo-tip__text">
-            <div class="geo-tip__title">{{ t('mapNearby.permission') }}</div>
-            <div class="geo-tip__sub">{{ tipSub }}</div>
-          </view>
-          <view class="geo-tip__actions">
-            <van-button
-              type="primary"
-              size="small"
-              color="var(--su-primary)"
-              :loading="retrying"
-              @click="relocate"
-            >
-              {{ t('mapNearby.get_location') }}
-            </van-button>
-            <van-button size="small" plain :type="pickMode ? 'default' : 'primary'" @click="togglePick">
-              {{ pickMode ? t('mapNearby.pick_cancel') : t('mapNearby.pick_action') }}
-            </van-button>
-          </view>
+      <!-- 定位缺失：说清原因 + 两个可行动作（重试定位 / 在地图上选点） -->
+    <view v-if="!origin && !locating" class="geo-tip" role="status">
+        <van-icon name="location-o" size="24" />
+        <view class="geo-tip__text">
+          <div class="geo-tip__title">{{ t('mapNearby.permission') }}</div>
+          <div class="geo-tip__sub">{{ tipSub }}</div>
         </view>
-
-        <!-- 手动选点：说清「这是你点的位置，不是系统定位」，并留一条换回定位的路 -->
-        <view v-else-if="isManual" class="geo-tip geo-tip--manual" role="status">
-          <van-icon name="aim" size="22" />
-          <view class="geo-tip__text">
-            <div class="geo-tip__title">{{ t('mapNearby.manual_origin') }}</div>
-            <div class="geo-tip__sub">{{ t('mapNearby.manual_note') }}</div>
-          </view>
-          <van-button size="small" plain :loading="retrying" @click="relocate">
+        <view class="geo-tip__actions">
+          <van-button
+            type="primary"
+            size="small"
+            color="var(--su-primary)"
+            :loading="retrying"
+            @click="relocate"
+          >
             {{ t('mapNearby.get_location') }}
           </van-button>
+          <van-button size="small" plain :type="pickMode ? 'default' : 'primary'" @click="togglePick">
+            {{ pickMode ? t('mapNearby.pick_cancel') : t('mapNearby.pick_action') }}
+          </van-button>
         </view>
+      </view>
 
-        <!-- 真实地图 -->
-        <view class="map-card">
-          <PointMap
-            :points="points"
-            :origin="origin"
-            :active-id="activeId"
-            :pick-mode="pickMode"
-            :pick-hint="t('mapNearby.pick_hint')"
-            :show-service="opsMode"
-            :service-legend="t('mapNearby.service_legend')"
-            :popup-meta="popupMeta"
-            height="260px"
-            :label="t('mapNearby.map_label')"
-            :degraded-text="t('mapNearby.map_degraded')"
-            @select="selectPoint"
-            @pick="onPick"
-          />
-          <!-- 地图工具：重新定位 + 服务圈开关。两个都是「看完地图才想做的事」，
-               所以浮在地图上，而不是藏进下拉刷新。 -->
-          <view class="map-tools">
-            <button
-              class="map-tool"
-              type="button"
-              :aria-label="t('mapNearby.relocate')"
-              :aria-pressed="false"
-              @click="relocate"
+      <!-- 手动选点：说清「这是你点的位置，不是系统定位」，并留一条换回定位的路 -->
+      <view v-else-if="isManual" class="geo-tip geo-tip--manual" role="status">
+        <van-icon name="aim" size="22" />
+        <view class="geo-tip__text">
+          <div class="geo-tip__title">{{ t('mapNearby.manual_origin') }}</div>
+          <div class="geo-tip__sub">{{ t('mapNearby.manual_note') }}</div>
+        </view>
+        <van-button size="small" plain :loading="retrying" @click="relocate">
+          {{ t('mapNearby.get_location') }}
+        </van-button>
+      </view>
+
+      <!-- 真实地图 -->
+      <view class="map-card">
+        <PointMap
+          :points="points"
+          :origin="origin"
+          :active-id="activeId"
+          :pick-mode="pickMode"
+          :pick-hint="t('mapNearby.pick_hint')"
+          :show-service="opsMode"
+          :service-legend="t('mapNearby.service_legend')"
+          :popup-meta="popupMeta"
+          height="260px"
+          :label="t('mapNearby.map_label')"
+          :degraded-text="t('mapNearby.map_degraded')"
+          @select="selectPoint"
+          @pick="onPick"
+        />
+        <!-- 地图工具：重新定位 + 服务圈开关。两个都是「看完地图才想做的事」，
+             所以浮在地图上，而不是藏进下拉刷新。 -->
+        <view class="map-tools">
+          <button
+            class="map-tool"
+            type="button"
+            :aria-label="t('mapNearby.relocate')"
+            :aria-pressed="false"
+            @click="relocate"
+          >
+            <van-icon name="aim" size="16" :class="{ 'is-busy': retrying }" />
+          </button>
+        </view>
+        <view v-if="!needLogin" class="map-pills">
+          <span class="map-pill dark" :title="nearestText">{{ t('mapNearby.nearest', { value: nearestText }) }}</span>
+          <span class="map-pill light">{{ t('mapNearby.open', { value: openCount }) }}</span>
+          <button
+            class="map-pill toggle"
+            :class="{ 'is-on': opsMode }"
+            type="button"
+            :aria-pressed="opsMode ? 'true' : 'false'"
+            @click="opsMode = !opsMode"
+          >
+            <van-icon name="cluster-o" size="12" />
+            {{ t('mapNearby.ops_toggle') }}
+          </button>
+        </view>
+      </view>
+
+      <!-- 覆盖洞察（运营视角，默认不显示）：用千舆实测的等时圈数据说清「哪里还没有覆盖」。
+           这是选址/答辩口径，不参与「现在去哪投」的决策，所以收进 opsMode 后面。 -->
+      <view v-if="opsMode" class="coverage">
+        <view class="coverage__head">
+          <van-icon name="chart-trending-o" size="16" />
+          <span class="coverage__title">{{ t('mapNearby.coverage_title') }}</span>
+        </view>
+        <view class="coverage__scope">{{ t('mapNearby.ops_scope') }}</view>
+        <view class="coverage__body">{{ t('mapNearby.coverage_body') }}</view>
+        <view class="coverage__tip">{{ t('mapNearby.coverage_tip') }}</view>
+        <view class="coverage__source">{{ t('mapNearby.coverage_source') }}</view>
+      </view>
+
+      <!-- 未登录：说清为什么看不到点位，并给一条能走通的路（而不是让重试按钮空转） -->
+      <view v-if="needLogin" class="login-hint" role="status">
+        <van-icon name="shield-o" size="22" />
+        <view class="login-hint__text">
+          <div class="login-hint__title">{{ t('mapNearby.login_title') }}</div>
+          <div class="login-hint__sub">{{ t('mapNearby.login_sub') }}</div>
+        </view>
+        <van-button type="primary" size="small" color="var(--su-primary)" @click="goLogin">
+          {{ t('mapNearby.login_action') }}
+        </van-button>
+      </view>
+
+      <view class="section-head">
+        <span class="section-title">{{ t('mapNearby.list_title') }}</span>
+        <!-- 未登录时后端一条数据都没给：「共 0 处」会被读成「附近没有点位」，所以干脆不显示 -->
+        <span v-if="!needLogin" class="section-count">{{ t('mapNearby.count', { value: points.length }) }}</span>
+      </view>
+
+      <van-pull-refresh :model-value="loading" @refresh="onRefresh">
+        <SkeletonLoader :loading="loading" :row="6">
+          <view class="pt-list">
+            <view
+              v-for="p in points"
+              :id="`pt-${p.id}`"
+              :key="p.id"
+              class="pt-card"
+              :class="{ 'is-active': String(p.id) === String(activeId) }"
+              role="button"
+              tabindex="0"
+              @click="selectPoint(p.id)"
+              @keydown.enter="selectPoint(p.id)"
             >
-              <van-icon name="aim" size="16" :class="{ 'is-busy': retrying }" />
-            </button>
-          </view>
-          <view class="map-pills">
-            <span class="map-pill dark" :title="nearestText">{{ t('mapNearby.nearest', { value: nearestText }) }}</span>
-            <span class="map-pill light">{{ t('mapNearby.open', { value: openCount }) }}</span>
-            <button
-              class="map-pill toggle"
-              :class="{ 'is-on': opsMode }"
-              type="button"
-              :aria-pressed="opsMode ? 'true' : 'false'"
-              @click="opsMode = !opsMode"
-            >
-              <van-icon name="cluster-o" size="12" />
-              {{ t('mapNearby.ops_toggle') }}
-            </button>
-          </view>
-        </view>
-
-        <!-- 覆盖洞察（运营视角，默认不显示）：用千舆实测的等时圈数据说清「哪里还没有覆盖」。
-             这是选址/答辩口径，不参与「现在去哪投」的决策，所以收进 opsMode 后面。 -->
-        <view v-if="opsMode" class="coverage">
-          <view class="coverage__head">
-            <van-icon name="chart-trending-o" size="16" />
-            <span class="coverage__title">{{ t('mapNearby.coverage_title') }}</span>
-          </view>
-          <view class="coverage__scope">{{ t('mapNearby.ops_scope') }}</view>
-          <view class="coverage__body">{{ t('mapNearby.coverage_body') }}</view>
-          <view class="coverage__tip">{{ t('mapNearby.coverage_tip') }}</view>
-          <view class="coverage__source">{{ t('mapNearby.coverage_source') }}</view>
-        </view>
-
-        <view class="section-head">
-          <span class="section-title">{{ t('mapNearby.list_title') }}</span>
-          <span class="section-count">{{ t('mapNearby.count', { value: points.length }) }}</span>
-        </view>
-
-        <van-pull-refresh :model-value="loading" @refresh="onRefresh">
-          <SkeletonLoader :loading="loading" :row="6">
-            <view class="pt-list">
-              <view
-                v-for="p in points"
-                :id="`pt-${p.id}`"
-                :key="p.id"
-                class="pt-card"
-                :class="{ 'is-active': String(p.id) === String(activeId) }"
-                role="button"
-                tabindex="0"
-                @click="selectPoint(p.id)"
-                @keydown.enter="selectPoint(p.id)"
-              >
-                <view class="pt-icon" :class="`is-${availabilityOf(p)}`">
-                  <van-icon :name="p.status === 'ACTIVE' ? 'location' : 'close'" size="20" />
-                </view>
-                <view class="pt-main">
-                  <div class="pt-name">{{ p.name }}</div>
-                  <div class="pt-addr">{{ p.address || '—' }}</div>
-                  <div class="pt-tags">
-                    <span class="pt-dist">{{ formatDistance(p.distance_m) }}</span>
-                    <span v-if="walkLabel(p)" class="pt-walk">{{ walkLabel(p) }}</span>
-                    <span class="pt-status" :class="`is-${availabilityOf(p)}`">{{ statusText(p) }}</span>
-                    <span v-if="stockLabel(p)" class="pt-stock">{{ t('mapNearby.stock', { value: stockLabel(p) }) }}</span>
-                    <span v-if="p.opening_hours" class="pt-hours">{{ t('mapNearby.hours', { value: p.opening_hours }) }}</span>
-                    <span
-                      v-if="canDropoff(p)"
-                      class="pt-go"
-                      role="button"
-                      tabindex="0"
-                      :aria-label="t('mapNearby.go_dropoff')"
-                      @click.stop="onDropoff(p)"
-                      @keydown.enter.stop="onDropoff(p)"
-                    >{{ t('mapNearby.go_dropoff') }}</span>
-                  </div>
-                  <div v-if="materialsLabel(p) || clearanceText(p) || p.address" class="pt-sub">
-                    <span v-if="materialsLabel(p)" class="pt-material">{{ t('mapNearby.accepts', { value: materialsLabel(p) }) }}</span>
-                    <span v-if="clearanceText(p)" class="pt-clear" :class="{ 'is-stale': isStale(p) }">{{ clearanceText(p) }}</span>
-                    <span
-                      v-if="p.address"
-                      class="pt-copy"
-                      role="button"
-                      tabindex="0"
-                      :aria-label="t('mapNearby.copy_address')"
-                      @click.stop="copyAddress(p)"
-                      @keydown.enter.stop="copyAddress(p)"
-                    >{{ t('mapNearby.copy_address') }}</span>
-                  </div>
-                </view>
-                <view class="pt-nav" role="button" tabindex="0" :aria-label="t('mapNearby.navigate')" @click.stop="onNavigate(p)">
-                  <van-icon name="guide-o" size="18" color="#fff" />
-                </view>
+              <view class="pt-icon" :class="`is-${availabilityOf(p)}`">
+                <van-icon :name="p.status === 'ACTIVE' ? 'location' : 'close'" size="20" />
+              </view>
+              <view class="pt-main">
+                <div class="pt-name">{{ p.name }}</div>
+                <div class="pt-addr">{{ p.address || '—' }}</div>
+                <div class="pt-tags">
+                  <span class="pt-dist">{{ formatDistance(p.distance_m) }}</span>
+                  <span v-if="walkLabel(p)" class="pt-walk">{{ walkLabel(p) }}</span>
+                  <span class="pt-status" :class="`is-${availabilityOf(p)}`">{{ statusText(p) }}</span>
+                  <span v-if="stockLabel(p)" class="pt-stock">{{ t('mapNearby.stock', { value: stockLabel(p) }) }}</span>
+                  <span v-if="p.opening_hours" class="pt-hours">{{ t('mapNearby.hours', { value: p.opening_hours }) }}</span>
+                  <span
+                    v-if="canDropoff(p)"
+                    class="pt-go"
+                    role="button"
+                    tabindex="0"
+                    :aria-label="t('mapNearby.go_dropoff')"
+                    @click.stop="onDropoff(p)"
+                    @keydown.enter.stop="onDropoff(p)"
+                  >{{ t('mapNearby.go_dropoff') }}</span>
+                </div>
+                <div v-if="materialsLabel(p) || clearanceText(p) || p.address" class="pt-sub">
+                  <span v-if="materialsLabel(p)" class="pt-material">{{ t('mapNearby.accepts', { value: materialsLabel(p) }) }}</span>
+                  <span v-if="clearanceText(p)" class="pt-clear" :class="{ 'is-stale': isStale(p) }">{{ clearanceText(p) }}</span>
+                  <span
+                    v-if="p.address"
+                    class="pt-copy"
+                    role="button"
+                    tabindex="0"
+                    :aria-label="t('mapNearby.copy_address')"
+                    @click.stop="copyAddress(p)"
+                    @keydown.enter.stop="copyAddress(p)"
+                  >{{ t('mapNearby.copy_address') }}</span>
+                </div>
+              </view>
+              <view class="pt-nav" role="button" tabindex="0" :aria-label="t('mapNearby.navigate')" @click.stop="onNavigate(p)">
+                <van-icon name="guide-o" size="18" color="#fff" />
               </view>
             </view>
+          </view>
 
-            <van-empty v-if="!loading && !points.length" :description="t('mapNearby.empty')" />
-          </SkeletonLoader>
-        </van-pull-refresh>
-      </template>
+          <van-empty v-if="!loading && !points.length && !needLogin" :description="t('mapNearby.empty')" />
+        </SkeletonLoader>
+      </van-pull-refresh>
     </ErrorBoundary>
   </view>
 </template>
@@ -219,9 +232,16 @@ const retrying = ref(false)
 const loading = ref(false)
 const pickMode = ref(false)
 const error = ref(null)
+/**
+ * 需要登录：点位接口在鉴权组内（backend/app.go 的 c 组），匿名访客必然 401。
+ * 这不是「加载失败」——重试一万次还是 401，必须给一条能走通的路。
+ */
+const needLogin = ref(false)
 const origin = ref(null)
 const points = ref([])
 const activeId = ref(null)
+/** 请求序号：首屏会「无坐标 → 有坐标」连发两次，只认最后一次的结果。 */
+let loadSeq = 0
 /**
  * 运营视角开关（默认关）。
  *
@@ -360,16 +380,26 @@ function noteSuccess() {
   permState.value = ''
 }
 
-/** 首屏：只在这个时候铺整页 loading，之后的失败一律原地提示，不闪屏。 */
+/** 首屏：定位与列表解耦并行——列表先出，定位回来再补距离。 */
 async function locateThenLoad() {
   locating.value = true
   error.value = null
+  // 先不带坐标请求一次：点位列表是首屏主内容，不能等定位。
+  const first = load()
   const res = await locateWithReason()
+  // 用户在等待期间已经手动选了点：尊重他的选择，不拿迟到的定位覆盖。
+  if (origin.value && origin.value.source === LOCATION_SOURCE.MANUAL) {
+    locating.value = false
+    await first
+    return
+  }
   origin.value = res.point
   if (res.point) noteSuccess()
   else await noteFailure(res.reason)
   locating.value = false
-  await load()
+  await first
+  // 有坐标再刷一次，把 distance_m / 最近点补上（第一次请求的是无距离列表）。
+  if (res.point) await load()
 }
 
 /** 主动重试：按钮转圈 + 结果用 toast 明说，绝不让点击看起来没反应。 */
@@ -404,19 +434,37 @@ async function onPick({ lat, lng }) {
   await load()
 }
 
+/**
+ * 拉点位。首屏会发起两次（无坐标一次、有坐标一次），所以用序号守卫：
+ * 后发起的请求优先，先返回的旧结果直接丢弃，避免距离被上一次覆盖成 null。
+ */
 async function load() {
-  if (loading.value) return
+  const seq = ++loadSeq
   loading.value = true
   try {
     const data = await getNearby(origin.value ? origin.value.lat : null, origin.value ? origin.value.lng : null, 20)
+    if (seq !== loadSeq) return
+    needLogin.value = false
     points.value = sortPoints(Array.isArray(data.points) ? data.points : [])
     // 定位成功且有点位时，默认选中最近的一个，地图与列表开局就对齐。
     if (!activeId.value && points.value.length) activeId.value = points.value[0].id
   } catch (e) {
-    error.value = (e && e.message) || t('mapNearby.load_failed')
+    if (seq !== loadSeq) return
+    // 401 走「需要登录」，其它才是真的失败（网络、5xx、契约不匹配）。
+    if (e && e.response && e.response.status === 401) {
+      needLogin.value = true
+      error.value = null
+    } else {
+      error.value = (e && e.message) || t('mapNearby.load_failed')
+    }
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
+}
+
+/** 去登录：带上 redirect，登录后回到本页继续看点位。 */
+function goLogin() {
+  router.push({ path: '/login', query: { redirect: '/map-nearby' } })
 }
 
 async function onRefresh() {
@@ -519,6 +567,33 @@ onMounted(locateThenLoad)
   flex-direction: column;
   gap: 8px;
   flex: none;
+}
+
+.login-hint {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0 14px;
+  padding: 14px 16px;
+  border-radius: var(--su-radius-card);
+  background: var(--su-surface);
+  box-shadow: var(--su-shadow);
+  color: var(--su-warn);
+}
+.login-hint__text {
+  flex: 1;
+  min-width: 0;
+}
+.login-hint__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--su-text-1);
+}
+.login-hint__sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--su-text-2);
+  line-height: 1.4;
 }
 
 .map-card {

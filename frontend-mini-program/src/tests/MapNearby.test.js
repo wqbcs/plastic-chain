@@ -575,3 +575,88 @@ describe('MapNearby - [去投放] CTA（PRD 4.2 线框）', () => {
     })
   })
 })
+
+describe('MapNearby - 未登录（点位接口 401）', () => {
+  const unauthorized = () => {
+    const e = new Error('request failed')
+    e.response = { status: 401, data: null }
+    return e
+  }
+
+  beforeEach(() => {
+    mockLocated()
+    useRouter.mockReturnValue({ push: vi.fn(), replace: vi.fn(), go: vi.fn() })
+  })
+
+  it('401 走「登录后查看」，而不是整页加载失败 + 无限重试', async () => {
+    getNearby.mockRejectedValue(unauthorized())
+    const wrapper = mountPage()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('附近回收点需要登录后查看')
+    // 不能同时出现「加载失败」或「附近暂无回收点」——那两个都会把人带向错误结论
+    expect(wrapper.text()).not.toContain('加载失败')
+    expect(wrapper.text()).not.toContain('附近暂无回收点')
+  })
+
+  it('点「登录后查看」带着 redirect 去登录页，登录后能回到本页', async () => {
+    const push = vi.fn()
+    useRouter.mockReturnValue({ push, replace: vi.fn(), go: vi.fn() })
+    getNearby.mockRejectedValue(unauthorized())
+    const wrapper = mountPage()
+    await flushPromises()
+
+    // vant 在本文件被 mock，van-button 渲染成同名自定义元素，按标签取
+    await wrapper.find('.login-hint van-button').trigger('click')
+
+    expect(push).toHaveBeenCalledWith({ path: '/login', query: { redirect: '/map-nearby' } })
+  })
+
+  it('登录后拿到数据就把登录提示收起来（不残留误导）', async () => {
+    // 首屏会连发两次（无坐标 → 有坐标），所以这里不能用 *Once*
+    getNearby.mockRejectedValue(unauthorized())
+    const wrapper = mountPage()
+    await flushPromises()
+    expect(wrapper.find('.login-hint').exists()).toBe(true)
+
+    getNearby.mockResolvedValue({
+      origin: { lat: 36.054, lng: 103.777 },
+      points: POINTS,
+      count: 2,
+    })
+    // 下拉刷新走组件事件（stub 会把 @refresh 透传到根元素）
+    await wrapper.find('van-pull-refresh').trigger('refresh')
+    await flushPromises()
+
+    expect(wrapper.find('.login-hint').exists()).toBe(false)
+    expect(wrapper.findAll('.pt-card')).toHaveLength(2)
+  })
+})
+
+describe('MapNearby - 首屏不依赖定位', () => {
+  it('定位迟迟不返回时，列表已经先出来（打开 ≤1s 的前提）', async () => {
+    // 模拟浏览器权限框悬着不动：定位永远 pending
+    locateWithReason.mockReturnValue(new Promise(() => {}))
+    getNearby.mockResolvedValue({ origin: null, points: POINTS, count: 2 })
+
+    const wrapper = mountPage()
+    await flushPromises()
+
+    // 列表先到：卡片与「共 2 处」都在
+    expect(wrapper.findAll('.pt-card')).toHaveLength(2)
+    expect(wrapper.text()).toContain('共 2 处')
+    // 状态上仍标着「正在定位」，没有谎称已完成
+    expect(wrapper.find('.locating').exists()).toBe(true)
+    // 第一次请求不带坐标，不编造距离
+    expect(getNearby).toHaveBeenCalledWith(null, null, 20)
+  })
+
+  it('定位回来后补一次带坐标的请求，距离与最近点跟着更新', async () => {
+    mockLocated()
+    mountPage()
+    await flushPromises()
+
+    expect(getNearby).toHaveBeenNthCalledWith(1, null, null, 20)
+    expect(getNearby).toHaveBeenNthCalledWith(2, 36.054, 103.777, 20)
+  })
+})
