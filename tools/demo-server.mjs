@@ -80,7 +80,7 @@ const PASSPORTS = JSON.parse(readFileSync(join(HERE, 'demo-fixtures', 'passports
 // 这样「验证通过」是真算出来的，不是写死的 true —— 演示页最不能出的问题就是假绿。
 const SEALED = PASSPORTS.map((p) => ({ ...p, ...sealRecord(p) }))
 const CERTS = JSON.parse(readFileSync(join(HERE, 'demo-fixtures', 'certificates.json'), 'utf8')).certificates
-const TRACE = JSON.parse(readFileSync(join(HERE, 'demo-fixtures', 'trace.json'), 'utf8')).source
+const TRACES = JSON.parse(readFileSync(join(HERE, 'demo-fixtures', 'trace.json'), 'utf8')).sources
 
 // 篡改演示：改字段、保留原印章。真实世界里这就是「有数据库写权限的人改了一行」。
 if (TAMPER) {
@@ -362,15 +362,33 @@ function handleResolve(raw) {
  * 溯源：`GET /source/:code`。
  *
  * 这个页面本来就是入口态（空白查询框），不像证书那样伪造了一张证书；
- * 但它同样只能查到自己没有的数据 → 永远「查询失败」。给一条完整链路：
+ * 但它同样只能查到自己没有的数据 → 永远「查询失败」。给完整链路：
  * 溯源码 → 产品 + 生产者认证 → 认证里的 verify_url 指回该批次护照，
  * 于是「扫码看到的东西」和「护照上被签发的东西」能被同一条线索连起来。
+ *
+ * 关键点：producer.payload_hash 不写在 fixture 里，而是按 trace 的 batch_no
+ * 从现算的护照信封哈希里取。哈希只有一个来源，篡改开关一开，
+ * 溯源页与护照页会同时变红，不会出现「一边绿一边红」的自欺欺人。
  */
 function handleTrace(code) {
-  if (String(code).trim().toUpperCase() !== TRACE.code) {
+  const key = String(code).trim().toUpperCase()
+  const trace = TRACES.find((t) => t.code === key)
+  if (!trace) {
     return { code: 404, body: { code: 404, message: 'source not found', data: null } }
   }
-  return { code: 200, body: { code: 0, message: 'ok', data: TRACE } }
+  const sealed = SEALED.find((p) => p.batch_no === trace.batch_no)
+  const payloadHash = sealed ? sealed.payload_hash : ''
+  return {
+    code: 200,
+    body: {
+      code: 0,
+      message: 'ok',
+      data: {
+        ...trace,
+        producer: { ...trace.producer, payload_hash: payloadHash },
+      },
+    },
+  }
 }
 
 /**
@@ -575,6 +593,26 @@ async function selftest() {
       src.data.product.badge_level === 'GOLD' && src.data.producer.certified === true && src.data.timeline.length === 3,
     ])
     checks.push(['认证链回同批次护照', src.data.producer.verify_url === '/dpp-scan?batch=SL2026PET001'])
+    // 哈希必须来自现算的信封，而不是 fixture 里另写一份字符串：
+    // 与护照页展示的 payload_hash 逐字相同，才叫「同一个来源」。
+    const petPassport = SEALED.find((p) => p.batch_no === 'SL2026PET001')
+    checks.push([
+      '溯源页哈希 = 该批次护照现算信封哈希',
+      !!petPassport && src.data.producer.payload_hash === petPassport.payload_hash,
+    ])
+    checks.push(['第一条溯源哈希命中回归锚点', src.data.producer.payload_hash === '0b22aa8228d02cda730ddc02b171d0dcbad609d9e805b380243346bc8e2ad9fe'])
+    const src2 = await (await fetch(`${base}/api/v1/source/SL-LZ-2026-002`)).json()
+    checks.push([
+      '第二条溯源码走另一条料、另一批护照',
+      src2.data.product.material_type === 'HDPE' && src2.data.producer.verify_url === '/dpp-scan?batch=SL2026HDPE002',
+    ])
+    const hdpePassport = SEALED.find((p) => p.batch_no === 'SL2026HDPE002')
+    checks.push([
+      '两条溯源各自钉在自己的批次哈希上',
+      !!hdpePassport &&
+        src2.data.producer.payload_hash === hdpePassport.payload_hash &&
+        src2.data.producer.payload_hash !== src.data.producer.payload_hash,
+    ])
     const noSrc = await fetch(`${base}/api/v1/source/NOPE`)
     checks.push(['未知溯源码 404', noSrc.status === 404])
   } finally {

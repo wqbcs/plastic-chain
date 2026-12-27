@@ -1,49 +1,98 @@
 {
-  "_comment": "体验站溯源 fixture：一个溯源码 → 产品 + 生产者认证 + 流转时间线。producer.verify_url 指回该批次的护照页，于是「溯源码 → 产品 → 认证 → 批次印章」四条可以互相走通，而不是各页各说各话。字段对齐 frontend-mini-program/src/pages/Trace.vue 实际读取的形状（product / producer / timeline）。",
-  "source": {
-    "code": "SL-LZ-2026-001",
-    "product": {
-      "id": 8801,
-      "product_name": "再生 PET 切片（rPET）",
-      "badge_level": "GOLD",
-      "cycles_completed": 3,
-      "weight_kg": 960,
-      "material_type": "PET",
-      "carbon_reduction_kg": 192.4
-    },
-    "producer": {
-      "certified": true,
-      "is_expired": false,
-      "cert_type": "GB/T 24067-2024",
-      "cert_no": "CERT-CN-2026-0007",
-      "cert_logo_url": "",
-      "factory_tour_url": "",
-      "cert_expires_at": "2027-11-19T00:00:00+08:00",
-      "verify_url": "/dpp-scan?batch=SL2026PET001",
-      "payload_hash": "0b22aa8228d02cda730ddc02b171d0dcbad609d9e805b380243346bc8e2ad9fe",
-      "audit_summary": [
-        { "action": "CERT_ISSUED", "created_at": "2026-11-20T10:06:00+08:00" },
-        { "action": "BATCH_SEALED", "created_at": "2026-11-20T10:05:00+08:00" }
+  "_comment": "体验站溯源 fixture：一个溯源码 → 产品 + 生产者认证 + 流转时间线。producer.verify_url 指回该批次的护照页，batch_no 则把这条溯源钉在某一批护照上 —— 服务端会用该批次现算的信封哈希填 producer.payload_hash，所以溯源页显示的哈希与护照页是同一个来源，不是两份写死的字符串。字段对齐 frontend-mini-program/src/pages/Trace.vue 实际读取的形状（product / producer / timeline）。",
+  "sources": [
+    {
+      "code": "SL-LZ-2026-001",
+      "batch_no": "SL2026PET001",
+      "product": {
+        "id": 8801,
+        "product_name": "再生 PET 切片（rPET）",
+        "badge_level": "GOLD",
+        "cycles_completed": 3,
+        "weight_kg": 960,
+        "material_type": "PET",
+        "carbon_reduction_kg": 192.4
+      },
+      "producer": {
+        "certified": true,
+        "is_expired": false,
+        "cert_type": "GB/T 24067-2024",
+        "cert_no": "CERT-CN-2026-0007",
+        "cert_logo_url": "",
+        "factory_tour_url": "",
+        "cert_expires_at": "2027-11-19T00:00:00+08:00",
+        "verify_url": "/dpp-scan?batch=SL2026PET001",
+        "audit_summary": [
+          { "action": "CERT_ISSUED", "created_at": "2026-11-20T10:06:00+08:00" },
+          { "action": "BATCH_SEALED", "created_at": "2026-11-20T10:05:00+08:00" }
+        ]
+      },
+      "timeline": [
+        {
+          "stage": "RECYCLING",
+          "timestamp": "2026-11-18T09:20:00+08:00",
+          "source_station": "兰工坪校区东门回收点",
+          "material_type": "PET"
+        },
+        {
+          "stage": "PRODUCTION",
+          "timestamp": "2026-11-20T10:05:00+08:00",
+          "merchant_name": "甘肃再生资源加工中心",
+          "batch_code": "SL2026PET001"
+        },
+        {
+          "stage": "EXCHANGE",
+          "timestamp": "2026-11-26T14:00:00+08:00",
+          "pickup_point": "兰州西站回收点"
+        }
       ]
     },
-    "timeline": [
-      {
-        "stage": "RECYCLING",
-        "timestamp": "2026-11-18T09:20:00+08:00",
-        "source_station": "兰工坪校区东门回收点",
-        "material_type": "PET"
+    {
+      "_why": "第二条必须存在：只有一条溯源码时，演示永远是「刚好那条能查」。多物料、多批次才是真实回收场景，也让「同一套印章口径能同时管住两种料」这件事可被验证。",
+      "code": "SL-LZ-2026-002",
+      "batch_no": "SL2026HDPE002",
+      "product": {
+        "id": 8802,
+        "product_name": "再生 HDPE 颗粒",
+        "badge_level": "SILVER",
+        "cycles_completed": 2,
+        "weight_kg": 800,
+        "material_type": "HDPE",
+        "carbon_reduction_kg": 118.9
       },
-      {
-        "stage": "PRODUCTION",
-        "timestamp": "2026-11-20T10:05:00+08:00",
-        "merchant_name": "甘肃再生资源加工中心",
-        "batch_code": "SL2026PET001"
+      "producer": {
+        "certified": true,
+        "is_expired": false,
+        "cert_type": "GB/T 24067-2024",
+        "cert_no": "CERT-CN-2026-0008",
+        "cert_logo_url": "",
+        "factory_tour_url": "",
+        "cert_expires_at": "2027-11-27T00:00:00+08:00",
+        "verify_url": "/dpp-scan?batch=SL2026HDPE002",
+        "audit_summary": [
+          { "action": "CERT_ISSUED", "created_at": "2026-11-28T08:10:00+08:00" },
+          { "action": "BATCH_SEALED", "created_at": "2026-11-28T08:08:00+08:00" }
+        ]
       },
-      {
-        "stage": "EXCHANGE",
-        "timestamp": "2026-11-26T14:00:00+08:00",
-        "pickup_point": "兰州西站回收点"
-      }
-    ]
-  }
+      "timeline": [
+        {
+          "stage": "RECYCLING",
+          "timestamp": "2026-11-24T16:40:00+08:00",
+          "source_station": "七里河区西果园回收点",
+          "material_type": "HDPE"
+        },
+        {
+          "stage": "PRODUCTION",
+          "timestamp": "2026-11-28T08:08:00+08:00",
+          "merchant_name": "兰州塑业再生料车间",
+          "batch_code": "SL2026HDPE002"
+        },
+        {
+          "stage": "EXCHANGE",
+          "timestamp": "2026-12-03T10:15:00+08:00",
+          "pickup_point": "兰州西站回收点"
+        }
+      ]
+    }
+  ]
 }
