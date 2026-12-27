@@ -151,9 +151,18 @@
                       @keydown.enter.stop="onDropoff(p)"
                     >{{ t('mapNearby.go_dropoff') }}</span>
                   </div>
-                  <div v-if="materialsLabel(p) || clearanceText(p)" class="pt-sub">
+                  <div v-if="materialsLabel(p) || clearanceText(p) || p.address" class="pt-sub">
                     <span v-if="materialsLabel(p)" class="pt-material">{{ t('mapNearby.accepts', { value: materialsLabel(p) }) }}</span>
                     <span v-if="clearanceText(p)" class="pt-clear" :class="{ 'is-stale': isStale(p) }">{{ clearanceText(p) }}</span>
+                    <span
+                      v-if="p.address"
+                      class="pt-copy"
+                      role="button"
+                      tabindex="0"
+                      :aria-label="t('mapNearby.copy_address')"
+                      @click.stop="copyAddress(p)"
+                      @keydown.enter.stop="copyAddress(p)"
+                    >{{ t('mapNearby.copy_address') }}</span>
                   </div>
                 </view>
                 <view class="pt-nav" role="button" tabindex="0" :aria-label="t('mapNearby.navigate')" @click.stop="onNavigate(p)">
@@ -190,6 +199,7 @@ import { useI18nStore } from '@/locale/i18n'
 import { locateWithReason, permissionState, LOCATION_REASON, LOCATION_SOURCE, PERMISSION_STATE } from '@/utils/geo'
 import { availabilityOf, amapMarkerUrl, clearanceOf, formatDistance, materialsLabel, sortPoints, stockLabel } from '@/utils/mapMarker'
 import { walkMinutes } from '@/utils/serviceArea'
+import { copyText } from '@/utils/clipboard'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 
@@ -312,6 +322,16 @@ function clearanceText(p) {
 function isStale(p) {
   const info = clearanceOf(p)
   return !!(info && info.stale)
+}
+
+/**
+ * 复制地址（P2 弱网降级）：底图瓦片拉不下来、或者用户要把位置发给别人时，
+ * 一段可选中的文字比一张糊掉的截图有用。失败必须提示，别让用户以为复制成功。
+ */
+async function copyAddress(p) {
+  const ok = await copyText(p && p.address)
+  if (ok) showToast(t('mapNearby.copy_address_done'))
+  else showToast(t('mapNearby.copy_address_failed'))
 }
 
 /**
@@ -786,6 +806,19 @@ onMounted(locateThenLoad)
 .pt-clear.is-stale {
   color: var(--su-warn);
   font-weight: 600;
+}
+/* 复制地址：弱网/底图失败时唯一还能带走的信息，做成低噪文字按钮 */
+.pt-copy {
+  color: var(--su-primary);
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.pt-copy:focus-visible {
+  outline: 2px solid var(--su-primary);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 .pt-nav {
   display: inline-flex;

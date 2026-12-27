@@ -480,13 +480,54 @@ describe('MapNearby - 实时可交投能力（R14 FE-9）', () => {
     expect(clears[1].classes()).toContain('is-stale')
   })
 
-  it('未登记材质/清运时间时整行不渲染，而不是留一行空白或编造文案', async () => {
+  it('未登记材质/清运时间时不渲染这两项，也不编造文案（第二行只留「复制地址」）', async () => {
     const wrapper = mountPage()
     await flushPromises()
 
-    expect(wrapper.find('.pt-sub').exists()).toBe(false)
+    const sub = wrapper.find('.pt-sub')
+    expect(sub.exists()).toBe(true) // 有地址 → 复制入口仍在
+    expect(sub.find('.pt-material').exists()).toBe(false)
+    expect(sub.find('.pt-clear').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('天前清运')
     expect(wrapper.text()).not.toContain('天未清运')
+  })
+})
+
+describe('MapNearby - 复制地址（P2 弱网降级）', () => {
+  beforeEach(mockLocated)
+
+  it('每张卡片都给「复制地址」——底图挂了也能把地址带走', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+
+    expect(wrapper.findAll('.pt-copy')).toHaveLength(2)
+  })
+
+  it('点击复制该点地址，成功时提示已复制', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const wrapper = mountPage()
+    await flushPromises()
+
+    await wrapper.find('.pt-copy').trigger('click')
+    await flushPromises()
+
+    expect(writeText).toHaveBeenCalledWith('兰州市七里河区兰工坪校区东门')
+    expect(showToast).toHaveBeenCalledWith('地址已复制')
+    vi.unstubAllGlobals()
+  })
+
+  it('复制失败时如实提示，不让用户以为成功', async () => {
+    vi.stubGlobal('navigator', {})
+    document.execCommand = vi.fn().mockReturnValue(false)
+    const wrapper = mountPage()
+    await flushPromises()
+
+    await wrapper.find('.pt-copy').trigger('click')
+    await flushPromises()
+
+    expect(showToast).toHaveBeenCalledWith('复制失败，请长按地址选中复制')
+    vi.unstubAllGlobals()
   })
 })
 
