@@ -1,0 +1,9 @@
+{
+  "kid": "demo-2025-06",
+  "alg": "Ed25519",
+  "not_before": "2025-06-01T00:00:00Z",
+  "not_after": "2026-06-01T00:00:00Z",
+  "note": "演示专用旧密钥（kid=demo-2025-06）。生产走 KMS/HSM；此文件仅用于体验站演示密钥轮换。",
+  "private_key_pkcs8_b64": "MC4CAQAwBQYDK2VwBCIEILIZIM7/aqHNr0XbbSlo9bt132LHxt6YNaDJyVydZeYD",
+  "public_key_raw_b64url": "bwxvYvxBvD-MPJroJec-bvOr-dM7U5DYTqWFxGFyX58"
+}

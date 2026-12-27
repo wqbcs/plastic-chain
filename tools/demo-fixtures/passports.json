@@ -66,6 +66,26 @@
       "standard_version": "GB/T 24067-2024",
       "temporal_scope": "2025-06",
       "geo_scope": "CN-GS-LZ"
+    },
+    {
+      "batch_no": "SL2025HDPE005",
+      "product_name": "再生 HDPE 再生料（2025 批次）",
+      "material_type": "HDPE",
+      "input_kg": 540,
+      "output_kg": 498,
+      "recycled_content_pct": 88.6,
+      "carbon_footprint_kg": 64.2,
+      "certified": true,
+      "cert_no": "CERT-CN-2025-0017",
+      "cert_type": "GB/T 24067-2024",
+      "status": "SHIPPED",
+      "status_display": "已出货",
+      "created_at": "2025-08-02T10:15:00+08:00",
+      "updated_at": "2025-08-04T16:40:00+08:00",
+      "boundary": "cradle-to-gate",
+      "standard_version": "GB/T 24067-2024",
+      "temporal_scope": "2025-08",
+      "geo_scope": "CN-GS-LZ"
     }
   ]
 }

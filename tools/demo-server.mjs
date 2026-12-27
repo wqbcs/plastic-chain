@@ -26,7 +26,7 @@ import { join, extname, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
 import { sealRecord, buildEnvelope, sha256Hex, sealPassport } from './dpp-seal.mjs'
-import { buildJwks, signPassport, verifyOffline, signableFields, JWKS_PATH, SIG_ALGO } from './dpp-sign.mjs'
+import { buildJwks, signPassport, verifyOffline, signableFields, loadDemoKey, JWKS_PATH, SIG_ALGO } from './dpp-sign.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const args = new Map(
@@ -348,6 +348,22 @@ function findPassport(batchNo) {
  */
 const DEMO_SIGNED_AT = '2026-12-27T00:00:00Z'
 
+/**
+ * 演示用两把密钥：当前 kid 在前，旧 kid 在后。
+ *
+ * 为什么要留旧密钥：ADR-032 写着「旧 kid 的公钥必须永久保留，否则历史凭证会被判成
+ * 无法验证，用户在体感上跟被篡改是一回事」。这条承诺此前只有句子、没有证据。
+ * 体验站因此留了一份旧密钥签名的凭证（见 LEGACY_SIGNED），JWKS 同时列两个 kid ——
+ * 换密钥之后，旧凭证照样能验通，这才是可复制的承诺。
+ */
+const DEMO_KEYS = [
+  loadDemoKey(),
+  loadDemoKey(join(HERE, 'dpp-demo-key-2025.json')),
+]
+
+/** 用旧密钥签发过的批次：签发时间点也必须用当时的，不能用今天 */
+const LEGACY_SIGNED = new Map([['SL2025HDPE005', { kid: 'demo-2025-06', signedAt: '2025-08-01T00:00:00Z' }]])
+
 /** 参与对外签名的字段：唯一定义在 dpp-sign.signableFields（签名/验签两侧共用一份） */
 function passportSignableFields(view) {
   return signableFields(view)
@@ -362,7 +378,14 @@ function passportSignatures(p) {
   const snap = SIGN_SNAPSHOT.get(p.batch_no)
   // 快照缺失同样不补签：宁可说「无法验证」，也不能现场造一个签名出来。
   if (!snap) return []
-  return [signPassport(JSON.parse(snap), DEMO_SIGNED_AT)]
+  // 旧密钥签过的那批：用当时那把私钥与当时的时间点签，模拟「密钥轮换后的历史凭证」
+  const old = LEGACY_SIGNED.get(p.batch_no)
+  if (old) {
+    const key = DEMO_KEYS.find((k) => k.kid === old.kid)
+    if (!key) return [] // 旧私钥都不在了就别硬签：宁可无签名
+    return [signPassport(JSON.parse(snap), old.signedAt, key)]
+  }
+  return [signPassport(JSON.parse(snap), DEMO_SIGNED_AT, DEMO_KEYS[0])]
 }
 
 function handleDPP(batchNo) {
@@ -617,7 +640,8 @@ function makeServer() {
     // 私钥永不出现在任何响应里。旧 kid 的公钥必须永久保留 —— 否则历史凭证
     // 会被判成「无法验证」，用户在体感上跟「被篡改」是一回事。
     if (url.pathname === `/api/v1${JWKS_PATH}` || url.pathname === JWKS_PATH) {
-      await json(res, 200, buildJwks())
+      // 列**全部**历史 kid：删掉旧公钥等于让旧凭证变成「无法验证」
+      await json(res, 200, buildJwks(DEMO_KEYS))
       return
     }
     const dppVerify = url.pathname.match(/\/open\/cert\/chain\/dpp\/([^/]+)\/verify$/)
@@ -756,6 +780,19 @@ async function selftest() {
     const legacySigs = legacy.data && legacy.data.signatures
     checks.push(['历史护照不携带对外签名（不补签）', Array.isArray(legacySigs) && legacySigs.length === 0])
     checks.push(['历史护照的 HMAC 印章仍然有效（库内完整）', legacy.data && legacy.data.seal_valid === true])
+
+    // 密钥轮换：JWKS 必须同时列出当前与旧 kid，旧凭证用旧公钥仍能验通。
+    // 删掉旧公钥的后果不是「少一条记录」，而是把一批真凭证判成「无法验证」——
+    // 在用户那儿跟「被篡改」是一回事。
+    const kids = (jwks.keys || []).map((k) => k.kid)
+    checks.push(['公钥集同时保留当前与历史 kid', kids.length >= 2 && kids.every((k) => typeof k === 'string' && k)])
+    const rotated = await (await fetch(`${base}/api/v1/open/cert/chain/dpp/SL2025HDPE005/verify`)).json()
+    const rSigs = (rotated.data && rotated.data.signatures) || []
+    checks.push(['旧密钥签发的凭证仍携带签名', rSigs.length === 1 && rSigs[0].kid === 'demo-2025-06'])
+    checks.push([
+      '旧 kid 的凭证用历史公钥仍能验通（轮换不废凭证）',
+      rSigs.length === 1 && verifyOffline(signableFields(rotated.data.dpp), rSigs[0], jwks).valid === true,
+    ])
 
     // 证书：空信封会让页面画出一张 0.00 kg 的证书，必须给真数、查不到就 404
     const mine = await (await fetch(`${base}/api/v1/certificates/me`)).json()
