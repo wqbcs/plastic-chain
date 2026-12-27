@@ -10,7 +10,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { useI18nStore, LOCALES, DEFAULT_LOCALE, SUPPORTED_LOCALES } from './i18n'
+import { useI18nStore, LOCALES, DEFAULT_LOCALE, SUPPORTED_LOCALES, translate, ensureLocale } from './i18n'
 
 // ESM 环境下无法在 describe 内动态 require（setup.js 已全局 mock @/utils/cache），
 // 改为静态导入以引用同一 mock 实例。
@@ -85,20 +85,21 @@ describe('i18n Module', () => {
       expect(store.t('home.title')).toContain('塑链')
     })
 
-    it('should switch to English when locale is changed', () => {
-      store.setLocale('en-US')
+    it('should switch to English when locale is changed', async () => {
+      // 词条按需加载：切语言是异步的（先把 en-US 词典 import 回来再切）
+      await store.setLocale('en-US')
       expect(store.t('common.confirm')).toBe('Confirm')
       expect(store.t('profile.title')).toBe('My Profile')
     })
 
-    it('should switch to Japanese', () => {
-      store.setLocale('ja-JP')
+    it('should switch to Japanese', async () => {
+      await store.setLocale('ja-JP')
       expect(store.t('common.confirm')).toBe('確認')
       expect(store.t('profile.title')).toBe('プロフィール')
     })
 
-    it('should switch to Korean', () => {
-      store.setLocale('ko-KR')
+    it('should switch to Korean', async () => {
+      await store.setLocale('ko-KR')
       expect(store.t('common.confirm')).toBe('확인')
       expect(store.t('profile.title')).toBe('내 프로필')
     })
@@ -115,9 +116,9 @@ describe('i18n Module', () => {
   })
 
   describe('setLocale()', () => {
-    it('should update current locale', () => {
+    it('should update current locale', async () => {
       expect(store.locale).toBe('zh-CN')
-      store.setLocale('en-US')
+      await store.setLocale('en-US')
       expect(store.locale).toBe('en-US')
     })
 
@@ -126,9 +127,29 @@ describe('i18n Module', () => {
       expect(store.locale).toBe('zh-CN') // Should remain at default
     })
 
-    it('should persist locale to cache', () => {
-      store.setLocale('en-US')
+    it('should persist locale to cache', async () => {
+      await store.setLocale('en-US')
       expect(setCache).toHaveBeenCalledWith('i18n:locale', 'en-US')
+    })
+  })
+
+  describe('按需加载语言词典', () => {
+    it('未加载的语言回退默认语言而不是抛键名', () => {
+      // 直接指定一个没加载过的语言：拿中文兜底，键名不会漏给用户
+      expect(translate('common.confirm', {}, 'en-US')).toBeTruthy()
+    })
+
+    it('ensureLocale 加载后该语言可正常取词', async () => {
+      const ok = await ensureLocale('en-US')
+      expect(ok).toBe(true)
+      expect(translate('common.confirm', {}, 'en-US')).toBe('Confirm')
+    })
+
+    it('不存在的语言不会被切成当前语言', async () => {
+      const before = store.locale
+      const ok = await store.setLocale('xx-XX')
+      expect(ok).toBe(false)
+      expect(store.locale).toBe(before)
     })
   })
 

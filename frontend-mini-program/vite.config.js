@@ -45,6 +45,16 @@ function manualChunks(id) {
     if (id.match(/node_modules[\\/]leaflet[\\/]/)) return 'vendor-leaflet'
     return 'vendor'
   }
+  // 跨页面共用的「纯逻辑层」显式归到 shared，别让 Rollup 自作主张塞进某个页面 chunk。
+  // 踩过的坑：AICapture.vue（sub-ai）与 MapNearby 都依赖 utils/mapMarker 这类模块，
+  // Rollup 会把该模块放进 sub-ai，于是「打开地图页先下载整个 AI 识别页」——
+  // 实测多下 31KB，且随页面增多会持续放大。共用的东西就该待在一个共用 chunk 里。
+  if (id.match(/[\\/]src[\\/](utils|api|composables|store|locale|config)[\\/]/)) {
+    // 例外：语言词条是「按需加载的独立资源」，硬塞进 shared 会一次性打回首屏
+    // （shared 里那条 import('./messages/en-US') 就退化成同包引用，懒加载失效）。
+    if (id.includes('locale/messages/')) return undefined
+    return 'shared'
+  }
   // 将页面文件按所属分包归类（按 '@/pages/<Name>.vue' 命中）
   const m = id.match(/[\\/]pages[\\/]([^\\/]+)\.vue$/)
   if (m) {

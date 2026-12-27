@@ -25,22 +25,39 @@ const SRC_DIR = path.join(ROOT, 'frontend-mini-program', 'src')
 const I18N_FILE = path.join(SRC_DIR, 'locale', 'i18n.js')
 const BASELINE_FILE = path.join(ROOT, 'scripts', 'i18n_missing_baseline.json')
 
-/* ---------- 1. 提取词条键（i18n.js 的 translations 是纯数据对象，
-   但其模块顶部有 '@/utils/cache' 别名导入，node 直读会炸。
-   故截取 translations 字面量段用 Function 求值——只截取数据段，不执行任何逻辑代码。） ---------- */
+/* ---------- 1. 提取词条键（词条已拆到 locale/messages/<code>.js，
+   每个文件都是 `export default { ... }` 纯数据；
+   用 Function 求值只截取数据段，不执行任何逻辑代码，
+   这样门禁不依赖运行时、也不需要把 ESM 词典打进 node 模块图。） ---------- */
+const MESSAGES_DIR = path.join(SRC_DIR, 'locale', 'messages')
+
 function loadTranslations() {
-  const src = fs.readFileSync(I18N_FILE, 'utf8')
-  const startMark = 'const translations'
-  const endMark = 'const STORAGE_KEY'
-  const start = src.indexOf(startMark)
-  const end = src.indexOf(endMark)
-  if (start < 0 || end < 0 || end <= start) {
-    throw new Error('无法定位 i18n.js 的 translations 数据段（标记缺失，文件结构变更？）')
+  if (!fs.existsSync(MESSAGES_DIR)) {
+    // 兼容旧结构（词条曾内联在 i18n.js 的 translations 字面量里）
+    const src = fs.readFileSync(I18N_FILE, 'utf8')
+    const start = src.indexOf('const translations')
+    const end = src.indexOf('const STORAGE_KEY')
+    if (start < 0 || end < 0 || end <= start) {
+      throw new Error('无法定位词条数据段（i18n.js 与 locale/messages 都没有？）')
+    }
+    const seg = src.slice(start, end).replace('const translations =', 'module.exports =')
+    const m = { exports: {} }
+    new Function('module', 'exports', seg)(m, m.exports)
+    return m.exports
   }
-  const seg = src.slice(start, end).replace('const translations =', 'module.exports =')
-  const m = { exports: {} }
-  new Function('module', 'exports', seg)(m, m.exports)
-  return m.exports
+  const out = {}
+  for (const name of fs.readdirSync(MESSAGES_DIR)) {
+    if (!name.endsWith('.js')) continue
+    const code = name.replace(/\.js$/, '')
+    const src = fs.readFileSync(path.join(MESSAGES_DIR, name), 'utf8')
+    const start = src.indexOf('export default')
+    if (start < 0) throw new Error(`locale/messages/${name} 里找不到 export default`)
+    const seg = src.slice(start).replace('export default', 'module.exports =')
+    const m = { exports: {} }
+    new Function('module', 'exports', seg)(m, m.exports)
+    out[code] = m.exports
+  }
+  return out
 }
 
 function walkKeys(obj, prefix = '') {
