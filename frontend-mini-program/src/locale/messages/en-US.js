@@ -691,6 +691,8 @@ export default {
       verifiable_by: 'Who can verify',
       verifiable_anyone: 'Anyone can verify offline with the public key, without trusting this platform',
       verifiable_platform_only: 'Platform-only (issued before public signatures shipped)',
+      sign_conflict: 'Verifiers disagree',
+      sign_conflict_hint: 'Platform signature state conflicts with on-device verification — usually a stale front-end build, not a forged passport. Contact support before trusting either verdict',
       local_verify: 'Verify on this device',
       local_verify_tap: 'Tap to verify here — the platform does not get to decide',
       local_verify_running: 'Verifying on this device…',

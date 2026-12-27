@@ -707,6 +707,8 @@ export default {
       verifiable_by: '검증 주체',
       verifiable_anyone: '공개키만 있으면 누구나 오프라인 검증 가능(플랫폼을 신뢰할 필요 없음)',
       verifiable_platform_only: '플랫폼만 검증 가능(대외 서명 도입 이전 발급)',
+      sign_conflict: '검증 결과 불일치',
+      sign_conflict_hint: '플랫폼 측 서명 상태와 기기 내 검증 결과가 서로 다릅니다. 대개 프런트엔드 산출물이 갱신되지 않은 경우이며, 위조라고 단정할 수 없습니다. 판단 전에 운영팀에 문의하세요',
       local_verify: '이 기기에서 검증',
       local_verify_tap: '탭해서 내 기기에서 직접 검증(플랫폼 판정이 아님)',
       local_verify_running: '이 기기에서 검증 중…',

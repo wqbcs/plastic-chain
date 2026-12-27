@@ -375,4 +375,50 @@ describe('DPPScan.vue - R17 AC-7 三态验证契约', () => {
     expect(mockGet).not.toHaveBeenCalled()
     expect(mockResolve).not.toHaveBeenCalled()
   })
+  it('✓ 后端签名状态与本机验签结论打架 → 明确提示「结论不一致」而不是让人以为护照被改', async () => {
+    // 真实场景：前端打包产物里的签名口径没跟着 shared core 重建 ——
+    // 本机验不过、后端说 valid。用户只会以为护照有问题，必须把矛盾摆出来。
+    mockVerify.mockResolvedValue({
+      seal_valid: true,
+      eidas_valid: false,
+      eidas_status: 'absent',
+      content_valid: true,
+      seal_algo: 'HMAC-SHA256-CHAIN-V1',
+      signature_state: 'valid',
+    })
+
+    const wrapper = mount(DPPScan, { global: { plugins: [makeRouter()] } })
+    wrapper.vm.manualInput = 'SL2026PET001'
+    await wrapper.vm.onManual()
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+
+    wrapper.vm.localVerify = { status: 'invalid', detail: '' }
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.vm.signatureConflict).toBe(true)
+    const cells = wrapper.findAll('van-cell')
+    expect(cells.find((c) => c.attributes('title') === '校验结论不一致')).toBeDefined()
+  })
+
+  it('✓ 两边一致（都 valid）→ 不出现不一致提示', async () => {
+    mockVerify.mockResolvedValue({
+      seal_valid: true,
+      eidas_valid: false,
+      eidas_status: 'absent',
+      content_valid: true,
+      signature_state: 'valid',
+    })
+
+    const wrapper = mount(DPPScan, { global: { plugins: [makeRouter()] } })
+    wrapper.vm.manualInput = 'SL2026PET001'
+    await wrapper.vm.onManual()
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+
+    wrapper.vm.localVerify = { status: 'valid', detail: '' }
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.vm.signatureConflict).toBe(false)
+  })
 })

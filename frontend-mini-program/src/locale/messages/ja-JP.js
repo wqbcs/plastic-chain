@@ -707,6 +707,8 @@ export default {
       verifiable_by: '検証できる人',
       verifiable_anyone: '公開鍵だけで誰でもオフライン検証できます（本プラットフォームを信頼する必要はありません）',
       verifiable_platform_only: 'プラットフォームのみ検証可（対外署名の導入前に発行）',
+      sign_conflict: '検証結果が不一致',
+      sign_conflict_hint: 'プラットフォーム側の署名状態と端末側検証の結論が食い違っています。多くはフロントエンド成果物の未更新であり、偽造とは限りません。判断前に運用へ連絡してください',
       local_verify: 'この端末で検証',
       local_verify_tap: 'タップして自分の端末で検証（プラットフォームの判定ではありません）',
       local_verify_running: 'この端末で検証中…',

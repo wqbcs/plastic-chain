@@ -71,6 +71,12 @@
           clickable
           @click="runLocalVerify"
         />
+          <van-cell
+            v-if="signatureConflict"
+            :title="t('dpp.sign_conflict')"
+            :label="t('dpp.sign_conflict_hint')"
+            icon="warning"
+          />
       </van-cell-group>
 
       <!-- QR 码区域 — 点击加载，避免预请求 -->
@@ -218,6 +224,18 @@ async function runLocalVerify() {
     localVerify.value = { status: 'fetch_failed', detail: '' }
   }
 }
+// 两个验签器结论打架，比「验不过」更值得警惕：它说明**其中一边的口径/产物过期了**。
+// 真实场景：前端打包产物里的签名口径没跟着 shared core 重建，于是本机验不过、
+// 后端说 valid —— 用户只会以为护照有问题。把矛盾摆出来，才有人去修发布。
+const signatureConflict = computed(() => {
+  const backend = (verify.value && verify.value.signature_state) || ''
+  const local = localVerify.value.status
+  if (local !== 'valid' && local !== 'invalid') return false // 缺材料/环境不支持：无可比
+  if (backend === 'invalid' && local === 'valid') return true
+  if (backend === 'valid' && local === 'invalid') return true
+  return false
+})
+
 const sealValidText = computed(() => (sealValid.value ? t('dpp.valid') : t('dpp.invalid')))
 // eIDAS 是三层校验里唯一需要外部证书体系的一层：演示/离线环境根本不签发，
 // 后端会回 eidas_status='absent'。旧文案把它和「印章错」并成「未配置/无效」，

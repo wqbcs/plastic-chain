@@ -703,6 +703,8 @@ export default {
       verifiable_by: '谁能验',
       verifiable_anyone: '任何人可离线核验（拿公钥即可，不必信任本平台）',
       verifiable_platform_only: '仅平台可验（这份记录签发于双签上线前）',
+      sign_conflict: '校验结论不一致',
+      sign_conflict_hint: '平台侧签名状态与本机验签结论打架：多半是前端产物或口径过期，请先别据此判断护照真伪，联系运营排查',
       local_verify: '本机验一遍',
       local_verify_tap: '点这里用我自己的设备验（不向平台要结论）',
       local_verify_running: '正在本机验算…',
