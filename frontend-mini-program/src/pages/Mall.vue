@@ -18,11 +18,15 @@
 
     <!-- Category Tabs -->
     <!-- 显式 prop + update 事件：与 Vant 4 的 v-model:active 等价，且不依赖自定义元素上的 v-model 语法 -->
+    <!-- 分类必须与后端枚举一致（model.ExchangeItem.Category = OFFICE/HOME/ART/LIMITED）。
+         早前这里写过一个 ECO，后端根本没有这个值，那个 tab 点了永远是空的 ——
+         前端自造分类不是「多一个入口」，是造一个永远查不到东西的抽屉。 -->
     <van-tabs :active="activeCategory" class="category-tabs" @update:active="activeCategory = $event">
       <van-tab :title="t('mall.all')" name="all"></van-tab>
       <van-tab :title="t('mall.office')" name="OFFICE"></van-tab>
       <van-tab :title="t('mall.home')" name="HOME"></van-tab>
-      <van-tab :title="t('mall.eco')" name="ECO"></van-tab>
+      <van-tab :title="t('mall.art')" name="ART"></van-tab>
+      <van-tab :title="t('mall.limited')" name="LIMITED"></van-tab>
     </van-tabs>
 
     <!-- Product Grid -->
@@ -30,7 +34,12 @@
       <SkeletonLoader :loading="loadingProducts" :row="6">
         <van-grid :column-count="isIOS ? 2 : 3" gap="15px" class="product-grid">
           <van-grid-item v-for="product in filteredProducts" :key="product.id">
-            <van-image :src="product.image_url" fit="cover" class="product-image" />
+            <!-- 商品图可能为空（早期上架或合作点位没拍图）。留一个物料标签占位，
+                 比一张灰白空格更像"这件东西是回收料做的"，也不会让网格塌陷。 -->
+            <van-image v-if="product.image_url" :src="product.image_url" fit="cover" class="product-image" />
+            <view v-else class="product-image product-image-fallback">
+              <text class="fallback-material">{{ primaryMaterial(product) }}</text>
+            </view>
             <view class="product-info">
               <view class="product-name">{{ product.name }}</view>
               <view class="product-meta">
@@ -41,7 +50,13 @@
             </view>
           </van-grid-item>
         </van-grid>
-        <van-empty v-if="!loadingProducts && filteredProducts.length === 0" :description="t('mall.no_products')" />
+        <!-- 空态要分清两种：真的没上架，还是这个分类里的都兑完了。
+             「限量限定」那一栏必然空（售罄不进 C 端列表），只写「暂无商品」
+             会让人以为限量款根本不存在 —— 那正好把产品规则说反。 -->
+        <van-empty
+          v-if="!loadingProducts && filteredProducts.length === 0"
+          :description="activeCategory === 'all' ? t('mall.no_products') : t('mall.no_products_in_category')"
+        />
       </SkeletonLoader>
     </ErrorBoundary>
 
@@ -119,6 +134,7 @@ import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { useResource } from '@/composables/useResource'
 import { getCache, setCache } from '@/utils/cache'
+import { primaryMaterial, redeemGate } from '@/utils/mall'
 import { captureError } from '@/utils/errorBoundary'
 import { useI18nStore } from '@/locale/i18n'
 
@@ -180,13 +196,30 @@ function getStockStatusText(status) {
   return map[status] || status
 }
 
+/**
+ * 无商品图时的占位文案只取主成分，实现见 utils/mall.js（可单测）。
+ */
 const userPointsBalance = computed(() => {
   const user = userInfo.value && userInfo.value.user
   return user ? Number(user.points_balance) || 0 : 0
 })
 
+/**
+ * 判定规则都在 utils/mall.js（可单测的纯函数），页面只负责把它们翻成提示文案。
+ * 之前把 if 写在页面里，测试只能对着自己造的常量断言，等于没测。
+ */
 function showProductDetail(product) {
-  if (product.required_points > userPointsBalance.value) {
+  const gate = redeemGate({
+    loggedIn: api.isLoggedIn(),
+    balance: userPointsBalance.value,
+    requiredPoints: product.required_points,
+  })
+  if (gate === 'login') {
+    showToast(t('mall.login_first'))
+    router.push({ path: '/login', query: { redirect: '/mall' } })
+    return
+  }
+  if (gate === 'points') {
     showToast(t('payment.insufficient_points'))
     return
   }
@@ -288,6 +321,26 @@ onMounted(init)
   box-shadow: var(--su-shadow);
 }
 .product-image { border-radius: 10px; width: 100%; height: 120px; margin-bottom: 8px; }
+/* 无商品图时的占位：用物料成分配色，不填假图，也不留白块 */
+.product-image-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  box-sizing: border-box;
+  background: linear-gradient(135deg, rgba(46, 74, 58, 0.10), rgba(46, 74, 58, 0.22));
+  border: 1px solid rgba(46, 74, 58, 0.12);
+  .fallback-material {
+    font-size: 12px;
+    line-height: 1.35;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+    color: var(--su-text-1);
+    opacity: 0.72;
+    text-align: center;
+    word-break: break-word;
+  }
+}
 .product-info {
   padding: 8px;
   .product-name { font-size: 14px; font-weight: 600; color: var(--su-text-1); margin-bottom: 4px; }
