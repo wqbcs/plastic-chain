@@ -106,4 +106,30 @@ describe('ErrorBoundary.vue - 错误兜底渲染', () => {
     await nextTick()
     expect(wrapper.find('.error-panel').exists()).toBe(true)
   })
+
+  it('✓ 传字符串就显示这句话——不能把页面翻好的失败原因丢掉', () => {
+    // 回归：之前只认 message prop，:error="'连不上网络或服务'" 被当纯开关，
+    // 16 个页面永远只显示兜底「出错了，请点击重试」。
+    const wrapper = mount(ErrorBoundary, {
+      props: { error: '服务暂时不可用，稍后重试' },
+      slots: { default: '<div class="content">真实内容</div>' }
+    })
+    expect(wrapper.find('.error-message').text()).toBe('服务暂时不可用，稍后重试')
+  })
+
+  it('✓ 传 Error 对象不把异常原文甩给用户', () => {
+    const wrapper = mount(ErrorBoundary, { props: { error: new Error('request failed') } })
+    expect(wrapper.find('.error-message').text()).not.toContain('request failed')
+  })
+
+  it('✓ message prop 优先于 error 字符串（页面可覆盖）', () => {
+    const wrapper = mount(ErrorBoundary, { props: { error: '甲', message: '乙' } })
+    expect(wrapper.find('.error-message').text()).toBe('乙')
+  })
+
+  it('✓ 空字符串不算错误文案，回落到兜底', () => {
+    const wrapper = mount(ErrorBoundary, { props: { error: '   ' } })
+    expect(wrapper.find('.error-message').text()).not.toBe('')
+    expect(wrapper.find('.error-message').text()).not.toBe('   ')
+  })
 })

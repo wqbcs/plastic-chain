@@ -38,8 +38,10 @@ import { useI18nStore } from '@/locale/i18n'
 const { t } = useI18nStore()
 
 const props = defineProps({
+  // 受控用法：页面既可能传 Error 对象（真的抛了异常），也可能传已经翻好的**字符串**
+  // （`error.value = userFacingError(...)`）。两种都要认，见 displayMessage。
   error: {
-    type: Object,
+    type: [Object, String],
     default: null
   },
   message: {
@@ -56,7 +58,19 @@ const props = defineProps({
   }
 })
 
-const displayMessage = computed(() => props.message || t('errorState.boundary_message'))
+/**
+ * 面板上那句话。
+ *
+ * 历史坑：早前这里只读 `message` prop，把 `:error="error"` 里的字符串当成单纯的
+ * 「出错了」开关 —— 于是 16 个页面辛苦翻译好的失败原因（「服务暂时不可用」「连不上网络」）
+ * 被默默丢掉，用户永远只看到一句「出错了，请点击重试」。
+ * 现在：message > error 字符串 > 兜底文案。传 Error 对象时仍走兜底（异常原文不该给用户看）。
+ */
+const displayMessage = computed(() => {
+  if (props.message) return props.message
+  if (typeof props.error === 'string' && props.error.trim()) return props.error.trim()
+  return t('errorState.boundary_message')
+})
 const displayRetry = computed(() => props.retryText || t('errorState.retry'))
 
 const emit = defineEmits(['retry'])
