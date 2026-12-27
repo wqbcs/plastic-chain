@@ -1,15 +1,15 @@
 <template>
-  <van-view class="page-container">
+  <div class="page-container">
     <van-nav-bar :title="t('mall.title')" :border="false" fixed />
 
     <!-- Balance Card -->
-    <van-view class="balance-card">
-      <van-view class="balance-left">
-        <van-label style="color: rgba(255,255,255,0.82);">{{ t('mall.balance') }}</van-label>
-        <van-view class="balance-amount">{{ userPointsBalance }} <span>{{ t('mall.points_unit') }}</span></van-view>
-        <van-label style="font-size: 12px; color: rgba(255,255,255,0.72);">{{ t('mall.available') }}</van-label>
-      </van-view>
-    </van-view>
+    <div class="balance-card">
+      <div class="balance-left">
+        <span style="color: rgba(255,255,255,0.82);">{{ t('mall.balance') }}</span>
+        <div class="balance-amount">{{ userPointsBalance }} <span>{{ t('mall.points_unit') }}</span></div>
+        <span style="font-size: 12px; color: rgba(255,255,255,0.72);">{{ t('mall.available') }}</span>
+      </div>
+    </div>
 
     <!-- 我的兑换订单入口：复用既有 GET /exchange-orders -->
     <van-cell-group inset class="orders-entry">
@@ -45,9 +45,15 @@
       </SkeletonLoader>
     </ErrorBoundary>
 
-    <!-- Product Detail Drawer -->
-    <van-drawer :show="showDetailDrawer" position="right" width="80%" @update:show="showDetailDrawer = $event">
-      <van-view v-if="detailProduct" class="drawer-content">
+    <!-- 商品详情抽屉：Vant 4 用 van-popup 的 position 实现抽屉（van-drawer 是 Vant 2 的，
+         装在这个工程里不会被渲染，用户点「立即兑换」等于什么也没发生）。 -->
+    <van-popup
+      :show="showDetailDrawer"
+      position="right"
+      :style="{ width: '80%', height: '100%' }"
+      @update:show="showDetailDrawer = $event"
+    >
+      <div v-if="detailProduct" class="drawer-content">
         <van-cell-group inset>
           <van-cell :title="detailProduct.name" :value="detailProduct.category_l2 || detailProduct.category" :label="t('mall.category_label')" />
           <van-cell :title="t('mall.required_points')" :value="detailProduct.required_points" />
@@ -70,32 +76,38 @@
         </van-swipe>
         <van-empty v-else :description="t('mall.no_product_image')" />
 
-        <van-button full-round color="var(--su-primary)" margin-top="20px" @click="confirmExchange">{{ t('mall.confirm_redeem') }}</van-button>
-      </van-view>
-    </van-drawer>
+        <van-button block round color="var(--su-primary)" class="drawer-cta" @click="confirmExchange">{{ t('mall.confirm_redeem') }}</van-button>
+      </div>
+    </van-popup>
 
-    <!-- Pickup Point Selection -->
-    <van-drawer :show="showPickupDrawer" position="bottom" height="60%" @update:show="showPickupDrawer = $event">
-      <van-view class="drawer-title">{{ t('mall.pickup_point') }}</van-view>
+    <!-- 取货点选择：底部弹层 -->
+    <van-popup
+      :show="showPickupDrawer"
+      position="bottom"
+      round
+      :style="{ height: '60%' }"
+      @update:show="showPickupDrawer = $event"
+    >
+      <div class="drawer-title">{{ t('mall.pickup_point') }}</div>
       <van-list :loading-text="t('mall.loading')">
         <van-cell v-for="point in recoveryPoints" :key="point.id" :title="point.name" :value="point.address" @click="selectPickupPoint(point)" />
       </van-list>
       <van-empty v-if="recoveryPoints && recoveryPoints.length === 0" :description="t('mall.pickup_not_open')" />
-    </van-drawer>
+    </van-popup>
 
     <!-- Success Popup -->
     <van-popup :show="showSuccess" round center @update:show="showSuccess = $event">
-      <van-view v-if="exchangeOrder" class="success-content">
+      <div v-if="exchangeOrder" class="success-content">
         <van-icon name="passed" size="64" color="var(--su-primary)" />
-        <van-view class="success-title">{{ t('mall.redeem_success') }}</van-view>
+        <div class="success-title">{{ t('mall.redeem_success') }}</div>
         <van-row gutter="15">
-          <van-col span="12"><van-label>{{ t('mall.order_no') }}</van-label><view>{{ exchangeOrder.order_no }}</view></van-col>
-          <van-col span="12"><van-label>{{ t('mall.pickup_code') }}</van-label><view style="font-family:monospace;">{{ exchangeOrder.self_pickup_code }}</view></van-col>
+          <van-col span="12"><span>{{ t('mall.order_no') }}</span><view>{{ exchangeOrder.order_no }}</view></van-col>
+          <van-col span="12"><span>{{ t('mall.pickup_code') }}</span><view style="font-family:monospace;">{{ exchangeOrder.self_pickup_code }}</view></van-col>
         </van-row>
         <van-button full-round color="var(--su-primary)" @click="closeSuccess">{{ t('mall.view_details') }}</van-button>
-      </van-view>
+      </div>
     </van-popup>
-  </van-view>
+  </div>
 </template>
 
 <script setup>

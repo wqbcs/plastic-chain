@@ -777,6 +777,8 @@ export default {
       reset: 'リセット',
       enter_code: '溯源码を入力',
       scan_placeholder: '溯源码を入力またはスキャン',
+      scan_cancelled: 'スキャンをキャンセルしました',
+      no_timeline: '流通記録はまだありません',
       user_fallback: '塑链ユーザー',
       stage_recycling: '回収',
       stage_production: '生産',

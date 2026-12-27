@@ -633,6 +633,8 @@ export default {
       reset: '重新查询',
       enter_code: '请输入溯源码查询',
       scan_placeholder: '输入溯源码或点击扫码',
+      scan_cancelled: '已取消扫码',
+      no_timeline: '暂无流转记录',
       user_fallback: '塑链用户',
       stage_recycling: '回收投放',
       stage_production: '再生生产',

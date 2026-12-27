@@ -761,6 +761,8 @@ export default {
       reset: 'Reset',
       enter_code: 'Enter trace code',
       scan_placeholder: 'Enter trace code or tap to scan',
+      scan_cancelled: 'Scan cancelled',
+      no_timeline: 'No circulation records yet',
       user_fallback: 'Sulian user',
       stage_recycling: 'Recycling',
       stage_production: 'Production',

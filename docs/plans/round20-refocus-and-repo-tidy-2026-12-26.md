@@ -272,3 +272,39 @@ PRD R12 CO-1 把点位明细当登录态数据，所以**不动鉴权边界**，
 
 代价与边界：首屏多一次请求（无坐标那次通常几百毫秒内被后一次结果作废），换来的是「打开即见列表」；
 迟到的定位只补距离，不改列表内容。若后续要让匿名也能看点位，需要产品先拍板把 `/near` 挪到公开组 —— 那是鉴权边界变更，不在本批。
+## 13. 两条新门禁 + 修好两个「静默坏页面」（2026-12-27）
+
+### 13.1 为什么会去看别的页面
+
+查「首屏还能再瘦吗」时统计 `vendor-vant` 的构成，顺手遍历了模板里的 `van-*` 标签，
+结果发现工程里有 **7 种 Vant 里根本不存在的标签** —— Vue 对未知标签不报错，只退化成自定义元素，
+**什么都不渲染**，控制台留一行 warn。单元测试因为 stub 掉了 `van-*`，照样全绿。
+
+### 13.2 缺陷清单与处置
+
+| 标签 | 出现在 | 真实后果 | 处置 |
+| --- | --- | --- | --- |
+| `van-view` | Mall / Trace | 整个容器层级不渲染（`<van-view>` 是 uni-app 写法） | 改普通 `div` |
+| `van-label` | Mall / Trace | 统计小标签整行消失 | 改 `span` + `.stat-label` |
+| `van-drawer` | Mall ×2 | 点「立即兑换」什么也不发生（Vant 2 组件） | 改 `van-popup` + `position/style` |
+| `van-scanner` | Trace | 扫码区永远空白，用户以为坏了 | 对齐 `VerifyScan`：微信内 `wx.scanCode`，浏览器老实提示「不支持扫码，请手动输入」 |
+| `van-timeline` / `-item` | Trace | 流转时间轴整块消失 | 自绘 `.tl` 列表（竖线 + 圆点，节点仍用 `van-cell`） |
+| `van-button-group` | `ButtonGroup.vue` | 该组件本身无人引用且包着一个不存在的组件 | 改普通 `div` 容器（保留文件，不删） |
+
+`trace.scan_cancelled` / `trace.no_timeline` 四语补齐；扫码结果支持纯码与 `?code=` 两种形态。
+
+### 13.3 把这次教训变成门禁
+
+- `scripts/check_vant_tags.mjs`：扫模板里所有 `van-*`，与 `node_modules/vant/es` 的目录比对，不存在的就红。
+- `scripts/check_first_screen_budget.mjs`：读 `dist/index.html` 里同步引用的资源，累加原始与 gzip 体积，
+  超预算即红（默认 760KB / 245KB）。ADR-031 那次「1909KB → 653KB」不再是一次性手工数字，而是可回归的门禁。
+
+当前数字：首屏 9 个文件 **703.9KB / gzip 234.4KB**（`vendor-vant` 197KB + 其 CSS 194KB 是最大头，
+按需注册能再省一大截，但那是跨 27 个页面的结构改动，单独立项，不在本批）。
+
+### 13.4 验收
+
+- `node scripts/check_vant_tags.mjs` → ✓ 0 种未知标签
+- `node scripts/check_first_screen_budget.mjs` → ✓ 在预算内（703.9KB / 234.4KB）
+- 前端 65 文件 **675 例**全绿、`vue-tsc` exit 0、`check_i18n_keys` 0 缺键
+- 8099 实机：`/trace` 渲染出扫码输入框（未知标签 0 个）；`/mall` 渲染出「积分商城 / 当前积分 / 可用积分 / 分类页签」（改前这些标签全是空的）

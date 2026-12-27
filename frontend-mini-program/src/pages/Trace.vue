@@ -2,20 +2,21 @@
   <div class="page-container">
     <van-nav-bar :title="t('trace.title')" :border="false" fixed />
 
-    <!-- Scanner Section -->
-    <van-view class="scanner-section">
+    <!-- 扫码入口：Vant 4 没有 Scanner（那是 Vant 2 的组件，装了也不会渲染）。
+         这里对齐 VerifyScan.vue 的做法——微信内用原生 wx.scanCode，浏览器环境
+         老实提示「不支持扫码，请手动输入」，不画一个假取景框骗用户。 -->
+    <div class="scanner-section">
       <van-field
         v-model="scanInput"
         :placeholder="t('trace.scan_placeholder')"
         clearable
+        @keyup.enter="traceProduct(scanInput)"
       >
         <template #button>
           <van-button round color="var(--su-primary)" @click="startScan">{{ t('trace.scan') }}</van-button>
         </template>
       </van-field>
-
-      <van-scanner v-if="showScanner" ref="scannerRef" @success="onScanSuccess" @cancel="stopScan" style="height: 400px;" />
-    </van-view>
+    </div>
 
     <!-- Result Area -->
     <ErrorBoundary :error="traceError" @retry="retryLast">
@@ -30,10 +31,10 @@
               </view>
             </view>
             <van-row gutter="15" class="stats-row">
-              <van-col span="6"><van-label weight>{{ t('trace.cycles') }}</van-label>{{ traceResult.product.cycles_completed }}</van-col>
-              <van-col span="6"><van-label weight>{{ t('trace.weight') }}</van-label>{{ traceResult.product.weight_kg }} kg</van-col>
-              <van-col span="6"><van-label weight>{{ t('trace.material') }}</van-label>{{ traceResult.product.material_type }}</van-col>
-              <van-col span="6"><van-label weight style="color:var(--su-primary);">{{ t('trace.carbon_reduction') }}</van-label>{{ traceResult.product.carbon_reduction_kg }}kg CO₂</van-col>
+              <van-col span="6"><span class="stat-label">{{ t('trace.cycles') }}</span>{{ traceResult.product.cycles_completed }}</van-col>
+              <van-col span="6"><span class="stat-label">{{ t('trace.weight') }}</span>{{ traceResult.product.weight_kg }} kg</van-col>
+              <van-col span="6"><span class="stat-label">{{ t('trace.material') }}</span>{{ traceResult.product.material_type }}</van-col>
+              <van-col span="6"><span class="stat-label is-primary">{{ t('trace.carbon_reduction') }}</span>{{ traceResult.product.carbon_reduction_kg }}kg CO₂</van-col>
             </van-row>
           </view>
 
@@ -132,20 +133,24 @@
             </view>
           </view>
 
-          <!-- Timeline -->
+          <!-- 流转时间线：Vant 4 没有 Timeline，自己画一条。
+               竖线由 .tl__rail 伪元素出，圆点用实心 dot，节点里仍是 van-cell（信息结构不变）。 -->
           <view class="timeline-section">
             <view class="section-title">{{ t('trace.circulation_timeline') }}</view>
-            <van-timeline>
-              <van-timeline-item v-for="(stage, index) in traceResult.timeline" :key="index">
+            <div v-if="traceResult.timeline && traceResult.timeline.length" class="tl">
+              <div v-for="(stage, index) in traceResult.timeline" :key="index" class="tl__item">
+                <span class="tl__rail" aria-hidden="true"><i class="tl__dot"></i></span>
                 <van-cell
+                  class="tl__cell"
                   :title="getStageLabel(stage.stage)"
                   :value="formatDateTime(stage.timestamp)"
                   :label="getStageDescription(stage)"
                   icon="calendar-o"
                   icon-color="var(--su-primary)"
                 />
-              </van-timeline-item>
-            </van-timeline>
+              </div>
+            </div>
+            <van-empty v-else :description="t('trace.no_timeline')" />
           </view>
 
           <!-- Actions -->
@@ -187,7 +192,6 @@ const router = useRouter()
 const { t, locale } = useI18nStore()
 const scanInput = ref('')
 const traceResult = ref(getCache('trace.last', null))
-const showScanner = ref(false)
 const traceLoading = ref(false)
 const traceError = ref(null)
 const lastCode = ref('')
@@ -203,19 +207,35 @@ const posterBusy = ref(false)
 const producer = ref(null)
 
 
+/**
+ * 扫码。Vant 4 没有 Scanner 组件，浏览器也没有稳定的通用条码接口
+ * （BarcodeDetector 只在部分 Chrome/Android 上可用），所以照 VerifyScan.vue 的既有口径：
+ * 微信内走 wx.scanCode，其它环境明确告知「不支持扫码，请手动输入」，
+ * 而不是弹一个永远黑的取景框。
+ */
 async function startScan() {
-  showScanner.value = true
+  if (typeof wx !== 'undefined' && wx && typeof wx.scanCode === 'function') {
+    wx.scanCode({
+      success: (res) => {
+        const code = extractTraceCode(res.result)
+        if (!code) return
+        scanInput.value = code
+        traceProduct(code)
+      },
+      fail: () => showToast(t('trace.scan_cancelled')),
+    })
+    return
+  }
+  showToast(t('verifyScan.scan_unsupported'))
 }
 
-function stopScan() {
-  showScanner.value = false
-  scanInput.value = ''
-}
-
-function onScanSuccess({ result }) {
-  stopScan()
-  scanInput.value = result
-  traceProduct(result)
+/** 扫码结果可能是纯码，也可能是 URL（?code=xxx 或直接 /trace/xxx）。 */
+function extractTraceCode(raw) {
+  const s = String(raw || '').trim()
+  if (!s) return ''
+  const m = s.match(/[?&]code=([^&]+)/)
+  if (m) return decodeURIComponent(m[1])
+  return s
 }
 
 async function traceProduct(code) {
@@ -358,6 +378,68 @@ function formatDate(dateString) {
   margin: 0 0 10px;
   padding-left: 10px;
   border-left: 4px solid var(--su-primary);
+}
+
+/* ===== 流转时间线（自绘，Vant 4 无 Timeline） ===== */
+.tl {
+  display: flex;
+  flex-direction: column;
+  margin-top: 10px;
+}
+.tl__item {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  padding-left: 4px;
+}
+/* 竖线画在轨道上，最后一个节点不画，避免尾巴悬空 */
+.tl__rail {
+  position: relative;
+  width: 16px;
+  flex: none;
+  display: flex;
+  justify-content: center;
+}
+.tl__rail::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--su-line);
+}
+.tl__item:first-child .tl__rail::before {
+  top: 18px;
+}
+.tl__item:last-child .tl__rail::before {
+  bottom: calc(100% - 18px);
+}
+.tl__dot {
+  position: relative;
+  z-index: 1;
+  width: 9px;
+  height: 9px;
+  margin-top: 14px;
+  border-radius: 50%;
+  background: var(--su-primary);
+  box-shadow: 0 0 0 3px var(--su-primary-tint);
+}
+.tl__cell {
+  flex: 1;
+  min-width: 0;
+  padding-left: 0;
+}
+
+/* 统计标签：原来是 van-label（Vant 4 无此组件，等于什么都没渲染） */
+.stat-label {
+  display: block;
+  font-size: 12px;
+  color: var(--su-text-2);
+  margin-bottom: 2px;
+}
+.stat-label.is-primary {
+  color: var(--su-primary);
+  font-weight: 600;
 }
 
 /* ===== CO-3 生产者认证区 ===== */

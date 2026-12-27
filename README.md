@@ -12,7 +12,7 @@
 | `ai-inference/` | Python + FastAPI + YOLO 塑料识别服务（诚实性契约：无真实权重默认 503，不伪造结果） |
 | `frontend-mini-program/` | C 端用户前台（Vue 3 + Vant 4 + Pinia + Vite，**当前为 H5 SPA 形态**，非原生小程序） |
 | `frontend-mini-component/` | 运营管理后台（Vue 3 + Element Plus + Vite） |
-| `scripts/` | 门禁脚本：契约审计 `audit_contract.py`、文档引用完整性 `check_git_refs.py`、同形字扫描 `check_homoglyphs.py`、变异测试台 |
+| `scripts/` | 门禁脚本：契约审计 `audit_contract.py`、文档引用完整性 `check_git_refs.py`、同形字扫描 `check_homoglyphs.py`、首屏体积 `check_first_screen_budget.mjs`、Vant 组件体检 `check_vant_tags.mjs`、变异测试台 |
 | `docs/` | R8–R19 设计/审计/改进文档、ADR（全部在 `docs/adr/`）、部署与设计文档。**先读 `docs/README.md`（文档地图 + 哪份有效）** |
 | `deliverables/` | 调研与方案交付物 |
 
@@ -41,6 +41,8 @@ python scripts/audit_contract.py --strict   # 前后端契约审计（硬门禁�
 - Go：`go build` + `go vet` + `go test -race`（原子覆盖率）+ gosec 高危扫描
 - 前端：vitest（C 端带覆盖率阈值：statements/lines 80%、branches 55%、functions 65%）+ `vite build` + vue-tsc（报告态）
 - 契约：`scripts/audit_contract.py --strict`（前后端路由集合差，**硬门禁**，白名单须带 reason/owner/expires）
+- 前端体积：`scripts/check_first_screen_budget.mjs`（首屏同步资源 ≤760KB / gzip ≤245KB，见 ADR-031）
+- 前端组件：`scripts/check_vant_tags.mjs`（模板里的 van-* 必须是当前 Vant 版本真实存在的组件）
 - 部署：`docker compose config --quiet` 静态校验为硬门禁
 
 ## 当前状态与改进路线

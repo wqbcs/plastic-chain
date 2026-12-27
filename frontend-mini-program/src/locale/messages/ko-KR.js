@@ -777,6 +777,8 @@ export default {
       reset: '재설정',
       enter_code: '溯源码 입력',
       scan_placeholder: '추적 코드 입력 또는 스캔 탭',
+      scan_cancelled: '스캔을 취소했습니다',
+      no_timeline: '유통 기록이 없습니다',
       user_fallback: '플라체인 사용자',
       stage_recycling: '수거',
       stage_production: '생산',
