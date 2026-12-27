@@ -46,6 +46,26 @@
       "standard_version": "GB/T 24067-2024",
       "temporal_scope": "2026-11",
       "geo_scope": "CN-GS-LZ"
+    },
+    {
+      "batch_no": "SL2025PPW004",
+      "product_name": "再生 PP 编织袋（rPP）",
+      "material_type": "PP",
+      "input_kg": 620,
+      "output_kg": 585,
+      "recycled_content_pct": 94.3,
+      "carbon_footprint_kg": 86.5,
+      "certified": true,
+      "cert_no": "CERT-CN-2025-0031",
+      "cert_type": "GB/T 24067-2024",
+      "status": "SHIPPED",
+      "status_display": "已出货",
+      "created_at": "2025-06-12T09:30:00+08:00",
+      "updated_at": "2025-06-14T17:10:00+08:00",
+      "boundary": "cradle-to-gate",
+      "standard_version": "GB/T 24067-2024",
+      "temporal_scope": "2025-06",
+      "geo_scope": "CN-GS-LZ"
     }
   ]
 }

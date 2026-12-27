@@ -91,6 +91,15 @@ const SEALED = PASSPORTS.map((p) => ({ ...p, ...sealRecord(p) }))
 const SIGN_SNAPSHOT = new Map(
   SEALED.map((p) => [p.batch_no, JSON.stringify(passportSignableFields(passportView(p)))]),
 )
+
+/**
+ * 历史护照：签发时对外签名还没上线，所以它**本来就没有**对外签名。
+ *
+ * 为什么要专门留一份这样的数据：页面上有一句「仅平台可验（这份记录签发于双签上线前）」，
+ * 若没有一份真数据走到那条分支，那句话就只是代码里的美好愿望 —— 本项目最忌的就是
+ * 界面对未验证过的分支说死话。这条 fixture 让「没有签名也不冒充有签名」变成可点的事实。
+ */
+const LEGACY_BATCHES = new Set(['SL2025PPW004'])
 const CERTS = JSON.parse(readFileSync(join(HERE, 'demo-fixtures', 'certificates.json'), 'utf8')).certificates
 const TRACES = JSON.parse(readFileSync(join(HERE, 'demo-fixtures', 'trace.json'), 'utf8')).sources
 const MALL_ITEMS = JSON.parse(readFileSync(join(HERE, 'demo-fixtures', 'exchange-items.json'), 'utf8')).items
@@ -344,11 +353,16 @@ function passportSignableFields(view) {
   return signableFields(view)
 }
 
-/** 护照对外签名（Ed25519 over JCS）。历史记录没有快照时如实返回空数组，不伪造签名 */
+/** 护照对外签名（Ed25519 over JCS）。没有签发快照时如实返回空数组，不伪造签名 */
 function passportSignatures(p) {
+  // 历史记录：当时没有这层签名，现在也不能拿**当前**字段补签一份。
+  // 补签的后果不是「多送一个便利」，而是给一份旧数据盖了一个它从来不曾有过的章，
+  // 时间点还是今天 —— 那就是伪造。
+  if (LEGACY_BATCHES.has(p.batch_no)) return []
   const snap = SIGN_SNAPSHOT.get(p.batch_no)
-  const fields = snap ? JSON.parse(snap) : passportSignableFields(passportView(p))
-  return [signPassport(fields, DEMO_SIGNED_AT)]
+  // 快照缺失同样不补签：宁可说「无法验证」，也不能现场造一个签名出来。
+  if (!snap) return []
+  return [signPassport(JSON.parse(snap), DEMO_SIGNED_AT)]
 }
 
 function handleDPP(batchNo) {
@@ -735,6 +749,13 @@ async function selftest() {
       '公钥集不泄露私钥字段',
       !JSON.stringify(jwks).match(/private|d:|p:|q:|dp:|dq:|qi:/i),
     ])
+
+    // 历史护照（签发于双签上线前）：必须**没有**对外签名，但 HMAC 印章仍然有效。
+    // 这一条守的是「不补签」：拿当前字段现场签一个，等于给旧数据盖它从未有过的章。
+    const legacy = await (await fetch(`${base}/api/v1/open/cert/chain/dpp/SL2025PPW004/verify`)).json()
+    const legacySigs = legacy.data && legacy.data.signatures
+    checks.push(['历史护照不携带对外签名（不补签）', Array.isArray(legacySigs) && legacySigs.length === 0])
+    checks.push(['历史护照的 HMAC 印章仍然有效（库内完整）', legacy.data && legacy.data.seal_valid === true])
 
     // 证书：空信封会让页面画出一张 0.00 kg 的证书，必须给真数、查不到就 404
     const mine = await (await fetch(`${base}/api/v1/certificates/me`)).json()
