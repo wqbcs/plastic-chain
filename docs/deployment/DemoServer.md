@@ -81,6 +81,14 @@ node tools/demo-server.mjs --dist=frontend-mini-program/dist --port=8113 --tampe
 | `/certificate/CERT-CN-2026-0007` | canvas 画出的碳减排证书（192.40kg），可「保存图片」 | 回 `/certificates` 看列表，列表里再点「验证来源批次」回护照 |
 | `/dpp-scan?batch=SL2026HDPE002` | 第二张护照（HDPE 批次） | 闭环 |
 
+### 另外三条能自己走的线（不必有账号）
+
+| 打开 | 看到 | 为什么值得放进来 |
+| --- | --- | --- |
+| `/verifier` | 登录卡下方多一块「任何人都能核验一批料」：输入 `SL2026PET001` → 「印章与内容都有效」并列出算法名；在 8113（篡改态）输入同一批 → 「内容完整性无效」；输入 `not-a-batch` → 「拿不到证据，不做判定」 | 验证不该要账号。要账号才能问真伪，等于平台自己当唯一裁判 |
+| `/mall` | 三件可兑商品（收纳盒 1200 分·充足 / 笔筒 600 分·紧张 / 文创摆件 1500 分·充足），分类 tab 与后端枚举一致（办公·家居·文创·限量），无商品图时显示主成分占位 | 商城此前是空信封，「暂无商品」看着像没做；库存状态由 `DeriveStockStatus` 同一口径派生，售罄那件故意查不到 |
+| `/planets` | 六个星球，地球与新芽已点亮，进度 6.4 / 20 kg 且进度条 32%，下一档写着「解锁 森林 可得 150 积分」 | 这个页面曾经整页白屏（store 缺 action + 页面拿 undefined 求值）。解锁状态现在按碳量现算，不写死 |
+
 **篡改态怎么演**：8112 与 8113 跑同一份构建产物，只差 `--tamper=SL2026PET001`。
 在 8113 上打开 `/trace?code=SL-LZ-2026-001`，那条状态条会**直接变红**：
 「内容完整性无效（该批次被改动过）」——不用点进护照页才知道。原因写在代码里：
@@ -99,11 +107,19 @@ node tools/demo-server.mjs --dist=frontend-mini-program/dist --port=8113 --tampe
 | 溯源页一有真数据就白屏报错 | `api.getSourceProduct` 已 `return res.data`，页面又取一层 `.data`；空信封时代 `{}` 不报错，所以白活一个版本 | 只解一次包，并把「payload 缺 product」当错误抛出 |
 | 所有 `van-icon` 空白，连方块都没有 | Vant 的 `@font-face` 第二个 src 指向 `at.alicdn.com`，CSP `font-src 'self' data:` 把它拦掉 | 字体落到 `src/assets/fonts/vant-icon.woff2` 并由 `check_icon_font.mjs` 门禁锁住 |
 | 证书页只剩一个「保存图片」按钮，canvas 全空 | 只等 `requestAnimationFrame`，0 尺寸视口/部分 WebView 里它永远不来 | `paintOnce` + 300ms 兜底，谁先到谁画 |
+| 商城永远「暂无商品」、自提点抽屉永远空 | `/exchange-items` 与 `/recovery-points` 都落到 `/api/` 兜底回 `data:{}`，前端 `r.items \|\| []` 拿到空数组，控制台一句报错都没有 | 两个端点补 fixture；selftest 断言商城必须 3 件、售罄必须查不到 |
+| 「限量限定」这一栏永远是空的抽屉 | 前端自造了一个后端不存在的分类 `ECO`，真正有货的 `ART`/`LIMITED` 反而没有 tab | tab 与 `model.ExchangeItem.Category` 枚举对齐，空态文案明说「已兑完的不会出现在列表里」 |
+| 未登录点「立即兑换」提示「积分不足」 | 先比积分再看登录；未登录时缓存没有 user，余额算出来是 0 | 先过登录闸（`redeemGate`），未登录直接带去 `/login?redirect=/mall` |
+| `/planets` 整页白屏，只剩「页面出现错误」 | store 缺 `setPlanetState`（TypeError 被 catch 吞掉）＋ 页面把 `state.planets`（undefined）塞进 ref，渲染期 `.find` 抛错 | store 补 action 并归一化输入；`getNextPlanet` 对非数组返回 null；页面失败时给出可见错误态 |
+| 直接访问 `/planets` 得到一段 JSON | 新加的端点用 `endsWith('/planets')` 匹配，把前台路由 `GET /planets` 也吃掉了 | 精确匹配 `/api/v1/planets`；selftest 断言该页必须返回带 `<div id="app">` 的 HTML |
 
 
 | 接口 | 行为 |
 | --- | --- |
 | `GET /api/v1/recovery-points/near` | 读 `tools/demo-fixtures/recovery-points.json`，按传入 `lat/lng` 算直线距离并升序（`--unauth` 时 401） |
+| `GET /api/v1/recovery-points` | 同一份 fixture 的列表态（商城选自提点、投放点下拉都靠它；此前落到兜底回空信封） |
+| `GET /api/v1/exchange-items` | 读 `tools/demo-fixtures/exchange-items.json`，按 `ListActive` 口径过滤售罄、按 `DeriveStockStatus` 派生库存状态 |
+| `GET /api/v1/planets` | 读 `tools/demo-fixtures/planets.json`，解锁状态按 `current_carbon_kg` 现算（不写死 `is_unlocked`），一并返回该碳量供进度条使用 |
 | `POST /api/v1/auth/refresh` | 发一个假 token，让未登录也能进受保护页面 |
 | `POST /api/v1/recycling-orders/submit` | 与 `backend/internal/service/dispatch_service.go` 的 `recommendAll` 同口径派单（ACTIVE → 剩余容量 → 接受该材质 → 距离升序） |
 | `GET /api/v1/open/cert/chain/dpp/*` | 护照内容 / 联合验证 / GS1 解析，见下节「数字产品护照链路」 |
