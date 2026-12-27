@@ -296,26 +296,32 @@ describe('MapNearby - 交互', () => {
   })
 })
 
-describe('MapNearby - 服务圈与覆盖洞察（千舆实测数据落地）', () => {
+describe('MapNearby - 运营视角（服务圈 + 覆盖洞察）', () => {
   beforeEach(mockLocated)
 
-  it('服务圈默认关闭：先给点位，圈是用户主动要看的信息', async () => {
+  it('运营视角默认关闭：C 端首屏先给点位，选址分析不进默认态', async () => {
     const wrapper = mountPage()
     await flushPromises()
     expect(wrapper.findComponent({ name: 'PointMap' }).props('showService')).toBe(false)
     expect(wrapper.find('.map-pill.toggle').classes()).not.toContain('is-on')
+    expect(wrapper.find('.coverage').exists()).toBe(false)
   })
 
-  it('点「服务圈」把图层打开，开关状态传到地图组件', async () => {
+  it('打开「运营视角」后服务圈与覆盖洞察一起出现，再点一次收回去', async () => {
     const wrapper = mountPage()
     await flushPromises()
     const toggle = wrapper.find('.map-pill.toggle')
+    expect(toggle.text()).toContain('运营视角')
+
     await toggle.trigger('click')
     expect(wrapper.findComponent({ name: 'PointMap' }).props('showService')).toBe(true)
     expect(toggle.classes()).toContain('is-on')
     expect(toggle.attributes('aria-pressed')).toBe('true')
+    expect(wrapper.find('.coverage').exists()).toBe(true)
+
     await toggle.trigger('click')
     expect(wrapper.findComponent({ name: 'PointMap' }).props('showService')).toBe(false)
+    expect(wrapper.find('.coverage').exists()).toBe(false)
   })
 
   it('列表卡片给出步行时长估算（不是只有直线距离）', async () => {
@@ -333,15 +339,18 @@ describe('MapNearby - 服务圈与覆盖洞察（千舆实测数据落地）', (
     expect(wrapper.findAll('.pt-walk')).toHaveLength(0)
   })
 
-  it('覆盖洞察带真实数字与数据来源，不写空话', async () => {
+  it('覆盖洞察带真实数字与数据来源，并标明这是运营口径', async () => {
     const wrapper = mountPage()
     await flushPromises()
+    await wrapper.find('.map-pill.toggle').trigger('click')
+
     const card = wrapper.find('.coverage')
     expect(card.exists()).toBe(true)
     expect(card.text()).toContain('3.89 km²')
     expect(card.text()).toContain('77.8%')
     expect(card.text()).toContain('103.758–103.763')
     expect(card.text()).toContain('高德千舆')
+    expect(card.find('.coverage__scope').text()).toContain('不影响正常投放')
   })
 
   it('地图浮动按钮可以直接重新定位，不必靠下拉刷新', async () => {

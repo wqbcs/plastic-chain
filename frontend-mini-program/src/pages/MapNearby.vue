@@ -59,7 +59,7 @@
             :active-id="activeId"
             :pick-mode="pickMode"
             :pick-hint="t('mapNearby.pick_hint')"
-            :show-service="showService"
+            :show-service="opsMode"
             :service-legend="t('mapNearby.service_legend')"
             :popup-meta="popupMeta"
             height="260px"
@@ -86,23 +86,25 @@
             <span class="map-pill light">{{ t('mapNearby.open', { value: openCount }) }}</span>
             <button
               class="map-pill toggle"
-              :class="{ 'is-on': showService }"
+              :class="{ 'is-on': opsMode }"
               type="button"
-              :aria-pressed="showService ? 'true' : 'false'"
-              @click="showService = !showService"
+              :aria-pressed="opsMode ? 'true' : 'false'"
+              @click="opsMode = !opsMode"
             >
               <van-icon name="cluster-o" size="12" />
-              {{ t('mapNearby.service_toggle') }}
+              {{ t('mapNearby.ops_toggle') }}
             </button>
           </view>
         </view>
 
-        <!-- 覆盖洞察：用千舆实测的等时圈数据说清「哪里还没有覆盖」，比只列点位有信息量 -->
-        <view class="coverage">
+        <!-- 覆盖洞察（运营视角，默认不显示）：用千舆实测的等时圈数据说清「哪里还没有覆盖」。
+             这是选址/答辩口径，不参与「现在去哪投」的决策，所以收进 opsMode 后面。 -->
+        <view v-if="opsMode" class="coverage">
           <view class="coverage__head">
             <van-icon name="chart-trending-o" size="16" />
             <span class="coverage__title">{{ t('mapNearby.coverage_title') }}</span>
           </view>
+          <view class="coverage__scope">{{ t('mapNearby.ops_scope') }}</view>
           <view class="coverage__body">{{ t('mapNearby.coverage_body') }}</view>
           <view class="coverage__tip">{{ t('mapNearby.coverage_tip') }}</view>
           <view class="coverage__source">{{ t('mapNearby.coverage_source') }}</view>
@@ -206,8 +208,15 @@ const error = ref(null)
 const origin = ref(null)
 const points = ref([])
 const activeId = ref(null)
-/** 服务圈图层开关（默认关：先让用户看到点位，圈是他主动要看的信息）。 */
-const showService = ref(false)
+/**
+ * 运营视角开关（默认关）。
+ *
+ * 服务圈与覆盖洞察回答的是「这片区域还差几个点位」，属于选址/答辩口径，
+ * 不帮用户决定「现在去哪投」——PRD 对 C 端地图的验收口径是「地图页打开 ≤1s、
+ * 到选定回收点 ≤2 步」。所以它们不进首屏默认态，只在用户主动打开时出现，
+ * 并且标签写明这是运营视角，避免被误读成投放信息。
+ */
+const opsMode = ref(false)
 /** 最近一次定位失败原因（LOCATION_REASON）；决定提示条文案。 */
 const failReason = ref('')
 /** 失败时的浏览器授权状态：把「被阻止 / 没弹框 / 系统定位关闭」区分开。 */
@@ -581,6 +590,12 @@ onMounted(locateThenLoad)
   font-size: 13px;
   line-height: 1.55;
   color: var(--su-text-2);
+}
+.coverage__scope {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--su-text-3);
 }
 .coverage__tip {
   margin-top: 6px;
