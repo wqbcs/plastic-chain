@@ -160,4 +160,18 @@ describe('signatureState - 对外签名只陈述事实', () => {
   it('signatures 不是数组（后端换了形状）也不抛错', () => {
     expect(signatureState({ signatures: { algo: 'X' } }).present).toBe(false)
   })
+  // 「没有签名」有三种完全不同的原因，页面不能共用一句话：
+  // 平台没配密钥是部署缺口，签发在双签上线前是历史事实，kid 不认识是材料缺。
+  it('state 原样搬后端结论，供页面按原因分流文案', () => {
+    expect(signatureState({ signature_state: 'not_configured' }).state).toBe('not_configured')
+    expect(signatureState({ signature_state: 'unknown_kid' }).state).toBe('unknown_kid')
+    expect(signatureState({ signature_state: 'absent' }).state).toBe('absent')
+    expect(signatureState({ signatures: [sig], signature_state: 'valid' }).state).toBe('valid')
+  })
+
+  it('后端没说 state 时给空串（按「没说」处理，不猜成 absent）', () => {
+    expect(signatureState({}).state).toBe('')
+    expect(signatureState(null).state).toBe('')
+    expect(signatureState({ signature_state: 123 }).state).toBe('')
+  })
 })

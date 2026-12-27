@@ -135,7 +135,7 @@
         <!-- 第三方可验的那一层：核验员可以当场自己算，不必相信平台这次的返回值 -->
         <div class="v-probe-local">
           <span v-if="probeSig.present" class="v-probe-local-btn" @click="onProbeLocalVerify">{{ localText }}</span>
-          <span v-else class="v-probe-local-note">{{ t('dpp.verifiable_platform_only') }}</span>
+          <span v-else class="v-probe-local-note">{{ probeAbsentText }}</span>
         </div>
       </div>
       <div v-else-if="probeState === 'no_batch'" class="v-probe-result unknown">
@@ -248,6 +248,16 @@ function boolText(v) {
 }
 const sealText = computed(() => boolText(probeMeta.value.seal))
 const contentText = computed(() => boolText(probeMeta.value.content))
+// 没有签名时，原因不同说法就不同：部署没配密钥（not_configured）与
+// 签发在双签上线前（absent）不是一回事，前者是这套部署的缺口，
+// 说成「历史记录」会让核验员以为这批货本来就老。
+const probeAbsentText = computed(() => {
+  const s = probeSig.value.state
+  if (s === 'not_configured') return t('dpp.signature_not_configured')
+  if (s === 'unknown_kid') return t('dpp.signature_unknown_kid')
+  return t('dpp.verifiable_platform_only')
+})
+
 // 签名状态只陈述事实：带没带、算法、kid。不带就直说「仅平台可验」。
 const sigText = computed(() =>
   probeSig.value.present ? t('dpp.signature_carried') : t('dpp.signature_absent')

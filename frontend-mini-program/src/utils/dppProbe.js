@@ -69,16 +69,28 @@ export function classifyScanInput(raw) {
  * 因为旧 WebView 未必支持 Ed25519，一旦某个机型上静默失败，
  * 就会出现「页面盖了绿章但没人验过」，那比不显示更坏。
  *
- * @returns {{present: boolean, algo: string, kid: string, signedAt: string, publicKeyUrl: string, signature: object|null}}
+ * @returns {{present: boolean, state: string, algo: string, kid: string, signedAt: string, publicKeyUrl: string, signature: object|null}}
  */
+
+/** 后端给的签名层结论；字段缺失就是空串（调用方按「没说」处理，不当成没事）。 */
+function stateOf(result) {
+  if (!result || typeof result !== 'object') return ''
+  return typeof result.signature_state === 'string' ? result.signature_state : ''
+}
+
 export function signatureState(result) {
-  const empty = { present: false, algo: '', kid: '', signedAt: '', publicKeyUrl: '', signature: null }
+  // state 原样搬后端给的结论，不做二次解释：'valid' / 'invalid' / 'absent' /
+  // 'not_configured' / 'unknown_kid'。没有它，「平台压根没启用签名」和「这份记录
+  // 签发在双签上线前」会被同一句话盖住 —— 前者是部署缺口，后者是历史事实，
+  // 同一句文案等于替部署缺口打掩护。
+  const empty = { present: false, algo: '', kid: '', signedAt: '', publicKeyUrl: '', signature: null, state: stateOf(result) }
   if (!result || typeof result !== 'object') return empty
   const list = result.signatures
   if (!Array.isArray(list) || list.length === 0) return empty
   const sig = list.find((s) => s && typeof s === 'object' && typeof s.sig === 'string' && s.sig.trim())
   if (!sig) return empty
   return {
+    state: stateOf(result),
     present: true,
     algo: typeof sig.algo === 'string' ? sig.algo : '',
     kid: typeof sig.kid === 'string' ? sig.kid : '',

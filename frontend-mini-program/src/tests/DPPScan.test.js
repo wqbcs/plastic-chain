@@ -299,6 +299,52 @@ describe('DPPScan.vue - R17 AC-7 三态验证契约', () => {
     expect(html).not.toContain('任何人可离线核验')
     expect(html).toContain('仅平台可验')
   })
+  it('✓ 后端说签名层未启用 → 说是部署没配密钥，不说成「历史记录」', async () => {
+    // 平台没配签名密钥是**部署缺口**，不是这份护照签在双签上线前。
+    // 两句合成一句，等于替部署缺口打掩护 —— 出事时没人会去查配置。
+    mockVerify.mockResolvedValue({
+      ...SAMPLE_VERIFY,
+      dpp: { ...SAMPLE_DPP },
+      signature_state: 'not_configured',
+      signatures: [],
+    })
+    const wrapper = mount(DPPScan, { global: { plugins: [makeRouter()] } })
+    wrapper.vm.manualInput = 'BATCH-2026-001'
+    await wrapper.vm.onManual()
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+
+    // 只看单元格实际渲染出的文案：dev 构建会保留模板注释，
+    // 注释里本来就写着「仅平台可验（历史记录）」，拿整页 html 判断会被自己的注释绊倒。
+    const cellsText = wrapper.findAll('van-cell')
+      .map((c) => `${c.attributes('title')}=${c.attributes('value')}`)
+      .join(' | ')
+    expect(cellsText).toContain('本平台未启用对外签名')
+    expect(wrapper.html()).toContain('问题在部署，不在这份护照')
+    expect(cellsText).not.toContain('仅平台可验')
+    expect(cellsText).not.toContain('任何人可离线核验')
+  })
+
+  it('✓ 后端说 kid 不认识 → 说材料缺，不说成「历史记录」', async () => {
+    mockVerify.mockResolvedValue({
+      ...SAMPLE_VERIFY,
+      dpp: { ...SAMPLE_DPP },
+      signature_state: 'unknown_kid',
+      signatures: [],
+    })
+    const wrapper = mount(DPPScan, { global: { plugins: [makeRouter()] } })
+    wrapper.vm.manualInput = 'BATCH-2026-001'
+    await wrapper.vm.onManual()
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+
+    const cellsText = wrapper.findAll('van-cell')
+      .map((c) => `${c.attributes('title')}=${c.attributes('value')}`)
+      .join(' | ')
+    expect(cellsText).toContain('签名所用密钥本平台不认识')
+    expect(wrapper.html()).toContain('先别据此判断真伪')
+    expect(cellsText).not.toContain('仅平台可验')
+  })
 
   it('✓ 点「本机验一遍」→ 用公钥在自己设备上算，结论由本机给（不向平台要）', async () => {
     mockVerify.mockResolvedValue({

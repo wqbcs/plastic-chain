@@ -59,8 +59,9 @@
         <van-cell v-if="sig.kid" :title="t('dpp.signature_kid')" :value="str(sig.kid)" />
         <van-cell
           :title="t('dpp.verifiable_by')"
-          :value="sig.present ? t('dpp.verifiable_anyone') : t('dpp.verifiable_platform_only')"
-          :label="sig.present ? jwksDisplayUrl : ''"
+          :value="sig.present ? t('dpp.verifiable_anyone') : absentCopy.value"
+          :label="sig.present ? jwksDisplayUrl : absentCopy.label"
+          :icon="sig.present ? 'passed' : absentCopy.icon"
         />
         <van-cell
           v-if="sig.present"
@@ -192,6 +193,22 @@ const contentValid = computed(() => !!(verify.value && verify.value.content_vali
 // 不在这里下「已验证」的结论 —— 前端验 Ed25519 依赖 WebCrypto，
 // 旧 WebView 静默失败就会变成「盖了绿章但没人验过」。详见 utils/dppProbe.js。
 const sig = computed(() => signatureState(verify.value))
+
+// 没有对外签名时，「为什么没有」有几种完全不同的原因，不能共用一句话：
+//   absent        → 这份记录签发在双签上线前，历史事实，护照本身没问题；
+//   not_configured→ 这套部署没配签名密钥，是**部署缺口**，不怪护照；
+//   unknown_kid   → 签名在，但本平台的公钥集里没有对应 kid，材料缺了。
+// 原来三种都落进「仅平台可验（签发于双签上线前）」，等于把部署缺口说成历史属性。
+const absentCopy = computed(() => {
+  const s = sig.value.state
+  if (s === 'not_configured') {
+    return { value: t('dpp.signature_not_configured'), label: t('dpp.signature_not_configured_hint'), icon: 'warning' }
+  }
+  if (s === 'unknown_kid') {
+    return { value: t('dpp.signature_unknown_kid'), label: t('dpp.signature_unknown_kid_hint'), icon: 'warning' }
+  }
+  return { value: t('dpp.verifiable_platform_only'), label: '', icon: 'warning' }
+})
 
 // 本机验签（ADR-032 的闭环）：拿公钥在自己设备上算一遍，不向平台要结论。
 // 四态分开是为了不把「这台机器不支持」说成「验不过」，更不说成「通过」。
