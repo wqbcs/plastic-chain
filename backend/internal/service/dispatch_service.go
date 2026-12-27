@@ -102,6 +102,12 @@ func (s *dispatchService) recommendAll(lat, lng, weight float64, material string
 		if p.CurrentStockKg+weight > p.CapacityPerDayKg {
 			continue
 		}
+		// 材质匹配（R14 FE-9）：拿 PP 去的人不该被派到只收 PET 的点。
+		// 判断规则见 model.RecoveryPoint.AcceptsMaterial——未登记、OTHER/MIXED
+		// 一律放行，信息不足时不替用户做减法。
+		if !p.AcceptsMaterial(material) {
+			continue
+		}
 		// Nearest 一定带距离；但派单是按「最近」做分配决策的，一旦距离真的缺失，
 		// 必须当成「最远」排到最后，而不是当成 0 米排到最前——后者会把订单派给
 		// 一个距离未知的点位。

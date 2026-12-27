@@ -275,6 +275,45 @@ func TestDispatchRecommendAllExcludesInactive(t *testing.T) {
 	require.Equal(t, "活跃点", cands[0].Name)
 }
 
+func TestDispatchRecommendFiltersByAcceptedMaterial(t *testing.T) {
+	db := newDispatchDB(t)
+	// 近点只收 PET，远点只收 PP：拿 PP 的人必须被送到远点，
+	// 而不是按距离就近派到一个到了却投不进去的点。
+	db.Create(&model.RecoveryPoint{Name: "只收PET近点", Lat: 31.001, Lng: 121.001, Status: "ACTIVE", CurrentStockKg: 10, CapacityPerDayKg: 100, AcceptedMaterials: "PET"})
+	db.Create(&model.RecoveryPoint{Name: "只收PP远点", Lat: 31.01, Lng: 121.01, Status: "ACTIVE", CurrentStockKg: 10, CapacityPerDayKg: 100, AcceptedMaterials: "PP"})
+	svc := buildDispatchSvc(t, db)
+
+	pp, err := svc.Recommend(31.0, 121.0, 5.0, "PP")
+	require.NoError(t, err)
+	require.Len(t, pp, 1)
+	require.Equal(t, "只收PP远点", pp[0].Name)
+
+	pet, err := svc.Recommend(31.0, 121.0, 5.0, "PET")
+	require.NoError(t, err)
+	require.Len(t, pet, 1)
+	require.Equal(t, "只收PET近点", pet[0].Name)
+}
+
+func TestDispatchRecommendMaterialFilterFailsOpen(t *testing.T) {
+	db := newDispatchDB(t)
+	db.Create(&model.RecoveryPoint{Name: "只收PET", Lat: 31.001, Lng: 121.001, Status: "ACTIVE", CurrentStockKg: 10, CapacityPerDayKg: 100, AcceptedMaterials: "PET"})
+	db.Create(&model.RecoveryPoint{Name: "未登记清单", Lat: 31.002, Lng: 121.002, Status: "ACTIVE", CurrentStockKg: 10, CapacityPerDayKg: 100})
+	svc := buildDispatchSvc(t, db)
+
+	// MIXED/OTHER/空/未知编码都不做减法：信息不足时宁可多给候选。
+	for _, material := range []string{"MIXED", "OTHER", "", "PLA"} {
+		cands, err := svc.Recommend(31.0, 121.0, 5.0, material)
+		require.NoError(t, err, "material=%q", material)
+		require.Len(t, cands, 2, "material=%q 不应被材质过滤掉点位", material)
+	}
+
+	// 未登记清单的点位对确定材质同样放行——未登记不等于不收。
+	pp, err := svc.Recommend(31.0, 121.0, 5.0, "PP")
+	require.NoError(t, err)
+	require.Len(t, pp, 1)
+	require.Equal(t, "未登记清单", pp[0].Name)
+}
+
 func buildDispatchSvc(t *testing.T, db *gorm.DB) DispatchService {
 	t.Helper()
 	locSvc := NewLocationService(repository.NewRecoveryPointRepository(db))
