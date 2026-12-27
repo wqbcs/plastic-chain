@@ -36,6 +36,10 @@ function manualChunks(id) {
   if (id.includes('node_modules')) {
     if (id.match(/node_modules[\\/](vue|vue-router|pinia|@vue)[\\/]/)) return 'vendor-vue'
     if (id.includes('node_modules/vant')) return 'vendor-vant'
+    // ECharts（含 zrender）只被 Dashboard 用，而 Dashboard 是懒加载路由。
+    // 不单独拆出来时它会落进通用 vendor，随后被 index.html 的 modulepreload
+    // 带进首屏——地图页根本不需要图表，却要为此多下 ~400KB(gzip)。
+    if (id.match(/node_modules[\\/](echarts|zrender)[\\/]/)) return 'vendor-charts'
     // Leaflet 只被 PointMap（异步组件）引用，必须独立成 chunk。
     // 若落进通用 vendor，它会随入口一起进主包，等于把 150KB 地图库挂在首屏。
     if (id.match(/node_modules[\\/]leaflet[\\/]/)) return 'vendor-leaflet'
@@ -83,6 +87,36 @@ function cspMetaPlugin() {
   }
 }
 
+/**
+ * 首屏预加载瘦身：从 index.html 的 modulepreload 里剔除「只有懒加载页面才需要」的大 chunk。
+ *
+ * 起因（P2-1b）：ECharts（含 zrender，gzip ~378KB）体积大且只有小程序 canvas 画图才用，
+ * 绝不能出现在首屏预加载链上——地图页根本不需要图表，却要为此多下 ~1.1MB。
+ *
+ * 治法分两层：
+ *   ① Dashboard.vue 把 `import * as echarts` 改成 initChart() 内运行时 `await import('echarts')`，
+ *      让图表库在产物里只被动态 import 引用；
+ *   ② 本插件兜底剔除 index.html 里可能残留的图表库 modulepreload 行。
+ *
+ * 只动 index.html 里那一行 <link>：分包 chunk 自己的动态预加载列表不变，
+ * 真正进入 Dashboard 并需要画图时仍会按需并行拉取，不会退化成串行取数。
+ */
+function trimIndexPreload(patterns = [/vendor-charts-/]) {
+  return {
+    name: 'trim-index-preload',
+    transformIndexHtml(html, ctx) {
+      if (ctx && ctx.server) return html
+      return html
+        .split('\n')
+        .filter((line) => {
+          if (!line.includes('rel="modulepreload"')) return true
+          return !patterns.some((re) => re.test(line))
+        })
+        .join('\n')
+    },
+  }
+}
+
 const MAIN_BUNDLE_LIMIT = 2 * 1024 * 1024 // 2MB 主包红线（OP-1 ① / Q6 卡点）
 
 /**
@@ -106,7 +140,7 @@ function enforceMainBundleSize(limitBytes = MAIN_BUNDLE_LIMIT) {
 }
 
 export default defineConfig({
-  plugins: [vue(), cspMetaPlugin(), enforceMainBundleSize()],
+  plugins: [vue(), cspMetaPlugin(), trimIndexPreload(), enforceMainBundleSize()],
   resolve: {
     alias: {
       '@': resolve(root, 'src'),

@@ -117,8 +117,10 @@ describe('Dashboard.vue - 实时接入（mock wx 运行时）', () => {
     vi.clearAllMocks()
   })
 
-  it('ECharts 在 onMounted 完成 canvas type=2d 初始化', () => {
+  it('ECharts 在 onMounted 完成 canvas type=2d 初始化', async () => {
     mount(Dashboard, { props: { autoConnect: false } })
+    // echarts 走运行时动态 import（不再静态挂到首屏包），初始化因此晚一个微任务
+    await flushPromises()
     expect(global.wx.createSelectorQuery).toHaveBeenCalled()
   })
 

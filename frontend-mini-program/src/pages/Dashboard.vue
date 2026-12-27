@@ -68,7 +68,7 @@
  * 复用 P4 基础设施：ErrorBoundary / SkeletonLoader / useResource / cache / captureError
  */
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
-import * as echarts from 'echarts'
+// ECharts 不在这里静态引入（见 initChart 注释）：它只在「小程序 canvas 画图」时才需要。
 import DashboardSocket, {
   RealtimeSocket,
   shapeSnapshot,
@@ -200,9 +200,23 @@ function updateChart() {
   }
 }
 
-/** 小程序 canvas type=2d 初始化（仅小程序运行时；测试环境 wx 缺失则跳过） */
-function initChart() {
+/**
+ * 小程序 canvas type=2d 初始化（仅小程序运行时；测试环境 wx 缺失则跳过）
+ *
+ * ECharts 走运行时动态 import 而不是顶部静态 import：它 1.1MB（gzip ~378KB），
+ * 而 H5 下这个函数第一行就 return（H5 没有 wx.createSelectorQuery）——顶部静态
+ * import 等于让每个页面（含地图页）都为一段根本不会执行的代码付费。
+ * 拆成动态后它只在「真的在小程序里画图」时才下载。
+ */
+async function initChart() {
   if (typeof wx === 'undefined' || !wx.createSelectorQuery) return
+  let echarts
+  try {
+    echarts = await import('echarts')
+  } catch (e) {
+    captureError(e, { page: 'Dashboard', phase: 'loadEcharts' })
+    return
+  }
   try {
     wx.createSelectorQuery()
       .select('#dashboard-chart')
