@@ -1,0 +1,70 @@
+{
+  "_comment": "C 端积分商城 fixture。字段与 backend/internal/model.ExchangeItem 同名同义；库存状态不写死，由 demo-server 按 model.DeriveStockStatus 同一口径派生（>10 sufficient / 1-10 low / <=0 out_of_stock），并且按 ListActive 的规则把售罄商品挡在 C 端列表外。category 取值必须是后端枚举 OFFICE / HOME / ART / LIMITED —— 前端曾经自造了一个 ECO 分类，后端根本没有，那个 tab 永远空着。",
+  "items": [
+    {
+      "id": 5101,
+      "spu_id": 9001,
+      "sku_id": 90011,
+      "name": "再生 PET 折叠收纳盒",
+      "description": "29×20×11cm，可折叠。原料来自兰工坪校区回收点收集的饮料瓶，经分拣、清洗、造粒后注塑成型。每件约消耗 38 个 500ml 饮料瓶。",
+      "image_url": "",
+      "material": "95% rPET + 5% 硅胶",
+      "required_points": 1200,
+      "stock_quantity": 26,
+      "supply_type": "PARTNER_PICKUP",
+      "category": "HOME",
+      "category_l2": "STORAGE",
+      "is_active": true,
+      "sort_order": 1
+    },
+    {
+      "id": 5102,
+      "spu_id": 9002,
+      "sku_id": 90021,
+      "name": "rPET 办公笔筒",
+      "description": "直径 8cm、高 10cm，磨砂质感。原料 100% 来自回收 PET 瓶片，模具由合作点位共担成本，只在兰州三个回收点自提。",
+      "image_url": "",
+      "material": "100% rPET",
+      "required_points": 600,
+      "stock_quantity": 8,
+      "supply_type": "PARTNER_PICKUP",
+      "category": "OFFICE",
+      "category_l2": "DESK",
+      "is_active": true,
+      "sort_order": 2
+    },
+    {
+      "id": 5103,
+      "spu_id": 9003,
+      "sku_id": 90031,
+      "name": "再生塑料文创摆件 · 循环之环",
+      "description": "学生团队设计，用回收 PP 注塑的莫比乌斯环，底座刻有本批次数字护照批号，可扫码验真。",
+      "image_url": "",
+      "material": "100% rPP",
+      "required_points": 1500,
+      "stock_quantity": 12,
+      "supply_type": "PARTNER_PICKUP",
+      "category": "ART",
+      "category_l2": "DECOR",
+      "is_active": true,
+      "sort_order": 3
+    },
+    {
+      "_why": "这条库存为 0，用来验证「售罄不进 C 端列表」不是一句注释：它必须查不到，而不是显示成可兑换。",
+      "id": 5104,
+      "spu_id": 9004,
+      "sku_id": 90041,
+      "name": "（限量）再生帆布托特包",
+      "description": "首批限量 50 件，回收涤纶帆布 + rPET 织带，已全部兑完。",
+      "image_url": "",
+      "material": "70% 回收涤纶 + 30% rPET",
+      "required_points": 2000,
+      "stock_quantity": 0,
+      "supply_type": "PARTNER_PICKUP",
+      "category": "LIMITED",
+      "category_l2": "BAG",
+      "is_active": true,
+      "sort_order": 4
+    }
+  ]
+}

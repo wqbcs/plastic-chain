@@ -81,6 +81,16 @@ const PASSPORTS = JSON.parse(readFileSync(join(HERE, 'demo-fixtures', 'passports
 const SEALED = PASSPORTS.map((p) => ({ ...p, ...sealRecord(p) }))
 const CERTS = JSON.parse(readFileSync(join(HERE, 'demo-fixtures', 'certificates.json'), 'utf8')).certificates
 const TRACES = JSON.parse(readFileSync(join(HERE, 'demo-fixtures', 'trace.json'), 'utf8')).sources
+const MALL_ITEMS = JSON.parse(readFileSync(join(HERE, 'demo-fixtures', 'exchange-items.json'), 'utf8')).items
+
+// 与 backend/internal/model.DeriveStockStatus 同一口径：>10 充足、1-10 紧张、<=0 售罄。
+// 抄一份规则而不抄数字：前端/体验站各自猜阈值，迟早出现两套「库存紧张」的定义。
+const LOW_STOCK_THRESHOLD = 10
+function deriveStockStatus(stock) {
+  if (stock <= 0) return 'out_of_stock'
+  if (stock <= LOW_STOCK_THRESHOLD) return 'low'
+  return 'sufficient'
+}
 
 // 篡改演示：改字段、保留原印章。真实世界里这就是「有数据库写权限的人改了一行」。
 if (TAMPER) {
@@ -463,6 +473,21 @@ function makeServer() {
       await json(res, code, body)
       return
     }
+    // 回收点列表（不带坐标的「有哪些点位」）：商城选自提点、投放点下拉都靠它。
+    // 早前这类请求落到 /api/ 兜底回 data:{}，页面上就是「一个点位都没有」。
+    if (url.pathname.endsWith('/recovery-points')) {
+      await json(res, 200, { code: 0, message: 'ok', data: { items: FIXTURE.points, total: FIXTURE.points.length } })
+      return
+    }
+    // 积分商城列表：口径与后端 ListActive 一致 —— 售罄不进列表，stock_status 由库存派生。
+    if (url.pathname.endsWith('/exchange-items')) {
+      const list = MALL_ITEMS.filter((it) => it.is_active && it.stock_quantity > 0).map((it) => ({
+        ...it,
+        stock_status: deriveStockStatus(it.stock_quantity),
+      }))
+      await json(res, 200, { code: 0, message: 'ok', data: { items: list, total: list.length } })
+      return
+    }
     // 溯源：`/source/:code`（Trace 页）
     const traceOne = url.pathname.match(/\/source\/([^/]+)$/)
     if (traceOne && !/\/share-poster$/.test(url.pathname)) {
@@ -615,6 +640,20 @@ async function selftest() {
     ])
     const noSrc = await fetch(`${base}/api/v1/source/NOPE`)
     checks.push(['未知溯源码 404', noSrc.status === 404])
+
+    // 商城：空信封会让页面永远显示「暂无商品」，看起来像没做
+    const mall = await (await fetch(`${base}/api/v1/exchange-items`)).json()
+    const mallItems = (mall.data && mall.data.items) || []
+    checks.push(['商城有可兑换商品', mallItems.length === 3])
+    checks.push(['售罄商品不进 C 端列表', !mallItems.some((it) => it.stock_quantity <= 0)])
+    checks.push([
+      '库存状态按同一口径派生',
+      mallItems.every((it) => it.stock_status === deriveStockStatus(it.stock_quantity)) &&
+        mallItems.some((it) => it.stock_status === 'low') &&
+        mallItems.some((it) => it.stock_status === 'sufficient'),
+    ])
+    const pts = await (await fetch(`${base}/api/v1/recovery-points`)).json()
+    checks.push(['回收点列表非空（商城自提点靠它）', Array.isArray(pts.data.items) && pts.data.items.length === 3])
   } finally {
     server.close()
   }
