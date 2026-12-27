@@ -163,7 +163,7 @@
 | P1-1b 派单按接收材质筛点（`model/material.go` + `recommendAll` 材质过滤，fail-open） | 完成 | `7b4a623` |
 | P2-1a 弱网降级「复制地址」（`utils/clipboard.js` 三路降级） | 完成 | `130e545` |
 | P1-1c 入口前移：AI 回收页提示条带出该点材质与清运 | 完成 | `193a210` |
-| P2-1b 地图页 1s 预算实测（3G 节流） | **未完成** | 需真机/浏览器节流，环境受限 |
+| P2-1b 地图页首屏预算实测与优化 | 完成（本地实测；CDP 节流在当前环境不可用，已记口径） | `499c964` + 本批 |
 | P2-2 点位聚合（≥10 点位） | 未开始 | 现网 3 点位，未到触发条件 |
 | P2-3 高德瓦片商用授权 | 未开始 | 待用户决定是否换自购 Key |
 
@@ -177,3 +177,36 @@
 
 下一轮入口：P2-1b 的 1s 实测需在可用浏览器里用 CDP 网络节流跑一次并记录数字；P2-2 聚合在点位数 ≥10 时才有意义，建议与后台批量导入一起排期。
 
+## 10. P2-1b 首屏预算：揪出两条真因（2026-12-27，已落地）
+
+`1s 预算` 一开始按「3G 节流下量 DCL」的写法推进，做不下去（本环境 CDP `Network.emulateNetworkConditions` 返回 `UNSUPPORTED_CAPABILITY`）。改用「首屏到底下载了什么」的直接取证：用内置浏览器读 `performance.getEntriesByType('resource')`，把每个 JS 文件的字节与是否首屏必需摆出来。结论是预算问题不在网络，而在打包把不属于这个页面的东西塞进了首屏。
+
+**真因一：ECharts 在首屏链上。** `Dashboard.vue` 顶部 `import * as echarts`，ECharts 被 Rollup 归到 `sub-social` 的静态依赖，`sub-social` 又被入口预加载，于是**每个页面**都要先下 1.1MB（gzip 378KB）图表库。而 `initChart()` 第一行是 `if (typeof wx === 'undefined') return`——H5 用户永远不会执行到用 ECharts 的那一行。
+
+**真因二：四份语言词条全量上首屏。** `i18n.js` 把 zh-CN / en-US / ja-JP / ko-KR 四个词典写在一个 213KB 的字面量里，每个用户都为自己看不懂的三种语言付流量；这是拆完之后 `shared` chunk 里最大的一块。
+
+处置（都按「不需要的东西不下载」这一条原则，不引入新依赖）：
+
+1. `Dashboard.vue`：`initChart()` 内运行时 `await import('echarts')`，失败落 `captureError(phase:'loadEcharts')`；`manualChunks` 显式把 `echarts|zrender` 拆成 `vendor-charts`，`trimIndexPreload` 兜底剔除残留的图表库 preload 行。
+2. 词条拆到 `src/locale/messages/<code>.js`（纯数据），zh-CN 静态随首屏，其余走 `LOCALE_LOADERS` 动态 import；`ensureLocale()` 负责取词条，`setLocale()` 改成**先取词条再切语言**，并用切换序号保证「最后一次请求生效」。
+3. `manualChunks` 把 `src/{utils,api,composables,store,locale,config}` 归到 `shared`，但 **`locale/messages/` 例外**——否则动态 import 被并进 shared，懒加载当场失效（第一版就是这么翻车的）。
+4. 顺带修掉一个既有 UX bug：`installI18n` 过去无条件用系统语言覆盖缓存里的选择，用户选了英文、刷新又回中文。现在优先级是「用户显式选择 > 系统语言 > 默认语言」。
+
+本地实测（8099 体验产物，同一台机器，`transferSize` 累加）：
+
+| 指标 | 优化前 | 优化后（中文用户） | 优化后（英文用户） |
+| --- | --- | --- | --- |
+| 地图页首屏 JS 总量 | ~1909 KB | **653 KB** | 690 KB（+37KB 英词典） |
+| 首屏是否下载图表库 | 是（1099 KB） | 否 | 否 |
+| 首屏是否下载其他语言词典 | 是（3 份） | 否 | 否（只下 en-US 一份） |
+| DCL | 481 ms | 402 ms | 402 ms |
+
+口径说明：以上是 localhost 实测，不含网络 RTT 与带宽；`1s` 预算在真实 3G 下仍是未验证项，需在能开网络节流的浏览器/真机上补测（本条留在下一轮入口）。可算的硬指标是字节：首屏 JS 由 1909KB 降到 653KB，降幅 66%，这才是与网络条件无关的那部分。
+
+门禁：前端 **64 文件 666 例**全绿（新增 i18n 按需加载 3 例）、`vue-tsc` 干净、i18n 1076 键 / 735 引用 / 0 缺键（`scripts/check_i18n_keys.mjs` 已改为直接读 `locale/messages/`）。
+
+新增决策记录：`docs/adr/ADR-031-front-screen-budget.md`。
+
+下一轮入口：
+- P2-1b 收尾：在可节流的浏览器或真机上补一次 3G 数字（当前只有 localhost 与字节口径）。
+- 追踪 shared 剩余体积（91.6KB，主要是 zh-CN 词典 + utils），若继续增长，考虑把 `locale` 从 shared 里再拆一次，让非中文本地化模块完全独立。

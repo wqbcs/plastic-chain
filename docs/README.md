@@ -39,7 +39,7 @@ docs/
 ├── R8–R19-*.md                     各轮 PRD / ARCHITECTURE / 审计 / 调研（按 R 编号递增，越新越有效）
 ├── ui-redesign-brief.md            C 端与后台视觉收口记录（每次视觉改动的收口清单）
 ├── system_design.md  database_design.md  api_spec.md  security_compliance.md   四份基础设计
-├── adr/                           架构决策记录 ADR-023 … ADR-030（新决策一律加在这里）
+├── adr/                           架构决策记录 ADR-023 … ADR-031（新决策一律加在这里）
 ├── audit/                         专项审计（AI 诚实性、签章、核验完整性…）
 ├── plans/                         逐轮改进计划与阶段报告（roundN-日期.md）
 ├── deployment/DockerOps.md        运维手册
@@ -61,6 +61,7 @@ docs/
 | ADR-028 | C 端形态：维持 H5 单端，不做 uni-app x 迁移 | 已采纳（含重估触发条件） |
 | ADR-029 | 8 类塑料识别数据策略 | 已采纳 |
 | ADR-030 | 附近回收点地图渲染（Leaflet + 高德 GCJ-02 瓦片） | 已采纳（瓦片商用授权待办） |
+| ADR-031 | 首屏预算：不需要的东西不下载（ECharts / 词条按需加载） | 已采纳 |
 
 ## 5. 维护规则
 
