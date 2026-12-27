@@ -176,6 +176,13 @@ jobs:
         if: matrix.app == 'frontend-mini-component'
         run: node scripts/check_ep_icons.mjs
 
+      # 表格空态门禁：不允许「接口失败后表格写『暂无订单』」的旧写法。
+      # 真实场景：后端 500 时 toast 三秒消失，之后谁打开这页都以为业务上没有数据。
+      # 规则见 scripts/check_table_empty_state.mjs（R1 禁 empty-text 属性 / R2 有 v-loading 必须接 TableEmpty / R3 必须绑 :error）。
+      - name: Table empty-state gate
+        if: matrix.app == 'frontend-mini-component'
+        run: node scripts/check_table_empty_state.mjs
+
       # TypeScript 类型门禁（vue-tsc）：R13 P0② 试点引入。
       # 本期为「报告态」(continue-on-error: true)，仅打印类型检查报告、不阻断其他 PR；
       # 阶段 6 全量 strict 通过且连续 3 次 PR 零报错后，由主理人拍板翻为 false（硬阻断）。

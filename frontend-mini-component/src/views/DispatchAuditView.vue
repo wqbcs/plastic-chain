@@ -14,7 +14,7 @@
       title="审计说明：仅展示派单决策的不可变留痕；人工改派记录含操作员与备注，系统自动指派记录一并留痕。"
     />
 
-    <el-table v-loading="loading" :data="tasks" border stripe empty-text="暂无审计记录" style="width: 100%; margin-top: 12px">
+    <el-table v-loading="loading" :data="tasks" border stripe style="width: 100%; margin-top: 12px">
       <el-table-column prop="id" label="派单ID" width="100" />
       <el-table-column prop="source_order_id" label="关联订单" width="120" />
       <el-table-column prop="user_id" label="用户" width="90" />
@@ -29,6 +29,9 @@
       <el-table-column label="时间" min-width="170">
         <template #default="{ row }">{{ fmtDateTime(row.created_at) }}</template>
       </el-table-column>
+      <template #empty>
+        <TableEmpty :loading="loading" :error="loadError" empty-text="暂无审计记录" @retry="load" />
+      </template>
     </el-table>
 
     <div class="pager">
@@ -47,6 +50,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import PageContainer from '@/components/PageContainer.vue'
+import TableEmpty from '@/components/TableEmpty.vue'
 import { listDispatchTasks } from '@/api/dispatch'
 import { fmtDateTime } from '@/utils/format'
 
@@ -68,14 +72,18 @@ const page = ref(1)
 const pageSize = ref(20)
 const filterStatus = ref('')
 const loading = ref(false)
+// 这次加载失败还是真没数据，由表格空体区分呈现（见 components/TableEmpty.vue）
+const loadError = ref(false)
 
 async function load() {
   loading.value = true
+  loadError.value = false
   try {
     const data = await listDispatchTasks(page.value, pageSize.value, filterStatus.value)
     tasks.value = data.items || []
     total.value = (data.pagination && data.pagination.total) || 0
   } catch (e) {
+    loadError.value = true
     /* 拦截器已提示 */
   } finally {
     loading.value = false

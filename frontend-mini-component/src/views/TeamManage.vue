@@ -35,7 +35,7 @@
       <el-button type="primary" :icon="Plus" @click="openCreate">新建团队</el-button>
     </template>
 
-    <el-table :data="teams" v-loading="loading" empty-text="暂无团队">
+    <el-table :data="teams" v-loading="loading">
       <el-table-column prop="id" label="ID" width="80" />
       <el-table-column prop="name" label="团队名" />
       <el-table-column label="类型" width="90">
@@ -71,6 +71,9 @@
           </el-button>
         </template>
       </el-table-column>
+      <template #empty>
+        <TableEmpty :loading="loading" :error="loadError" empty-text="暂无团队" @retry="load" />
+      </template>
     </el-table>
 
     <div class="pager">
@@ -117,7 +120,7 @@
 
     <!-- 成员抽屉（含 P1-2 队长/移除占位） -->
     <el-drawer v-model="drawerVisible" title="团队成员" size="420px">
-      <el-table :data="members" v-loading="membersLoading" empty-text="暂无成员">
+      <el-table :data="members" v-loading="membersLoading">
         <el-table-column label="排名" width="60">
           <template #default="{ row }">#{{ row.rank }}</template>
         </el-table-column>
@@ -133,6 +136,9 @@
             <el-button type="danger" link @click="onRemoveMember(row)">移除</el-button>
           </template>
         </el-table-column>
+        <template #empty>
+          <TableEmpty :loading="membersLoading" :error="membersError" empty-text="暂无成员" @retry="loadMembers(currentTeamId)" />
+        </template>
       </el-table>
     </el-drawer>
   </PageContainer>
@@ -143,9 +149,12 @@ import { onMounted, ref } from 'vue'
 import { Search, Plus } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
+import TableEmpty from '@/components/TableEmpty.vue'
 import * as teamApi from '@/api/team'
 
 const loading = ref(false)
+// 团队表：加载失败时不能显示「暂无团队」（见 components/TableEmpty.vue）
+const loadError = ref(false)
 const teams = ref([])
 const total = ref(0)
 const page = ref(1)
@@ -163,6 +172,7 @@ const form = ref({ name: '', type: 'FREE', captain_user_id: 0, invite_code: '', 
 
 const drawerVisible = ref(false)
 const membersLoading = ref(false)
+const membersError = ref(false)
 const members = ref([])
 const currentTeamId = ref(0)
 
@@ -179,6 +189,7 @@ function statusLabel(s) {
 
 async function load() {
   loading.value = true
+  loadError.value = false
   try {
     const data = await teamApi.listTeams(page.value, pageSize.value, {
       keyword: keyword.value,
@@ -191,7 +202,10 @@ async function load() {
     teams.value = data.teams || []
     total.value = data.total || 0
   } catch (e) {
-    /* 拦截器已提示 */
+    // 拦截器弹的 toast 会消失；这里留下持久痕迹，避免表格替接口说「没有团队」
+    loadError.value = true
+    teams.value = []
+    total.value = 0
   } finally {
     loading.value = false
   }
@@ -272,12 +286,19 @@ async function onDeactivate(row) {
 async function openMembers(row) {
   currentTeamId.value = row.id
   drawerVisible.value = true
+  await loadMembers(row.id)
+}
+
+// 成员抽屉单独取数：失败时抽屉里要写「没有取到数据」，不能写「暂无成员」
+async function loadMembers(teamId) {
   membersLoading.value = true
+  membersError.value = false
   try {
-    const data = await teamApi.getTeamMembers(row.id)
+    const data = await teamApi.getTeamMembers(teamId)
     members.value = (data && data.members) || []
   } catch (e) {
-    /* 拦截器已提示 */
+    membersError.value = true
+    members.value = []
   } finally {
     membersLoading.value = false
   }

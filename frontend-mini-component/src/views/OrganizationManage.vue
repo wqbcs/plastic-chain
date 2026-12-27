@@ -22,7 +22,7 @@
         </el-select>
     </template>
 
-    <el-table :data="rows" v-loading="loading" empty-text="暂无组织">
+    <el-table :data="rows" v-loading="loading">
       <el-table-column prop="id" label="ID" width="80" />
       <el-table-column prop="name" label="名称" />
       <el-table-column label="类型" width="120">
@@ -40,6 +40,9 @@
           <el-button type="danger" link @click="remove(row)">删除</el-button>
         </template>
       </el-table-column>
+      <template #empty>
+        <TableEmpty :loading="loading" :error="loadError" empty-text="暂无组织" @retry="load" />
+      </template>
     </el-table>
 
     <div class="pager">
@@ -132,9 +135,12 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { Plus, Search } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
+import TableEmpty from '@/components/TableEmpty.vue'
 import * as orgApi from '@/api/organization'
 
 const loading = ref(false)
+// 这次加载失败还是真没数据，由表格空体区分呈现（见 components/TableEmpty.vue）
+const loadError = ref(false)
 const rows = ref([])
 const total = ref(0)
 const page = ref(1)
@@ -174,6 +180,7 @@ const isCertifiableType = computed(
 
 async function load() {
   loading.value = true
+  loadError.value = false
   try {
     const data = await orgApi.listOrganizations(page.value, pageSize.value, {
       keyword: keyword.value,
@@ -182,6 +189,7 @@ async function load() {
     rows.value = data.items || []
     total.value = (data.pagination && data.pagination.total) || 0
   } catch (e) {
+    loadError.value = true
     /* 拦截器已提示 */
   } finally {
     loading.value = false

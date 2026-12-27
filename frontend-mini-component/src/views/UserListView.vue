@@ -28,7 +28,7 @@
       </el-select>
     </template>
 
-    <el-table :data="users" v-loading="loading" empty-text="暂无用户">
+    <el-table :data="users" v-loading="loading">
       <el-table-column prop="id" label="ID" width="80" />
       <el-table-column prop="nickname" label="昵称" />
       <el-table-column prop="phone" label="手机号" />
@@ -46,6 +46,9 @@
           <el-button type="primary" link @click="openAdjust(row)">调整积分</el-button>
         </template>
       </el-table-column>
+      <template #empty>
+        <TableEmpty :loading="loading" :error="loadError" empty-text="暂无用户" @retry="load" />
+      </template>
     </el-table>
 
     <div class="pager">
@@ -83,10 +86,13 @@ import { onMounted, ref } from 'vue'
 import { Search } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
+import TableEmpty from '@/components/TableEmpty.vue'
 import * as adminApi from '@/api/admin'
 import { fmtDateTime } from '@/utils/format'
 
 const loading = ref(false)
+// 这次加载失败还是真没数据，由表格空体区分呈现（见 components/TableEmpty.vue）
+const loadError = ref(false)
 const users = ref([])
 const total = ref(0)
 const page = ref(1)
@@ -104,6 +110,7 @@ const submitting = ref(false)
 
 async function load() {
   loading.value = true
+  loadError.value = false
   try {
     const data = await adminApi.listUsers(page.value, pageSize.value, {
       keyword: keyword.value,
@@ -114,6 +121,7 @@ async function load() {
     users.value = data.items || []
     total.value = (data.pagination && data.pagination.total) || 0
   } catch (e) {
+    loadError.value = true
     /* 拦截器已提示 */
   } finally {
     loading.value = false

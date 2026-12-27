@@ -10,7 +10,7 @@
         确保减排计算可追溯、口径一致。
       </el-alert>
 
-      <el-table :data="rows" v-loading="loading" stripe border empty-text="暂无碳因子">
+      <el-table :data="rows" v-loading="loading" stripe border>
         <el-table-column prop="material_type" label="品类" width="120" />
         <el-table-column prop="recycle_reduction_factor" label="回收减排因子" width="130" />
         <el-table-column prop="transport_emission_factor" label="运输排放" width="110" />
@@ -33,6 +33,9 @@
             <el-button size="small" link type="primary" @click="onImportOne(row)">导入来源</el-button>
           </template>
         </el-table-column>
+        <template #empty>
+          <TableEmpty :loading="loading" :error="loadError" empty-text="暂无碳因子" @retry="load" />
+        </template>
       </el-table>
 
     <!-- 编辑/新增对话框 -->
@@ -83,6 +86,7 @@
 import { ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
+import TableEmpty from '@/components/TableEmpty.vue'
 import {
   listCarbonCoefficients,
   upsertCarbonCoefficient,
@@ -92,6 +96,8 @@ import {
 
 const rows = ref([])
 const loading = ref(false)
+// 这次加载失败还是真没数据，由表格空体区分呈现（见 components/TableEmpty.vue）
+const loadError = ref(false)
 const dialogVisible = ref(false)
 const editing = ref(false)
 const saving = ref(false)
@@ -113,9 +119,14 @@ function emptyForm() {
 
 async function load() {
   loading.value = true
+  loadError.value = false
   try {
     const res = await listCarbonCoefficients()
     rows.value = (res && res.coefficients) || []
+  } catch (e) {
+    // 拦截器弹的 toast 会消失；这里留下持久痕迹，避免表格在失败时说「暂无碳因子」
+    loadError.value = true
+    rows.value = []
   } finally {
     loading.value = false
   }

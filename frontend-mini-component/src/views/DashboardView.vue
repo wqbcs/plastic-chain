@@ -1,5 +1,21 @@
 <template>
   <div class="dashboard">
+    <!-- 概览失败时整屏的 0 都是假的：必须明说「没取到」，并给重试入口 -->
+    <el-alert
+      v-if="error"
+      type="warning"
+      :closable="false"
+      show-icon
+      title="概览数据没有取到"
+    >
+      <template #default>
+        <div class="dash-error">
+          <span class="dash-error__hint">下面这些 0 不是真实数值，而是接口失败后的占位。先确认服务在运行，再重试。</span>
+          <el-button size="small" :loading="loading" @click="reload">重试</el-button>
+        </div>
+      </template>
+    </el-alert>
+
     <el-row :gutter="16">
       <el-col v-for="card in cards" :key="card.label" :xs="12" :sm="8" :md="4">
         <el-card class="stat-card" shadow="hover">
@@ -26,7 +42,7 @@
 
     <el-card shadow="never" class="recent-card">
       <template #header>近期订单</template>
-      <el-table :data="recentOrders" empty-text="暂无数据">
+      <el-table :data="recentOrders">
         <el-table-column prop="id" label="订单号" width="120" />
         <el-table-column prop="user_id" label="用户" />
         <el-table-column label="状态">
@@ -37,6 +53,9 @@
         <el-table-column label="创建时间" min-width="160">
           <template #default="{ row }">{{ fmtDateTime(row.created_at) }}</template>
         </el-table-column>
+        <template #empty>
+          <TableEmpty :error="error" :loading="loading" empty-text="暂无数据" :retrying="loading" @retry="reload" />
+        </template>
       </el-table>
     </el-card>
   </div>
@@ -48,6 +67,7 @@ import { storeToRefs } from 'pinia'
 import { useDashboardStore } from '@/store/dashboard'
 import { useECharts } from '@/composables/useECharts'
 import { fmtDateTime } from '@/utils/format'
+import TableEmpty from '@/components/TableEmpty.vue'
 
 const ORDER_STATUS = { PENDING: '待处理', COMPLETED: '已完成' }
 function statusLabel(s) {
@@ -60,7 +80,12 @@ function statusTagType(s) {
 }
 
 const store = useDashboardStore()
-const { summary, loading } = storeToRefs(store)
+const { summary, loading, error } = storeToRefs(store)
+
+// 失败时给一个人能点的出口，而不是让人刷新整页
+function reload() {
+  store.load()
+}
 
 const cards = computed(() => [
   { label: '注册用户', value: summary.value.user_total },
@@ -119,6 +144,14 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+.dash-error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.dash-error__hint {
+  font-size: 13px;
 }
 .stat-card {
   text-align: center;

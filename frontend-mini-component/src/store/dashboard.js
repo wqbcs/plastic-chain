@@ -19,10 +19,14 @@ export const useDashboardStore = defineStore('dashboard', {
       recent_orders: [],
     },
     loading: false,
+    // 这次加载是否失败。失败时 summary 里那些 0 是占位值，页面必须据此明说「没取到」，
+    // 否则运营看到的是一屏看起来正常的 0（假数据比空白更危险）。
+    error: false,
   }),
   actions: {
     async load() {
       this.loading = true
+      this.error = false
       try {
         const d = await adminApi.getDashboard()
 
@@ -40,7 +44,9 @@ export const useDashboardStore = defineStore('dashboard', {
           recent_orders: d.recent_orders || [],
         }
       } catch (e) {
-        // 容错：接口失败时保持初始默认值（0 / 空数组），不让异常冒泡中断页面
+        // 容错：接口失败时保持初始默认值（0 / 空数组），不让异常冒泡中断页面，
+        // 但必须置 error，让看板页把「这些 0 不是真数」讲出来（见 DashboardView 顶部告警条）
+        this.error = true
         this.summary = {
           pending_orders: 0,
           user_total: 0,

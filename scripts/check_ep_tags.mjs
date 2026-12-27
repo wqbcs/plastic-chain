@@ -94,8 +94,9 @@ for (const [tag, files] of used) {
 }
 
 // 注册方式自证：全量注册才能用这些标签；改成按需注册时这里会先红
+// 允许带 options（目前是 { locale: zhCn }），否则「挂中文语言包」这种纯增强改动会被门禁误判成「改成按需注册」
 const mainSrc = readFileSync(path.join(SRC, 'main.js'), 'utf8')
-const fullRegister = /app\.use\(ElementPlus\)/.test(mainSrc)
+const fullRegister = /app\.use\(ElementPlus\s*[,)]/.test(mainSrc)
 
 let failed = false
 if (missing.length) {

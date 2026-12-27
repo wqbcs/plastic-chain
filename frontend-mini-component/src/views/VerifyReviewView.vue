@@ -4,7 +4,7 @@
       列出待核验的回收订单，供后台复核；核验员在 C 端核验员模式扫码完成实际核验与积分到账。本页用于运营抽查与异常追溯。
     </el-alert>
 
-    <el-table :data="rows" v-loading="loading" stripe border empty-text="暂无待核验记录" class="table">
+    <el-table :data="rows" v-loading="loading" stripe border class="table">
       <el-table-column prop="id" label="订单ID" width="90" />
       <el-table-column prop="user_id" label="用户ID" width="90" />
       <el-table-column prop="recovery_point_id" label="回收点" width="90" />
@@ -25,6 +25,9 @@
           <el-button size="small" link type="primary" @click="onDetail(row)">详情</el-button>
         </template>
       </el-table-column>
+      <template #empty>
+        <TableEmpty :loading="loading" :error="loadError" empty-text="暂无待核验记录" @retry="load" />
+      </template>
     </el-table>
 
     <el-pagination
@@ -57,11 +60,14 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import PageContainer from '@/components/PageContainer.vue'
+import TableEmpty from '@/components/TableEmpty.vue'
 import * as adminApi from '@/api/admin'
 import { fmtDateTime } from '@/utils/format'
 
 const rows = ref([])
 const loading = ref(false)
+// 这次加载失败还是真没数据，由表格空体区分呈现（见 components/TableEmpty.vue）
+const loadError = ref(false)
 const page = ref(1)
 const pageSize = ref(20)
 const total = ref(0)
@@ -75,11 +81,13 @@ function statusLabel(s) {
 
 async function load() {
   loading.value = true
+  loadError.value = false
   try {
     const res = await adminApi.listRecyclingOrders('PENDING_VERIFY', page.value, pageSize.value)
     rows.value = (res && res.items) || []
     total.value = (res && res.pagination && res.pagination.total) || 0
   } catch (e) {
+    loadError.value = true
     /* 拦截器已提示 */
   } finally {
     loading.value = false

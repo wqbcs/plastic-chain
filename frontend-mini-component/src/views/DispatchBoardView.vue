@@ -25,7 +25,7 @@
     </el-card>
 
     <!-- 按回收点负载率 -->
-    <el-table v-loading="loading" :data="boards" border stripe empty-text="暂无回收点" style="width: 100%; margin-top: 12px">
+    <el-table v-loading="loading" :data="boards" border stripe style="width: 100%; margin-top: 12px">
       <el-table-column prop="point_id" label="回收点ID" width="110" />
       <el-table-column prop="name" label="回收点" min-width="140" />
       <el-table-column label="负载率" width="240">
@@ -38,6 +38,9 @@
       </el-table-column>
       <el-table-column prop="today_assigned" label="今日指派" width="110" />
       <el-table-column prop="pending_verify" label="待核验" width="110" />
+      <template #empty>
+        <TableEmpty :loading="loading" :error="loadError" empty-text="暂无回收点" @retry="loadBoard" />
+      </template>
     </el-table>
   </PageContainer>
 </template>
@@ -46,11 +49,14 @@
 import { ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
+import TableEmpty from '@/components/TableEmpty.vue'
 import { getDispatchBoard, getCarbonSummary, issueTeamCert } from '@/api/dispatch'
 
 const date = ref('')
 const boards = ref([])
 const loading = ref(false)
+// 这次加载失败还是真没数据，由表格空体区分呈现（见 components/TableEmpty.vue）
+const loadError = ref(false)
 const issuing = ref(false)
 const summary = ref({ saved_carbon_kg: 0, from: '', to: '' })
 
@@ -61,10 +67,12 @@ function formatNum(v) {
 
 async function loadBoard() {
   loading.value = true
+  loadError.value = false
   try {
     const data = await getDispatchBoard(date.value)
     boards.value = (data && data.boards) || []
   } catch (e) {
+    loadError.value = true
     /* 拦截器已提示 */
   } finally {
     loading.value = false

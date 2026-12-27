@@ -2,6 +2,10 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import ElementPlus from 'element-plus'
 import 'element-plus/dist/index.css'
+// 组件库内置文案（分页「条/页」、日期面板、确认框「确定/取消」、表格空态）默认走 en，
+// 后台是整套中文界面，这里挂上 zh-cn 语言包，避免中文页里突然冒英文（大屏表空态曾显示 No Data）。
+// 注意：这是全局兜底，各视图里显式写的 empty-text="暂无用户" 之类仍优先，不受影响。
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
 // 只引真实用到的图标。此前是 `import * as ElementPlusIconsVue` + 循环全量注册，
 // 整个图标包（3.2MB 源码）都会进 bundle，而侧边栏菜单的 18 个图标是用字符串
 // `<component :is="item.icon" />` 解析的，必须保持「全局注册」这条路 ——
@@ -23,6 +27,7 @@ import {
   Location,
   Odometer,
   OfficeBuilding,
+  Refresh,
   School,
   Setting,
   Shop,
@@ -31,6 +36,7 @@ import {
   Trophy,
   User,
   VideoPause,
+  WarningFilled,
 } from '@element-plus/icons-vue'
 import App from './App.vue'
 import router from './router'
@@ -49,6 +55,7 @@ const ICONS = {
   Location,
   Odometer,
   OfficeBuilding,
+  Refresh,
   School,
   Setting,
   Shop,
@@ -57,6 +64,7 @@ const ICONS = {
   Trophy,
   User,
   VideoPause,
+  WarningFilled,
 }
 
 const app = createApp(App)
@@ -67,5 +75,5 @@ for (const [name, component] of Object.entries(ICONS)) {
 
 app.use(createPinia())
 app.use(router)
-app.use(ElementPlus)
+app.use(ElementPlus, { locale: zhCn })
 app.mount('#app')

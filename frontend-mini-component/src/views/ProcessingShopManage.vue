@@ -21,7 +21,7 @@
     </div>
 
     <!-- 列表 -->
-    <el-table v-loading="loading" :data="batches" border stripe empty-text="暂无批次" style="width: 100%">
+    <el-table v-loading="loading" :data="batches" border stripe style="width: 100%">
       <el-table-column prop="batch_no" label="批次号" width="160" />
       <el-table-column prop="material_type" label="物料" width="100" />
       <el-table-column prop="status" label="状态" width="110">
@@ -42,6 +42,9 @@
           <el-button size="small" type="success" @click="openProduct(row)" :disabled="row.status === 'DONE' || row.status === 'SHIPPED'">成品录入</el-button>
         </template>
       </el-table-column>
+      <template #empty>
+        <TableEmpty :loading="loading" :error="loadError" empty-text="暂无批次" @retry="loadBatches" />
+      </template>
     </el-table>
 
     <el-pagination
@@ -125,6 +128,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
+import TableEmpty from '@/components/TableEmpty.vue'
 import {
   listProcessingShops,
   listProcessingBatches,
@@ -161,6 +165,8 @@ const pageSize = ref(20)
 const keyword = ref('')
 const filterStatus = ref('')
 const loading = ref(false)
+// 这次加载失败还是真没数据，由表格空体区分呈现（见 components/TableEmpty.vue）
+const loadError = ref(false)
 const submitting = ref(false)
 
 const createVisible = ref(false)
@@ -183,6 +189,7 @@ async function loadShops() {
 
 async function loadBatches() {
   loading.value = true
+  loadError.value = false
   try {
     const res = await listProcessingBatches(page.value, pageSize.value, {
       status: filterStatus.value,
@@ -192,6 +199,7 @@ async function loadBatches() {
     batches.value = data.items || []
     total.value = (data.pagination && data.pagination.total) || 0
   } catch (e) {
+    loadError.value = true
     /* 拦截器已统一提示 */
   } finally {
     loading.value = false

@@ -7,7 +7,7 @@
       <el-button @click="applyFilter">查询</el-button>
     </template>
 
-    <el-table v-loading="loading" :data="tasks" border stripe empty-text="暂无派单" style="width: 100%">
+    <el-table v-loading="loading" :data="tasks" border stripe style="width: 100%">
       <el-table-column prop="id" label="派单ID" width="100" />
       <el-table-column prop="source_order_id" label="关联订单" width="120" />
       <el-table-column prop="user_id" label="用户" width="100" />
@@ -33,6 +33,9 @@
           </el-button>
         </template>
       </el-table-column>
+      <template #empty>
+        <TableEmpty :loading="loading" :error="loadError" empty-text="暂无派单" @retry="load" />
+      </template>
     </el-table>
 
     <div class="pager">
@@ -71,6 +74,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
+import TableEmpty from '@/components/TableEmpty.vue'
 import { listDispatchTasks, reassignDispatchTask } from '@/api/dispatch'
 import { fmtDateTime } from '@/utils/format'
 
@@ -98,6 +102,8 @@ const page = ref(1)
 const pageSize = ref(20)
 const filterStatus = ref('')
 const loading = ref(false)
+// 这次加载失败还是真没数据，由表格空体区分呈现（见 components/TableEmpty.vue）
+const loadError = ref(false)
 const submitting = ref(false)
 
 const reassignVisible = ref(false)
@@ -106,11 +112,13 @@ const reassignForm = reactive({ newPointID: 1, note: '' })
 
 async function load() {
   loading.value = true
+  loadError.value = false
   try {
     const data = await listDispatchTasks(page.value, pageSize.value, filterStatus.value)
     tasks.value = data.items || []
     total.value = (data.pagination && data.pagination.total) || 0
   } catch (e) {
+    loadError.value = true
     /* 拦截器已提示 */
   } finally {
     loading.value = false
