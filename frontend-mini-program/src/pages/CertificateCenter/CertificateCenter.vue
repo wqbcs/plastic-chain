@@ -104,7 +104,14 @@
         <view class="detail-info">
           <van-cell :title="$t('certificate.cert_no')" :value="selectedCert.cert_no"></van-cell>
           <van-cell :title="$t('certificate.type')" :value="selectedCert.subject_type === 'USER' ? $t('certificate.user_cert') : $t('certificate.team_cert_label')"></van-cell>
-          <van-cell :title="$t('certificate.on_chain')" :value="truncateHash(selectedCert.payload_hash)"></van-cell>
+          <!-- 这里放的是平台内部哈希链的摘要，不是公链上的交易哈希。
+               早前写「链上存证」，等于让用户以为有第三方共识在替这一页背书 ——
+               本项目没有链，这句话本身就是最该被剿掉的「界面说假话」。 -->
+          <van-cell
+            :title="$t('certificate.on_chain')"
+            :value="truncateHash(selectedCert.payload_hash) || '—'"
+            :label="$t('certificate.on_chain_hint')"
+          ></van-cell>
         </view>
         <view class="detail-actions">
           <!-- 证书只是「减碳了多少」，读者真正想核对的是「这一批料是不是真的」。

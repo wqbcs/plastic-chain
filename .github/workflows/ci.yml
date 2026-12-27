@@ -198,6 +198,11 @@ jobs:
         if: matrix.app == 'frontend-mini-program'
         run: node scripts/check_sign_core_single_source.mjs
 
+      # 宣称诚实性：界面不能替架构吹牛（本项目没有链，就不能写「链上存证」）。
+      - name: Claim honesty gate
+        if: matrix.app == 'frontend-mini-program'
+        run: node scripts/check_claim_honesty.mjs
+
       # TypeScript 类型门禁（vue-tsc）：R13 P0② 试点引入。
       # 本期为「报告态」(continue-on-error: true)，仅打印类型检查报告、不阻断其他 PR；
       # 阶段 6 全量 strict 通过且连续 3 次 PR 零报错后，由主理人拍板翻为 false（硬阻断）。
