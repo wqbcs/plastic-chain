@@ -381,6 +381,7 @@ import {
   formatDistanceMeters,
   formatRemainingKg,
 } from '@/utils/dispatch'
+import { clearanceOf, materialsLabel } from '@/utils/mapMarker'
 
 const router = useRouter()
 const route = useRoute()
@@ -421,6 +422,8 @@ const resultOrder = ref(null)
  */
 const presetPoint = ref(readPresetPoint(route && route.query))
 const nearestPoint = ref(null)
+/** 本次 nearby 的原始结果：给入口提示条按 id 回查「材质 / 清运」用。 */
+const nearbyPoints = ref([])
 const origin = ref(presetPoint.value ? { lat: presetPoint.value.lat, lng: presetPoint.value.lng } : null)
 const reassignNotice = ref('')
 
@@ -455,14 +458,38 @@ async function resolveOrigin() {
   const here = origin.value
   try {
     const res = await getNearby(here ? here.lat : null, here ? here.lng : null, 5)
-    nearestPoint.value = pickNearestAvailable((res && res.points) || [])
+    nearbyPoints.value = (res && res.points) || []
+    nearestPoint.value = pickNearestAvailable(nearbyPoints.value)
   } catch (e) {
     // 点位列表取不到不该挡住拍照识别：入口提示直接不显示。
+    nearbyPoints.value = []
     nearestPoint.value = null
   }
 }
 
 onMounted(resolveOrigin)
+
+/**
+ * 入口提示条里的「点位补充事实」：收什么材质、几天没清运。
+ *
+ * 地图页带过来的 query 里只有 id/名字/坐标，凑不出这两项；所以拿 nearby
+ * 结果按 id 回查一次。查不到就什么都不显示——不为了填满一行去编。
+ */
+function detailOf(point) {
+  if (!point) return ''
+  return [materialsLabel(point) ? t('mapNearby.accepts', { value: materialsLabel(point) }) : '', clearanceText(point)]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+function clearanceText(p) {
+  const info = clearanceOf(p)
+  if (!info) return ''
+  if (info.days === 0) return t('mapNearby.cleared_today')
+  return info.stale
+    ? t('mapNearby.cleared_stale', { value: info.days })
+    : t('mapNearby.cleared_ago', { value: info.days })
+}
 
 /** 入口提示条文案：优先「你带来的那个点」，否则「你附近最近的那个点」。 */
 const dropoff = computed(() => {
@@ -471,7 +498,9 @@ const dropoff = computed(() => {
       title: t('ai_capture.dropoff_preset', {
         name: presetPoint.value.name || '#' + presetPoint.value.id,
       }),
-      sub: t('ai_capture.dropoff_preset_note'),
+      // 带上「收什么材质 / 几天没清运」：用户已经走到这个点门口了，
+      // 「它今天可能堆满了」这件事此刻说才有用。
+      sub: [detailOf(matchPreset()), t('ai_capture.dropoff_preset_note')].filter(Boolean).join(' · '),
     }
   }
   const p = nearestPoint.value
@@ -479,9 +508,16 @@ const dropoff = computed(() => {
   const dist = typeof p.distance_m === 'number' ? formatDistanceMeters(p.distance_m) : ''
   return {
     title: t('ai_capture.dropoff_nearest', { name: p.name }),
-    sub: [dist, t('ai_capture.dropoff_nearest_note')].filter(Boolean).join(' · '),
+    sub: [dist, detailOf(p), t('ai_capture.dropoff_nearest_note')].filter(Boolean).join(' · '),
   }
 })
+
+/** 按 id 把地图带来的预设点对回 nearby 结果，用于取材质/清运这类入口 query 里没有的字段。 */
+function matchPreset() {
+  const id = presetPoint.value && presetPoint.value.id
+  if (!id) return null
+  return nearbyPoints.value.find((p) => Number(p && p.id) === Number(id)) || null
+}
 
 const confidencePercent = computed(() =>
   result.value ? toFixed(Number(result.value.confidence) * 100, 0) : '0'

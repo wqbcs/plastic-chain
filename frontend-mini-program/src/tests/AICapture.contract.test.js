@@ -5,13 +5,17 @@
  * - 不再使用假的回收点 {id:1}，也不再发 session_id / manual_material_type
  */
 
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { useRoute } from 'vue-router'
 import { installI18n, useI18nStore } from '@/locale/i18n'
 import api from '@/api'
+import { getNearby } from '@/api/map'
 import AICapture from '@/pages/AICapture.vue'
+
+// 入口提示条要按 id 回查 nearby 的材质/清运，所以这里必须能控制它。
+vi.mock('@/api/map', () => ({ getNearby: vi.fn(), openNavigation: vi.fn() }))
 
 function setupState(wrapper) {
   return wrapper.vm.$ && wrapper.vm.$.setupState ? wrapper.vm.$.setupState : wrapper.vm
@@ -33,6 +37,9 @@ describe('AICapture · 识别与投递契约', () => {
     api.recognizeImage.mockReset()
     api.previewRecyclingOrder.mockReset()
     api.submitRecyclingOrder.mockReset()
+    getNearby.mockReset()
+    // 默认：取不到点位 → 入口提示不显示（与真实降级一致）
+    getNearby.mockResolvedValue({ origin: null, points: [], count: 0 })
   })
 
   it('识别按 JSON { image_base64 } 发送，且只发送裸 base64', async () => {
@@ -149,6 +156,11 @@ describe('AICapture · 去哪投（CO-1 / UX-2）', () => {
     name: '兰工坪校区东门回收点',
   }
 
+  beforeEach(() => {
+    getNearby.mockReset()
+    getNearby.mockResolvedValue({ origin: null, points: [], count: 0 })
+  })
+
   async function fillOrder(state) {
     const file = new File(['x'], 'sample.png', { type: 'image/png' })
     await state.handleSelectedFile(file, IMAGE_DATA_URL)
@@ -178,6 +190,45 @@ describe('AICapture · 去哪投（CO-1 / UX-2）', () => {
     expect(payload).not.toHaveProperty('recovery_point_id')
     // 入口先把「要去哪个点」说清楚，用户不必退出流程去地图页确认
     expect(wrapper.find('.dropoff-hint').text()).toContain('兰工坪校区东门回收点')
+    wrapper.unmount()
+  })
+
+  it('入口提示带上该点「收什么材质 / 几天没清运」（R14 FE-9）', async () => {
+    useRoute.mockReturnValue({ params: {}, query: POINT_QUERY })
+    getNearby.mockResolvedValue({
+      origin: null,
+      points: [
+        {
+          id: 3,
+          name: '兰工坪校区东门回收点',
+          status: 'ACTIVE',
+          current_stock_kg: 12,
+          capacity_per_day_kg: 120,
+          distance_m: null,
+          accepted_materials: 'PET,PP',
+          cleared_days_ago: 6,
+        },
+      ],
+      count: 1,
+    })
+    const wrapper = await mountPage()
+    await flushPromises()
+
+    const hint = wrapper.find('.dropoff-hint').text()
+    expect(hint).toContain('收 PET · PP')
+    expect(hint).toContain('6 天未清运')
+    wrapper.unmount()
+  })
+
+  it('nearby 回查不到该点时只说点位，不编材质与清运', async () => {
+    useRoute.mockReturnValue({ params: {}, query: POINT_QUERY })
+    const wrapper = await mountPage()
+    await flushPromises()
+
+    const hint = wrapper.find('.dropoff-hint').text()
+    expect(hint).toContain('兰工坪校区东门回收点')
+    expect(hint).not.toContain('清运')
+    expect(hint).not.toContain('收 ')
     wrapper.unmount()
   })
 
