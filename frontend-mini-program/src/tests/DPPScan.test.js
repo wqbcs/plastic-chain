@@ -60,6 +60,8 @@ const mockVerifyLocal = vi.fn()
 vi.mock('@/utils/dppVerifyClient', () => ({
   fetchJwks: (...args) => mockFetchJwks(...args),
   verifySignatureLocal: (...args) => mockVerifyLocal(...args),
+  // 页面要展示「能直接打开」的公钥地址，走的是真实实现（纯字符串拼接，无副作用）。
+  resolveJwksUrl: (base) => `${String(base).replace(/\/+$/, '')}/open/.well-known/dpp-keys.json`,
 }))
 
 function makeRouter() {
@@ -278,6 +280,11 @@ describe('DPPScan.vue - R17 AC-7 三态验证契约', () => {
     const values = cells.map((c) => `${c.attributes('title')}=${c.attributes('value')}`).join(' | ')
     expect(values).toContain('ED25519-JCS-V1')
     expect(values).toContain('demo-2026-12')
+
+    // 公钥地址必须是**能直接打开**的绝对地址。原来给的是 core 里的相对路径常量，
+    // 真后端把这份公钥挂在 /api/v1 下，照页面上的路径去打开会 404 ——
+    // 而第三方恰恰是照着这行字去取公钥的。
+    expect(wrapper.html()).toMatch(/https?:\/\/[^"'\s]+\/api\/v1\/open\/\.well-known\/dpp-keys\.json/)
   })
 
   it('✓ 没有对外签名（历史记录）→ 如实说「仅平台可验」，不冒充可离线验证', async () => {

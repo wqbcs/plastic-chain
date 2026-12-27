@@ -60,7 +60,7 @@
         <van-cell
           :title="t('dpp.verifiable_by')"
           :value="sig.present ? t('dpp.verifiable_anyone') : t('dpp.verifiable_platform_only')"
-          :label="sig.present ? str(sig.publicKeyUrl) : ''"
+          :label="sig.present ? jwksDisplayUrl : ''"
         />
         <van-cell
           v-if="sig.present"
@@ -160,7 +160,7 @@ import { requestWithRetry } from '@/utils/request'
 import { userFacingError } from '@/utils/apiFailure'
 import { getDPP, verifyDPP, resolveGS1DPP } from '@/api/dpp'
 import { signatureState } from '@/utils/dppProbe'
-import { fetchJwks, verifySignatureLocal } from '@/utils/dppVerifyClient'
+import { fetchJwks, resolveJwksUrl, verifySignatureLocal } from '@/utils/dppVerifyClient'
 import ErrorState from '@/components/ErrorState.vue'
 import OfflineTip from '@/components/OfflineTip.vue'
 import { useI18nStore } from '@/locale/i18n'
@@ -245,6 +245,20 @@ const eidasValidText = computed(() => {
   const status = (verify.value && verify.value.eidas_status) || ''
   if (status === 'absent' || status === 'indeterminate') return t('dpp.not_applied')
   return t('dpp.invalid')
+})
+
+// 展示给用户看的公钥地址必须是**能直接打开**的绝对地址。
+// 原来这里显示的是 core 里的路径常量（/open/.well-known/dpp-keys.json）——
+// 真后端的这份公钥挂在 /api/v1 下，照着页面上的路径去打开会 404，
+// 而第三方恰恰是照着这行字去取公钥的。
+const jwksDisplayUrl = computed(() => {
+  const apiBase = import.meta.env.VITE_API_BASE_URL || '/api/v1'
+  const path = resolveJwksUrl(apiBase)
+  try {
+    return new URL(path, window.location.href).href
+  } catch {
+    return path
+  }
 })
 
 const certLabel = computed(() => `${str(dpp.value && dpp.value.cert_type)} ${str(dpp.value && dpp.value.cert_no)}`)
