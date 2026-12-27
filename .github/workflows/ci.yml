@@ -161,6 +161,12 @@ jobs:
         working-directory: ${{ matrix.app }}
         run: pnpm test
 
+      # 后台标签门禁：模板里的 el-* 必须在 Element Plus 里真实存在（未知标签会静默少一块），
+      # 并校验 main.js 仍是全量注册 —— 改成按需注册时这条会先红，提醒升级判定口径。
+      - name: Element Plus tag gate
+        if: matrix.app == 'frontend-mini-component'
+        run: node scripts/check_ep_tags.mjs
+
       # TypeScript 类型门禁（vue-tsc）：R13 P0② 试点引入。
       # 本期为「报告态」(continue-on-error: true)，仅打印类型检查报告、不阻断其他 PR；
       # 阶段 6 全量 strict 通过且连续 3 次 PR 零报错后，由主理人拍板翻为 false（硬阻断）。
