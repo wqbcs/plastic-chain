@@ -9,20 +9,28 @@
  *  - 返回顶部
  *
  * 设计原则：
- *  - 悬浮按钮，不遮挡主要内容
+ *  - 悬浮按钮会遮挡内容（fixed 定位 + 56px），所以向下滚动时靠边停靠，
+ *    停靠期间 pointer-events: none —— 宁可少一个入口，也不能吞掉下面卡片的点击
  *  - 键盘可访问
  *  - 支持屏幕阅读器
  *  - 符合 WCAG 2.1 AA
  */
 
 <template>
-  <div class="a11y-toolbar" role="toolbar" :aria-label="$t('a11y.toolbar')">
+  <div
+    class="a11y-toolbar"
+    :class="{ 'a11y-toolbar--docked': isDocked }"
+    role="toolbar"
+    :aria-label="$t('a11y.toolbar')"
+  >
     <!-- 主按钮：打开/关闭面板 -->
     <button
       class="a11y-toolbar__toggle"
       :class="{ 'a11y-toolbar__toggle--open': isOpen }"
       @click="togglePanel"
       :aria-expanded="isOpen"
+      :aria-hidden="isDocked"
+      :tabindex="isDocked ? -1 : 0"
       :aria-label="isOpen ? $t('a11y.close_settings') : $t('a11y.open_settings')"
     >
       <span class="a11y-toolbar__icon" aria-hidden="true">♿</span>
@@ -120,7 +128,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useI18nStore, LOCALES } from '@/locale/i18n'
 import {
   PROFILES,
@@ -145,6 +153,9 @@ function togglePanel() {
   isOpen.value = !isOpen.value
   if (isOpen.value) {
     showQuickActions.value = false
+    // 打开面板必须显形：停靠状态下按钮不可点，但按钮本身的 keydown 仍可能
+    // 走到这里（例如读屏用户的激活手势），不能出现「面板开了、按钮不见了」。
+    isDocked.value = false
   }
 }
 
@@ -186,12 +197,59 @@ function goToTop() {
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
-// 监听滚动显示快捷按钮
-if (typeof window !== 'undefined') {
-  window.addEventListener('scroll', () => {
-    showQuickActions.value = window.scrollY > 100
-  })
+// ---- 滚动时的「靠边停靠」-----------------------------------------------
+// 这个圆钮是 fixed 定位的，正常情况下它就是悬在内容上面。地图页里它会正好
+// 盖住点位卡片的导航圆钮 —— 于是「点了没反应」：点击被这个 56px 的按钮吃掉，
+// 落在下面的箭头根本没收到事件。任何悬浮控件都有这个问题，只能靠「别挡路」解。
+//
+// 规则（与常见阅读类 App 的滚动返回一致）：
+//   向下滚 → 收起（滑出右边缘，pointer-events: none，彻底不接事件）；
+//   向上滚 → 出来；
+//   回到顶部附近 → 一定出来（那是用户最可能找设置的位置）；
+//   面板打开时 → 永远不收起（正在操作的东西不能自己跑掉）。
+const DOCK_THRESHOLD = 8 // px：小于这个位移当作抖动，不做状态切换
+const TOP_ZONE = 80 // px：贴顶区，重置为展开
+const isDocked = ref(false)
+let lastScrollY = 0
+
+function onScroll() {
+  const y = typeof window === "undefined" ? 0 : window.scrollY || 0
+  showQuickActions.value = y > 100
+
+  if (isOpen.value) {
+    isDocked.value = false
+    lastScrollY = y
+    return
+  }
+  if (y < TOP_ZONE) {
+    isDocked.value = false
+    lastScrollY = y
+    return
+  }
+  const delta = y - lastScrollY
+  if (delta > DOCK_THRESHOLD) {
+    isDocked.value = true
+  } else if (delta < -DOCK_THRESHOLD) {
+    isDocked.value = false
+  }
+  lastScrollY = y
 }
+
+onMounted(() => {
+  if (typeof window === "undefined") return
+  lastScrollY = window.scrollY || 0
+  // passive：滚动回调里绝不阻塞合成器
+  window.addEventListener("scroll", onScroll, { passive: true })
+  // 任何一次主动打开面板都把它拉回来
+  onScroll()
+})
+
+onBeforeUnmount(() => {
+  if (typeof window === "undefined") return
+  // 早前这里是裸的 addEventListener、没有卸载：每次挂载都往全局多挂一个，
+  // HMR 或同页多次挂载时回调会累积（每个都改同一批状态，看不出错但确实在漏）。
+  window.removeEventListener("scroll", onScroll)
+})
 </script>
 
 <style scoped>
@@ -204,6 +262,26 @@ if (typeof window !== 'undefined') {
   flex-direction: column;
   align-items: flex-end;
   gap: 8px;
+  transition: transform 0.22s ease, opacity 0.22s ease;
+}
+
+/* 靠边停靠：滑出右边缘一点点，并且彻底不接事件。
+   pointer-events: none 是这条修复的核心 —— 只是视觉上藏起来，
+   点击照样会被它吞掉，那和没改一样。 */
+.a11y-toolbar--docked {
+  transform: translateX(calc(100% + 20px));
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* 用户要求减少动效：只淡出，不位移 */
+  .a11y-toolbar {
+    transition: opacity 0.15s ease;
+  }
+  .a11y-toolbar--docked {
+    transform: none;
+  }
 }
 
 .a11y-toolbar__toggle {
