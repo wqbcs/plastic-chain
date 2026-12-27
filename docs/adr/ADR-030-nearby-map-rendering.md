@@ -161,6 +161,18 @@ FE-9 让点位能说清「收什么材质」，但 `DispatchService.recommendAll
 
 同批把材质/清运信息前移到 AI 回收页入口提示条：用户从地图点「去投放」进来时，query 只有 id/名字/坐标，按 id 回查 nearby 结果补齐，查不到就只说点位。
 
+### 5.9 底图源从「写死」改成「部署侧配置」（2026-12-27）
+
+P2-3 的卡点不是技术，是「买不买高德 Key」这个商务决定。但代码里把瓦片 URL 与署名写死在 `PointMap.vue`，
+意味着将来买了 Key 还得改组件、重跑回归 —— 把商务决定和代码发布绑在一起，是没必要的耦合。
+
+改为 `src/config/mapTiles.js` 一层纯函数：`resolveTileConfig(env)` 读 `VITE_MAP_TILE_URL` /
+`VITE_MAP_ATTRIBUTION` / `VITE_MAP_TILE_SUBDOMAINS`，空值一律回退默认（`.env` 里写了空占位也不至于白屏）。
+组件只消费解析结果，`DEFAULT_VIEW` 也从组件里收进同一处（原先兰州坐标在组件里出现两次）。
+
+判定标准写清楚：`webrd0x.is.autonavi.com` 只算开发/演示可用，**对外发布必须换成已授权来源**，
+换的时候只改 `.env`，不动代码。4 例单测守「默认值 / 覆盖 / 空占位回退 / 子域解析」四种输入。
+
 ## 6. 复核点
 
 - 若后续接入高德 JS API（自购 Key），只需替换 `PointMap.vue` 的渲染层，`utils/{coord,geo,mapMarker}.js` 与后端契约不变 —— 这是把地图库隔离在一个组件里的原因。

@@ -48,6 +48,7 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { availabilityOf, boundsOf, markerModifier } from '@/utils/mapMarker'
 import { serviceRingsOf, ringBounds } from '@/utils/serviceArea'
+import { DEFAULT_VIEW, TILE_CONFIG } from '@/config/mapTiles'
 
 const props = defineProps({
   points: { type: Array, default: () => [] },
@@ -74,8 +75,14 @@ const props = defineProps({
 
 const emit = defineEmits(['select', 'pick'])
 
-const AMAP_TILES =
-  'https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}'
+/**
+ * 底图源。默认高德栅格瓦片：点位坐标是 GCJ-02（微信 getLocation、高德地理编码都是），
+ * 换 OSM 会整体偏 300–700 米，所以坐标系必须和底图一致。
+ *
+ * ⚠️ 公开的 webrd0x.is.autonavi.com 只适合开发与演示。**对外发布前必须换成已授权来源**：
+ * 见 config/mapTiles.js，买好 Key 后只改 VITE_MAP_TILE_URL / VITE_MAP_ATTRIBUTION 即可。
+ */
+const { url: TILE_URL, attribution: TILE_ATTRIBUTION, subdomains: TILE_SUBDOMAINS } = TILE_CONFIG
 
 const host = ref(null)
 const ready = ref(false)
@@ -261,7 +268,7 @@ function fit() {
   })
   if (!box) {
     // 完全没有可画点时，停在默认城市中心，别让用户看到一片灰。
-    map.setView([36.054778, 103.777496], 12)
+    map.setView(DEFAULT_VIEW.center, DEFAULT_VIEW.zoom)
     return
   }
   // 上一次缩放动画还没结束就再 setView，Leaflet 会在过渡回调里拿到已销毁的 pane
@@ -294,11 +301,11 @@ onMounted(async () => {
   })
   L.control.zoom({ position: 'bottomright' }).addTo(map)
 
-  const tiles = L.tileLayer(AMAP_TILES, {
-    subdomains: ['1', '2', '3', '4'],
+  const tiles = L.tileLayer(TILE_URL, {
+    subdomains: TILE_SUBDOMAINS,
     minZoom: 3,
     maxZoom: 18,
-    attribution: '© 高德地图',
+    attribution: TILE_ATTRIBUTION,
   })
   tiles.on('tileerror', () => {
     tileErrors += 1
@@ -310,7 +317,7 @@ onMounted(async () => {
   })
   tiles.addTo(map)
 
-  map.setView([36.054778, 103.777496], 13)
+  map.setView(DEFAULT_VIEW.center, DEFAULT_VIEW.zoom + 1)
   map.on('click', (e) => {
     if (!props.pickMode) return
     const lat = Number(e && e.latlng && e.latlng.lat)
