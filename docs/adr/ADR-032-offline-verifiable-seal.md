@@ -147,3 +147,36 @@
 
 C 端口径（对抗性审查后定）：前端**只报自己算出来的结论**，绝不在 WebCrypto 缺失时
 把「这台设备验不了」说成「验证通过」；公钥取不到时说「缺材料」，不暗示护照有问题。
+
+### 后端（Go）落地：`backend/pkg/dppsig`（2026-12-27）
+
+上面那张表里，签发方一直是演示脚本。这在演示站够用，在真实系统里站不住：
+若签名由旁挂脚本产生，第三方验的其实是「某个脚本说过这话」——库能被改，
+脚本也能被改，中间那段空档没有关掉。所以补上后端自己签。
+
+| 层 | 位置 | 作用 |
+| --- | --- | --- |
+| 算法内核 | `backend/pkg/dppsig`（**只用标准库** `crypto/ed25519`、`crypto/sha256`） | JCS（RFC 8785）、8 字节大端长度框定、`signableFields`、Sign/Verify、JWK/JWKS |
+| 密钥环 | `dppsig.KeyRing` + `DPP_SIGN_KEY` / `DPP_SIGN_KID` / `DPP_SIGN_RETIRED_KEYS` | 三档语义：全空=未启用、配齐=正常签、只配一半=**启动失败** |
+| 公钥公示 | `GET /api/v1/open/.well-known/dpp-keys.json`（`internal/handler/dp_keys.go`） | **免密钥**、裸 JWKS（不是本站信封）、`Cache-Control: max-age=300`、`Access-Control-Allow-Origin: *` 且去掉 `Allow-Credentials`（两者并存会被浏览器整体拒绝） |
+| 护照签发 | `internal/handler/batch_passport_handler.go` `signPassport` | 对**localize / redact 之后那份即将返回的 payload** 签名；`signed_at` 取 `updated_at`（同一份护照每次请求签名相同）；未启用时不出现 `signatures` 字段 |
+
+两处口径决策，写在这里免得后人改回去：
+
+1. **签 localize/redact 之后的 payload，不签数据库原值。**
+   第三方是拿响应逐字节重算的。若签的是本地化前的中文字段集合，
+   英文页面上永远验不过 —— 纸面承诺就只在中文语境里成立，等于没成立。
+   代价是同一护照不同语言下签名不同，这个代价是必要的，也是有据可查的。
+2. **未启用时返回 404 而不是空 `keys`。**
+   空 `keys` 在第三方工具里表现成「配置事故」，404 + 一句说明才是准确的能力声明；
+   C 端据此如实退化成「仅平台可验」。同理，护照响应里**不出现**空的 `signatures: []`。
+
+验证方式（不依赖 MySQL，`go test` 即可复现）：
+
+- `backend/pkg/dppsig` 单测**直接验 Node 签出来的 `docs/verify/fixtures/passport-sample.json`**
+  —— 验得过即证明 Go 与 Node 口径逐字节一致（差一个字节必然失败）；
+  篡改版必须验不过；改 `signed_at` / 换 `kid` 必须验不过。
+- `internal/contract_r12` 用 sqlite 内存库跑**真实 gin 路由**：
+  护照响应带签名且用响应里那份 `dpp` 验得过、用**公示的公钥**验得过、
+  带 `Accept-Language: en-US` 后仍验得过、改一个字段验不过、未配置时不出现 `signatures`。
+  （此前「后端无法验证所以不开工」的判断，在有了 sqlite 契约测试后不再成立。）

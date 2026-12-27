@@ -3,13 +3,16 @@ package handler
 // BatchPassportHandler 批次护照（DPP）相关端点。
 // 本文件由 stub_handlers.go 按域拆分而来（ADR-025 遗留事项 3，纯机械移动，零行为变化）。
 import (
+	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/plastic-chain/backend/internal/service"
+	"github.com/plastic-chain/backend/pkg/dppsig"
 	"github.com/plastic-chain/backend/pkg/eidas"
 	"github.com/plastic-chain/backend/pkg/errcode"
 	"github.com/plastic-chain/backend/pkg/response"
@@ -21,11 +24,23 @@ import (
 type BatchPassportHandler struct {
 	svc      service.BatchPassportService
 	eidasMgr *eidas.Manager
+	// signer 是可空的对外签名密钥环（ADR-032）。nil = 本部署未启用对外签名，
+	// 此时响应里不出现 signatures 字段 —— 前端据此如实退化成「仅平台可验」。
+	signer *dppsig.KeyRing
 }
 
 // NewBatchPassportHandler creates a new BatchPassportHandler.
 func NewBatchPassportHandler(svc service.BatchPassportService, eidasMgr *eidas.Manager) *BatchPassportHandler {
 	return &BatchPassportHandler{svc: svc, eidasMgr: eidasMgr}
+}
+
+// WithDPPSigner 挂上对外签名密钥环（ADR-032）。
+//
+// 用链式 setter 而不是改构造函数签名：构造函数已有多个调用点（含契约测试），
+// 签名能力是**可选**能力，不该逼所有调用方都知道它的存在。
+func (h *BatchPassportHandler) WithDPPSigner(ring *dppsig.KeyRing) *BatchPassportHandler {
+	h.signer = ring
+	return h
 }
 
 // ListByOrg returns all passports for an organization.
@@ -159,7 +174,57 @@ func (h *BatchPassportHandler) GetDPP(c *gin.Context) {
 		v = h.redactView(v, view)
 	}
 
-	c.JSON(http.StatusOK, gin.H{"code": 0, "data": gin.H{"dpp": v}})
+	// ADR-032：对**这一份即将返回的 payload** 签名。
+	//
+	// 为什么签在 localize / redact 之后、而不是签数据库里的原始字段：
+	// 第三方拿到响应后是拿这份 JSON 逐字节重算的。若我们签的是另一份字段集合
+	// （比如本地化之前的中文原值），第三方在英文页面上永远验不过 ——
+	// 那纸承诺就只在中文语境里成立，等于没成立。
+	payload := gin.H{"dpp": v}
+	if sigs := h.signPassport(v); len(sigs) > 0 {
+		payload["signatures"] = sigs
+	}
+	c.JSON(http.StatusOK, gin.H{"code": 0, "data": payload})
+}
+
+// signPassport 为一份护照生成对外签名条目。未启用签名时返回 nil（响应里不出现该字段）。
+//
+// 失败时**不**让整份护照 500：护照本身是有效数据，签名是一次附加承诺。
+// 这里绝不静默吞掉——写日志，让运维知道「这台机器在对外页面上看起来不可离线验证」
+// 的原因是签名失败，而不是没配密钥。
+func (h *BatchPassportHandler) signPassport(v *service.BatchPassportView) []dppsig.Signature {
+	if h.signer == nil || !h.signer.Enabled() {
+		return nil
+	}
+	// 与线上响应逐字一致：先按 JSON 编码再解码回 map。
+	// 直接手搓 map 会漏掉 omitempty 与指针字段（certified）的真实输出形状，
+	// 第三方重算时就会差一个字段。
+	raw, err := json.Marshal(v)
+	if err != nil {
+		log.Printf("warning: DPP sign skipped (marshal failed): %v", err)
+		return nil
+	}
+	view, err := dppsig.DecodeView(raw)
+	if err != nil {
+		log.Printf("warning: DPP sign skipped (decode failed): %v", err)
+		return nil
+	}
+	// signed_at 取「护照内容最后一次定稿的时间」，而不是 now()：
+	// 同一份护照每次请求都该得到同一份签名，否则第三方缓存、比对、留证都会失效。
+	signedAt := v.UpdatedAt
+	if signedAt == "" {
+		signedAt = v.CreatedAt
+	}
+	if signedAt == "" {
+		log.Printf("warning: DPP sign skipped (passport %s has neither updated_at nor created_at)", v.BatchNo)
+		return nil
+	}
+	sig, err := h.signer.Sign(view, signedAt)
+	if err != nil {
+		log.Printf("warning: DPP sign skipped (sign failed): %v", err)
+		return nil
+	}
+	return []dppsig.Signature{sig}
 }
 
 // generateQR generates a QR code PNG for the batch.

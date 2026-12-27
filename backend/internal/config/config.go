@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/joho/godotenv"
+	"github.com/plastic-chain/backend/pkg/dppsig"
 )
 
 type Config struct {
@@ -18,6 +19,34 @@ type Config struct {
 	Eidas         EidasConfig
 	Sharing       SharingConfig
 	Wechat        WechatConfig
+	DPPSign       DPPSignConfig
+}
+
+// DPPSignConfig 是对外可离线验证签名（ADR-032）的密钥配置。
+//
+// # 为什么它必须是 Ed25519，而不是复用 CERT_SEAL_KEY 的 HMAC
+//
+// HMAC 的验证必须持有同一把密钥 —— 要验就得把密钥交出去，第三方一旦拿到密钥
+// 就能自己造一份「合格的」护照。所以 HMAC 只能证明「平台自己说这是它签的」，
+// 天生做不了对外验证。Ed25519 是非对称的：私钥不出机器，公钥随便公开，
+// 第三方拿到公钥只能验、不能签。两套密钥分工明确，互不复用。
+//
+// # 三档语义（与 CertSealConfig 同风格：允许缺失，但缺失必须诚实）
+//
+//	全空                     → 本部署未启用对外签名；JWKS 端点返回 404 明确说未启用
+//	配了私钥和 kid           → 正常签，JWKS 公示当前公钥 + 退役公钥
+//	只配了其中一个           → 启动失败，不允许半开
+type DPPSignConfig struct {
+	// PrivateKey 当前签名私钥（base64url 或 hex；32 字节 seed 或 64 字节完整私钥）。
+	PrivateKey string
+	// Kid 当前密钥标识，随签名一起外露。轮换时换 kid、保留旧公钥。
+	Kid string
+	// NotBefore / NotAfter 当前公钥的有效期（RFC3339，可留空）。
+	NotBefore string
+	NotAfter  string
+	// RetiredKeys 已退役公钥的 JSON（[]JWK）。轮换后**必须**保留，
+	// 否则历史护照会被一律判为无法验证，用户体感等同被篡改。
+	RetiredKeys string
 }
 
 // WechatConfig holds the mini-program credentials used to exchange a
@@ -167,6 +196,34 @@ func Load() (*Config, error) {
 			"reusing the JWT key drags certificate integrity down to the exposure surface of every issued token")
 	}
 
+	// 对外可离线验证签名（ADR-032）：要么全空（本部署不签，JWKS 端点 404 明说未启用），
+	// 要么私钥与 kid 都配齐。配了一半比不配更坏：运维以为签名开着，实际一直没签，
+	// 而「以为有保护」正是本项目一路在剿的那类静默坏。
+	//
+	// 私钥与退役公钥在这里就解析一次，坏配置在启动时炸，而不是等到第一份护照
+	// 要签发时才炸（那时用户已经看到页面了）。
+	dppSignKey := os.Getenv("DPP_SIGN_KEY")
+	dppSignKid := os.Getenv("DPP_SIGN_KID")
+	dppSignRetired := os.Getenv("DPP_SIGN_RETIRED_KEYS")
+	if (dppSignKey == "") != (dppSignKid == "") {
+		return nil, errors.New("DPP_SIGN_KEY and DPP_SIGN_KID must be configured together: " +
+			"a half-configured signer would silently issue passports with no offline-verifiable signature")
+	}
+	if dppSignKey != "" {
+		if _, err := dppsig.DecodePrivateKey(dppSignKey); err != nil {
+			return nil, errors.New("DPP_SIGN_KEY is not a usable Ed25519 key: " + err.Error())
+		}
+		if _, err := dppsig.NewKeyRing(dppsig.KeyRingConfig{
+			PrivateKey:  dppSignKey,
+			Kid:         dppSignKid,
+			NotBefore:   os.Getenv("DPP_SIGN_NOT_BEFORE"),
+			NotAfter:    os.Getenv("DPP_SIGN_NOT_AFTER"),
+			RetiredKeys: dppSignRetired,
+		}); err != nil {
+			return nil, errors.New("DPP signing keys are invalid: " + err.Error())
+		}
+	}
+
 	// 微信小程序登录凭证。只配一半必然跑不通（code2session 需要 appid+secret），
 	// 因此按"要么都配、要么都不配"处理；生产环境缺凭证时启动失败，而不是
 	// 悄悄退化成"任意 code 都能创建账号"的演示模式。
@@ -230,6 +287,13 @@ func Load() (*Config, error) {
 		Wechat: WechatConfig{
 			AppID:     wechatAppID,
 			AppSecret: wechatSecret,
+		},
+		DPPSign: DPPSignConfig{
+			PrivateKey:  os.Getenv("DPP_SIGN_KEY"),
+			Kid:         os.Getenv("DPP_SIGN_KID"),
+			NotBefore:   os.Getenv("DPP_SIGN_NOT_BEFORE"),
+			NotAfter:    os.Getenv("DPP_SIGN_NOT_AFTER"),
+			RetiredKeys: os.Getenv("DPP_SIGN_RETIRED_KEYS"),
 		},
 	}, nil
 }

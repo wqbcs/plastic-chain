@@ -33,6 +33,7 @@ import (
 	"github.com/plastic-chain/backend/internal/ws"
 	"github.com/plastic-chain/backend/pkg/carbonhub"
 	"github.com/plastic-chain/backend/pkg/certseal"
+	"github.com/plastic-chain/backend/pkg/dppsig"
 	"github.com/plastic-chain/backend/pkg/eidas"
 	"github.com/plastic-chain/backend/pkg/jwt"
 	wechatlogin "github.com/plastic-chain/backend/pkg/wechat"
@@ -215,7 +216,24 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 	processingShopSvc = service.NewProcessingShopService(batchRepo, orgRepo, sourceRecordRepo, sysConfigRepo, batchPassportSvc)
 	certSvc := service.NewCertService(certRepo, carbonRepo, teamRepo, userRepo, certSealer)
 	processingShopHandler := handler.NewProcessingShopHandler(processingShopSvc)
-	batchPassportHandler := handler.NewBatchPassportHandler(batchPassportSvc, eidasMgr)
+		// ADR-032 对外可离线验证签名：密钥环在这里构造一次，JWKS 端点与护照签发共用。
+		//
+		// 配置的合法性已在 config.Load 里校验过（半开配置直接启动失败），所以这里
+		// 的 err 只会在「配置合法但密钥环构造仍有问题」时出现。此时**不签**也比
+		// 签一个别人验不过的东西好：ring=nil 会让 JWKS 端点老实返回「未启用」。
+		dppRing, dppRingErr := dppsig.NewKeyRing(dppsig.KeyRingConfig{
+			PrivateKey:  cfg.DPPSign.PrivateKey,
+			Kid:         cfg.DPPSign.Kid,
+			NotBefore:   cfg.DPPSign.NotBefore,
+			NotAfter:    cfg.DPPSign.NotAfter,
+			RetiredKeys: cfg.DPPSign.RetiredKeys,
+		})
+		if dppRingErr != nil {
+			log.Printf("warning: DPP signing key ring failed: %v (passports will be issued without offline-verifiable signature)", dppRingErr)
+			dppRing = nil
+		}
+		dppKeysHandler := handler.NewDPKeysHandler(dppRing)
+	batchPassportHandler := handler.NewBatchPassportHandler(batchPassportSvc, eidasMgr).WithDPPSigner(dppRing)
 	// audit#2：接入此前未引用的 GS1 Digital Link 解析器（batch 优先 + 紧凑段 + X-Resolver-Domain）。
 	dppResolverHandler := handler.NewDPPResolverHandler(batchPassportSvc)
 	// D-01: QR code generation for DPP GS1 Digital Link URIs.
@@ -716,6 +734,7 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 			carbon.GET("/equivalents", carbonHandler.Equivalents)
 		}
 
+
 		// R12 第三波后续 FE-6 / SP-4 开放 API 平台：只读开放端点，全部 GET，
 		// 复用既有 APIKeyAuth + 共享 carbonLimiter。零新增 Go 依赖、前端零改动。
 		open := v1.Group("/open")
@@ -781,6 +800,11 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 		dppPublic := v1.Group("/open")
 		dppPublic.Use(dppLimiter)
 		{
+			// ADR-032 公钥公示：**故意放在免密钥组**。
+			// 「第三方不必信任平台」的前提是他能自己取到公钥；若这个地址要 API Key，
+			// 承诺就退化成「想验先签合同」。返回裸 JWKS（不是本站信封），
+			// 未启用对外签名时返回 404 明说「本部署未启用」。
+			dppPublic.GET("/.well-known/dpp-keys.json", dppKeysHandler.JWKS)
 			// S-A: GB/T 24067-2024 产品碳足迹公开验证端点（DPP）
 			dppPublic.GET("/cert/chain/dpp/:batch_no", batchPassportHandler.GetDPP)
 			// EN 18222:2026 §5.2 ReadDPPByProductId
