@@ -121,6 +121,9 @@
       </div>
 
       <!-- 结果区状态用数组 class，不用静态 class + :class 混写 -->
+      <div v-if="probeMeta.via" class="v-probe-via">
+        {{ t('verifierHome.probe_via_trace', { code: probeMeta.via, batch: probeMeta.batch }) }}
+      </div>
       <div v-if="probeState === 'valid' || probeState === 'invalid'" :class="['v-probe-result', probeState]">
         <div class="v-probe-verdict">{{ probeVerdictText }}</div>
         <div class="v-probe-facts">
@@ -128,6 +131,9 @@
           <span>{{ t('verifierHome.probe_content') }}：{{ contentText }}</span>
         </div>
         <div v-if="probeMeta.algo" class="v-probe-algo">{{ probeMeta.algo }}</div>
+      </div>
+      <div v-else-if="probeState === 'no_batch'" class="v-probe-result unknown">
+        <div class="v-probe-verdict">{{ t('verifierHome.probe_trace_no_batch') }}</div>
       </div>
       <div v-else-if="probeState === 'unknown'" class="v-probe-result unknown">
         <div class="v-probe-verdict">{{ probeUnknownText }}</div>
@@ -148,7 +154,14 @@ import { showToast } from 'vant'
 import { useVerifierStore } from '@/store/verifier'
 import { useI18nStore } from '@/locale/i18n'
 import { verifyDPP } from '@/api/dpp'
-import { normalizeBatch, probeVerdict, probeDetail } from '@/utils/dppProbe'
+import api from '@/api'
+import {
+  normalizeBatch,
+  probeVerdict,
+  probeDetail,
+  classifyScanInput,
+  batchFromTrace,
+} from '@/utils/dppProbe'
 
 const router = useRouter()
 const store = useVerifierStore()
@@ -203,7 +216,7 @@ function onLogout() {
 const probeBatch = ref('')
 // '' | 'loading' | 'valid' | 'invalid' | 'unknown'
 const probeState = ref('')
-const probeMeta = ref({ seal: null, content: null, algo: '', batch: '' })
+const probeMeta = ref({ seal: null, content: null, algo: '', batch: '', via: '', input: '' })
 
 const probeVerdictText = computed(() =>
   probeState.value === 'valid'
@@ -231,13 +244,33 @@ async function onProbe() {
   }
   probeBatch.value = code
   probeState.value = 'loading'
-  probeMeta.value = { seal: null, content: null, algo: '', batch: '' }
+  probeMeta.value = { seal: null, content: null, algo: '', batch: '', via: '', input: code }
+  // 溯源码与批次号是两套编码：瓶身/袋子上印的多半是溯源码，
+  // 直接拿去打批次号接口只会 404，用户看到「查不到」却不知道是自己扫错了还是货有问题。
+  // 这里先分类，溯源码就多走一步换成批次号，再核验。
+  const kind = classifyScanInput(code)
   try {
-    const result = await verifyDPP(code)
-    probeMeta.value = probeDetail(result) || { seal: null, content: null, algo: '', batch: '' }
+    let batchNo = code
+    let via = ''
+    if (kind === 'trace') {
+      const src = await api.getSourceProduct(code)
+      batchNo = batchFromTrace(src)
+      if (!batchNo) {
+        // 溯源码本身查到了，但它没挂批次：说清是哪一步缺东西，别笼统说「查不到」。
+        probeState.value = 'no_batch'
+        return
+      }
+      via = code
+    }
+    const result = await verifyDPP(batchNo)
+    probeMeta.value = {
+      ...(probeDetail(result) || { seal: null, content: null, algo: '', batch: batchNo }),
+      via,
+      input: code,
+    }
     probeState.value = probeVerdict(result)
   } catch (e) {
-    // 404（查无此批次）与网络故障在这条业务线上是两回事，但对核验者都是「拿不到证据」，
+    // 404（查无此批次/此码）与网络故障在这条业务线上是两回事，但对核验者都是「拿不到证据」，
     // 统一按 unknown 呈现，不冒充 invalid —— 否则一次断网就等于替人判了假。
     probeState.value = 'unknown'
   }
@@ -436,6 +469,15 @@ function openTrace() {
 .v-probe-algo {
   margin-top: 8px;
   font-size: 11px;
+  color: var(--su-text-3);
+  word-break: break-all;
+}
+/* 换了哪一步才验到的，要写出来：否则用户以为「溯源码查通了」等于「这批是真的」，
+   实际中间还隔着一次批次核验。 */
+.v-probe-via {
+  margin-top: 10px;
+  font-size: 11px;
+  line-height: 1.5;
   color: var(--su-text-3);
   word-break: break-all;
 }

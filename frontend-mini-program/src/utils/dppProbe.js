@@ -38,3 +38,43 @@ export function probeDetail(result) {
     batch: result.dpp && typeof result.dpp === 'object' ? String(result.dpp.batch_no || '') : '',
   }
 }
+
+/**
+ * 用户扫进来/输进来的是哪一类码。
+ *
+ * 两套编码不同源：溯源码 `SL-LZ-…` 说的是一件料的流向（生产者、时间线），
+ * 批次号 `SL2026…` 说的是一次生产的护照。拿溯源码去打批次号接口只会 404，
+ * 用户看到的却是「查不到」—— 分不清是自己输错还是这批料有问题，
+ * 而这正是核验环节最不该出现的含糊。所以先分类，再去问对应的接口。
+ *
+ * @returns {'trace'|'batch'|''} 空串表示没有输入
+ */
+export function classifyScanInput(raw) {
+  const code = normalizeBatch(raw)
+  if (!code) return ''
+  // 溯源码的形状是 SL-LZ-<年>-<序号>；只要带 -LZ- 段落就按溯源处理。
+  if (/^SL-LZ(-|$)/.test(code)) return 'trace'
+  return 'batch'
+}
+
+/**
+ * 从 `/source/:code` 的响应里取「这个溯源码指向哪一批」。
+ *
+ * 字段位置以真实响应为准：批次号在**顶层** `data.batch_no`（溯源页的状态条就是读它），
+ * 不在 producer 里 —— 早前我按直觉写成 `producer.batch_no`，页面直接落到
+ * 「这个溯源码没有关联批次」，当场被数据证伪。这里按顶层优先、producer 兜底的顺序取，
+ * 后端哪天把字段挪进 producer 也不会悄悄断掉。
+ *
+ * 取不到就返回空串：没有批次号就无从核验，不能让调用方拿溯源码去凑。
+ */
+export function batchFromTrace(sourceData) {
+  if (!sourceData || typeof sourceData !== 'object') return ''
+  const top = sourceData.batch_no
+  if (typeof top === 'string' && top.trim()) return top.trim()
+  const producer = sourceData.producer
+  if (producer && typeof producer === 'object') {
+    const inner = producer.batch_no
+    if (typeof inner === 'string' && inner.trim()) return inner.trim()
+  }
+  return ''
+}
