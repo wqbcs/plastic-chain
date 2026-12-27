@@ -2,6 +2,15 @@
   <div class="page-container">
     <van-nav-bar :title="t('ai_capture.title')" :border="false" fixed left-arrow @click-left="goBack" />
 
+    <!-- CO-1 / UX-2：投放前先把「去哪投」说清楚。只读提示，不改下单契约（派单仍由后端按最近点决定） -->
+    <div v-if="dropoff" class="dropoff-hint">
+      <van-icon name="location-o" size="18" color="#1F4D33" />
+      <div class="dh-body">
+        <div class="dh-title">{{ dropoff.title }}</div>
+        <div class="dh-sub">{{ dropoff.sub }}</div>
+      </div>
+    </div>
+
     <!-- 统一错误提示：识别/预估/提交失败都在这里给可读文案，不留白屏 -->
     <div v-if="errorMessage" class="error-area" role="alert">
       <van-icon name="warning-o" color="var(--su-danger)" />
@@ -321,6 +330,7 @@
       </div>
 
       <div v-if="!assignedPointId" class="dispatch-note">{{ t('ai_capture.dispatch_note') }}</div>
+      <div v-if="reassignNotice" class="dispatch-note is-warn">{{ reassignNotice }}</div>
 
       <div class="cand-title" v-if="candidates.length">{{ t('ai_capture.nearby_points') }}</div>
       <div v-for="c in candidates" :key="c.point_id" class="cand-card">
@@ -358,18 +368,22 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, onMounted } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import { showLoadingToast, closeToast, showToast } from 'vant'
 import api from '@/api'
+import { getNearby } from '@/api/map'
 import { useI18nStore } from '@/locale/i18n'
+import { locateWithReason } from '@/utils/geo'
 import {
   pickTopCandidates,
+  pickNearestAvailable,
   formatDistanceMeters,
   formatRemainingKg,
 } from '@/utils/dispatch'
 
 const router = useRouter()
+const route = useRoute()
 const { t } = useI18nStore()
 
 /** 上传白名单与大小上限：在进入识别前拦截，避免把非图片/超大文件送进 AI。 */
@@ -395,6 +409,79 @@ const candidates = ref([])
 const assignedPointId = ref(0)
 const submitted = ref(false)
 const resultOrder = ref(null)
+
+/**
+ * CO-1 / UX-2：「去哪投」上下文（只读展示，不参与下单参数）。
+ *
+ * 下单契约只收 material_type / est_weight_kg / origin_*，不收 recovery_point_id（契约测试守着），
+ * 派单在下单后由后端按「最近且容量可行」决定。所以这里拿到的点位只做两件事：
+ *   ① 入口先把最近可用点说清楚，用户不必退出流程去地图页找；
+ *   ② 从地图「去投放」进来时，把该点坐标作为 origin，让派单落在用户已经走过去的那一个点上。
+ * 不假装用户「选定」了点位——选点这件事归后端派单，前端只负责如实告知。
+ */
+const presetPoint = ref(readPresetPoint(route && route.query))
+const nearestPoint = ref(null)
+const origin = ref(presetPoint.value ? { lat: presetPoint.value.lat, lng: presetPoint.value.lng } : null)
+const reassignNotice = ref('')
+
+/** query 坐标：0 / NaN / 空串一律视为「没有」，绝不拿 (0,0) 当真实位置。 */
+function coordOf(value) {
+  const n = Number(value)
+  return Number.isFinite(n) && n !== 0 ? n : null
+}
+
+/** 地图页「去投放」带过来的点位；坐标不全就整体作废（半条坐标比没有更危险）。 */
+function readPresetPoint(query) {
+  const q = query || {}
+  const lat = coordOf(q.lat)
+  const lng = coordOf(q.lng)
+  if (lat === null || lng === null) return null
+  return {
+    id: Number(q.point) || 0,
+    name: typeof q.name === 'string' ? q.name : '',
+    lat,
+    lng,
+  }
+}
+
+/** 定位 + 最近可用点：拿不到定位就只列点位（距离为 null），不编距离。 */
+async function resolveOrigin() {
+  if (!origin.value) {
+    const located = await locateWithReason()
+    if (located && located.point) {
+      origin.value = { lat: located.point.lat, lng: located.point.lng }
+    }
+  }
+  const here = origin.value
+  try {
+    const res = await getNearby(here ? here.lat : null, here ? here.lng : null, 5)
+    nearestPoint.value = pickNearestAvailable((res && res.points) || [])
+  } catch (e) {
+    // 点位列表取不到不该挡住拍照识别：入口提示直接不显示。
+    nearestPoint.value = null
+  }
+}
+
+onMounted(resolveOrigin)
+
+/** 入口提示条文案：优先「你带来的那个点」，否则「你附近最近的那个点」。 */
+const dropoff = computed(() => {
+  if (presetPoint.value) {
+    return {
+      title: t('ai_capture.dropoff_preset', {
+        name: presetPoint.value.name || '#' + presetPoint.value.id,
+      }),
+      sub: t('ai_capture.dropoff_preset_note'),
+    }
+  }
+  const p = nearestPoint.value
+  if (!p) return null
+  const dist = typeof p.distance_m === 'number' ? formatDistanceMeters(p.distance_m) : ''
+  return {
+    title: t('ai_capture.dropoff_nearest', { name: p.name }),
+    sub: [dist, t('ai_capture.dropoff_nearest_note')].filter(Boolean).join(' · '),
+  }
+})
 
 const confidencePercent = computed(() =>
   result.value ? toFixed(Number(result.value.confidence) * 100, 0) : '0'
@@ -608,19 +695,19 @@ function resetCapture() {
   resultOrder.value = null
   candidates.value = []
   assignedPointId.value = 0
+  reassignNotice.value = ''
 }
 
 // R12 FE-4：提交前获取定位（弱网/无权限时安全跳过，仅带真实坐标触发派单）
-async function getSubmitLocation() {
-  if (typeof wx === 'undefined' || !wx.getLocation) return null
-  try {
-    const loc = await new Promise((resolve, reject) => {
-      wx.getLocation({ type: 'gcj02', success: resolve, fail: reject })
-    })
-    return { lat: loc.latitude, lng: loc.longitude }
-  } catch (e) {
-    return null
-  }
+/**
+ * 提交时的 origin：只认「已经真实拿到的位置」，绝不当场再等一次定位。
+ *
+ * 顺序：地图带过来的点位坐标 → 进页时定位到的坐标（微信优先，退浏览器）。
+ * 两者都没有就不传 origin：后端据此不派单，前端如实显示「待分配」，
+ * 而不是随便给一个坐标把订单派到用户根本不在的地方。
+ */
+function getSubmitOrigin() {
+  return origin.value
 }
 
 // 提交订单：按后端真实契约 material_type + est_weight_kg（+ 可选 origin）
@@ -634,12 +721,13 @@ async function submitOrder() {
 
   isSubmitting.value = true
   errorMessage.value = ''
+  reassignNotice.value = ''
   try {
     const payload = {
       material_type: result.value.material_type,
       est_weight_kg: kg,
     }
-    const loc = await getSubmitLocation()
+    const loc = getSubmitOrigin()
     if (loc) {
       payload.origin_lat = loc.lat
       payload.origin_lng = loc.lng
@@ -653,6 +741,16 @@ async function submitOrder() {
     assignedPointId.value = Number(dispatch.assigned_point_id) || 0
     resultOrder.value = orderResponse
     submitted.value = true
+
+    // 用户是带着某个点进来的，但派单可能改派（该点已满/停用）。改派必须说清楚，
+    // 否则用户会在自己以为的那个点前面反复刷新验证码。
+    const expected = presetPoint.value && presetPoint.value.id ? presetPoint.value.id : 0
+    if (expected && assignedPointId.value && assignedPointId.value !== expected) {
+      const alt = candidates.value.find((c) => Number(c.point_id) === assignedPointId.value)
+      reassignNotice.value = t('ai_capture.dropoff_reassigned', {
+        name: alt && alt.name ? alt.name : '#' + assignedPointId.value,
+      })
+    }
   } catch (error) {
     errorMessage.value = describeSubmitError(error)
     showToast(errorMessage.value)
@@ -1067,6 +1165,35 @@ function retryWithManual() {
   border-radius: 10px;
   font-size: 12px; color: #8D6E63; line-height: 1.5;
 }
+/* 改派提示：比普通说明更"需要看一眼"，用左侧竖线+文字重量区分，不靠红色吓人 */
+.dispatch-note.is-warn {
+  background: rgba(31, 77, 51, 0.07);
+  color: var(--su-primary);
+  border-left: 3px solid var(--su-primary);
+  font-weight: 500;
+}
+/* CO-1 / UX-2 入口提示条：一行点位、一行口径说明，不占首屏主视觉 */
+.dropoff-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 16px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--su-primary-tint);
+  border-radius: 12px;
+  background: var(--su-primary-tint);
+}
+.dh-body { flex: 1; min-width: 0; }
+.dh-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--su-text-1);
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dh-sub { margin-top: 2px; font-size: 11px; color: var(--su-text-2); line-height: 1.4; }
 .cand-title { font-size: 14px; color: var(--su-primary); font-weight: 600; margin: 16px 2px 8px; }
 .cand-card {
   padding: 12px;

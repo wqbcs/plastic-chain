@@ -48,3 +48,33 @@ export function formatRemainingKg(kg: number = 0): string {
 export function hasAvailableCandidates(list: unknown[] = []): boolean {
   return Array.isArray(list) && list.length > 0
 }
+
+/** pickNearestAvailable 需要的最小点位字段（RecoveryPointWithDist 满足此结构）。 */
+export interface UsablePoint {
+  status: string
+  current_stock_kg: number
+  capacity_per_day_kg: number
+  distance_m?: number | null
+}
+
+/**
+ * 「最近的可用投放点」：入口提示与「去投放」预置共用同一口径。
+ *
+ * 口径必须与 backend DispatchService.recommendAll 对齐——只认 ACTIVE 且当日容量未满，
+ * 否则会把用户指向一个到了却投不进去的点。距离缺失（null）排到最后而不是当 0 米，
+ * 那会变成「就在你脚下」的假信息。返回 null 表示确实没有可用点，由调用方如实降级。
+ */
+export function pickNearestAvailable<T extends UsablePoint>(list: T[] = []): T | null {
+  if (!Array.isArray(list)) return null
+  const usable = list.filter(
+    (p) => p && p.status === 'ACTIVE' && Number(p.current_stock_kg) < Number(p.capacity_per_day_kg)
+  )
+  if (!usable.length) return null
+  const dist = (p: UsablePoint) =>
+    typeof p.distance_m === 'number' && Number.isFinite(p.distance_m) ? p.distance_m : Number.POSITIVE_INFINITY
+  const spare = (p: UsablePoint) => Number(p.capacity_per_day_kg) - Number(p.current_stock_kg)
+  return usable.slice().sort((a, b) => {
+    if (dist(a) !== dist(b)) return dist(a) - dist(b)
+    return spare(b) - spare(a)
+  })[0]
+}

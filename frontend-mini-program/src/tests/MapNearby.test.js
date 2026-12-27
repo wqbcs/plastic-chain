@@ -12,6 +12,7 @@
 import { mount, flushPromises } from '@vue/test-utils'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
+import { useRouter } from 'vue-router'
 
 vi.mock('@/api/map', () => ({
   getNearby: vi.fn(),
@@ -362,5 +363,50 @@ describe('MapNearby - 服务圈与覆盖洞察（千舆实测数据落地）', (
     const offline = meta({ ...POINTS[0], distance_m: null })
     expect(offline[0]).toBe('—')
     expect(offline[1]).toBe('')
+  })
+})
+
+describe('MapNearby - [去投放] CTA（PRD 4.2 线框）', () => {
+  let push
+
+  beforeEach(() => {
+    push = vi.fn()
+    useRouter.mockReturnValue({ push, replace: vi.fn(), go: vi.fn() })
+    mockLocated()
+  })
+
+  it('只在真的能接收的点上给 CTA（停用或当日容量已满不给）', async () => {
+    getNearby.mockResolvedValue({
+      origin: { lat: 36.054, lng: 103.777 },
+      points: [
+        POINTS[0],
+        { ...POINTS[1], current_stock_kg: 80 },
+        { ...POINTS[1], id: 3, name: '停用点', status: 'INACTIVE' },
+      ],
+      count: 3,
+    })
+    const wrapper = mountPage()
+    await flushPromises()
+
+    expect(wrapper.findAll('.pt-go')).toHaveLength(1)
+    expect(wrapper.find('.pt-go').text()).toContain('去投放')
+  })
+
+  it('点击后带着点位坐标进 AI 回收流程（派单落回这个点，而不是只跳个页面）', async () => {
+    const wrapper = mountPage()
+    await flushPromises()
+
+    await wrapper.find('.pt-go').trigger('click')
+
+    expect(push).toHaveBeenCalledTimes(1)
+    expect(push).toHaveBeenCalledWith({
+      path: '/ai',
+      query: {
+        point: '1',
+        lat: '36.054778',
+        lng: '103.777496',
+        name: '兰工坪校区东门回收点',
+      },
+    })
   })
 })

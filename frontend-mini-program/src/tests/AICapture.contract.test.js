@@ -8,6 +8,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia } from 'pinia'
+import { useRoute } from 'vue-router'
 import { installI18n, useI18nStore } from '@/locale/i18n'
 import api from '@/api'
 import AICapture from '@/pages/AICapture.vue'
@@ -136,6 +137,90 @@ describe('AICapture · 识别与投递契约', () => {
 
     expect(api.recognizeImage).not.toHaveBeenCalled()
     expect(wrapper.find('.error-area').text()).toContain('仅支持 JPG/PNG/WebP')
+    wrapper.unmount()
+  })
+})
+
+describe('AICapture · 去哪投（CO-1 / UX-2）', () => {
+  const POINT_QUERY = {
+    point: '3',
+    lat: '36.054778',
+    lng: '103.777496',
+    name: '兰工坪校区东门回收点',
+  }
+
+  async function fillOrder(state) {
+    const file = new File(['x'], 'sample.png', { type: 'image/png' })
+    await state.handleSelectedFile(file, IMAGE_DATA_URL)
+    await flushPromises()
+    api.recognizeImage.mockResolvedValue({ material_type: 'PET', confidence: 0.9 })
+    await state.performRecognition()
+    await flushPromises()
+  }
+
+  it('从地图「去投放」进来时，用该点坐标作为 origin（不传 recovery_point_id）', async () => {
+    useRoute.mockReturnValue({ params: {}, query: POINT_QUERY })
+    const wrapper = await mountPage()
+    const state = setupState(wrapper)
+    await fillOrder(state)
+    await wrapper.find('.weight-input').setValue('2')
+
+    api.submitRecyclingOrder.mockResolvedValue({
+      order_id: 9,
+      dispatch: { assigned_point_id: 3, candidates: [] },
+    })
+    await state.submitOrder()
+    await flushPromises()
+
+    const payload = api.submitRecyclingOrder.mock.calls[0][0]
+    expect(payload.origin_lat).toBe(36.054778)
+    expect(payload.origin_lng).toBe(103.777496)
+    expect(payload).not.toHaveProperty('recovery_point_id')
+    // 入口先把「要去哪个点」说清楚，用户不必退出流程去地图页确认
+    expect(wrapper.find('.dropoff-hint').text()).toContain('兰工坪校区东门回收点')
+    wrapper.unmount()
+  })
+
+  it('派单改派到别的点时如实说明，不假装还是用户带来的那个点', async () => {
+    useRoute.mockReturnValue({ params: {}, query: POINT_QUERY })
+    const wrapper = await mountPage()
+    const state = setupState(wrapper)
+    await fillOrder(state)
+    await wrapper.find('.weight-input').setValue('2')
+
+    api.submitRecyclingOrder.mockResolvedValue({
+      order_id: 9,
+      dispatch: {
+        assigned_point_id: 2,
+        candidates: [{ point_id: 2, name: '兰州西站回收点', distance_m: 2100, remaining_kg: 16 }],
+      },
+    })
+    await state.submitOrder()
+    await flushPromises()
+
+    expect(wrapper.find('.dispatch-note.is-warn').text()).toContain('兰州西站回收点')
+    wrapper.unmount()
+  })
+
+  it('既无点位也无定位时不带 origin，如实进入「待分配」', async () => {
+    useRoute.mockReturnValue({ params: {}, query: {} })
+    const wrapper = await mountPage()
+    const state = setupState(wrapper)
+    await fillOrder(state)
+    await wrapper.find('.weight-input').setValue('1')
+
+    api.submitRecyclingOrder.mockResolvedValue({
+      order_id: 10,
+      dispatch: { assigned_point_id: 0, candidates: [] },
+    })
+    await state.submitOrder()
+    await flushPromises()
+
+    const payload = api.submitRecyclingOrder.mock.calls[0][0]
+    // jsdom 没有地理定位：宁可不派单，也不能塞 (0,0)
+    expect(payload).not.toHaveProperty('origin_lat')
+    expect(payload).not.toHaveProperty('origin_lng')
+    expect(wrapper.text()).toContain('待分配')
     wrapper.unmount()
   })
 })

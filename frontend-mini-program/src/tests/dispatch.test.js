@@ -8,6 +8,7 @@ import {
   formatDistanceMeters,
   formatRemainingKg,
   hasAvailableCandidates,
+  pickNearestAvailable,
 } from '../utils/dispatch'
 
 describe('dispatch utils - pickTopCandidates', () => {
@@ -65,5 +66,52 @@ describe('dispatch utils - hasAvailableCandidates', () => {
   it('✓ false when empty / missing', () => {
     expect(hasAvailableCandidates([])).toBe(false)
     expect(hasAvailableCandidates(null)).toBe(false)
+  })
+})
+
+describe('dispatch utils - pickNearestAvailable', () => {
+  const point = (over) => ({
+    id: 1,
+    status: 'ACTIVE',
+    current_stock_kg: 10,
+    capacity_per_day_kg: 80,
+    distance_m: 100,
+    ...over,
+  })
+
+  it('✓ 按距离取最近的一个', () => {
+    const got = pickNearestAvailable([point({ id: 1, distance_m: 900 }), point({ id: 2, distance_m: 120 })])
+    expect(got.id).toBe(2)
+  })
+
+  it('✓ 跳过停用点与当日容量已满的点（与后端派单口径一致）', () => {
+    const got = pickNearestAvailable([
+      point({ id: 1, distance_m: 50, status: 'INACTIVE' }),
+      point({ id: 2, distance_m: 80, current_stock_kg: 80 }),
+      point({ id: 3, distance_m: 500 }),
+    ])
+    expect(got.id).toBe(3)
+  })
+
+  it('✓ 没有距离的点排在最后，不当成 0 米「就在脚下」', () => {
+    const got = pickNearestAvailable([
+      point({ id: 1, distance_m: null }),
+      point({ id: 2, distance_m: 2000 }),
+    ])
+    expect(got.id).toBe(2)
+  })
+
+  it('✓ 距离相同则剩余容量大的优先', () => {
+    const got = pickNearestAvailable([
+      point({ id: 1, current_stock_kg: 70 }),
+      point({ id: 2, current_stock_kg: 5 }),
+    ])
+    expect(got.id).toBe(2)
+  })
+
+  it('✓ 全部不可用时返回 null（交给调用方如实降级，不硬凑一个点）', () => {
+    expect(pickNearestAvailable([point({ status: 'INACTIVE' }), point({ id: 2, current_stock_kg: 96 })])).toBeNull()
+    expect(pickNearestAvailable([])).toBeNull()
+    expect(pickNearestAvailable(null)).toBeNull()
   })
 })

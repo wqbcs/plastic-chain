@@ -138,6 +138,15 @@
                     <span v-if="walkLabel(p)" class="pt-walk">{{ walkLabel(p) }}</span>
                     <span class="pt-status" :class="`is-${availabilityOf(p)}`">{{ statusText(p) }}</span>
                     <span v-if="p.opening_hours" class="pt-hours">{{ t('mapNearby.hours', { value: p.opening_hours }) }}</span>
+                    <span
+                      v-if="canDropoff(p)"
+                      class="pt-go"
+                      role="button"
+                      tabindex="0"
+                      :aria-label="t('mapNearby.go_dropoff')"
+                      @click.stop="onDropoff(p)"
+                      @keydown.enter.stop="onDropoff(p)"
+                    >{{ t('mapNearby.go_dropoff') }}</span>
                   </div>
                 </view>
                 <view class="pt-nav" role="button" tabindex="0" :aria-label="t('mapNearby.navigate')" @click.stop="onNavigate(p)">
@@ -358,6 +367,28 @@ function selectPoint(id) {
 
 function onNavigate(p) {
   openNavigation({ lat: p.lat, lng: p.lng, name: p.name, address: p.address }, amapMarkerUrl(p))
+}
+
+/**
+ * 能否直接「去投放」：只有真的能收的点才给 CTA。
+ * 停用或当日容量已满的点，点了也只会走到「暂无可接收点」——不如不给按钮。
+ * 口径与 backend DispatchService.recommendAll 一致（ACTIVE + 库存未超日容量）。
+ */
+function canDropoff(p) {
+  return !!p && p.status === 'ACTIVE' && Number(p.current_stock_kg) < Number(p.capacity_per_day_kg)
+}
+
+/**
+ * 去投放（PRD 4.2 线框的 [去投放]）：带着这个点的坐标进 AI 回收流程。
+ *
+ * 下单契约不收 recovery_point_id，所以这里传的是坐标：AI 回收页拿它当 origin，
+ * 派单（按最近点分配）自然落回用户已经走过去的那一个点，不需要改后端协议。
+ */
+function onDropoff(p) {
+  router.push({
+    path: '/ai',
+    query: { point: String(p.id), lat: String(p.lat), lng: String(p.lng), name: p.name },
+  })
 }
 
 onMounted(locateThenLoad)
@@ -669,5 +700,22 @@ onMounted(locateThenLoad)
   align-items: center;
   justify-content: center;
   flex: none;
+}
+/* [去投放] 主 CTA：比 tags 里其他信息更重（实底），但只出现在真的能收的点上 */
+.pt-go {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--su-primary);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  cursor: pointer;
+}
+.pt-go:focus-visible {
+  outline: 2px solid var(--su-primary);
+  outline-offset: 2px;
 }
 </style>
