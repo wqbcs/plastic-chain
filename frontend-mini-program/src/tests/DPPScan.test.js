@@ -243,8 +243,47 @@ describe('DPPScan.vue - R17 AC-7 三态验证契约', () => {
     expect(wrapper.findAll('van-cell').length).toBe(0)
   })
 
-  it('✓ 空输入 → 不发起任何 API 调用（对抗性负空间）', async () => {
+  it('✓ 携带对外签名 → 展示算法与「任何人可离线核验」，并给出公钥地址', async () => {
+    mockVerify.mockResolvedValue({
+      ...SAMPLE_VERIFY,
+      signatures: [
+        {
+          algo: 'ED25519-JCS-V1',
+          kid: 'demo-2026-12',
+          signed_at: '2026-12-27T00:00:00Z',
+          sig: 'sig',
+          public_key_url: '/open/.well-known/dpp-keys.json',
+        },
+      ],
+    })
+
     const wrapper = mount(DPPScan, { global: { plugins: [makeRouter()] } })
+    wrapper.vm.manualInput = 'BATCH-2026-001'
+    await wrapper.vm.onManual()
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+
+    // 只陈述事实：算法、kid、公钥地址；不下「已验证」的结论。
+    const cells = wrapper.findAll('van-cell')
+    const values = cells.map((c) => `${c.attributes('title')}=${c.attributes('value')}`).join(' | ')
+    expect(values).toContain('ED25519-JCS-V1')
+    expect(values).toContain('demo-2026-12')
+  })
+
+  it('✓ 没有对外签名（历史记录）→ 如实说「仅平台可验」，不冒充可离线验证', async () => {
+    const wrapper = mount(DPPScan, { global: { plugins: [makeRouter()] } })
+    wrapper.vm.manualInput = 'BATCH-2026-001'
+    await wrapper.vm.onManual()
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+
+    const html = wrapper.html()
+    // 没有签名时不该出现「任何人可离线核验」，而要如实说「仅平台可验」
+    expect(html).not.toContain('任何人可离线核验')
+    expect(html).toContain('仅平台可验')
+  })
+
+  it('✓ 空输入 → 不发起任何 API 调用（对抗性负空间）', async () => {    const wrapper = mount(DPPScan, { global: { plugins: [makeRouter()] } })
 
     wrapper.vm.manualInput = '   '
     await wrapper.vm.onManual()

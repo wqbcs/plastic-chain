@@ -58,6 +58,36 @@ export function classifyScanInput(raw) {
 }
 
 /**
+ * 对外签名（ADR-032）的状态。
+ *
+ * 这一层回答的问题和 HMAC 层完全不同：
+ *   HMAC 印章  → 「库内有没有被改」，验证必须问平台；
+ *   对外签名   → 「这份内容确实是该签发方在此刻签的」，任何人拿公钥就能离线核。
+ *
+ * 页面这里**只陈述事实**：带没带签名、算法是什么、kid 是谁、公钥在哪。
+ * 不做「已验证」的假承诺 —— 前端真去验 Ed25519 需要 JCS + WebCrypto，
+ * 旧 WebView 未必支持，一旦在某个机型上静默失败，就会出现「页面盖了绿章但没人验过」，
+ * 那比不显示更坏。真正的离线验由 tools/verify-offline.mjs 承担，第三方可复现。
+ *
+ * @returns {{present: boolean, algo: string, kid: string, signedAt: string, publicKeyUrl: string}}
+ */
+export function signatureState(result) {
+  const empty = { present: false, algo: '', kid: '', signedAt: '', publicKeyUrl: '' }
+  if (!result || typeof result !== 'object') return empty
+  const list = result.signatures
+  if (!Array.isArray(list) || list.length === 0) return empty
+  const sig = list.find((s) => s && typeof s === 'object' && typeof s.sig === 'string' && s.sig.trim())
+  if (!sig) return empty
+  return {
+    present: true,
+    algo: typeof sig.algo === 'string' ? sig.algo : '',
+    kid: typeof sig.kid === 'string' ? sig.kid : '',
+    signedAt: typeof sig.signed_at === 'string' ? sig.signed_at : '',
+    publicKeyUrl: typeof sig.public_key_url === 'string' ? sig.public_key_url : '',
+  }
+}
+
+/**
  * 从 `/source/:code` 的响应里取「这个溯源码指向哪一批」。
  *
  * 字段位置以真实响应为准：批次号在**顶层** `data.batch_no`（溯源页的状态条就是读它），

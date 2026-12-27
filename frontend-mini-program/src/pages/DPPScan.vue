@@ -47,6 +47,23 @@
         <van-cell :title="t('dpp.content_integrity')" :value="contentValid ? t('dpp.valid') : t('dpp.invalid')" :icon="contentValid ? 'passed' : 'warning'" />
       </van-cell-group>
 
+      <!-- 对外可验证（ADR-032）：这份凭证把可离线核验的证据一起带走了，
+           第三方拿公钥就能自己核，不必先相信平台。没有签名就如实说
+           「仅平台可验（历史记录）」，绝不补造一个签名。 -->
+      <van-cell-group inset class="offline-verify" :title="t('dpp.offline_verify')">
+        <van-cell
+          :title="t('dpp.signature_algo')"
+          :value="sig.present ? str(sig.algo) : t('dpp.signature_absent')"
+          :icon="sig.present ? 'passed' : 'warning'"
+        />
+        <van-cell v-if="sig.kid" :title="t('dpp.signature_kid')" :value="str(sig.kid)" />
+        <van-cell
+          :title="t('dpp.verifiable_by')"
+          :value="sig.present ? t('dpp.verifiable_anyone') : t('dpp.verifiable_platform_only')"
+          :label="sig.present ? str(sig.publicKeyUrl) : ''"
+        />
+      </van-cell-group>
+
       <!-- QR 码区域 — 点击加载，避免预请求 -->
       <van-cell-group v-if="hasQrCode" inset class="qr-section" :title="t('dpp.product_qr')">
         <view class="qr-wrap" @click="loadQR">
@@ -127,6 +144,7 @@ import { showLoadingToast, closeToast, showToast, showSuccessToast } from 'vant'
 import { requestWithRetry } from '@/utils/request'
 import { userFacingError } from '@/utils/apiFailure'
 import { getDPP, verifyDPP, resolveGS1DPP } from '@/api/dpp'
+import { signatureState } from '@/utils/dppProbe'
 import ErrorState from '@/components/ErrorState.vue'
 import OfflineTip from '@/components/OfflineTip.vue'
 import { useI18nStore } from '@/locale/i18n'
@@ -154,6 +172,10 @@ const qrUrl = ref('')
 const sealValid = computed(() => !!(verify.value && verify.value.seal_valid))
 const eidasValid = computed(() => !!(verify.value && verify.value.eidas_valid))
 const contentValid = computed(() => !!(verify.value && verify.value.content_valid))
+// 对外签名（ADR-032）：只陈述事实（带没带、算法、kid、公钥在哪），
+// 不在这里下「已验证」的结论 —— 前端验 Ed25519 依赖 WebCrypto，
+// 旧 WebView 静默失败就会变成「盖了绿章但没人验过」。详见 utils/dppProbe.js。
+const sig = computed(() => signatureState(verify.value))
 const sealValidText = computed(() => (sealValid.value ? t('dpp.valid') : t('dpp.invalid')))
 // eIDAS 是三层校验里唯一需要外部证书体系的一层：演示/离线环境根本不签发，
 // 后端会回 eidas_status='absent'。旧文案把它和「印章错」并成「未配置/无效」，

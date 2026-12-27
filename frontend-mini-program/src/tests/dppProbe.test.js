@@ -12,6 +12,7 @@ import {
   probeDetail,
   classifyScanInput,
   batchFromTrace,
+  signatureState,
 } from '../utils/dppProbe'
 
 describe('normalizeBatch', () => {
@@ -118,5 +119,45 @@ describe('batchFromTrace - 从溯源码换批次号', () => {
     expect(batchFromTrace({})).toBe('')
     expect(batchFromTrace({ producer: {} })).toBe('')
     expect(batchFromTrace({ batch_no: 123 })).toBe('')
+  })
+})
+
+describe('signatureState - 对外签名只陈述事实', () => {
+  const sig = {
+    algo: 'ED25519-JCS-V1',
+    kid: 'demo-2026-12',
+    signed_at: '2026-12-27T00:00:00Z',
+    sig: 'abc',
+    public_key_url: '/open/.well-known/dpp-keys.json',
+  }
+
+  it('携带签名：present 且字段齐全', () => {
+    const st = signatureState({ signatures: [sig] })
+    expect(st.present).toBe(true)
+    expect(st.algo).toBe('ED25519-JCS-V1')
+    expect(st.kid).toBe('demo-2026-12')
+    expect(st.publicKeyUrl).toBe('/open/.well-known/dpp-keys.json')
+  })
+
+  it('没有签名（历史记录）：present=false，不能因为缺字段就说「可验证」', () => {
+    expect(signatureState({}).present).toBe(false)
+    expect(signatureState({ signatures: [] }).present).toBe(false)
+    expect(signatureState(null).present).toBe(false)
+    expect(signatureState(undefined).present).toBe(false)
+  })
+
+  it('签名条目的 sig 是空串 → 视为没有签名（不冒充「携带了签名」）', () => {
+    expect(signatureState({ signatures: [{ ...sig, sig: '' }] }).present).toBe(false)
+    expect(signatureState({ signatures: [{ ...sig, sig: '   ' }] }).present).toBe(false)
+  })
+
+  it('多条签名取第一条带 sig 的（不因第一条残缺就判整份没有签名）', () => {
+    const st = signatureState({ signatures: [{ algo: 'X' }, sig] })
+    expect(st.present).toBe(true)
+    expect(st.algo).toBe('ED25519-JCS-V1')
+  })
+
+  it('signatures 不是数组（后端换了形状）也不抛错', () => {
+    expect(signatureState({ signatures: { algo: 'X' } }).present).toBe(false)
   })
 })
