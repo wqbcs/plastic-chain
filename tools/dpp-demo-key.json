@@ -1,0 +1,9 @@
+{
+  "_comment": "体验站（tools/demo-server.mjs）专用 Ed25519 演示密钥对。私钥进仓库只为让演示签名可复现；生产用 KMS/HSM，私钥永不外露。kid 变更即等于轮换，旧 kid 的公钥必须永久保留，否则历史凭证会被判为无法验证。",
+  "kid": "demo-2026-12",
+  "alg": "Ed25519",
+  "not_before": "2026-12-01T00:00:00Z",
+  "not_after": "2027-12-31T23:59:59Z",
+  "private_key_pkcs8_b64": "MC4CAQAwBQYDK2VwBCIEIDfh1Of9c7xsgxrSURgv7CAlTrHAutzwWcX2bBwSVDny",
+  "public_key_raw_b64url": "B2cBP2iaI9lZtwZrfNB78LYae7fKyD2sI8zr4kDha3g"
+}

@@ -26,6 +26,7 @@ import { join, extname, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
 import { sealRecord, buildEnvelope, sha256Hex, sealPassport } from './dpp-seal.mjs'
+import { buildJwks, signPassport, verifyOffline, signableFields, JWKS_PATH, SIG_ALGO } from './dpp-sign.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const args = new Map(
@@ -79,6 +80,17 @@ const PASSPORTS = JSON.parse(readFileSync(join(HERE, 'demo-fixtures', 'passports
 // 护照展示链路：fixture 里只存原始字段，印章在启动时按 certseal 同口径现算。
 // 这样「验证通过」是真算出来的，不是写死的 true —— 演示页最不能出的问题就是假绿。
 const SEALED = PASSPORTS.map((p) => ({ ...p, ...sealRecord(p) }))
+
+/**
+ * 签发时的公开字段快照（对外签名签的就是这份）。
+ *
+ * 为什么不能「拿当前记录去签」：篡改演示改的是库里的那一行，若签名对**改后**的内容
+ * 现签一次，就等于帮着改库的人补了个签 —— 离线验签会报「有效」，用户看到的两个结论
+ * 互相打架。快照在 tamper 之前冻结，于是「改一个字节」会让 HMAC 与对外签名同时失败。
+ */
+const SIGN_SNAPSHOT = new Map(
+  SEALED.map((p) => [p.batch_no, JSON.stringify(passportSignableFields(passportView(p)))]),
+)
 const CERTS = JSON.parse(readFileSync(join(HERE, 'demo-fixtures', 'certificates.json'), 'utf8')).certificates
 const TRACES = JSON.parse(readFileSync(join(HERE, 'demo-fixtures', 'trace.json'), 'utf8')).sources
 const MALL_ITEMS = JSON.parse(readFileSync(join(HERE, 'demo-fixtures', 'exchange-items.json'), 'utf8')).items
@@ -318,10 +330,34 @@ function findPassport(batchNo) {
   return SEALED.find((p) => p.batch_no === batchNo) || null
 }
 
+/**
+ * 对外签名的时间点。
+ *
+ * 固定值而不是 Date.now()：签名绑定「某时刻这份内容」，演示要可复现 ——
+ * 每次请求都换时间点会让「同一份护照两次签名不同」，看起来像签名不稳定。
+ * 真实实现里这是签发时刻，属于不可变载荷的一部分。
+ */
+const DEMO_SIGNED_AT = '2026-12-27T00:00:00Z'
+
+/** 参与对外签名的字段：唯一定义在 dpp-sign.signableFields（签名/验签两侧共用一份） */
+function passportSignableFields(view) {
+  return signableFields(view)
+}
+
+/** 护照对外签名（Ed25519 over JCS）。历史记录没有快照时如实返回空数组，不伪造签名 */
+function passportSignatures(p) {
+  const snap = SIGN_SNAPSHOT.get(p.batch_no)
+  const fields = snap ? JSON.parse(snap) : passportSignableFields(passportView(p))
+  return [signPassport(fields, DEMO_SIGNED_AT)]
+}
+
 function handleDPP(batchNo) {
   const p = findPassport(batchNo)
   if (!p) return { code: 404, body: { code: 404, message: 'passport not found', data: null } }
-  return { code: 200, body: { code: 0, message: 'ok', data: { dpp: passportView(p) } } }
+  return {
+    code: 200,
+    body: { code: 0, message: 'ok', data: { dpp: passportView(p), signatures: passportSignatures(p) } },
+  }
 }
 
 function handleDPPVerify(batchNo) {
@@ -338,6 +374,9 @@ function handleDPPVerify(batchNo) {
       message: 'ok',
       data: {
         dpp: passportView(p),
+        // 双签：HMAC 管库内完整性，Ed25519 管「第三方可离线验」。
+        // 历史记录只有 HMAC 时这里就是空数组，绝不补造签名。
+        signatures: passportSignatures(p),
         seal_valid: sealValid,
         seal_algo: p.algo,
         // eIDAS 需要真实 RSA 证书与私钥，演示环境不做：诚实地报「未应用」，
@@ -560,6 +599,13 @@ function makeServer() {
       await json(res, code, body)
       return
     }
+    // 公钥集（JWKS）：对外可验证的另一半。公钥可长期缓存、可随凭证一起带走，
+    // 私钥永不出现在任何响应里。旧 kid 的公钥必须永久保留 —— 否则历史凭证
+    // 会被判成「无法验证」，用户在体感上跟「被篡改」是一回事。
+    if (url.pathname === `/api/v1${JWKS_PATH}` || url.pathname === JWKS_PATH) {
+      await json(res, 200, buildJwks())
+      return
+    }
     const dppVerify = url.pathname.match(/\/open\/cert\/chain\/dpp\/([^/]+)\/verify$/)
     if (dppVerify) {
       const { code, body } = handleDPPVerify(decodeURIComponent(dppVerify[1]))
@@ -651,6 +697,44 @@ async function selftest() {
     checks.push(['254 段链接解析出批号', resolved254.data.batch_no === 'SL2026PET001'])
     const qrRes = await fetch(`${base}/api/v1/open/cert/chain/dpp/SL2026PET001/qr`)
     checks.push(['QR 端点显式 404 不冒充图片', qrRes.status === 404])
+
+    // 对外签名（ADR-032）：验证者拿公钥就能离线核，不必先相信平台。
+    // 这里守四个契约：正常通过、改一个字节失败、改时间点失败、换 kid 变「无法验证」。
+    const jwks = await (await fetch(`${base}/api/v1${JWKS_PATH}`)).json()
+    checks.push([
+      '公钥集可用（JWK OKP / Ed25519，带 kid 与有效期）',
+      Array.isArray(jwks.keys) && jwks.keys.length > 0 && jwks.keys[0].kty === 'OKP' && !!jwks.keys[0].kid,
+    ])
+    const passBody = dpp.data
+    const publicOf = (view) => signableFields(view)
+    const sigs = passBody.signatures
+    checks.push(['护照携带对外签名', Array.isArray(sigs) && sigs.length === 1 && sigs[0].algo === SIG_ALGO])
+    const good = verifyOffline(publicOf(passBody.dpp), sigs[0], jwks)
+    checks.push(['正常态：离线验签有效', good.valid === true])
+    // 改一个字节：碳足迹 192.40 → 192.41
+    const tamperedView = { ...passBody.dpp, carbon_footprint_kg: 192.41 }
+    checks.push([
+      '改一个字节：离线验签必须失败（不是「有效」）',
+      verifyOffline(publicOf(tamperedView), sigs[0], jwks).valid === false,
+    ])
+    // 改时间点：签名必须绑定 signed_at，否则等于签了一张空白支票
+    const shifted = { ...sigs[0], signed_at: '2026-12-28T00:00:00Z' }
+    checks.push([
+      '改 signed_at：离线验签必须失败',
+      verifyOffline(publicOf(passBody.dpp), shifted, jwks).valid === false,
+    ])
+    // 换 kid：公钥集里没有 → 必须是「无法验证」而不是「有效」也不是「伪造成功」
+    const otherKid = { ...sigs[0], kid: 'nope-2030' }
+    const kidRes = verifyOffline(publicOf(passBody.dpp), otherKid, jwks)
+    checks.push([
+      '换 kid：判「无法验证」而非「有效」',
+      kidRes.valid === false && kidRes.reason === 'unknown_kid',
+    ])
+    // JWKS 里绝不能出现私钥材料（这条比算法对错更要命）
+    checks.push([
+      '公钥集不泄露私钥字段',
+      !JSON.stringify(jwks).match(/private|d:|p:|q:|dp:|dq:|qi:/i),
+    ])
 
     // 证书：空信封会让页面画出一张 0.00 kg 的证书，必须给真数、查不到就 404
     const mine = await (await fetch(`${base}/api/v1/certificates/me`)).json()
