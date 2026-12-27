@@ -21,9 +21,10 @@
 //   node tools/demo-server.mjs --selftest        # 起临时端口自检三条接口后退出
 import { createServer } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
-import { readFileSync } from 'node:fs'
+import { readFileSync, appendFileSync } from 'node:fs'
 import { join, extname, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { tmpdir } from 'node:os'
 import { sealRecord, buildEnvelope, sha256Hex, sealPassport } from './dpp-seal.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -79,6 +80,7 @@ const PASSPORTS = JSON.parse(readFileSync(join(HERE, 'demo-fixtures', 'passports
 // 这样「验证通过」是真算出来的，不是写死的 true —— 演示页最不能出的问题就是假绿。
 const SEALED = PASSPORTS.map((p) => ({ ...p, ...sealRecord(p) }))
 const CERTS = JSON.parse(readFileSync(join(HERE, 'demo-fixtures', 'certificates.json'), 'utf8')).certificates
+const TRACE = JSON.parse(readFileSync(join(HERE, 'demo-fixtures', 'trace.json'), 'utf8')).source
 
 // 篡改演示：改字段、保留原印章。真实世界里这就是「有数据库写权限的人改了一行」。
 if (TAMPER) {
@@ -89,6 +91,26 @@ if (TAMPER) {
 
 function round4(v) {
   return Math.round(v * 10000) / 10000
+}
+
+/**
+ * 访问日志（只在 SL_DEBUG=1 时开）。
+ *
+ * 起因：溯源页在体验站里加载即报错，但浏览器网络面板看不出前端到底请求了什么、
+ * 落到哪个分支——服务端把请求路径与最终状态写进一行日志，比在页面里猜快得多。
+ * 默认关闭：不写盘、不留垃圾。
+ */
+const DEBUG_LOG = process.env.SL_DEBUG
+  ? join(tmpdir(), 'sl-demo-access.log')
+  : ''
+
+function accessLog(method, pathname, status) {
+  if (!DEBUG_LOG) return
+  try {
+    appendFileSync(DEBUG_LOG, `${new Date().toISOString()} ${method} ${pathname} -> ${status}\n`)
+  } catch {
+    // 日志失败不能影响响应
+  }
 }
 
 /** 把 fixture 里的 cleared_hours_ago 换成相对当前时间的时间戳，避免时间越跑越旧 */
@@ -337,6 +359,21 @@ function handleResolve(raw) {
 }
 
 /**
+ * 溯源：`GET /source/:code`。
+ *
+ * 这个页面本来就是入口态（空白查询框），不像证书那样伪造了一张证书；
+ * 但它同样只能查到自己没有的数据 → 永远「查询失败」。给一条完整链路：
+ * 溯源码 → 产品 + 生产者认证 → 认证里的 verify_url 指回该批次护照，
+ * 于是「扫码看到的东西」和「护照上被签发的东西」能被同一条线索连起来。
+ */
+function handleTrace(code) {
+  if (String(code).trim().toUpperCase() !== TRACE.code) {
+    return { code: 404, body: { code: 404, message: 'source not found', data: null } }
+  }
+  return { code: 200, body: { code: 0, message: 'ok', data: TRACE } }
+}
+
+/**
  * 碳减排证书：`/certificates/:cert_no` 与 `/certificates/me`。
  *
  * 之前这两条落到 `/api/` 兜底 → 200 空信封，于是「我的证书」显示三行 0，
@@ -394,6 +431,10 @@ function sleep(ms) {
 function makeServer() {
   return createServer(async (req, res) => {
     const url = new URL(req.url, `http://localhost:${PORT}`)
+    if (DEBUG_LOG) {
+      // 在响应结束时才记状态码：分支里已经写过头，这里只读取
+      res.on('finish', () => accessLog(req.method, url.pathname, res.statusCode))
+    }
     if (req.method === 'OPTIONS') {
       res.writeHead(204, CORS)
       res.end()
@@ -401,6 +442,13 @@ function makeServer() {
     }
     if (url.pathname.endsWith('/recovery-points/near')) {
       const { code, body } = handleNear(url)
+      await json(res, code, body)
+      return
+    }
+    // 溯源：`/source/:code`（Trace 页）
+    const traceOne = url.pathname.match(/\/source\/([^/]+)$/)
+    if (traceOne && !/\/share-poster$/.test(url.pathname)) {
+      const { code, body } = handleTrace(decodeURIComponent(traceOne[1]))
       await json(res, code, body)
       return
     }
@@ -519,6 +567,16 @@ async function selftest() {
     checks.push(['单证书取到真减碳量', one.data.carbon_kg === 192.4 && one.data.source_ref === 'SL2026PET001'])
     const missing = await fetch(`${base}/api/v1/certificates/CERT-NOPE`)
     checks.push(['未知证书 404 而非造一张假证书', missing.status === 404])
+
+    // 溯源：一个码走到底，且认证里的 verify_url 指回该批次护照（两条线得能互跳）
+    const src = await (await fetch(`${base}/api/v1/source/SL-LZ-2026-001`)).json()
+    checks.push([
+      '溯源码给到产品 + 认证 + 时间线',
+      src.data.product.badge_level === 'GOLD' && src.data.producer.certified === true && src.data.timeline.length === 3,
+    ])
+    checks.push(['认证链回同批次护照', src.data.producer.verify_url === '/dpp-scan?batch=SL2026PET001'])
+    const noSrc = await fetch(`${base}/api/v1/source/NOPE`)
+    checks.push(['未知溯源码 404', noSrc.status === 404])
   } finally {
     server.close()
   }

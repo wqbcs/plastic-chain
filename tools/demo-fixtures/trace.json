@@ -1,0 +1,49 @@
+{
+  "_comment": "体验站溯源 fixture：一个溯源码 → 产品 + 生产者认证 + 流转时间线。producer.verify_url 指回该批次的护照页，于是「溯源码 → 产品 → 认证 → 批次印章」四条可以互相走通，而不是各页各说各话。字段对齐 frontend-mini-program/src/pages/Trace.vue 实际读取的形状（product / producer / timeline）。",
+  "source": {
+    "code": "SL-LZ-2026-001",
+    "product": {
+      "id": 8801,
+      "product_name": "再生 PET 切片（rPET）",
+      "badge_level": "GOLD",
+      "cycles_completed": 3,
+      "weight_kg": 960,
+      "material_type": "PET",
+      "carbon_reduction_kg": 192.4
+    },
+    "producer": {
+      "certified": true,
+      "is_expired": false,
+      "cert_type": "GB/T 24067-2024",
+      "cert_no": "CERT-CN-2026-0007",
+      "cert_logo_url": "",
+      "factory_tour_url": "",
+      "cert_expires_at": "2027-11-19T00:00:00+08:00",
+      "verify_url": "/dpp-scan?batch=SL2026PET001",
+      "payload_hash": "0b22aa8228d02cda730ddc02b171d0dcbad609d9e805b380243346bc8e2ad9fe",
+      "audit_summary": [
+        { "action": "CERT_ISSUED", "created_at": "2026-11-20T10:06:00+08:00" },
+        { "action": "BATCH_SEALED", "created_at": "2026-11-20T10:05:00+08:00" }
+      ]
+    },
+    "timeline": [
+      {
+        "stage": "RECYCLING",
+        "timestamp": "2026-11-18T09:20:00+08:00",
+        "source_station": "兰工坪校区东门回收点",
+        "material_type": "PET"
+      },
+      {
+        "stage": "PRODUCTION",
+        "timestamp": "2026-11-20T10:05:00+08:00",
+        "merchant_name": "甘肃再生资源加工中心",
+        "batch_code": "SL2026PET001"
+      },
+      {
+        "stage": "EXCHANGE",
+        "timestamp": "2026-11-26T14:00:00+08:00",
+        "pickup_point": "兰州西站回收点"
+      }
+    ]
+  }
+}
