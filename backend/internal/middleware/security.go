@@ -27,7 +27,14 @@ import (
 //     allowing inline styles is the accepted trade-off
 //     (style injection is far lower risk than script).
 //   - img-src 'self' data: https:   : allow base64 (data:) images + CDN
-//   - font-src 'self' data:         : icon fonts
+//   - font-src 'self' data:         : icon fonts. IMPORTANT: Vant's icon CSS
+//     declares a second src at at.alicdn.com; browsers that
+//     fall through to it get blocked here and every van-icon
+//     silently renders blank. The frontend therefore self-hosts
+//     the font (src/assets/fonts/vant-icon.woff2) and
+//     scripts/check_icon_font.mjs fails the build if the last
+//     vant-icon @font-face is not a local woff2. Do not "fix"
+//     missing icons by widening this directive.
 //   - connect-src 'self' wss: https: : API + websocket + external AI service
 //   - object-src 'none'        : no Flash / plugins
 //   - base-uri 'self'          : prevent <base> tag hijack
