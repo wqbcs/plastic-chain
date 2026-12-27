@@ -669,6 +669,7 @@ export default {
       valid_permanent: '长期有效',
       load_success: '的溯源信息',
       query_failed: '溯源查询失败',
+      batch_redirect: '这看起来是批次号，已转到这一批的数字护照',
       poster_failed: '无法生成海报',
     },
 

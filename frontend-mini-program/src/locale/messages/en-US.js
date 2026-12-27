@@ -802,6 +802,7 @@ export default {
       valid_permanent: 'Permanent',
       load_success: 'traceability info',
       query_failed: 'Trace query failed',
+      batch_redirect: 'That looks like a batch number — opening its digital passport',
       poster_failed: 'Could not generate poster',
     },
 

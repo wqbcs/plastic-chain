@@ -818,6 +818,7 @@ export default {
       valid_permanent: '영구 유효',
       load_success: '의 추적 정보',
       query_failed: '추적 조회에 실패했습니다',
+      batch_redirect: '배치 번호로 보입니다. 해당 배치의 디지털 여권을 엽니다',
       poster_failed: '포스터를 생성할 수 없습니다',
     },
 

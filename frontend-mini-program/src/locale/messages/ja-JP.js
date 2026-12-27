@@ -818,6 +818,7 @@ export default {
       valid_permanent: '永久有効',
       load_success: 'のトレーサビリティ情報',
       query_failed: 'トレーサビリティ検索に失敗しました',
+      batch_redirect: 'バッチ番号のようです。このバッチのデジタルパスポートを開きます',
       poster_failed: 'ポスターを生成できません',
     },
 

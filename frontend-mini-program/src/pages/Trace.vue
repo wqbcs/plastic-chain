@@ -222,6 +222,7 @@ import SharePoster from '@/components/SharePoster/SharePoster.vue'
 import { getCache, setCache } from '@/utils/cache'
 import { captureError } from '@/utils/errorBoundary'
 import { resolveLinkTarget } from '@/utils/linkTarget'
+import { classifyScanInput } from '@/utils/dppProbe'
 import { useI18nStore } from '@/locale/i18n'
 
 const router = useRouter()
@@ -296,6 +297,15 @@ async function traceProduct(code) {
     checkPassport()
     showToast(`${data.product.product_name} ${t('trace.load_success')}`)
   } catch (err) {
+    // 批次号与溯源码是两套编码：把批次号输进溯源框，后端只会 404，用户看到的是
+    // 「查询失败」—— 分不清码错了还是这批货有问题。认出来就直接带去护照页，
+    // 那正是「想看这一批」的人要的东西；批次号真的不存在时，护照页也会自己说清楚。
+    if (classifyScanInput(code) === 'batch') {
+      traceError.value = null
+      showToast(t('trace.batch_redirect'))
+      router.push('/dpp-scan/' + encodeURIComponent(code))
+      return
+    }
     traceError.value = err
     captureError(err, { page: 'Trace', phase: 'trace', code })
     // 异常降级：保留缓存兜底数据
