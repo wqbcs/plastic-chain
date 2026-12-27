@@ -74,6 +74,7 @@ import { ref, computed, onMounted, h } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import teamApi from '@/api/team'
+import { isUserFacingMessage } from '@/utils/apiFailure'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { useI18nStore } from '@/locale/i18n'
@@ -178,7 +179,9 @@ async function onJoin() {
     inviteCode.value = ''
     await load()
   } catch (err) {
-    showToast((err && err.response && err.response.data && err.response.data.message) || t('leaderboard.join_failed'))
+    // 后端业务消息是给人看的（中文），但体验站/网关也可能回英文原文，只认中文那条
+    const bizMsg = err && err.response && err.response.data && err.response.data.message
+    showToast(isUserFacingMessage(bizMsg) ? bizMsg : t('leaderboard.join_failed'))
   } finally {
     joining.value = false
   }

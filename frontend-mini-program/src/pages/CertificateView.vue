@@ -42,6 +42,7 @@ import { getCertificate } from '@/api/certificate'
 import ErrorState from '@/components/ErrorState.vue'
 import OfflineTip from '@/components/OfflineTip.vue'
 import { useI18nStore } from '@/locale/i18n'
+import { isUserFacingMessage } from '@/utils/apiFailure'
 
 const route = useRoute()
 const { t, locale } = useI18nStore()
@@ -84,7 +85,9 @@ async function load() {
       // 所以 rAF 与 300ms 定时器谁先到谁画，只画一次。
       schedulePaint()
     } else {
-      error.value = (env && env.message) || t('certificate.load_failed')
+      // 信封里的 message 是后端给的业务话（中文），但网关/体验站可能回英文，只认中文那条
+      const bizMsg = env && env.message
+      error.value = isUserFacingMessage(bizMsg) ? bizMsg : t('certificate.load_failed')
     }
   } catch (e) {
     error.value = e && e.offline ? t('certificate.network_offline') : t('certificate.load_failed')

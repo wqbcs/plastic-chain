@@ -113,6 +113,7 @@ import { useMainStore } from '@/store'
 // 旧写法 `import { getInviteStats }` 会在构建期直接报 "is not exported"。
 import api from '@/api'
 import { recordShare } from '@/api/task'
+import { userFacingError } from '@/utils/apiFailure'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { useI18nStore } from '@/locale/i18n'
@@ -139,7 +140,7 @@ async function load() {
     // 永远显示「暂无邀请记录」，与上方统计卡片自相矛盾。
     invitedUsers.value = stats.value.invited_users ?? []
   } catch (e) {
-    error.value = e?.message || t('shareCode.load_failed')
+    error.value = userFacingError(e, t, 'shareCode.load_failed')
   } finally {
     loading.value = false
     refreshing.value = false

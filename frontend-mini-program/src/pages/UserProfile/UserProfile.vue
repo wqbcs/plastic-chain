@@ -128,6 +128,7 @@ import LanguageToggle from '@/components/i18n/LanguageToggle.vue'
 import A11yPanel from '@/components/i18n/A11yPanel.vue'
 import { useI18nStore } from '@/locale/i18n'
 import { getA11yPrefs, setProfile, isReducedMotion } from '@/utils/a11yPrefs'
+import { userFacingError } from '@/utils/apiFailure'
 
 const router = useRouter()
 const { t, locale } = useI18nStore()
@@ -233,7 +234,7 @@ async function load() {
       }
     }
   } catch (e) {
-    error.value = e?.message || t('profile.load_failed')
+    error.value = userFacingError(e, t, 'profile.load_failed')
   } finally {
     loading.value = false
     refreshing.value = false

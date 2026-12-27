@@ -36,7 +36,7 @@ help:
 	@echo "  make test-go     仅后端单测 (race + coverage)"
 	@echo "  make test-fe     双前端单测"
 	@echo "  make build-fe    双前端构建"
-	@echo "  make fe-static   C 端静态门禁 (i18n/Vant/图标/路由/首屏预算)"
+	@echo "  make fe-static   C 端静态门禁 (i18n/Vant/图标/路由/失败文案/首屏预算)"
 	@echo "  make admin-static  后台静态门禁 (el-* 标签/图标注册/表格空态)"
 	@echo "  make demo-selftest  体验站自检 (API 层断言，无 dist 时页面断言 skip)"
 	@echo "  make docs-integrity  文档 Git 引用可验证性门禁（含扫描器自证）"
@@ -53,6 +53,7 @@ fe-static:
 	node scripts/check_icon_font.mjs --selftest
 	node scripts/check_icon_font.mjs --dist=$(FE_PROG)/dist
 	node scripts/check_route_reachability.mjs
+	node scripts/check_failure_copy.mjs
 	node scripts/check_first_screen_budget.mjs --dist=$(FE_PROG)/dist
 
 # 后台静态门禁：与 ci.yml 里 frontend-mini-component 那三条 node 门禁逐条对应。

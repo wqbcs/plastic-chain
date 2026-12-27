@@ -133,6 +133,7 @@ import { useRouter } from 'vue-router'
 import { showSuccessToast, showFailToast } from 'vant'
 import { getMyCertificates, issueCertificate } from '@/api/certificate'
 import { resolveLinkTarget } from '@/utils/linkTarget'
+import { userFacingError } from '@/utils/apiFailure'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { useI18nStore } from '@/locale/i18n'
@@ -203,7 +204,8 @@ async function load() {
     const result = await getMyCertificates()
     certificates.value = result.certificates || []
   } catch (e) {
-    error.value = e?.message || t('certificate.load_failed')
+    // 不直传 e?.message：接口一挂就变成英文原文，用户以为是证书有问题
+    error.value = userFacingError(e, t, 'certificate.load_failed')
   } finally {
     loading.value = false
     refreshing.value = false
@@ -229,7 +231,7 @@ async function submitIssue() {
     showIssueModal.value = false
     await load()
   } catch (e) {
-    showFailToast(e?.message || t('certificate.issue_failed'))
+    showFailToast(userFacingError(e, t, 'certificate.issue_failed'))
   } finally {
     issuing.value = false
   }
