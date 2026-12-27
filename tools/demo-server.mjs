@@ -542,13 +542,15 @@ function makeServer() {
       await json(res, code, body)
       return
     }
-    // 证书：`me` 必须在 `:cert_no` 之前，否则 "me" 会被当成一张证书号
-    if (url.pathname.endsWith('/certificates/me')) {
+    // 证书：`me` 必须在 `:cert_no` 之前，否则 "me" 会被当成一张证书号。
+    // 统一走 isApiEndpoint：endsWith 只在「当前没有同名前台路由」时才是安全的，
+    // 这种安全性靠人记，不靠代码守 —— 哪天页面多一条 /certificates/me 就静默坏。
+    if (isApiEndpoint(url.pathname, '/certificates/me')) {
       await json(res, 200, { code: 0, message: 'ok', data: { certificates: CERTS } })
       return
     }
     // 签发：演示里点「签发证书」不该弹错，直接回第一条（假签发，不落库）
-    if (url.pathname.endsWith('/certificates/issue') && req.method === 'POST') {
+    if (isApiEndpoint(url.pathname, '/certificates/issue') && req.method === 'POST') {
       await json(res, 201, { code: 0, message: 'ok', data: CERTS[0] })
       return
     }
@@ -583,7 +585,7 @@ function makeServer() {
       await json(res, code, body)
       return
     }
-    if (url.pathname.endsWith('/auth/refresh')) {
+    if (isApiEndpoint(url.pathname, '/auth/refresh')) {
       await json(res, 200, {
         code: 0,
         message: 'ok',
@@ -591,7 +593,7 @@ function makeServer() {
       })
       return
     }
-    if (url.pathname.endsWith('/recycling-orders/submit')) {
+    if (isApiEndpoint(url.pathname, '/recycling-orders/submit')) {
       const { code, body } = handleSubmit(await readBody(req))
       await json(res, code, body)
       return
@@ -747,7 +749,15 @@ async function selftest() {
         isApiEndpoint('/api/v1/planets', '/planets') === true &&
         isApiEndpoint('/api/v1/planets/', '/planets') === true &&
         isApiEndpoint('/api/v2/recovery-points', '/recovery-points') === true &&
-        isApiEndpoint('/map-nearby/recovery-points', '/recovery-points') === false,
+        isApiEndpoint('/map-nearby/recovery-points', '/recovery-points') === false &&
+        // 多段子路径（证书 / 刷新令牌 / 投递）也要按同一口径判：
+        // 体验站四条端点本轮已从 endsWith 改成 isApiEndpoint，这就是它们的守卫
+        isApiEndpoint('/api/v1/certificates/me', '/certificates/me') === true &&
+        isApiEndpoint('/certificates/me', '/certificates/me') === false &&
+        isApiEndpoint('/api/v1/certificates/issue', '/certificates/issue') === true &&
+        isApiEndpoint('/api/v1/auth/refresh', '/auth/refresh') === true &&
+        isApiEndpoint('/api/v1/recycling-orders/submit', '/recycling-orders/submit') === true &&
+        isApiEndpoint('/recycling-orders/submit', '/recycling-orders/submit') === false,
     ])
   } finally {
     server.close()
