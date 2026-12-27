@@ -248,6 +248,7 @@ import { locateWithReason, permissionState, LOCATION_REASON, LOCATION_SOURCE, PE
 import { acceptsMaterial, availabilityOf, amapMarkerUrl, clearanceOf, collectMaterials, formatDistance, materialsLabel, sortPoints, stockLabel } from '@/utils/mapMarker'
 import { walkMinutes } from '@/utils/serviceArea'
 import { copyText } from '@/utils/clipboard'
+import { userFacingError } from '@/utils/apiFailure'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 
@@ -505,7 +506,8 @@ async function load() {
       needLogin.value = true
       error.value = null
     } else {
-      error.value = (e && e.message) || t('mapNearby.load_failed')
+      // 不直传 e.message：底层的英文原文会让用户以为是自己的定位有问题（见 utils/apiFailure.js）
+      error.value = userFacingError(e, t, 'mapNearby.load_failed')
     }
   } finally {
     if (seq === loadSeq) {

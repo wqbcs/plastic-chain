@@ -33,6 +33,10 @@ export default {
       yes: 'Yes',
       no: 'No',
       ok: 'OK',
+      unreachable: "Can't reach the network or the service. Check the connection and retry.",
+      unavailable: 'Service is temporarily unavailable and no data was returned — this is not “no record”. Retry later.',
+      not_found: 'No such record was found.',
+      network_offline: 'Network is offline. Check the connection and retry.',
     },
 
     nav: {

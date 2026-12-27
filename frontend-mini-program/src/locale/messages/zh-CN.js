@@ -35,6 +35,10 @@ export default {
       yes: '是',
       no: '否',
       ok: '好的',
+      unreachable: '连不上网络或服务，先确认网络再重试',
+      unavailable: '服务暂时不可用，这次没拿到数据 —— 不是「没有记录」，稍后重试',
+      not_found: '没有找到这条记录',
+      network_offline: '网络已断开，请检查网络后重试',
     },
 
     // 导航

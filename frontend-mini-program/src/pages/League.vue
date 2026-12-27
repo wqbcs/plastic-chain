@@ -54,6 +54,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { getLeague } from '@/api/league'
+import { userFacingError } from '@/utils/apiFailure'
 import { useI18nStore } from '@/locale/i18n'
 
 const router = useRouter()
@@ -110,7 +111,8 @@ async function load() {
     const data = await getLeague(orgID, scope.value, metric.value, 50)
     entries.value = Array.isArray(data.entries) ? data.entries : []
   } catch (e) {
-    error.value = (e && e.message) || t('league.load_failed')
+    // 不直传 e.message：底层的英文原文会让用户以为是自己的操作有问题（见 utils/apiFailure.js）
+    error.value = userFacingError(e, t, 'league.load_failed')
   } finally {
     loading.value = false
   }

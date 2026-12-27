@@ -125,6 +125,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { showLoadingToast, closeToast, showToast, showSuccessToast } from 'vant'
 import { requestWithRetry } from '@/utils/request'
+import { userFacingError } from '@/utils/apiFailure'
 import { getDPP, verifyDPP, resolveGS1DPP } from '@/api/dpp'
 import ErrorState from '@/components/ErrorState.vue'
 import OfflineTip from '@/components/OfflineTip.vue'
@@ -265,7 +266,9 @@ async function loadFromInput(raw) {
     if (!dpp.value) error.value = t('dpp.no_dpp_data')
   } catch (e) {
     offline.value = !!(e && e.offline)
-    error.value = e && e.offline ? t('dpp.network_offline') : (e && e.message) || t('dpp.query_failed')
+    // 失败原因必须分清：服务不可用、查无此批、输入写错是三件不同的事。
+    // 早前这里直接甩 e.message，接口一挂页面上就写「request failed」（英文原文）。
+    error.value = userFacingError(e, t, 'dpp.query_failed', { notFound: 'dpp.no_dpp_data' })
   } finally {
     loading.value = false
   }

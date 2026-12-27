@@ -41,6 +41,7 @@ import { showToast, Dialog } from 'vant'
 import api from '@/api'
 import { useI18nStore } from '@/locale/i18n'
 import { hasWechatLogin, obtainLoginCode } from '@/utils/loginIdentity'
+import { userFacingError } from '@/utils/apiFailure'
 
 const router = useRouter()
 const { t } = useI18nStore()
@@ -68,7 +69,8 @@ async function handleWechatLogin() {
   } catch (err) {
     Dialog.confirm({
       title: t('login.login_failed'),
-      message: err.message || t('login.retry')
+      // 不直传 err.message：英文原文会让人以为是密码输错，实际可能是服务没起来
+      message: userFacingError(err, t, 'login.retry'),
     }).then(() => {})
   }
 }
