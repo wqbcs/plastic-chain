@@ -12,11 +12,19 @@
       <el-table-column prop="source_order_id" label="关联订单" width="120" />
       <el-table-column prop="user_id" label="用户" width="100" />
       <el-table-column prop="assigned_point_id" label="指派回收点" width="120" />
-      <el-table-column label="指派距离(km)" width="120">
-        <template #default="{ row }">{{ formatKm(row.assigned_distance_m) }}</template>
+      <el-table-column label="指派距离(km)" width="140">
+        <template #default="{ row }">
+          <el-tooltip :disabled="!distanceHint(row.assigned_distance_m)" :content="distanceHint(row.assigned_distance_m)" placement="top">
+            <span>{{ formatKm(row.assigned_distance_m) }}<span v-if="distanceHint(row.assigned_distance_m)" class="cell-note">同点位</span></span>
+          </el-tooltip>
+        </template>
       </el-table-column>
-      <el-table-column label="隐性碳减排(kg)" width="130">
-        <template #default="{ row }">{{ formatNum(row.saved_carbon_kg) }}</template>
+      <el-table-column label="隐性碳减排(kg)" width="170">
+        <template #default="{ row }">
+          <el-tooltip :disabled="!savedCarbonHint(row)" :content="savedCarbonHint(row)" placement="top">
+            <span>{{ formatNum(row.saved_carbon_kg) }}<span v-if="savedCarbonHint(row)" class="cell-note">无节省</span></span>
+          </el-tooltip>
+        </template>
       </el-table-column>
       <el-table-column prop="status" label="状态" width="140">
         <template #default="{ row }">
@@ -96,6 +104,19 @@ function formatNum(v) {
   return (Number(v) || 0).toFixed(2)
 }
 
+// 0.00 在这张表里有两种完全不同的含义，不说清就会被读成「没算」：
+//   距离 0 —— 下单坐标与指派点位重合（用户就站在点位门口投的）；
+//   碳减排 0 —— 指派点恰好是候选集合里最远的那个，相对基准没有任何节省
+//   （saved = (基准 - 指派) × 重量 × 运输因子，钳到 0 后就是 0）。
+function distanceHint(m) {
+  return Number(m) === 0 ? '下单坐标与点位重合' : ''
+}
+function savedCarbonHint(row) {
+  const saved = Number(row.saved_carbon_kg) || 0
+  if (saved > 0) return ''
+  return `指派点为候选中最远（${formatKm(row.assigned_distance_m)} km），相对基准无节省`
+}
+
 const tasks = ref([])
 const total = ref(0)
 const page = ref(1)
@@ -167,5 +188,10 @@ onMounted(load)
   margin-top: 12px;
   justify-content: flex-end;
   display: flex;
+}
+.cell-note {
+  margin-left: 6px;
+  font-size: 11px;
+  color: var(--su-text-3);
 }
 </style>
