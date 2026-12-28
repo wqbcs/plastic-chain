@@ -53,7 +53,10 @@ from typing import Dict, Set, Tuple
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(SCRIPT_DIR)
 
-EXCLUDE_DIRS = {".git", ".workbuddy", "node_modules", "塑链_ci", "dist", "coverage", "vendor"}
+EXCLUDE_DIRS = {".git", ".workbuddy", "node_modules", "塑链_ci", "dist", "coverage", "vendor", "tmp"}
+# tmp/ 为什么排除：那里面是引入的上游开源工程（如 nanodet 的 demo_mnn/README.md），
+# 它们的 `/tree/master/MNN` 指向 GitHub 上游仓库，不是本项目的文档承诺。
+# 把第三方 README 算进「本仓库不可验证引用」，只会让真问题被假阳性淹没。
 
 HEX_RE = re.compile(r"(?<![0-9a-fA-F])[0-9a-f]{7,40}(?![0-9a-fA-F])")
 TAG_RE = re.compile(r"\b(?:r\d{1,2}|s\d{1,3}|v\d+(?:\.\d+)+)-[a-z0-9][a-z0-9-]{2,}\b")
