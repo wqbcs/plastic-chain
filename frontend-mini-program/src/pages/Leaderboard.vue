@@ -1,12 +1,20 @@
 <template>
-    <van-nav-bar :title="t('leaderboard.title')" :left-text="t('common.back')" left-arrow @click-left="goBack" :border="false" fixed />
+    <!-- 「团队榜」原本是第一组 tabs 里的一个 tab，选中即跳走 —— 但 tabs 的语义是
+         「切换本页内容」，用它做页面跳转会留下一个说假话的状态：从团队榜返回后，
+         这个 tab 仍高亮着「团队榜」，而下面列的其实是个人榜。改成导航栏右侧入口，
+         跳转与切换各归各位。 -->
+    <van-nav-bar
+      :title="t('leaderboard.title')"
+      :left-text="t('common.back')"
+      left-arrow
+      :right-text="t('leaderboard.team_rank')"
+      :border="false"
+      fixed
+      @click-left="goBack"
+      @click-right="goTeam"
+    />
 
   <view class="leaderboard-page">
-    <van-tabs v-model:active="boardKind" @change="onBoardKindChange">
-      <van-tab :title="t('leaderboard.user_rank')" name="user" />
-      <van-tab :title="t('leaderboard.team_rank')" name="team" />
-    </van-tabs>
-
     <van-tabs v-model:active="metric" @change="onMetricChange">
       <van-tab :title="t('leaderboard.points_rank')" name="points" />
       <van-tab :title="t('leaderboard.carbon_rank')" name="carbon" />
@@ -75,7 +83,6 @@ import { avatarHue, avatarInitial, hasDemoEntries } from '@/utils/leaderboard'
 const router = useRouter()
 const store = useMainStore()
 const { t } = useI18nStore()
-const boardKind = ref('user')
 const metric = ref('points')
 const entries = ref([])
 /** 后端返回的「我」的名次；未登录 / 取不到名次时为 null。 */
@@ -99,11 +106,9 @@ const loading = ref(true)
 const refreshing = ref(false)
 const error = ref(null)
 
-// 个人/团队榜切换：选择「团队榜」跳转到团队榜专页（含我的团队卡片/入队/队内排名）。
-function onBoardKindChange(name) {
-  if (name === 'team') {
-    router.push('/team-leaderboard')
-  }
+/** 团队榜是另一页（有我的团队、入队、队内排名），不是本页的一个筛选值。 */
+function goTeam() {
+  router.push('/team-leaderboard')
 }
 
 // 高亮当前登录用户所在行（数据来自 Home 登录后写入的 store.userId）。
@@ -150,8 +155,6 @@ onMounted(load)
 
 <style scoped>
 .leaderboard-page { padding-top: 48px; padding-bottom: 20px; }
-/* 个人/团队 与 指标 两组 tabs 之间轻微留白 */
-.leaderboard-page :deep(.van-tabs) + :deep(.van-tabs) { margin-top: 2px; }
 .avatar { margin-right: 10px; }
 .avatar-block {
   width: 40px;

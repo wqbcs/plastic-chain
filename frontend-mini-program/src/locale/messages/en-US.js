@@ -691,7 +691,6 @@ export default {
       my_rank: 'My rank',
       my_rank_value: '#{rank}',
       title: 'Leaderboard',
-      user_rank: 'User Rank',
       team_rank: 'Team Rank',
       points_rank: 'Points',
       carbon_rank: 'Carbon',

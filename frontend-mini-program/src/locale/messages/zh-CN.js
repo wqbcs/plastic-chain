@@ -646,7 +646,6 @@ export default {
       my_rank: '我的排名',
       my_rank_value: '第 {rank} 名',
       title: '排行榜',
-      user_rank: '个人榜',
       team_rank: '团队榜',
       points_rank: '积分榜',
       carbon_rank: '碳减排榜',

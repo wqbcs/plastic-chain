@@ -707,7 +707,6 @@ export default {
       my_rank: 'マイランキング',
       my_rank_value: '{rank} 位',
       title: 'ランキング',
-      user_rank: '個人ランキング',
       team_rank: 'チームランキング',
       points_rank: 'ポイント',
       carbon_rank: 'カーボン',
