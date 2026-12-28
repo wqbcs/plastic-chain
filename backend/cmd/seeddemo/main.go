@@ -31,7 +31,11 @@ const (
 	demoSeedMark     = "demo-seed"
 	demoOpenID       = "demo_seed_user"
 	demoPointName    = "[演示] 校园东门回收点（demo-seed）"
-	demoPointAddr    = "演示用地址：仅本地开发库可见"
+	demoPointAddr    = "甘肃省兰州市七里河区兰工坪路 287 号东门（示范点位）"
+	// 演示点位贴在兰工坪校区东门东侧约 230 米：早期种子把它放在 4 公里外的城关，
+	// C 端地图 fitBounds 会被这一个点拉到全城，三个真实点位挤成一小团点不中。
+	demoPointLat     = 36.0551
+	demoPointLng     = 103.78
 	demoMaterial     = "PET"
 	demoCarbonFactor = 1.72 // kgCO2e / kg PET，与碳因子表同量级（演示用）
 	// demoItemPrefix 同时是「演示商品」的识别标记与可读名字前缀。
@@ -324,6 +328,22 @@ func ensureDemoPoint(repo *repository.RecoveryPointRepository) (*model.RecoveryP
 	if err == nil {
 		for i := range points {
 			if points[i].Name == demoPointName {
+				// 早期种子坐标在 4 公里外的城关区、地址写着「仅本地开发库可见」，
+				// 而 C 端卡片与地图都直接展示这两项。漂移就订正回校园东门，
+				// 让「附近回收点」的视野集中在真实点位周围，也避免把内部说明
+				// 当成地址发给用户看。
+				if points[i].Lat != demoPointLat || points[i].Lng != demoPointLng || points[i].Address != demoPointAddr {
+					if err := repo.UpdateFields(points[i].ID, map[string]interface{}{
+						"lat":     demoPointLat,
+						"lng":     demoPointLng,
+						"address": demoPointAddr,
+					}); err != nil {
+						return nil, err
+					}
+					points[i].Lat = demoPointLat
+					points[i].Lng = demoPointLng
+					points[i].Address = demoPointAddr
+				}
 				return &points[i], nil
 			}
 		}
@@ -331,8 +351,8 @@ func ensureDemoPoint(repo *repository.RecoveryPointRepository) (*model.RecoveryP
 	p := model.RecoveryPoint{
 		Name:             demoPointName,
 		Address:          demoPointAddr,
-		Lat:              36.0611,
-		Lng:              103.8343,
+		Lat:              demoPointLat,
+		Lng:              demoPointLng,
 		Status:           "ACTIVE",
 		CapacityPerDayKg: 200,
 	}
