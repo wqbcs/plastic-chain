@@ -704,6 +704,8 @@ export default {
     // 排行榜
     leaderboard: {
     demo_note: 'ランキングにはデモデータが含まれています（表示確認用）。',
+      my_rank: 'マイランキング',
+      my_rank_value: '{rank} 位',
       title: 'ランキング',
       user_rank: '個人ランキング',
       team_rank: 'チームランキング',

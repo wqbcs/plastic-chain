@@ -28,6 +28,10 @@ func NewSocialHandler(leaderboardService service.LeaderboardService, challengeSe
 }
 
 // Leaderboard returns the top users for a metric (?metric=points|carbon).
+//
+// 登录用户额外拿到 me{rank,score,in_top}：榜单只列前 N，真实用户几乎永远
+// 排在演示数据后面、看不到自己那一行。没有 me，页面上就只剩「别人的排名」，
+// 而「排行榜前十」这类徽章也失去了在榜页自证的可能。
 func (h *SocialHandler) Leaderboard(c *gin.Context) {
 	metric := c.DefaultQuery("metric", service.MetricPoints)
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
@@ -40,7 +44,21 @@ func (h *SocialHandler) Leaderboard(c *gin.Context) {
 		response.InternalError(c, "failed to build leaderboard")
 		return
 	}
-	response.Success(c, gin.H{"metric": metric, "entries": entries})
+
+	payload := gin.H{"metric": metric, "entries": entries}
+	if userID, ok := requireUserID(c); ok {
+		if rank, score, rankErr := h.leaderboardService.GetRank(userID, metric); rankErr == nil && rank > 0 {
+			inTop := false
+			for _, e := range entries {
+				if e.UserID == userID {
+					inTop = true
+					break
+				}
+			}
+			payload["me"] = gin.H{"rank": rank, "score": score, "in_top": inTop}
+		}
+	}
+	response.Success(c, payload)
 }
 
 // Challenges lists currently-active challenges.

@@ -704,6 +704,8 @@ export default {
     // Leaderboard
     leaderboard: {
     demo_note: '이 순위에는 시연용 데모 데이터가 포함되어 있습니다.',
+      my_rank: '내 순위',
+      my_rank_value: '{rank}위',
       title: '순위표',
       user_rank: '개인 순위',
       team_rank: '팀 순위',

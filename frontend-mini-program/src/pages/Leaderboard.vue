@@ -35,6 +35,21 @@
             </van-cell>
           </van-list>
           <van-empty v-if="!loading && !entries.length" :description="t('leaderboard.empty')" />
+          <!-- 我的名次：只列前 N 的榜单里，真实用户几乎永远排在演示数据后面，
+               看不到自己那一行。而本人在不在榜、排第几，正是「排行榜前十」这类
+               徽章唯一的自证方式 —— 不给这条，徽章就成了不可核验的说法。 -->
+          <view v-if="!loading && myRow && !myRow.in_top" class="my-rank">
+            <view class="my-rank-head">
+              <view class="my-rank-avatar avatar-block" :style="{ background: `hsl(${avatarHue(myRow.user_id)}, 60%, 55%)` }">
+                {{ avatarInitial(myRow.nickname || t('leaderboard.my_rank')) }}
+              </view>
+              <view class="my-rank-title">{{ t('leaderboard.my_rank') }}</view>
+              <view class="my-rank-pos">{{ t('leaderboard.my_rank_value', { rank: myRow.rank }) }}</view>
+            </view>
+            <view class="my-rank-score">
+              {{ metric === 'carbon' ? myRow.score.toFixed(1) + ' kg CO₂' : t('leaderboard.score_points', { score: myRow.score }) }}
+            </view>
+          </view>
           <!-- 榜单排除 TEST 残留但保留 DEMO（演示库若连演示用户也排除，榜直接空掉）。
                保留就必须说清楚：不写这句，用户会把「小林爱回收 480 分」当真人。 -->
           <view v-if="!loading && entries.length && hasDemoEntry" class="demo-note">
@@ -63,6 +78,20 @@ const { t } = useI18nStore()
 const boardKind = ref('user')
 const metric = ref('points')
 const entries = ref([])
+/** 后端返回的「我」的名次；未登录 / 取不到名次时为 null。 */
+const me = ref(null)
+
+/** 补上榜单行需要的身份信息（后端只算名次，不回头查昵称）。 */
+const myRow = computed(() => {
+  if (!me.value) return null
+  return {
+    rank: me.value.rank,
+    score: me.value.score,
+    in_top: me.value.in_top,
+    user_id: store.userId ?? 0,
+    nickname: store.userInfo?.nickname || '',
+  }
+})
 
 /** 榜单里只要出现演示账号，就必须在页脚说明一声（诚实口径，与看板同做法）。 */
 const hasDemoEntry = computed(() => hasDemoEntries(entries.value))
@@ -88,6 +117,7 @@ async function load() {
   try {
     const data = await api.getLeaderboard(metric.value, 50)
     entries.value = (data && data.entries) || []
+    me.value = (data && data.me) || null
   } catch (err) {
     error.value = err
             showToast(t('leaderboard.load_failed'))
@@ -145,5 +175,45 @@ onMounted(load)
   line-height: 1.5;
   color: #8a8a8a;
   text-align: center;
+}
+
+/* 我的名次：和榜单行同一套骨架，但用主色描边 + 浅底，一眼看出“这条是我” */
+.my-rank {
+  margin: 10px 16px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--su-primary);
+  border-radius: 12px;
+  background: var(--su-primary-tint);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.my-rank-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.my-rank-avatar {
+  width: 32px;
+  height: 32px;
+  line-height: 32px;
+  font-size: 14px;
+  flex: 0 0 auto;
+}
+.my-rank-title {
+  font-size: 14px;
+  color: var(--su-text-2);
+}
+.my-rank-pos {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--su-primary);
+}
+.my-rank-score {
+  font-size: 13px;
+  color: var(--su-text-2);
+  flex: 0 0 auto;
 }
 </style>

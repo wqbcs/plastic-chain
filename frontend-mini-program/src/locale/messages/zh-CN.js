@@ -643,6 +643,8 @@ export default {
     // 排行榜
     leaderboard: {
     demo_note: '榜单含演示数据，仅用于展示排名效果。',
+      my_rank: '我的排名',
+      my_rank_value: '第 {rank} 名',
       title: '排行榜',
       user_rank: '个人榜',
       team_rank: '团队榜',

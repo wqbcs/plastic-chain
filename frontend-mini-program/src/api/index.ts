@@ -109,10 +109,19 @@ export interface LeaderboardEntry {
   score: number
 }
 
+/** 登录用户在榜单里的自证信息 - GET /leaderboard 的 me 字段。 */
+export interface LeaderboardMe {
+  rank: number
+  score: number
+  in_top: boolean
+}
+
 /** 排行榜响应 - GET /leaderboard。 */
 export interface LeaderboardResult {
   metric: string
   entries: LeaderboardEntry[]
+  /** 仅登录用户返回；未登录 / 取不到名次时没有这个字段。 */
+  me?: LeaderboardMe
 }
 
 /** 成就徽章（backend service.Badge）。 */
