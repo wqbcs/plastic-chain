@@ -257,3 +257,73 @@ func TestBindVerifierRejectsNonNumericPointID(t *testing.T) {
 	code, _ := bindVerifier(t, points, users, "abc", `{"phone":"13900000011"}`)
 	require.Equal(t, http.StatusBadRequest, code)
 }
+
+// ===== DELETE /admin/recovery-points/:id/verifier =====
+
+type unbindResp struct {
+	Code int `json:"code"`
+	Data struct {
+		Unbound        bool   `json:"unbound"`
+		PreviousPhone  string `json:"previous_phone"`
+		RecoveryPointID uint64 `json:"recovery_point_id"`
+	} `json:"data"`
+}
+
+func unbindVerifier(t *testing.T, points *fakePointRepo, pointID string) (int, unbindResp) {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	h := handler.NewVerifierAdminHandler(points, &fakeUserRepo{})
+	r.DELETE("/api/v1/admin/recovery-points/:id/verifier", h.UnbindVerifier)
+
+	req := httptest.NewRequest(http.MethodDelete, "/api/v1/admin/recovery-points/"+pointID+"/verifier", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	var parsed unbindResp
+	_ = json.Unmarshal(w.Body.Bytes(), &parsed)
+	return w.Code, parsed
+}
+
+func TestUnbindVerifierClearsBothColumns(t *testing.T) {
+	p := activePoint(4, "演示点")
+	p.ContactPhone = "13900000001"
+	p.ManagerUserID = 16
+	points := &fakePointRepo{point: p}
+
+	code, body := unbindVerifier(t, points, "4")
+
+	require.Equal(t, http.StatusOK, code)
+	require.True(t, body.Data.Unbound)
+	require.Equal(t, "13900000001", body.Data.PreviousPhone, "解绑要回报之前绑的是谁，运营才知道撤掉的是哪个号")
+	// 两列必须同时清空：只清一列会留下「手机号能登录但点位上找不到人」的悬空态。
+	require.EqualValues(t, 0, points.updated["manager_user_id"])
+	require.Equal(t, "", points.updated["contact_phone"])
+}
+
+// 幂等：本来就没绑时不该写库，也不该报错。
+func TestUnbindVerifierIsIdempotentWhenNothingBound(t *testing.T) {
+	points := &fakePointRepo{point: activePoint(1, "东门回收点")}
+
+	code, body := unbindVerifier(t, points, "1")
+
+	require.Equal(t, http.StatusOK, code)
+	require.False(t, body.Data.Unbound)
+	require.Equal(t, 0, points.updCalls)
+}
+
+func TestUnbindVerifierRejectsUnknownPoint(t *testing.T) {
+	points := &fakePointRepo{point: activePoint(1, "东门回收点")}
+
+	code, _ := unbindVerifier(t, points, "99")
+
+	require.Equal(t, http.StatusNotFound, code)
+}
+
+func TestUnbindVerifierRejectsMalformedID(t *testing.T) {
+	points := &fakePointRepo{point: activePoint(1, "东门回收点")}
+
+	code, _ := unbindVerifier(t, points, "abc")
+
+	require.Equal(t, http.StatusBadRequest, code)
+}

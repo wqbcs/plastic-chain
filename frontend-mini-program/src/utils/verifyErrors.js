@@ -19,6 +19,14 @@ export const VERIFY_ERR_INVALID = 4008
 export const VERIFY_ERR_SESSION = 40101
 
 /**
+ * 账号已不再绑定任何回收点（403，errcode.ForbiddenAccess=2007）。
+ * 后台解除绑定 / 改绑之后，旧令牌在本有效期里本来还能通行，
+ * 现在被 RequireVerifierBinding 中间件拦下——这类失败不是「码有问题」，
+ * 让回收员去问用户换码只会白跑一趟，必须直接指向运营。
+ */
+export const VERIFY_ERR_FORBIDDEN = 2007
+
+/**
  * 从请求异常里取出业务码；拿不到就返回 0（当作未知失败，不猜原因）。
  * 兼容 wx.request 与 fetch 两条传输层：两者都挂在 error.response.data.code。
  */
@@ -38,6 +46,7 @@ export function verifyFailureKey(err, fallback = 'verifyScan.verify_invalid') {
   if (code === VERIFY_ERR_ALREADY) return 'verifyScan.err_already'
   if (code === VERIFY_ERR_INVALID) return 'verifyScan.err_invalid'
   if (code === VERIFY_ERR_SESSION) return 'verifyScan.err_session'
+  if (code === VERIFY_ERR_FORBIDDEN) return 'verifyScan.err_forbidden'
   return fallback
 }
 

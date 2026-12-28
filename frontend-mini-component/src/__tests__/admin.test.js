@@ -184,6 +184,13 @@ describe('CRUD 端点契约', () => {
 
   // 停用 / 启用点位：只改 status 一列，恢复是零成本反向操作，
   // 因此这两个调用必须是同一路径、只差 body 里的枚举值。
+  // 解除绑定与绑定是同一路径，只差 method：POST 挂、DELETE 撤。
+  it('unbindPointVerifier -> DELETE /admin/recovery-points/:id/verifier', async () => {
+    await adminApi.unbindPointVerifier(4)
+    expect(mockHttp.delete).toHaveBeenCalledWith('/admin/recovery-points/4/verifier')
+    expect(mockHttp.post).not.toHaveBeenCalled()
+  })
+
   it('updateRecoveryPointStatus 停用 -> PUT /admin/recovery-points/:id/status {status:INACTIVE}', async () => {
     await adminApi.updateRecoveryPointStatus(4, 'INACTIVE')
     expect(mockHttp.put).toHaveBeenCalledWith('/admin/recovery-points/4/status', { status: 'INACTIVE' })

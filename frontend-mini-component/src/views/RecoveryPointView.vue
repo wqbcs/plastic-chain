@@ -34,10 +34,21 @@
       <el-table-column prop="opening_hours" label="营业时间" width="120" />
       <!-- 坐标列去掉：这一页要做的事是「把点位配成能核销」，坐标在点位地图页看更合适；
            塞在这里既换行又会被右侧固定操作列压住。 -->
-      <el-table-column label="操作" width="230" fixed="right">
+      <el-table-column label="操作" width="300" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="openBind(row)">
             {{ verifierStatus(row).state === 'missing' ? '配置核验员' : '重置 / 改绑' }}
+          </el-button>
+          <!-- 解除绑定：此前想撤掉一个核验员，唯一办法是「改绑给别人」——
+               那会顺手创建一个新账号并给出新口令。换个租户/临时改造时，
+               运营要的是「先撤下来」，不是「换一个人」。 -->
+          <el-button
+            v-if="verifierStatus(row).state !== 'missing'"
+            link
+            type="danger"
+            @click="unbindVerifier(row)"
+          >
+            解除绑定
           </el-button>
           <!-- 停用 / 启用：停用后 C 端不再把这个点当可投递目的地，历史订单与库存一律不动，
                所以「启用」是零成本还原。按钮必须常驻——只在启用态给「停用」的话，
@@ -242,6 +253,31 @@ async function togglePointStatus(row) {
   try {
     await adminApi.updateRecoveryPointStatus(row.id, nextStatus)
     ElMessage.success(active ? '已停用，C 端不再显示该点位' : '已启用，C 端可见')
+    await load()
+  } catch (e) {
+    /* 拦截器已提示 */
+  }
+}
+
+// —— 解除核验员绑定 ——
+// 只清点位上的两列，账号保留：历史订单的 verified_by 还指着他，
+// 删账号会让对账时认不出是谁签收的。恢复办法是重新绑同一个手机号，口令不变。
+async function unbindVerifier(row) {
+  const s = verifierStatus(row)
+  const who = s.state === 'bound' ? s.label : '（绑定不完整：手机号与管理员只有一个）'
+  try {
+    await ElMessageBox.confirm(
+      `解除后「${row.name}」不再有可登录的核验员：${who} 将登不进核验员端，手上未过期的登录也会立刻无法核销。` +
+        '账号本身保留，历史订单的核销人不受影响；以后重新绑同一个手机号就能恢复，口令不变。',
+      '解除核验员绑定',
+      { confirmButtonText: '解除绑定', cancelButtonText: '取消', type: 'warning' },
+    )
+  } catch {
+    return
+  }
+  try {
+    const r = await adminApi.unbindPointVerifier(row.id)
+    ElMessage.success(r.unbound ? `已解除绑定${r.previous_phone ? `（原手机号 ${r.previous_phone}）` : ''}` : '该点位本来就没有绑定核验员')
     await load()
   } catch (e) {
     /* 拦截器已提示 */

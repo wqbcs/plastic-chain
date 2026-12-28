@@ -1301,6 +1301,7 @@ signature_unknown_kid_hint: '서명은 있으나 해당 공개 키가 키 집합
       err_already: '이미 검증된 주문입니다. 중복 처리하지 마세요',
       err_invalid: '코드가 없거나 무효입니다. 최신 코드를 확인하세요',
       err_session: '로그인이 만료되었습니다. 검증원 입구에서 다시 로그인하세요',
+      err_forbidden: '이 계정은 어떤 수거 거점에도 연결되어 있지 않아 검증이 거부되었습니다. 관리자에게 검증원 재설정을 요청한 뒤 다시 로그인하세요.',
       rejected_title: '거절됨',
       rejected_text: '이 주문은 거절됨으로 표시되었습니다',
       reject_failed: '거절에 실패했습니다',

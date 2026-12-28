@@ -204,6 +204,57 @@ func (h *VerifierAdminHandler) BindVerifier(c *gin.Context) {
 	response.Success(c, body)
 }
 
+// UnbindVerifier 解除某个回收点的核验员绑定。
+//
+//	DELETE /api/v1/admin/recovery-points/:id/verifier
+//
+// 为什么需要：此前只有「改绑」——想撤掉一个核验员，唯一的办法是把他换给
+// 另一个人，这会顺手创建一个新账号并给出新口令；如果这个点位只是暂时
+// 不收货（改造、换租），操作员根本没法「先撤下来，回头再说」。
+//
+// 只清点位上的两列（manager_user_id / contact_phone），**不删账号、不降角色**：
+// 删账号会让历史订单的 verified_by 指向一个不存在的用户；降角色则会在
+// 这个人其实是 C 端普通用户时把他一起降掉。清掉 contact_phone 之后
+// /m/login 按手机号已经找不到点位，登录自然失效；已签发的 JWT 由
+// VerifyOrder 的「必须仍然绑着点位」守卫兜住（见 recycling_service）。
+func (h *VerifierAdminHandler) UnbindVerifier(c *gin.Context) {
+	id, ok := parseUintParam(c, "id")
+	if !ok {
+		return
+	}
+	point, err := h.pointRepo.FindByID(id)
+	if err != nil {
+		if errors.Is(err, errcode.ErrNotFound) {
+			response.NotFound(c, "回收点不存在")
+			return
+		}
+		response.InternalError(c, "failed to load recovery point")
+		return
+	}
+	previousPhone := point.ContactPhone
+	previousManager := point.ManagerUserID
+	if previousManager == 0 && strings.TrimSpace(previousPhone) == "" {
+		// 幂等：本来就没绑，直接说清楚，不写库。
+		response.Success(c, gin.H{"recovery_point_id": point.ID, "unbound": false, "message": "该点位本来就没有绑定核验员"})
+		return
+	}
+	if uerr := h.pointRepo.UpdateFields(point.ID, map[string]interface{}{
+		"manager_user_id": uint64(0),
+		"contact_phone":   "",
+	}); uerr != nil {
+		response.InternalError(c, "failed to unbind verifier")
+		return
+	}
+	response.Success(c, gin.H{
+		"recovery_point_id": point.ID,
+		"unbound":           true,
+		"previous_phone":    previousPhone,
+		"previous_manager":  previousManager,
+		// 交代后果：账号还在，但已经登不进 M 端，也核销不了任何单。
+		"notice": "已解除绑定。该账号保留但无法再登录核验员端；如需恢复，重新配置同一个手机号即可（口令不变）。",
+	})
+}
+
 // parseUintParam 解析路径参数为正的 uint64；失败时已写好 400，调用方 return 即可。
 func parseUintParam(c *gin.Context, name string) (uint64, bool) {
 	raw := c.Param(name)

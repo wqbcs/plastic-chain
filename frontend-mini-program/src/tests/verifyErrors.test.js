@@ -55,4 +55,13 @@ describe('verifyFailureKey', () => {
     expect(isSessionExpired(errWithCode(4006))).toBe(false)
     expect(isSessionExpired(new Error('boom'))).toBe(false)
   })
+
+  // 403 不是「码有问题」：后台解绑/改绑后旧令牌被中间件拦下，
+  // 让回收员去找用户换码只会白跑一趟，必须直接指向运营。
+  it('账号不再绑定点位（403/2007）指向运营重新配置，而不是让用户换码', () => {
+    expect(verifyFailureKey(errWithCode(2007))).toBe('verifyScan.err_forbidden')
+    expect(verifyFailureKey(errWithCode(2007), 'verifyScan.reject_failed')).toBe('verifyScan.err_forbidden')
+    // 它不该被当成登录过期（那会清掉本地会话，反而把还有效的令牌丢掉）
+    expect(isSessionExpired(errWithCode(2007))).toBe(false)
+  })
 })

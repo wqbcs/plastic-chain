@@ -205,6 +205,20 @@ export async function bindPointVerifier(
   return http.post(`/admin/recovery-points/${pointId}/verifier`, payload)
 }
 
+// 解除某个回收点的核验员绑定。
+// 只清点位上的 manager_user_id / contact_phone：账号保留（历史订单的 verified_by 还指着他），
+// 但从此登不进 M 端，剩余有效期内的旧 JWT 也会被核销中间件拦下。
+// 恢复办法就是用同一个手机号重新绑定，口令不变。
+export async function unbindPointVerifier(pointId: number): Promise<{
+  recovery_point_id: number
+  unbound: boolean
+  previous_phone?: string
+  notice?: string
+  message?: string
+}> {
+  return http.delete(`/admin/recovery-points/${pointId}/verifier`)
+}
+
 // 兑换商品列表（服务端分页 + 搜索/分类/二级类目/上架态/排序；R9 T5 + CO-2）
 // opts: { keyword, category, categoryL2, isActive, orderBy, orderDir } —— 有值才加入 params
 export async function listExchangeItems(

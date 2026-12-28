@@ -1285,6 +1285,7 @@ signature_unknown_kid_hint: 'The signature exists but its public key is missing 
       err_already: 'This order is already verified — do not double count it',
       err_invalid: 'No such code (or it was voided) — ask the user for their newest code',
       err_session: 'Session expired — log in again from the verifier entry page',
+      err_forbidden: 'This account is no longer bound to any recovery point, so verification was rejected. Ask operations to re-assign a verifier, then log in again.',
       rejected_title: 'Rejected',
       rejected_text: 'This order has been marked as rejected',
       reject_failed: 'Rejection failed',
