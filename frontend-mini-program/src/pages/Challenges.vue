@@ -19,20 +19,20 @@
               <text class="challenge-desc">{{ recommendation.challenge.description }}</text>
               <view class="challenge-reward">
                 <van-icon name="gold-coin-o" color="var(--su-accent)" />
-                <text>{{ rewardLabel(recommendation.challenge) }}</text>
+                <text>{{ rewardText(recommendation.challenge) }}</text>
               </view>
               <view class="challenge-progress-block">
                 <view class="challenge-progress-track">
                   <view class="challenge-progress-fill" :style="{ width: percentOf(recommendation.challenge.id) + '%' }"></view>
                 </view>
                 <text class="challenge-progress-text">
-                  {{ t('challenge.progress_hint') }} {{ amountOf(recommendation.challenge.id) }} / {{ recommendation.challenge.target }}
+                  {{ progressText(recommendation.challenge) }}
                 </text>
               </view>
             </view>
             <view class="challenge-action">
-              <van-button size="small" type="primary" round @click="focusRecommendation">
-                {{ t('challenge.recommend_go') }}
+              <van-button size="small" type="primary" round @click="goAct">
+                {{ t('challenge.go_act') }}
               </van-button>
             </view>
           </view>
@@ -48,20 +48,20 @@
             <text class="challenge-desc">{{ c.description }}</text>
             <view class="challenge-reward">
               <van-icon name="gold-coin-o" color="var(--su-accent)" />
-              <text>{{ rewardLabel(c) }}</text>
+              <text>{{ rewardText(c) }}</text>
             </view>
             <view class="challenge-progress-block">
               <view class="challenge-progress-track">
                 <view class="challenge-progress-fill" :style="{ width: percentOf(c.id) + '%' }"></view>
               </view>
               <text class="challenge-progress-text">
-                {{ t('challenge.progress') }} {{ amountOf(c.id) }} / {{ c.target }}
+                {{ progressText(c) }}
               </text>
             </view>
           </view>
           <view class="challenge-action">
-            <van-button size="small" type="primary" plain round @click="loadProgress(c.id)">
-              {{ t('challenge.view_progress') }}
+            <van-button size="small" type="primary" plain round @click="goAct">
+              {{ t('challenge.go_act') }}
             </van-button>
           </view>
         </view>
@@ -183,6 +183,39 @@ function percentOf(id) {
   return Math.max(0, Math.min(100, progressOf(id).percent || 0))
 }
 
+/**
+ * 度量 → 单位词条。挑战的 target 是裸数字（500 / 50），不带单位上屏就变成
+ * 「90 / 500」——用户不知道 500 是积分还是次数（实拍读起来像没写完）。
+ * 未登记的度量只显示数字，不回落到原始码（同 TaskCenter.formatTarget 的原则）。
+ */
+const METRIC_UNITS = {
+  carbon: 'challenge.unit.carbon',
+  points: 'challenge.unit.points',
+  orders: 'challenge.unit.orders',
+}
+
+/** 进度行：「进度 90 / 500 积分」，推荐卡与列表卡同一口径。 */
+function progressText(challenge) {
+  const unit = unitOf(challenge.metric)
+  return `${t('challenge.progress')} ${amountOf(challenge.id)} / ${challenge.target}${unit ? ` ${unit}` : ''}`
+}
+
+/**
+ * 奖励行：「奖励 100 积分」。
+ * 早前拼的是「{度量名} · {积分} 积分」，积分类挑战会渲染成「积分 · 100 积分」——
+ * 同一个词连着说两遍（实拍抓到）。奖励本身就是积分，度量已由图标和进度单位表达。
+ */
+function rewardText(challenge) {
+  return t('challenge.reward_line', { points: challenge.reward_points || 0 })
+}
+
+function unitOf(metric) {
+  const key = METRIC_UNITS[metric]
+  if (!key) return ''
+  const val = t(key)
+  return val === key ? '' : val
+}
+
 function iconFor(metric) {
   return METRIC_ICONS[metric] || 'medal-o'
 }
@@ -192,24 +225,13 @@ function reasonText(reason) {
   return t(`challenge.recommended_reason.${reason}`)
 }
 
-function metricLabel(metric) {
-  // 按度量类型 i18n（避免硬编码文案）；t() 缺失键时回退 key 本身，未知度量显示原始值。
-  const key = `challenge.metric.${metric}`
-  const val = t(key)
-  return val === key ? metric : val
-}
-
-function rewardLabel(c) {
-  return `${metricLabel(c.metric)} · ${c.reward_points || 0} ${t('challenge.points_unit')}`
-}
-
-function focusRecommendation() {
-  // 把推荐挑战置顶并加载其进度，强化"可感知"——把抽象原型落到具体行动。
-  if (!recommendation.value) return
-  loadProgress(recommendation.value.challenge.id)
-  if (typeof uni !== 'undefined' && uni.pageScrollTo) {
-    uni.pageScrollTo({ scrollTop: 0, duration: 0 })
-  }
+/**
+ * 挑战靠「投递回收」推进：积分和减碳都从核销产生，所以两个卡片的按钮都送去
+ * 唯一能产生进度的入口（AI 回收）。早前按钮点下去只是重新拉一次已经预拉好的
+ * 进度、对屏幕没有任何影响 —— 是假按钮。
+ */
+function goAct() {
+  router.push('/ai')
 }
 
 function goBack() {
@@ -249,19 +271,23 @@ onMounted(load)
   font-size: 12px;
   opacity: 0.75;
 }
+/* 横向按「顶部对齐」排：图标、标题首行、右侧按钮落在同一条视觉基线上。
+   早前两处都是 align-items: center，图标会浮在四行长文案的正中间，
+   与标题错开半屏高。 */
 .challenge-body {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
 }
 .challenge-card:not(.recommend-card) {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
   padding: 14px 12px;
 }
 .challenge-icon {
   flex-shrink: 0;
+  margin-top: 1px;
   width: 44px;
   height: 44px;
   border-radius: var(--su-radius-icon);
@@ -319,6 +345,7 @@ onMounted(load)
 .challenge-action {
   flex-shrink: 0;
   min-width: 72px;
+  padding-top: 2px;
   display: flex;
   justify-content: flex-end;
 }
