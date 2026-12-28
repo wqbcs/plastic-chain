@@ -216,7 +216,7 @@
       </div>
 
       <div class="res-name-row">
-        <div class="res-name">{{ result.material_type }}</div>
+        <div class="res-name">{{ materialLabel(result.material_type, t) }}</div>
         <div class="res-tag"><van-icon name="label-o" />{{ t('ai_capture.recyclable_tag') }}</div>
       </div>
 
@@ -394,6 +394,7 @@ import {
 } from '@/utils/dispatch'
 import { clearanceOf, materialsLabel } from '@/utils/mapMarker'
 import { toFixed, fmtKg, fmtSigned } from '@/utils/number'
+import { materialLabel } from '@/utils/material'
 
 const router = useRouter()
 const route = useRoute()

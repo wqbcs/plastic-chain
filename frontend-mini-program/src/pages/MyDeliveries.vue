@@ -40,7 +40,7 @@
             <view v-for="o in items" :key="o.id" class="delivery-card" :class="'tone-' + meta(o.status).tone">
               <view class="card-head">
                 <view class="card-title">
-                  {{ materialLabel(o.material_type) }}
+                  {{ materialLabel(o.material_type, t, t('deliveries.material_unknown')) }}
                   <text class="card-weight">{{ toFixed(o.weight_kg, 2) }} kg</text>
                 </view>
                 <van-tag v-if="meta(o.status).tagType" :type="meta(o.status).tagType">
@@ -128,6 +128,7 @@ import { useI18nStore } from '@/locale/i18n'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import { toFixed, fmtSigned } from '@/utils/number'
+import { materialLabel } from '@/utils/material'
 import {
   applyRenewedCode,
   deliveryStatusMeta,
@@ -159,13 +160,6 @@ function meta(status) {
 function statusLabel(status) {
   const m = meta(status)
   return m.labelKey ? t(m.labelKey) : m.raw
-}
-
-function materialLabel(code) {
-  if (!code) return t('deliveries.material_unknown')
-  const key = 'feed.material.' + code
-  const label = t(key)
-  return label === key ? code : label
 }
 
 function pointName(id) {

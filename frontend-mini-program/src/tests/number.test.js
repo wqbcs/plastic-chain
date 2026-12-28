@@ -3,7 +3,7 @@
 // 而页面直接 {{ o.weight_kg }} 就把尾巴印上屏了；再叠加「缺值时显示 0」，
 // 用户看到的是「0 kg」——他会以为自己交的塑料被吞了。
 import { describe, it, expect } from 'vitest'
-import { toFixed, fmtKg, fmtInt, fmtSigned } from '@/utils/number'
+import { toFixed, fmtKg, fmtInt, fmtSigned, fmtTrim } from '@/utils/number'
 
 describe('toFixed', () => {
   it('保留指定小数位', () => {
@@ -76,5 +76,25 @@ describe('fmtSigned', () => {
     expect(fmtSigned(null)).toBe('—')
     expect(fmtSigned(undefined)).toBe('—')
     expect(fmtSigned('')).toBe('—')
+  })
+})
+
+describe('fmtTrim', () => {
+  it('最多保留指定位数并去尾零', () => {
+    expect(fmtTrim(1)).toBe('1')
+    expect(fmtTrim(1.2)).toBe('1.2')
+    expect(fmtTrim(1.25, 1)).toBe('1.3')
+    expect(fmtTrim(21.2, 2)).toBe('21.2')
+    expect(fmtTrim(64, 2)).toBe('64')
+  })
+
+  it('削掉浮点尾巴，不印 0.30000000000000004', () => {
+    expect(fmtTrim(0.1 + 0.2, 2)).toBe('0.3')
+  })
+
+  it('缺值给「—」', () => {
+    expect(fmtTrim(null)).toBe('—')
+    expect(fmtTrim(undefined)).toBe('—')
+    expect(fmtTrim('')).toBe('—')
   })
 })

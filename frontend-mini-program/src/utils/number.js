@@ -50,3 +50,16 @@ export function fmtSigned(value, digits = 0) {
   if (text === '—') return text
   return text.startsWith('-') ? text : `+${text}`
 }
+
+/**
+ * 自然单位量（相当于几棵树、几度电、几百公斤库存）：最多 digits 位小数，去尾零。
+ * 「1 棵树」不写成「1.00 棵」——这里没有精度要求，只有可读性要求。
+ * 仍然守同一条规则：取不到值给 '—'。
+ */
+export function fmtTrim(value, digits = 1) {
+  if (value === null || value === undefined || value === '') return '—'
+  const n = Number(value)
+  if (!Number.isFinite(n)) return '—'
+  // 先定点再 parse 回去，顺手削掉 0.1+0.2 这类尾巴
+  return groupThousands(String(Number(n.toFixed(digits))))
+}

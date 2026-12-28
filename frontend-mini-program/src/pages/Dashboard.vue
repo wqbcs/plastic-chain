@@ -41,7 +41,7 @@
               <view class="rank-main">
                 <view class="rank-head">
                   <text class="rank-name">{{ p.name }}</text>
-                  <text class="rank-val">{{ fmt(p.stock_kg) }} kg</text>
+                  <text class="rank-val">{{ fmtTrim(p.stock_kg, 2) }} kg</text>
                 </view>
                 <view class="rank-bar">
                   <view class="rank-bar-fill" :style="{ width: barWidth(p.stock_kg) }"></view>
@@ -81,6 +81,7 @@ import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { useResource } from '@/composables/useResource'
 import { buildWsUrl } from '@/utils/wsBase'
 import { getCache, setCache } from '@/utils/cache'
+import { fmtKg, fmtInt, fmtTrim } from '@/utils/number'
 import { captureError } from '@/utils/errorBoundary'
 import { useI18nStore } from '@/locale/i18n'
 
@@ -128,12 +129,13 @@ const { loading, error, retry: resourceRetry } = resource
 
 /** 核心指标卡（顺序固定，渲染时取 latest 字段） */
 const stats = computed(() => [
-  { label: t('dashboard.total_recycled'), value: fmt(latest.value?.total_recycled_kg), unit: 'kg', icon: 'replay' },
-  { label: t('dashboard.total_carbon'), value: fmt(latest.value?.total_carbon_kg), unit: 'kg', icon: 'fire-o' },
-  { label: t('dashboard.active_points'), value: fmt(latest.value?.active_points), unit: t('dashboard.unit_point'), icon: 'location-o' },
-  { label: t('dashboard.today_orders'), value: fmt(latest.value?.today_orders), unit: t('dashboard.unit_order'), icon: 'orders-o' },
-  { label: t('dashboard.total_users'), value: fmt(latest.value?.total_users), unit: t('dashboard.unit_user'), icon: 'user-o' },
-  { label: t('dashboard.points_circulated'), value: fmt(latest.value?.points_circulated), unit: t('dashboard.unit_credit'), icon: 'gold-coin-o' }
+  // 重量两位小数、计数取整：同一张卡上两套口径混用，读到的精度取决于后端碰巧返回几位
+  { label: t('dashboard.total_recycled'), value: fmtKg(latest.value?.total_recycled_kg), unit: 'kg', icon: 'replay' },
+  { label: t('dashboard.total_carbon'), value: fmtKg(latest.value?.total_carbon_kg), unit: 'kg', icon: 'fire-o' },
+  { label: t('dashboard.active_points'), value: fmtInt(latest.value?.active_points), unit: t('dashboard.unit_point'), icon: 'location-o' },
+  { label: t('dashboard.today_orders'), value: fmtInt(latest.value?.today_orders), unit: t('dashboard.unit_order'), icon: 'orders-o' },
+  { label: t('dashboard.total_users'), value: fmtInt(latest.value?.total_users), unit: t('dashboard.unit_user'), icon: 'user-o' },
+  { label: t('dashboard.points_circulated'), value: fmtInt(latest.value?.points_circulated), unit: t('dashboard.unit_credit'), icon: 'gold-coin-o' }
 ])
 
 /** 回收点按库存降序 */
@@ -147,11 +149,6 @@ function barWidth(stock) {
   const max = nums.length ? Math.max(...nums) : 0
   if (!max) return '0%'
   return `${Math.max(4, Math.round((Number(stock) / max) * 100))}%`
-}
-
-function fmt(n) {
-  if (n == null || isNaN(Number(n))) return '—'
-  return Number(n).toLocaleString('zh-CN')
 }
 
 function formatTime(ts) {

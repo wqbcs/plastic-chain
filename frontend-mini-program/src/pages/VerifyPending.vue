@@ -22,7 +22,7 @@
 
       <view v-for="o in validOrders" :key="o.id" class="p-card">
         <view class="p-row">
-          <text class="p-material">{{ materialLabel(o.material_type) }}</text>
+          <text class="p-material">{{ materialLabel(o.material_type, t, t('verifyPending.material_unknown')) }}</text>
           <text class="p-weight">{{ fmtKg(o.weight_kg) }} kg</text>
         </view>
         <view class="p-row p-row-code">
@@ -52,7 +52,7 @@
         </view>
         <view v-for="o in showExpired ? expiredOrders : []" :key="o.id" class="p-card is-expired">
           <view class="p-row">
-            <text class="p-material">{{ materialLabel(o.material_type) }}</text>
+            <text class="p-material">{{ materialLabel(o.material_type, t, t('verifyPending.material_unknown')) }}</text>
             <text class="p-weight">{{ fmtKg(o.weight_kg) }} kg</text>
           </view>
           <view class="p-row p-row-code">
@@ -89,6 +89,7 @@ import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { listPendingOrders } from '@/api/verifier'
 import { fmtKg } from '@/utils/number'
+import { materialLabel } from '@/utils/material'
 import { useI18nStore } from '@/locale/i18n'
 import { useVerifierStore } from '@/store/verifier'
 
@@ -118,13 +119,6 @@ const pointLabel = computed(() => {
 })
 
 const finishedText = computed(() => (total.value > 0 ? t('verifyPending.no_more') : ''))
-
-function materialLabel(code) {
-  if (!code) return t('verifyPending.material_unknown')
-  const key = 'feed.material.' + code
-  const label = t(key)
-  return label === key ? code : label
-}
 
 function expiresAt(o) {
   const ms = Date.parse(o.verify_code_expires_at)

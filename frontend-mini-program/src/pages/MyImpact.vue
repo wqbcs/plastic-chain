@@ -18,7 +18,7 @@
 
             <!-- F5 深化：累计回收量（最可感知的物理事实，后端 PersonalImpactView.total_recycled_kg 已就绪） -->
             <view v-if="impact.total_recycled_kg > 0" class="impact-recycled">
-              {{ t('myImpact.total_recycled') }} {{ formatAmount(impact.total_recycled_kg) }} kg
+              {{ t('myImpact.total_recycled') }} {{ fmtTrim(impact.total_recycled_kg, 2) }} kg
             </view>
 
             <!-- 等价物锚定：最直观的可比数字（≈ N 棵树） -->
@@ -51,7 +51,7 @@
                 v-for="(e, i) in equivalences"
                 :key="i"
                 :title="e.name"
-                :value="`${formatAmount(e.amount)} ${e.unit || ''}`.trim()"
+                :value="`${fmtTrim(e.amount)} ${e.unit || ''}`.trim()"
               >
                 <template #label>
                   <view class="eq-source" v-if="e.source_name || e.version">
@@ -157,6 +157,7 @@ import SharePoster from '@/components/SharePoster/SharePoster.vue'
 import { getCache, setCache } from '@/utils/cache'
 import { captureError } from '@/utils/errorBoundary'
 import { tierLabelKey } from '@/utils/badgeRules'
+import { fmtTrim } from '@/utils/number'
 import { copyText } from '@/utils/clipboard'
 import { mintShareLink, shareQrUrl } from '@/api/carbon'
 import { useI18nStore } from '@/locale/i18n'
@@ -228,13 +229,6 @@ function sourceText(e) {
   if (e.version) parts.push(e.version)
   if (!parts.length) return ''
   return t('myImpact.source_hint', { source: parts.join(' · ') })
-}
-
-/** 等价物数值格式化（1 位小数，去尾零）。 */
-function formatAmount(v) {
-  const n = Number(v)
-  if (isNaN(n)) return '0'
-  return Number(n.toFixed(1)).toString()
 }
 
 async function load() {

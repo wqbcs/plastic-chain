@@ -45,6 +45,7 @@
  */
 import { computed } from 'vue'
 import { useI18nStore } from '@/locale/i18n'
+import { materialLabel } from '@/utils/material'
 
 const { t } = useI18nStore()
 
@@ -67,18 +68,9 @@ const stats = computed(() => {
   }
 })
 
-// 后端只回结构化事实（kind/material_type/item_name/acted_at），文案在前端按当前语言组装。
-// 材质码缺词条时回退原始码，不臆造译名。
-function materialLabel(code) {
-  if (!code) return ''
-  const key = 'feed.material.' + code
-  const label = t(key)
-  return label === key ? code : label
-}
-
 function activityText(a) {
   if (a.kind === 'recycle') {
-    return t('feed.action_recycle', { material: materialLabel(a.material_type) })
+    return t('feed.action_recycle', { material: materialLabel(a.material_type, t) })
   }
   const name = a.item_name || t('feed.exchange_default')
   return t('feed.action_exchange', { name })

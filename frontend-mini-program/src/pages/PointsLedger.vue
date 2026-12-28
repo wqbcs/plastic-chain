@@ -39,7 +39,7 @@
             <view class="item-content">
               <view class="item-header">
                 <text class="item-type">{{ getItemTypeLabel(item.source_type) }}</text>
-                <text class="item-amount" :class="getAmountClass(item.amount)">{{ formatAmount(item.amount) }}</text>
+                <text class="item-amount" :class="getAmountClass(item.amount)">{{ fmtSigned(item.amount) }}</text>
               </view>
               <view class="item-desc">{{ getItemDescription(item) }}</view>
               <view class="item-footer">
@@ -89,7 +89,7 @@ import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import api from '@/api'
 import { useI18nStore } from '@/locale/i18n'
-import { toFixed } from '@/utils/number'
+import { toFixed, fmtSigned } from '@/utils/number'
 
 const router = useRouter()
 const { t } = useI18nStore()
@@ -224,13 +224,6 @@ const groupedTransactions = computed(() => {
 
   return Object.values(groups).filter((g) => g.items.length > 0)
 })
-
-// 格式化金额
-function formatAmount(amount) {
-  const num = Number(amount)
-  if (num >= 0) return `+${num}`
-  return `${num}`
-}
 
 function getAmountClass(amount) {
   return Number(amount) >= 0 ? 'amount-positive' : 'amount-negative'
