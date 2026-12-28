@@ -342,6 +342,8 @@ export default {
       event_verify_pass: '검증 통과',
       event_streak_unlock: '연속 투입 배지',
       event_planet_unlock: '행성 잠금 해제',
+      event_recycling_order_expired: '회수 주문 만료',
+      event_issue_reported: '회수 거점 이상 신고',
       generic: '알림',
       load_failed: '로드 실패',
       all_read: '모두 읽음 처리했습니다',

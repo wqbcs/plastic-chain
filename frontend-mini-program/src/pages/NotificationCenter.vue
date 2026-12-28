@@ -16,7 +16,6 @@
           v-for="item in store.list"
           :key="item.id"
           :title="item.title"
-          :label="formatBody(item)"
           :border="false"
           :class="{ unread: !item.is_read }"
           clickable
@@ -26,7 +25,14 @@
             <view v-if="!item.is_read" class="dot" />
           </template>
           <template #right-icon>
-            <van-tag :type="tagType(item.event_type)" plain>{{ eventLabel(item.event_type) }}</van-tag>
+            <!--
+              实拍发现的缺陷：van-cell 的右侧容器默认 align-items: stretch，
+              Tag 被拉成整行高的竖条，中文「回收单过期」还被挤成两行。
+              Tag 必须自身不伸缩、单行显示、顶对齐。
+            -->
+            <van-tag class="event-tag" :type="tagType(item.event_type)" plain>
+              {{ eventLabel(item.event_type) }}
+            </van-tag>
           </template>
           <template #label>
             <view class="cell-label">
@@ -132,13 +138,29 @@ function formatTime(ts) {
   background: var(--su-ground);
   padding-bottom: 40px;
 }
+/* 通知行按「顶部对齐」排：标题一行、正文两行、时间一行，右侧 Tag 贴在首行右端。 */
+.notify-page :deep(.van-cell) {
+  align-items: flex-start;
+}
+.notify-page :deep(.van-cell__title) {
+  align-self: flex-start;
+}
+.event-tag {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  margin-top: 2px;
+  margin-left: 8px;
+  font-size: 11px;
+  line-height: 1.5;
+  padding: 1px 6px;
+}
 .dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: var(--su-danger);
+  margin-top: 7px;
   margin-right: 6px;
-  align-self: center;
 }
 .unread {
   background: rgba(198, 40, 40, 0.06);

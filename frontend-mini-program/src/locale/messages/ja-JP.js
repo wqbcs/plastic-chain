@@ -342,6 +342,8 @@ export default {
       event_verify_pass: '検証済み',
       event_streak_unlock: '連続投入バッジ',
       event_planet_unlock: '惑星のロック解除',
+      event_recycling_order_expired: '回収注文の期限切れ',
+      event_issue_reported: '回収拠点の異常報告',
       generic: '通知',
       load_failed: '読み込み失敗',
       all_read: 'すべて既読にしました',

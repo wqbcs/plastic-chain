@@ -18,6 +18,10 @@ var notificationEventCatalog = []NotificationEventOption{
 	{EventType: "verify_pass", Label: "核验通过"},
 	{EventType: "streak_unlock", Label: "连续投放徽章"},
 	{EventType: "planet_unlock", Label: "星球解锁"},
+	// 回收单过期是真实高频事件（历史库里 20 条），此前调用点写的是
+	// "RECYCLING_ORDER_EXPIRED"（全大写）——既没进本目录，也让订阅页少了一类、
+	// C 端只能把它显示成笼统的「通知」。事件码统一小写下划线，与其它三类一致。
+	{EventType: "recycling_order_expired", Label: "回收单过期"},
 }
 
 // NotificationEventCatalog 返回目录副本，避免调用方修改共享切片。

@@ -348,6 +348,8 @@ export default {
       event_verify_pass: '核验通过',
       event_streak_unlock: '连续投放徽章',
       event_planet_unlock: '星球解锁',
+      event_recycling_order_expired: '回收单过期',
+      event_issue_reported: '回收点异常上报',
       generic: '通知',
       load_failed: '加载失败',
       all_read: '已全部标为已读',

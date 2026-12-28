@@ -338,6 +338,8 @@ export default {
       event_verify_pass: 'Verification passed',
       event_streak_unlock: 'Streak badge unlocked',
       event_planet_unlock: 'Planet unlocked',
+      event_recycling_order_expired: 'Recycling order expired',
+      event_issue_reported: 'Recovery point issue reported',
       generic: 'Notification',
       load_failed: 'Load failed',
       all_read: 'All marked as read',

@@ -87,7 +87,7 @@ func ExpireStalePendingOrders(repo *repository.RecyclingOrderRepository, notifie
 			o := &closed[i]
 			_ = notifier.Notify(
 				o.UserId,
-				"RECYCLING_ORDER_EXPIRED",
+				"recycling_order_expired",
 				"有一单投递超时未核销",
 				"这单核销码已过期且长时间未核销，系统已关闭。料还在的话，去就近回收点重新投递即可。",
 				"recycling_order",
