@@ -675,6 +675,7 @@ export default {
 
     // Leaderboard
     leaderboard: {
+    demo_note: 'This board includes demo data, shown only to illustrate ranking.',
       title: 'Leaderboard',
       user_rank: 'User Rank',
       team_rank: 'Team Rank',

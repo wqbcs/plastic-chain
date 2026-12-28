@@ -211,11 +211,15 @@ func (r *CarbonRepository) ImportCoefficients(rows []model.CarbonCoefficient) (i
 // TopUsersByCarbon returns up to limit users ranked by their cumulative carbon
 // reduction (descending). Each user has a single carbon account row, so the
 // grouped sum simply yields that user's total.
+// TopUsersByCarbon 与 TopUsersByPoints 同一套筛选口径：排除 TEST 账号。
+// 碳榜如果漏掉这层过滤，会出现"积分榜看不到的测试账号在碳榜上霸榜"。
 func (r *CarbonRepository) TopUsersByCarbon(limit int) ([]UserAgg, error) {
 	var rows []UserAgg
-	err := r.db.Model(&model.CarbonAccount{}).
-		Select("user_id, COALESCE(SUM(total_carbon_reduction_kg), 0) AS score").
-		Group("user_id").
+	err := r.db.Table("carbon_accounts AS ca").
+		Joins("JOIN users AS u ON u.id = ca.user_id").
+		Where("COALESCE(u.data_source, 'REAL') <> ?", model.DataSourceTest).
+		Select("ca.user_id AS user_id, COALESCE(SUM(ca.total_carbon_reduction_kg), 0) AS score").
+		Group("ca.user_id").
 		Order("score DESC").
 		Limit(limit).
 		Scan(&rows).Error
@@ -236,10 +240,12 @@ func (r *CarbonRepository) CarbonForUser(userID uint64) (float64, error) {
 // reduction strictly greater than the threshold (used to compute rank).
 func (r *CarbonRepository) CountUsersWithCarbonAbove(threshold float64) (int64, error) {
 	var count int64
-	err := r.db.Model(&model.CarbonAccount{}).
-		Select("user_id, COALESCE(SUM(total_carbon_reduction_kg), 0) AS score").
-		Group("user_id").
-		Having("COALESCE(SUM(total_carbon_reduction_kg), 0) > ?", threshold).
+	err := r.db.Table("carbon_accounts AS ca").
+		Joins("JOIN users AS u ON u.id = ca.user_id").
+		Where("COALESCE(u.data_source, 'REAL') <> ?", model.DataSourceTest).
+		Select("ca.user_id AS user_id, COALESCE(SUM(ca.total_carbon_reduction_kg), 0) AS score").
+		Group("ca.user_id").
+		Having("COALESCE(SUM(ca.total_carbon_reduction_kg), 0) > ?", threshold).
 		Count(&count).Error
 	return count, err
 }

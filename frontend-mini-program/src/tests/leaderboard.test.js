@@ -3,6 +3,7 @@
  * 复用 api.test.js 的 wx.request mock 方案加载真实 api 模块。
  */
 import { describe, it, expect, beforeEach, beforeAll, vi, afterEach } from 'vitest'
+import { hasDemoEntries } from '../utils/leaderboard'
 
 let api
 beforeAll(async () => {
@@ -103,5 +104,21 @@ describe('挑战与徽章接口', () => {
     api.authToken.value = 'tok'
     const data = await api.getBadges()
     expect(data.badges[0].earned).toBe(true)
+  })
+})
+
+describe('hasDemoEntries - 榜单诚实口径', () => {
+  it('有 DEMO 行就算有演示数据（页脚要说明这句）', () => {
+    expect(hasDemoEntries([{ data_source: 'REAL' }, { data_source: 'DEMO' }])).toBe(true)
+  })
+
+  it('全是 REAL → 不加说明（真实环境不该挂着无关的一句话）', () => {
+    expect(hasDemoEntries([{ data_source: 'REAL' }, { data_source: '' }])).toBe(false)
+  })
+
+  it('空榜 / 非数组 / 脏行都不抛错', () => {
+    expect(hasDemoEntries([])).toBe(false)
+    expect(hasDemoEntries(null)).toBe(false)
+    expect(hasDemoEntries([null, undefined, {}])).toBe(false)
   })
 })

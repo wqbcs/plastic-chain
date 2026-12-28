@@ -31,6 +31,11 @@
             </van-cell>
           </van-list>
           <van-empty v-if="!loading && !entries.length" :description="t('leaderboard.empty')" />
+          <!-- 榜单排除 TEST 残留但保留 DEMO（演示库若连演示用户也排除，榜直接空掉）。
+               保留就必须说清楚：不写这句，用户会把「小林爱回收 480 分」当真人。 -->
+          <view v-if="!loading && entries.length && hasDemoEntry" class="demo-note">
+            {{ t('leaderboard.demo_note') }}
+          </view>
         </SkeletonLoader>
       </van-pull-refresh>
     </ErrorBoundary>
@@ -38,7 +43,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import api from '@/api'
@@ -46,6 +51,7 @@ import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { useMainStore } from '@/store'
 import { useI18nStore } from '@/locale/i18n'
+import { hasDemoEntries } from '@/utils/leaderboard'
 
 const router = useRouter()
 const store = useMainStore()
@@ -53,6 +59,9 @@ const { t } = useI18nStore()
 const boardKind = ref('user')
 const metric = ref('points')
 const entries = ref([])
+
+/** 榜单里只要出现演示账号，就必须在页脚说明一声（诚实口径，与看板同做法）。 */
+const hasDemoEntry = computed(() => hasDemoEntries(entries.value))
 const loading = ref(true)
 const refreshing = ref(false)
 const error = ref(null)
@@ -114,5 +123,13 @@ onMounted(load)
 .rank-current :deep(.van-cell__title) {
   color: var(--su-primary);
   font-weight: 600;
+}
+/* 演示数据说明：一行灰字，不抢榜单主体的视觉权重 */
+.demo-note {
+  padding: 12px 16px 20px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #8a8a8a;
+  text-align: center;
 }
 </style>

@@ -50,6 +50,10 @@ const (
 	demoVerifierPhone    = "13900000001"
 	demoVerifierPassword = "Verifier@2026"
 	demoVerifierOpenID   = "demo_seed_verifier"
+	// demoPeerOpenIDPrefix 演示同学的 open_id 前缀。
+	// 刻意不用 "demo:" 前缀：那是巡检/单测的演示登录前缀，回填脚本会把它们标成
+	// TEST 并从榜单排除 —— 演示同学必须是 DEMO，才能留在榜上撑住「有人在比」。
+	demoPeerOpenIDPrefix = "demo_seed_peer_"
 )
 
 func main() {
@@ -207,6 +211,12 @@ func main() {
 	}
 	fmt.Printf("商城演示商品：新增/补图 %d 件（其余已存在且已配图，幂等跳过），现在共有 %d 件可用。\n",
 		items, len(demoItems()))
+
+	peers, err := ensureDemoPeers(db)
+	if err != nil {
+		log.Fatalf("写演示同学失败：%v", err)
+	}
+	fmt.Printf("演示同学：新增/补齐积分与碳数据 %d 位（共 %d 位，来源 DEMO）。\n", peers, len(demoPeers()))
 	fmt.Println("刷新后台看板：本月循环重量应等于上表最后一行。")
 	fmt.Println("刷新 C 端 /mall：应能看到带「示例」角标的商品并走通兑换；清理用 --clean。")
 }
@@ -246,6 +256,101 @@ type demoItem struct {
 //   - 一个 50 分的低价款：访客只看几次回收就能兑换，闭环才验证得动；
 //   - 一个库存 3 的紧张款：看得见「仅剩」状态；
 //   - 一个 VIRTUAL 虚拟款：不要求自提点，验证「虚拟商品免选点」分支。
+// demoPeer 一位「演示同学」：榜单要在排除巡检/测试残留之后仍然有人可比。
+//
+// 为什么必须造这一组人：
+// 00011 把 59 个 demo: 前缀账号标成 TEST 并从榜单排除后，dev 库的积分榜**直接空掉**
+// （真实用户只有 admin 与 seeddemo 的演示用户，后者 0 分）。空榜比假榜更伤：
+// 用户点进排行榜看到"暂无数据"，等于告诉他这件产品没人用。
+// 所以演示数据要覆盖"有人在比"这件事，且昵称必须像同学，不能叫「塑链用户-001」。
+type demoPeer struct {
+	openID   string
+	nickname string
+	points   int
+	carbonKg float64
+}
+
+func demoPeers() []demoPeer {
+	// 分数有梯度、昵称带校园气，避免"一眼机器人"：一串同分 + 编号名字是最伤的形态。
+	return []demoPeer{
+		{demoPeerOpenIDPrefix + "01", "小林爱回收", 480, 24.60},
+		{demoPeerOpenIDPrefix + "02", "环工2301·阿哲", 420, 21.35},
+		{demoPeerOpenIDPrefix + "03", "塑料瓶猎人", 365, 18.40},
+		{demoPeerOpenIDPrefix + "04", "今天攒够了吗", 310, 15.80},
+		{demoPeerOpenIDPrefix + "05", "张校草在回收", 265, 12.45},
+		{demoPeerOpenIDPrefix + "06", "奶茶杯终结者", 220, 10.10},
+		{demoPeerOpenIDPrefix + "07", "宿舍楼长小陈", 175, 7.60},
+		{demoPeerOpenIDPrefix + "08", "刚开始的阿May", 120, 5.20},
+	}
+}
+
+// ensureDemoPeers 幂等铺演示同学：按 open_id 复用账号，
+// 积分按 (user_id, source_type='demo_seed_peer') 是否已有流水判断是否需要补，
+// 碳账户按 total_carbon_reduction_kg 是否已等于目标值判断。
+// 全部打 DEMO，--clean 能整组回收。
+func ensureDemoPeers(db *gorm.DB) (int, error) {
+	userRepo := repository.NewUserRepository(db)
+	pointsRepo := repository.NewPointsTransactionRepository(db)
+	touched := 0
+
+	for i, p := range demoPeers() {
+		u, err := userRepo.FindByOpenID(p.openID)
+		if err != nil || u == nil {
+			// invite_code 有唯一索引：演示账号同样要给稳定且不冲突的值。
+			u = &model.User{
+				OpenID:     p.openID,
+				Nickname:   p.nickname,
+				Status:     "ACTIVE",
+				InviteCode: fmt.Sprintf("DEMO%02d", i+1),
+				DataSource: model.DataSourceDemo,
+			}
+			if err := userRepo.Create(u); err != nil {
+				return touched, err
+			}
+		}
+
+		// 积分流水：幂等键就是 source_type，重复跑不会把分数翻倍。
+		var existing int64
+		if err := db.Model(&model.PointsTransaction{}).
+			Where("user_id = ? AND source_type = ?", u.ID, "demo_seed_peer").
+			Count(&existing).Error; err != nil {
+			return touched, err
+		}
+		if existing == 0 {
+			if err := pointsRepo.AddEarn(u.ID, p.points, "demo_seed_peer", p.openID, "演示同学积分（demo-seed）"); err != nil {
+				return touched, err
+			}
+			touched++
+		}
+
+		// 碳账户：榜单按 carbon_accounts 汇总，必须与积分榜的"人"对齐。
+		var acct model.CarbonAccount
+		err = db.Where("user_id = ?", u.ID).First(&acct).Error
+		if err == gorm.ErrRecordNotFound {
+			acct = model.CarbonAccount{UserID: u.ID, BadgeLevel: "BRONZE"}
+			if err := db.Create(&acct).Error; err != nil {
+				return touched, err
+			}
+			err = nil
+		}
+		if err != nil {
+			return touched, err
+		}
+		if round2(acct.TotalCarbonReductionKg) != round2(p.carbonKg) {
+			if err := db.Model(&model.CarbonAccount{}).Where("user_id = ?", u.ID).
+				Updates(map[string]interface{}{
+					"total_carbon_reduction_kg": p.carbonKg,
+					"total_recycled_kg":         round2(p.carbonKg / demoCarbonFactor),
+					"cycles_completed":          int(p.carbonKg / 2),
+				}).Error; err != nil {
+				return touched, err
+			}
+			touched++
+		}
+	}
+	return touched, nil
+}
+
 func demoItems() []demoItem {
 	return []demoItem{
 		{"再生塑料钥匙扣", "回收 PET 压片+激光刻字，校园限定款", "100%再生PET", 50, 120, model.SupplyTypePartnerPickup, 10, "ART", "KEYCHAIN"},
@@ -382,6 +487,9 @@ func ensureDemoUser(repo *repository.UserRepository) (*model.User, error) {
 		OpenID:   demoOpenID,
 		Nickname: "演示用户（demo-seed）",
 		Status:   "ACTIVE",
+		// 演示账号必须打标：排行榜只排除 TEST 残留、保留 DEMO，
+		// 所以这个标记决定「演示库的榜单是有人还是空的」。
+		DataSource: model.DataSourceDemo,
 	}
 	if err := repo.Create(&u); err != nil {
 		return nil, err
@@ -468,6 +576,27 @@ func cleanDemo(db *gorm.DB) (cleanCounts, error) {
 		return c, res.Error
 	}
 	c.users += res.RowsAffected
+
+	// 演示同学整组回收：账号、积分流水、碳账户三处都要清，
+	// 只删账号会留下"孤儿流水"，重新 seed 时又被算进榜单。
+	var peerIDs []uint64
+	if err := db.Model(&model.User{}).Where("open_id LIKE ?", demoPeerOpenIDPrefix+"%").
+		Pluck("id", &peerIDs).Error; err != nil {
+		return c, err
+	}
+	if len(peerIDs) > 0 {
+		if err := db.Where("user_id IN ?", peerIDs).Delete(&model.PointsTransaction{}).Error; err != nil {
+			return c, err
+		}
+		if err := db.Where("user_id IN ?", peerIDs).Delete(&model.CarbonAccount{}).Error; err != nil {
+			return c, err
+		}
+		res = db.Where("id IN ?", peerIDs).Delete(&model.User{})
+		if res.Error != nil {
+			return c, res.Error
+		}
+		c.users += res.RowsAffected
+	}
 
 	res = db.Where("name = ?", demoPointName).Delete(&model.RecoveryPoint{})
 	if res.Error != nil {

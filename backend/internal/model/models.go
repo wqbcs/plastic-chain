@@ -31,6 +31,11 @@ type User struct {
 	TotalRecycledCount int `gorm:"column:total_recycled_count;type:int;not null;default:0" json:"total_recycled_count"`
 	Status             string  `gorm:"column:status;type:varchar(16);not null;default:'ACTIVE'" json:"status"`
 	InviteCode         string  `gorm:"column:invite_code;type:varchar(32);uniqueIndex" json:"invite_code"`
+	// DataSource 区分真实注册 / 演示造数 / 自动化测试残留（REAL/DEMO/TEST，空值按 REAL）。
+	// 必要性来自实拍：C 端排行榜整屏是「塑链用户-001」「塑链用户8866」同分并列 ——
+	// 那 59 个账号全是巡检与单测用 demo: 前缀登录留下的，不标来源就只能靠 open_id
+	// 前缀这种约定去猜，猜错一次就是把测试残留当真实用户展示。
+	DataSource         string  `gorm:"column:data_source;type:varchar(8);not null;default:'REAL';index" json:"data_source"`
 	// Role distinguishes ordinary C-end users from administrators. Empty for
 	// C-end users; "admin" only for accounts that may use AdminLogin.
 	Role string `gorm:"column:role;type:varchar(16);not null;default:''" json:"role"`

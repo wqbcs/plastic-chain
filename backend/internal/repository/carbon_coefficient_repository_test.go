@@ -16,7 +16,8 @@ func setupCarbonCoefficientDB(t *testing.T) *gorm.DB {
 	if sqlDB, e := db.DB(); e == nil {
 		sqlDB.SetMaxOpenConns(1)
 	}
-	err = db.AutoMigrate(&model.CarbonCoefficient{}, &model.CarbonEquivalence{}, &model.CarbonAccount{})
+	// users 必须一起建：榜单查询已 JOIN users 过滤 TEST 账号（00011）。
+	err = db.AutoMigrate(&model.CarbonCoefficient{}, &model.CarbonEquivalence{}, &model.CarbonAccount{}, &model.User{})
 	require.NoError(t, err)
 	return db
 }
@@ -112,9 +113,24 @@ func TestCarbonCoefficient_ImportCoefficients(t *testing.T) {
 	require.Equal(t, 2, count)
 }
 
+// seedCarbonUsers 建出 JOIN 需要的用户行（invite_code 有唯一索引，逐行不同）。
+func seedCarbonUsers(t *testing.T, db *gorm.DB, ids ...uint64) {
+	t.Helper()
+	for _, id := range ids {
+		require.NoError(t, db.Create(&model.User{
+			ID:         id,
+			OpenID:     "carbon-user-" + string(rune('a'+id)),
+			InviteCode: "CINV" + string(rune('a'+id)),
+			Nickname:   "测试用户",
+			DataSource: model.DataSourceReal,
+		}).Error)
+	}
+}
+
 func TestCarbonCoefficient_TopUsersByCarbon(t *testing.T) {
 	db := setupCarbonCoefficientDB(t)
 	repo := NewCarbonRepository(db)
+	seedCarbonUsers(t, db, 1, 2, 3)
 	db.Create(&model.CarbonAccount{UserID: 1, TotalCarbonReductionKg: 100.0})
 	db.Create(&model.CarbonAccount{UserID: 2, TotalCarbonReductionKg: 50.0})
 	db.Create(&model.CarbonAccount{UserID: 3, TotalCarbonReductionKg: 200.0})
@@ -128,10 +144,30 @@ func TestCarbonCoefficient_TopUsersByCarbon(t *testing.T) {
 func TestCarbonCoefficient_CountUsersWithCarbonAbove(t *testing.T) {
 	db := setupCarbonCoefficientDB(t)
 	repo := NewCarbonRepository(db)
+	seedCarbonUsers(t, db, 1, 2, 3)
 	db.Create(&model.CarbonAccount{UserID: 1, TotalCarbonReductionKg: 100.0})
 	db.Create(&model.CarbonAccount{UserID: 2, TotalCarbonReductionKg: 50.0})
 	db.Create(&model.CarbonAccount{UserID: 3, TotalCarbonReductionKg: 200.0})
 	count, err := repo.CountUsersWithCarbonAbove(80.0)
 	require.NoError(t, err)
 	require.Equal(t, int64(2), count)
+}
+
+// TestCarbonCoefficient_TopUsersByCarbon_ExcludesTestAccounts 钉住碳榜与积分榜同口径：
+// 只排除 TEST 残留，演示用户（DEMO）保留 —— 否则演示库碳榜会空掉。
+func TestCarbonCoefficient_TopUsersByCarbon_ExcludesTestAccounts(t *testing.T) {
+	db := setupCarbonCoefficientDB(t)
+	repo := NewCarbonRepository(db)
+	require.NoError(t, db.Create(&model.User{ID: 1, OpenID: "real-1", InviteCode: "CINV1", Nickname: "真人", DataSource: model.DataSourceReal}).Error)
+	require.NoError(t, db.Create(&model.User{ID: 2, OpenID: "demo:probe-1", InviteCode: "CINV2", Nickname: "测试残留", DataSource: model.DataSourceTest}).Error)
+	require.NoError(t, db.Create(&model.User{ID: 3, OpenID: "demo_seed_user", InviteCode: "CINV3", Nickname: "演示用户", DataSource: model.DataSourceDemo}).Error)
+
+	db.Create(&model.CarbonAccount{UserID: 1, TotalCarbonReductionKg: 10.0})
+	db.Create(&model.CarbonAccount{UserID: 2, TotalCarbonReductionKg: 900.0})
+	db.Create(&model.CarbonAccount{UserID: 3, TotalCarbonReductionKg: 30.0})
+
+	rows, err := repo.TopUsersByCarbon(10)
+	require.NoError(t, err)
+	require.Len(t, rows, 2, "TEST 账号必须被排除，DEMO 与 REAL 保留")
+	require.Equal(t, uint64(3), rows[0].UserID)
 }

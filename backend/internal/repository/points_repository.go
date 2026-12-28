@@ -58,11 +58,17 @@ func (r *PointsTransactionRepository) SumForUserInWindow(userID uint64, start, e
 
 // TopUsersByPoints returns up to limit users ranked by their cumulative (signed)
 // point total, descending.
+//
+// 榜上只留真人（含演示数据），排除 TEST：dev 库曾整屏是「塑链用户-001」同分并列，
+// 全部来自巡检与单测的 demo: 前缀登录。它们不是"演示数据"，是测试残留，
+// 混进激励榜会直接摧毁「我在和同学比」的感知。
 func (r *PointsTransactionRepository) TopUsersByPoints(limit int) ([]UserAgg, error) {
 	var rows []UserAgg
-	err := r.db.Model(&model.PointsTransaction{}).
-		Select("user_id, COALESCE(SUM(amount), 0) AS score").
-		Group("user_id").
+	err := r.db.Table("points_transactions AS pt").
+		Joins("JOIN users AS u ON u.id = pt.user_id").
+		Where("COALESCE(u.data_source, 'REAL') <> ?", model.DataSourceTest).
+		Select("pt.user_id AS user_id, COALESCE(SUM(pt.amount), 0) AS score").
+		Group("pt.user_id").
 		Order("score DESC").
 		Limit(limit).
 		Scan(&rows).Error
@@ -87,12 +93,17 @@ func (r *PointsTransactionRepository) UserPoints(userID uint64) (int, error) {
 
 // CountUsersWithPointsAbove returns how many users have a cumulative point
 // total strictly greater than the threshold (used to compute rank).
+//
+// 必须与 TopUsersByPoints 用同一套筛选（排除 TEST）：否则用户看到自己排第 12，
+// 榜单上却站在第 5 —— 排名与榜单不一致比没有排名更糟。
 func (r *PointsTransactionRepository) CountUsersWithPointsAbove(threshold int64) (int64, error) {
 	var count int64
-	err := r.db.Model(&model.PointsTransaction{}).
-		Select("user_id, COALESCE(SUM(amount), 0) AS score").
-		Group("user_id").
-		Having("COALESCE(SUM(amount), 0) > ?", threshold).
+	err := r.db.Table("points_transactions AS pt").
+		Joins("JOIN users AS u ON u.id = pt.user_id").
+		Where("COALESCE(u.data_source, 'REAL') <> ?", model.DataSourceTest).
+		Select("pt.user_id AS user_id, COALESCE(SUM(pt.amount), 0) AS score").
+		Group("pt.user_id").
+		Having("COALESCE(SUM(pt.amount), 0) > ?", threshold).
 		Count(&count).Error
 	if err != nil {
 		return 0, err

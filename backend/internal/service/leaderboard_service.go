@@ -19,6 +19,10 @@ type LeaderboardEntry struct {
 	Nickname string  `json:"nickname"`
 	Avatar   string  `json:"avatar_url"`
 	Score    float64 `json:"score"`
+	// DataSource 透出「这行是真实用户还是演示造数」：
+	// 榜单排除 TEST 后仍保留 DEMO（否则演示库榜单空掉），所以必须能说明白，
+	// 否则用户看到「小林爱回收 480 分」会以为是真人，实际是种子数据。
+	DataSource string `json:"data_source"`
 }
 
 // LeaderboardService ranks users by an aggregated metric.
@@ -64,6 +68,7 @@ func (s *leaderboardService) GetTop(metric string, limit int) ([]LeaderboardEntr
 		if u, err := s.userRepo.FindByID(row.UserID); err == nil {
 			entry.Nickname = u.Nickname
 			entry.Avatar = u.AvatarURL
+			entry.DataSource = u.DataSource
 		} else {
 			// Graceful fallback: never block the board on a missing user row.
 			entry.Nickname = fmt.Sprintf("用户#%d", row.UserID)
