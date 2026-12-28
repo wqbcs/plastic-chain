@@ -26,6 +26,16 @@ func (m *mockLocationService) Nearest(lat, lng float64, limit int) ([]service.Re
 		m.nearestArgs[1] = lng
 	}
 	d := 12.5
+	// 有桩数据时按桩数据返回：否则「带坐标」分支永远只看到写死的那一条，
+	// 想验证该分支的字段剥离就只能靠猜。
+	if len(m.points) > 0 {
+		out := make([]service.RecoveryPointWithDist, 0, len(m.points))
+		for _, p := range m.points {
+			dist := d
+			out = append(out, service.RecoveryPointWithDist{RecoveryPoint: p, DistanceM: &dist})
+		}
+		return out, nil
+	}
 	return []service.RecoveryPointWithDist{{
 		RecoveryPoint: model.RecoveryPoint{ID: 1, Name: "A"},
 		DistanceM:     &d,
@@ -111,4 +121,40 @@ func TestMapHandler_GetNearby_WithoutCoordinatesReturnsUndistancedList(t *testin
 		assert.True(t, ok, "distance_m 必须存在（值可为 null），前端靠它判断有无距离")
 		assert.Nil(t, v, "没有坐标就没有距离，distance_m 必须是 null 而不是 0")
 	}
+}
+
+// 「附近点位」是匿名游客也能打开的页面，直接序列化 model.RecoveryPoint 会把
+// M 端管理员的登录手机号一并送出去（登录凭据 = 手机号 + 口令，等于公开一个因子）。
+// 这条用例守的是响应体裁，不是某个字段名有没有被用到。
+func TestMapHandler_GetNearby_NeverExposesVerifierCredentials(t *testing.T) {
+	svc := &mockLocationService{points: []model.RecoveryPoint{
+		{
+			ID:            9,
+			Name:          "已配核验员的点位",
+			Status:        "ACTIVE",
+			ContactPhone:  "13900000001",
+			ManagerUserID: 16,
+		},
+	}}
+	h := NewMapHandler(svc)
+	c, w := newMapCtx(t, "/api/v1/recovery-points/near?lat=36.05&lng=103.78")
+	h.GetNearby(c)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	body := w.Body.String()
+	for _, leaked := range []string{"contact_phone", "13900000001", "manager_user_id"} {
+		assert.NotContains(t, body, leaked, "C 端点位响应泄漏了运营侧字段 %q", leaked)
+	}
+	// 换成了用户能直接消费的事实：这个点位现在有没有人能核销。
+	assert.Contains(t, body, `"verifier_ready":true`)
+
+	// 带坐标分支同样不能泄漏（两个分支是两份独立代码路径）。
+	var parsed struct {
+		Data struct {
+			Points []map[string]any `json:"points"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &parsed))
+	require.Len(t, parsed.Data.Points, 1)
+	assert.Equal(t, true, parsed.Data.Points[0]["verifier_ready"])
 }

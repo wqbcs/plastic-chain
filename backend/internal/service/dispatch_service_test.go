@@ -120,6 +120,95 @@ func TestDispatchRecommendOrdering(t *testing.T) {
 	require.Less(t, cands[0].DistanceM, cands[1].DistanceM)
 }
 
+// 排序第一关键字是「能不能当场核销」：更远但有人核销的点位排在更近但没人的之前。
+// 代价是几百米，收益是用户这一趟能拿到积分（否则要再跑一趟）。
+func TestDispatchRecommendPrefersVerifierReadyTier(t *testing.T) {
+	db := newDispatchDB(t)
+	seedDispatchPoints(t, db)
+	// 近点A 100 米左右但没人能核销；远点B 更远，配了核验员。
+	require.NoError(t, db.Model(&model.RecoveryPoint{}).Where("name = ?", "远点B").
+		Updates(map[string]interface{}{"contact_phone": "13900000001", "manager_user_id": 16}).Error)
+
+	svc := buildDispatchSvc(t, db)
+	cands, err := svc.Recommend(31.0, 121.0, 5.0, "PET")
+	require.NoError(t, err)
+	require.Len(t, cands, 2)
+	require.Equal(t, "远点B", cands[0].Name, "能核销的点位必须排在更近但没人核销的点位之前")
+	require.True(t, cands[0].VerifierReady)
+	require.False(t, cands[1].VerifierReady)
+	require.Less(t, cands[1].DistanceM, cands[0].DistanceM, "前提校验：入口点位本身更近，优先级不是靠距离赢的")
+}
+
+// 全片点位都没有核验员时（真实库当前状态），排序必须退化为距离优先而不是变空：
+// 派单不能因为「没人配账号」把订单卡住，那样用户连投递都做不了。
+func TestDispatchRecommendFallsBackToDistanceWhenNoVerifierAnywhere(t *testing.T) {
+	db := newDispatchDB(t)
+	seedDispatchPoints(t, db)
+	svc := buildDispatchSvc(t, db)
+	cands, err := svc.Recommend(31.0, 121.0, 5.0, "PET")
+	require.NoError(t, err)
+	require.NotEmpty(t, cands)
+	require.Equal(t, "近点A", cands[0].Name)
+	for _, c := range cands {
+		require.False(t, c.VerifierReady)
+	}
+}
+
+// Assign 落库的推荐点必须与 Recommend 的头名一致：两处若各自排序，
+// 界面上看到的推荐点与实际派单点就会对不上，而用户是照着界面走的。
+func TestDispatchAssignUsesVerifierReadyHead(t *testing.T) {
+	db := newDispatchDB(t)
+	seedDispatchPoints(t, db)
+	require.NoError(t, db.Model(&model.RecoveryPoint{}).Where("name = ?", "远点B").
+		Updates(map[string]interface{}{"contact_phone": "13900000001", "manager_user_id": 16}).Error)
+
+	svc := buildDispatchSvc(t, db)
+	cands, err := svc.Recommend(31.0, 121.0, 5.0, "PET")
+	require.NoError(t, err)
+
+	var far model.RecoveryPoint
+	require.NoError(t, db.Where("name = ?", "远点B").First(&far).Error)
+
+	task, err := svc.Assign(1, 2, 31.0, 121.0, 5.0, "PET")
+	require.NoError(t, err)
+	require.Equal(t, cands[0].PointID, task.AssignedPointID)
+	require.Equal(t, far.ID, task.AssignedPointID)
+}
+
+// 核销优先只在步行半径内成立：站在门口的用户不能被派到 5 公里外「有人核销」的点位。
+// 这是真实库跑出来的形状（兰工坪东门 0 米没人核销，演示点 5.1 公里配了人），
+// 早先只按 VerifierReady 分级时，界面把用户送到 5 公里外，方向完全反了。
+func TestDispatchRecommendVerifierPriorityRespectsWalkableRadius(t *testing.T) {
+	db := newDispatchDB(t)
+	seedDispatchPoints(t, db)
+	// 把远点B 推到步行半径之外（约 5 公里），同时给它配核验员。
+	require.NoError(t, db.Model(&model.RecoveryPoint{}).Where("name = ?", "远点B").Updates(map[string]interface{}{
+		"lat": 31.05, "lng": 121.05, "contact_phone": "13900000001", "manager_user_id": 16,
+	}).Error)
+
+	svc := buildDispatchSvc(t, db)
+	cands, err := svc.Recommend(31.0, 121.0, 5.0, "PET")
+	require.NoError(t, err)
+	require.NotEmpty(t, cands)
+	require.Equal(t, "近点A", cands[0].Name, "超出步行半径的核销能力不值得用 5 公里去换")
+	require.Greater(t, cands[1].DistanceM, float64(verifierFirstRadiusM))
+}
+
+// 半径内有人核销时必须压过更近但没人核销的点位（这正是「多走几步换当场结算」）。
+func TestDispatchRecommendVerifierPriorityWithinWalkableRadius(t *testing.T) {
+	db := newDispatchDB(t)
+	seedDispatchPoints(t, db)
+	require.NoError(t, db.Model(&model.RecoveryPoint{}).Where("name = ?", "远点B").
+		Updates(map[string]interface{}{"contact_phone": "13900000001", "manager_user_id": 16}).Error)
+
+	svc := buildDispatchSvc(t, db)
+	cands, err := svc.Recommend(31.0, 121.0, 5.0, "PET")
+	require.NoError(t, err)
+	require.Greater(t, cands[0].DistanceM, cands[1].DistanceM, "前提：头名本来更远")
+	require.LessOrEqual(t, cands[0].DistanceM, float64(verifierFirstRadiusM), "前提：仍在步行半径内")
+	require.Equal(t, "远点B", cands[0].Name)
+}
+
 func TestDispatchRecommendCapacityFilter(t *testing.T) {
 	db := newDispatchDB(t)
 	seedDispatchPoints(t, db)

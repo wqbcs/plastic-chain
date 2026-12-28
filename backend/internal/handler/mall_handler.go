@@ -470,7 +470,7 @@ func (h *MallHandler) GetRecoveryPoints(c *gin.Context) {
 			response.InternalError(c, "failed to list recovery points")
 			return
 		}
-		response.Paginated(c, points, total, page, pageSize)
+		response.Paginated(c, publicPoints(points), total, page, pageSize)
 		return
 	}
 
@@ -496,7 +496,7 @@ func (h *MallHandler) GetRecoveryPoints(c *gin.Context) {
 		}
 		filtered = append(filtered, p)
 	}
-	response.Paginated(c, paginate(filtered, page, pageSize), int64(len(filtered)), page, pageSize)
+	response.Paginated(c, publicPointsWithDist(paginate(filtered, page, pageSize)), int64(len(filtered)), page, pageSize)
 }
 
 // parsePositiveInt 宽松解析查询参数：非法/非正数统一回退到默认值。

@@ -18,6 +18,17 @@ import (
 // defaultTopN is the default number of candidate points surfaced to the C-end.
 const defaultTopN = 3
 
+// verifierFirstRadiusM 是「核销能力优先于距离」的作用半径（米）。
+//
+// 为什么需要这个半径：如果只按「能不能核销」分级，用户站在兰工坪东门（0 米）
+// 会被派到 5 公里外的点位——因为那一个恰好配了核验员。5 公里对步行用户不是
+// 「多走几步」，是另一个行程。核销能力只值得为它在**步行可达范围**内让步。
+//
+// 1000 米约等于 12–15 分钟步行（同 service_radius_m 的千舆等时圈口径），
+// 也是用户在校园/社区场景里「愿不愿意为一次投递多走一点」的现实上限。
+// 超出这个半径，距离重新成为第一关键字，界面如实标注「暂无人核销」。
+const verifierFirstRadiusM = 1000
+
 // CandidatePoint is a recovery point recommended to the C-end (Top-N snapshot).
 type CandidatePoint struct {
 	PointID     uint64  `json:"point_id"`
@@ -26,6 +37,10 @@ type CandidatePoint struct {
 	RemainingKg float64 `json:"remaining_kg"`
 	Lat         float64 `json:"lat"`
 	Lng         float64 `json:"lng"`
+	// VerifierReady 表示该点位当前配齐了可登录的核验员（见 model.RecoveryPoint.HasVerifier）。
+	// 它不是「在岗」，而是「这个点位至少有人能完成核销」——用户跑一趟能不能拿到积分，
+	// 取决于这一位。前端用它解释「为什么更近的点没被推荐」。
+	VerifierReady bool `json:"verifier_ready"`
 }
 
 // PointLoad is the read-only per-point aggregate shown on the dispatch board.
@@ -41,7 +56,8 @@ type PointLoad struct {
 // summarisation for the micro-circulation dispatch feature.
 type DispatchService interface {
 	// Recommend returns the Top-N (default 3) capacity-available recovery points
-	// sorted by distance asc then remaining capacity desc.
+	// sorted by verifier availability desc, then distance asc, then remaining
+	// capacity desc.
 	Recommend(lat, lng, weight float64, material string) ([]CandidatePoint, error)
 	// Assign writes an ASSIGNED dispatch task during SubmitOrder. Returns
 	// ErrNoAvailableRecoveryPoint when the capacity-available set is empty.
@@ -90,8 +106,8 @@ func NewDispatchService(
 
 // recommendAll returns the full "capacity-available candidate set": every ACTIVE
 // recovery point satisfying CurrentStockKg + weight <= CapacityPerDayKg, sorted
-// by distance asc then remaining capacity desc. Used for both the Top-N preview
-// and the Q2 baseline (max distance of this set).
+// by verifier availability desc, then distance asc, then remaining capacity desc.
+// Used for both the Top-N preview and the Q2 baseline (max distance of this set).
 func (s *dispatchService) recommendAll(lat, lng, weight float64, material string) ([]CandidatePoint, error) {
 	points, err := s.locationSvc.Nearest(lat, lng, 0)
 	if err != nil {
@@ -116,15 +132,29 @@ func (s *dispatchService) recommendAll(lat, lng, weight float64, material string
 			dist = *p.DistanceM
 		}
 		cands = append(cands, CandidatePoint{
-			PointID:     p.ID,
-			Name:        p.Name,
-			DistanceM:   dist,
-			RemainingKg: p.CapacityPerDayKg - p.CurrentStockKg,
-			Lat:         p.Lat,
-			Lng:         p.Lng,
+			PointID:       p.ID,
+			Name:          p.Name,
+			DistanceM:     dist,
+			RemainingKg:   p.CapacityPerDayKg - p.CurrentStockKg,
+			Lat:           p.Lat,
+			Lng:           p.Lng,
+			VerifierReady: p.HasVerifier(),
 		})
 	}
+	// 排序第一关键字是「在步行可达范围内能不能当场核销」，而不是距离。
+	//
+	// 理由：距离只决定用户这一趟的成本，核销能力决定这一趟有没有结果。
+	// 把用户派到一个近 200 米但没人能扫码的点位，他得再跑一趟，而且已经扔进去的
+	// 废塑料没法当场结算——两趟的代价远大于就近那几百米。
+	//
+	// 但「核销优先」只在 verifierFirstRadiusM 内成立：超出步行范围的远处点位即使
+	// 有人核销，也不该把站在 0 米的用户送过去。所以这里比较的是「可达 + 可核销」
+	// 这个合成优先级，而不是单纯的 VerifierReady。
 	sort.SliceStable(cands, func(i, j int) bool {
+		ti, tj := walkableVerifierTier(cands[i]), walkableVerifierTier(cands[j])
+		if ti != tj {
+			return ti > tj
+		}
 		if cands[i].DistanceM != cands[j].DistanceM {
 			return cands[i].DistanceM < cands[j].DistanceM
 		}
@@ -140,6 +170,17 @@ func (s *dispatchService) Recommend(lat, lng, weight float64, material string) (
 		return nil, err
 	}
 	return topN(all, defaultTopN), nil
+}
+
+// walkableVerifierTier 返回候选点的排序层级：1 = 步行可达且有人能核销，0 = 其他。
+//
+// 距离未知（math.MaxFloat64/2 哨兵）时不可能判定「可达」，因此归 0 层，
+// 与既有「距离未知排最后」的约定一致，不因为「配了核验员」就被排到最前。
+func walkableVerifierTier(c CandidatePoint) int {
+	if c.VerifierReady && c.DistanceM <= verifierFirstRadiusM {
+		return 1
+	}
+	return 0
 }
 
 // topN returns at most n leading elements of cands.
@@ -183,7 +224,8 @@ func (s *dispatchService) ComputeSavedCarbon(baselineKm, assignedKm, weightKg fl
 }
 
 // Assign writes an ASSIGNED dispatch task bound to the order. The baseline is the
-// max distance of the capacity-available set; the assigned point is the nearest.
+// max distance of the capacity-available set; the assigned point is the first
+// candidate (verifier-ready tier first, then nearest).
 func (s *dispatchService) Assign(orderID, userID uint64, lat, lng, weight float64, material string) (*model.DispatchTask, error) {
 	all, err := s.recommendAll(lat, lng, weight, material)
 	if err != nil {

@@ -35,6 +35,12 @@ export interface RecoveryCandidate {
   remaining_kg: number
   lat: number
   lng: number
+  /**
+   * 该点位当前配齐了可登录的核验员（后端 HasVerifier 派生）。
+   * 派单排序把这一位放在距离之前：宁可多走几百米，也要能当场核销拿到积分。
+   * 旧后端不返回该字段时为 undefined —— 界面按「未知」处理，不当作没人核销。
+   */
+  verifier_ready?: boolean
 }
 
 /** 派单方案：回收候选点列表。 */

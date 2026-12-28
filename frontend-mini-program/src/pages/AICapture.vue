@@ -340,6 +340,9 @@
         <div class="cand-meta">
           <span>{{ formatDistanceMeters(c.distance_m) }}</span>
           <span class="cand-remain">{{ t('ai_capture.remaining') }} {{ formatRemainingKg(c.remaining_kg) }}</span>
+          <!-- 下单这一刻才是用户真正要决定去哪：如果这个点位没人能核销，
+               必须现在说，而不是等他站在门口才发现积分拿不到。 -->
+          <span v-if="c.verifier_ready === false" class="cand-no-verifier">{{ t('ai_capture.no_verifier') }}</span>
         </div>
       </div>
 
@@ -1254,6 +1257,15 @@ function retryWithManual() {
 .cand-name { font-size: 15px; font-weight: 600; color: var(--su-text-1); }
 .cand-meta { display: flex; justify-content: space-between; margin-top: 6px; font-size: 13px; color: var(--su-text-2); }
 .cand-remain { color: var(--su-primary); }
+/* 「能投料但不能当场核销」是告警级事实：做成小徽标而不是红字错误，
+   因为它不影响投递本身，只影响结算时点。 */
+.cand-no-verifier {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(224, 163, 60, 0.14);
+  color: var(--su-accent);
+  font-size: 11px;
+}
 .cand-home { margin-top: 18px; }
 
 /* ---------- 低置信警告 ---------- */

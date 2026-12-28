@@ -5,14 +5,19 @@ import api from '@/api'
  * 端点对应 backend/internal/handler/map_handler.go，返回信封 { code, message, data }。
  */
 
-/** 回收点（backend model.RecoveryPoint）。 */
+/** 回收点（backend model.RecoveryPointPublic —— C 端视图，不含负责人账号/手机号）。 */
 export interface RecoveryPoint {
   id: number
   name: string
   address: string
   lat: number
   lng: number
-  manager_user_id: number
+  /**
+   * 这个点位现在有没有可登录的核验员（backend 从 contact_phone + manager_user_id 派生）。
+   * false 意味着用户可以在这里投料，但当场没人能核销——界面必须如实说，
+   * 不能让用户白跑一趟才发现。
+   */
+  verifier_ready?: boolean
   opening_hours: string
   /** ACTIVE / INACTIVE。 */
   status: string

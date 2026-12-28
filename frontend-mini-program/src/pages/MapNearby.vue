@@ -194,6 +194,9 @@
                   <span class="pt-status" :class="`is-${availabilityOf(p)}`">{{ statusText(p) }}</span>
                   <span v-if="stockLabel(p)" class="pt-stock">{{ t('mapNearby.stock', { value: stockLabel(p) }) }}</span>
                   <span v-if="p.opening_hours" class="pt-hours">{{ t('mapNearby.hours', { value: p.opening_hours }) }}</span>
+                  <!-- 「能投料」和「能核销」是两件事。点位可以收料，但如果没配核验员，
+                       用户当场拿不到积分——这一行必须在出发前说清，而不是到了才发现。 -->
+                  <span v-if="p.verifier_ready === false" class="pt-no-verifier">{{ t('mapNearby.no_verifier') }}</span>
                 </div>
                 <div v-if="materialsLabel(p) || clearanceText(p) || p.address" class="pt-sub">
                   <span v-if="materialsLabel(p)" class="pt-material">{{ t('mapNearby.accepts', { value: materialsLabel(p) }) }}</span>
@@ -1007,6 +1010,18 @@ onMounted(locateThenLoad)
   font-size: 12px;
   color: var(--su-text-2);
   font-variant-numeric: tabular-nums;
+}
+/* 未配核验员是「能收料但不能当场结算」的告警级事实：用告警色，但不做成红色错误，
+   因为它不影响用户把废塑料交出去这件事本身。 */
+.pt-no-verifier {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: rgba(224, 163, 60, 0.14);
+  color: var(--su-accent);
+  font-size: 12px;
 }
 /* 第二行事实：收什么材质 / 上次清运。单独成行，否则会把 [去投放] CTA 挤出可见区 */
 .pt-sub {
