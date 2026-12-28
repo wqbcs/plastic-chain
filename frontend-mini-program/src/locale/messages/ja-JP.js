@@ -1275,6 +1275,11 @@ signature_unknown_kid_hint: '署名はありますが対応する公開鍵が鍵
       rejected_title: '拒否しました',
       rejected_text: 'この注文は拒否済みとしてマークされました',
       reject_failed: '拒否に失敗しました',
+      reject_reason_title: '拒否の理由を選択してください',
+      reject_reason_material: '材質が申告と違う',
+      reject_reason_weight: '重量差が大きすぎる',
+      reject_reason_offsite: 'この拠点への投函ではない',
+      reject_reason_other: 'その他',
     },
 
     // 検証員ワークステーション

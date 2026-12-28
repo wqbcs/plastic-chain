@@ -1275,6 +1275,11 @@ signature_unknown_kid_hint: '서명은 있으나 해당 공개 키가 키 집합
       rejected_title: '거절됨',
       rejected_text: '이 주문은 거절됨으로 표시되었습니다',
       reject_failed: '거절에 실패했습니다',
+      reject_reason_title: '거부 사유를 선택하세요',
+      reject_reason_material: '재질이 신고와 다름',
+      reject_reason_weight: '중량 차이가 너무 큼',
+      reject_reason_offsite: '이 거점에 투입되지 않음',
+      reject_reason_other: '기타 사유',
     },
 
     // 검증원 워크스테이션

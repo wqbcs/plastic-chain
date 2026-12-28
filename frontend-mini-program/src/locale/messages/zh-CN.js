@@ -1163,6 +1163,11 @@ signature_unknown_kid_hint: '签名在，但对应公钥不在公钥集里，先
       rejected_title: '已拒绝',
       rejected_text: '该订单已标记为拒绝',
       reject_failed: '拒绝失败',
+      reject_reason_title: '请选择拒绝原因',
+      reject_reason_material: '材质与申报不符',
+      reject_reason_weight: '重量差异过大',
+      reject_reason_offsite: '未到本回收点投放',
+      reject_reason_other: '其他原因',
     },
 
     // 核验员工作台

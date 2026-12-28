@@ -46,11 +46,22 @@
         <div>{{ feedbackText }}</div>
       </view>
     </van-dialog>
+
+    <!-- 拒绝原因：C 端会把这句原样展示给用户，所以必须让回收员选出真实原因，
+         而不是把「核验员拒绝」这五个字丢回去（用户看了等于没信息）。 -->
+    <van-action-sheet
+      v-model:show="rejectSheetShow"
+      :actions="rejectActions"
+      :title="t('verifyScan.reject_reason_title')"
+      :cancel-text="t('common.cancel')"
+      close-on-click-action
+      @select="onRejectReason"
+    />
   </view>
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { useVerifierStore } from '@/store/verifier'
@@ -71,6 +82,18 @@ const feedbackText = ref('')
 const resultTitle = ref(t('verifyScan.confirm_title'))
 const pendingCode = ref('')
 const pendingResult = ref(null)
+const rejectSheetShow = ref(false)
+
+/**
+ * 拒绝原因清单：取值即当前语言的文案，会原样写给后端，再原样展示给 C 端用户。
+ * 覆盖现场最常见的四类，少了就退回到「其他」，不做自由文本以免录入口径失控。
+ */
+const rejectActions = computed(() => [
+  { name: t('verifyScan.reject_reason_material') },
+  { name: t('verifyScan.reject_reason_weight') },
+  { name: t('verifyScan.reject_reason_offsite') },
+  { name: t('verifyScan.reject_reason_other') },
+])
 
 function onBack() {
   router.back()
@@ -146,8 +169,18 @@ async function onConfirmOk() {
 }
 
 async function onConfirmReject() {
+  // 先收起确认框，让回收员选真实原因；选完才真正提交拒绝。
+  // 直接在「拒绝」按钮上就把订单打回，等于不给他第二次确认的机会。
+  resultShow.value = false
+  rejectSheetShow.value = true
+}
+
+/** 选拒绝原因后才真正打回订单；原样把原因带给 C 端展示。 */
+async function onRejectReason(action) {
+  const reason = action && action.name ? action.name : ''
+  if (!reason) return
   try {
-    await rejectOrder(pendingCode.value, '核验员拒绝')
+    await rejectOrder(pendingCode.value, reason)
     resultShow.value = false
     feedbackTitle.value = t('verifyScan.rejected_title')
     feedbackText.value = t('verifyScan.rejected_text')

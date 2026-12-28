@@ -1259,6 +1259,11 @@ signature_unknown_kid_hint: 'The signature exists but its public key is missing 
       rejected_title: 'Rejected',
       rejected_text: 'This order has been marked as rejected',
       reject_failed: 'Rejection failed',
+      reject_reason_title: 'Why are you rejecting it?',
+      reject_reason_material: 'Material does not match',
+      reject_reason_weight: 'Weight differs too much',
+      reject_reason_offsite: 'Not dropped at this point',
+      reject_reason_other: 'Other reason',
     },
 
     // Verifier workstation

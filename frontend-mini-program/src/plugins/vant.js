@@ -6,6 +6,7 @@
  * 漏加的后果不是报错，而是那个标签退化成空壳 —— 由 scripts/check_vant_tags.mjs 兜底。
  */
 import {
+  ActionSheet,
   Button,
   Cell,
   CellGroup,
@@ -41,6 +42,7 @@ import {
 } from 'vant'
 
 // 按需样式：每个组件只带自己依赖的 CSS（base / icon / overlay 等由它自己 import）
+import 'vant/es/action-sheet/style/index'
 import 'vant/es/button/style/index'
 import 'vant/es/cell/style/index'
 import 'vant/es/cell-group/style/index'
@@ -77,6 +79,7 @@ import 'vant/es/uploader/style/index'
 import '@/styles/vant-icon-font.css'
 
 export const VANT_COMPONENTS = [
+  ActionSheet,
   Button,
   Cell,
   CellGroup,
