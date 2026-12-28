@@ -219,6 +219,9 @@ func (m *mockExchangeItemRepo) CountAll() (int64, error) {
 type mockExchangeOrderRepo struct {
 	orders  []model.ExchangeOrder
 	listErr error
+	// labels 让测试控制「补昵称/商品名」这一步的返回值；labelErr 演练降级路径。
+	labels   map[uint64]dto.ExchangeOrderLabel
+	labelErr error
 }
 
 func (m *mockExchangeOrderRepo) ListAllFilter(q dto.ListQuery) ([]model.ExchangeOrder, int64, error) {
@@ -226,6 +229,16 @@ func (m *mockExchangeOrderRepo) ListAllFilter(q dto.ListQuery) ([]model.Exchange
 		return nil, 0, m.listErr
 	}
 	return m.orders, int64(len(m.orders)), nil
+}
+
+func (m *mockExchangeOrderRepo) LabelsByOrderIDs(ids []uint64) (map[uint64]dto.ExchangeOrderLabel, error) {
+	if m.labelErr != nil {
+		return nil, m.labelErr
+	}
+	if m.labels != nil {
+		return m.labels, nil
+	}
+	return map[uint64]dto.ExchangeOrderLabel{}, nil
 }
 
 func (m *mockExchangeOrderRepo) CountAll() (int64, error) {

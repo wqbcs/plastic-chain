@@ -29,9 +29,18 @@
     </template>
 
     <el-table :data="orders" v-loading="loading">
-      <el-table-column prop="id" label="订单号" width="100" />
-      <el-table-column prop="user_id" label="用户" width="100" />
-      <el-table-column prop="item_id" label="商品" width="100" />
+      <el-table-column label="订单号" min-width="150">
+        <template #default="{ row }">
+          <div class="order-no">{{ row.order_no || `#${row.id}` }}</div>
+          <div class="order-no-sub">#{{ row.id }}</div>
+        </template>
+      </el-table-column>
+      <el-table-column label="用户" min-width="130">
+        <template #default="{ row }">{{ row.user_nickname || `用户 #${row.user_id}` }}</template>
+      </el-table-column>
+      <el-table-column label="商品" min-width="150">
+        <template #default="{ row }">{{ row.item_name || `商品 #${row.item_id}` }}</template>
+      </el-table-column>
       <el-table-column label="状态" width="120">
         <template #default="{ row }">
           <el-tag :type="statusTagType(row.status)" size="small">{{ statusLabel(row.status) }}</el-tag>
@@ -127,5 +136,16 @@ onMounted(load)
   margin-top: 12px;
   display: flex;
   justify-content: flex-end;
+}
+
+/* 订单号主行是业务单号（ORD-…），副行才是主键。
+   原来「订单号」列直接渲染主键 id，运营在客服对单时会拿错号。 */
+.order-no {
+  font-variant-numeric: tabular-nums;
+}
+.order-no-sub {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  line-height: 1.4;
 }
 </style>

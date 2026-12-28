@@ -31,3 +31,31 @@ type ExchangeOrderView struct {
 	SupplyType      string `gorm:"column:supply_type" json:"supply_type"`
 	PickupPointName string `gorm:"column:pickup_point_name" json:"pickup_point_name"`
 }
+
+// ExchangeOrderLabel 是后台兑换订单表需要的人读字段：谁换的、换了什么。
+//
+// 为什么单独一个类型而不是往 model.ExchangeOrder 上挂 json 字段：这两列只在
+// 后台联表场景有值，挂进 model 会让 C 端 /mall/orders 的响应里凭空多出两个
+// 永远为空的键，下游还得猜它为什么空。
+type ExchangeOrderLabel struct {
+	UserNickname string
+	ItemName     string
+}
+
+// AdminExchangeOrderView 是后台兑换订单列表的一行。
+//
+// 原先前端直接渲染 user_id / item_id，运营看到的是「用户 68 / 商品 1」——
+// 外键摊给运营看，还要自己跑去用户页、商品页对 ID。这里把昵称与商品名
+// 一并带上，ID 仍然保留（用于追溯与联查）。
+type AdminExchangeOrderView struct {
+	ID           uint64    `json:"id"`
+	OrderNo      string    `json:"order_no"`
+	UserID       uint64    `json:"user_id"`
+	UserNickname string    `json:"user_nickname"`
+	ItemID       uint64    `json:"item_id"`
+	ItemName     string    `json:"item_name"`
+	Quantity     int       `json:"quantity"`
+	TotalPoints  int       `json:"total_points"`
+	Status       string    `json:"status"`
+	CreatedAt    time.Time `json:"created_at"`
+}

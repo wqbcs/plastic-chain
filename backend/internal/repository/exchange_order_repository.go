@@ -187,6 +187,38 @@ func (r *ExchangeOrderRepository) ListAllFilter(q dto.ListQuery) ([]model.Exchan
 	return orders, total, nil
 }
 
+// ExchangeOrderLabel 已移入 dto 包：它是视图数据，不是持久化模型。
+
+// LabelsByOrderIDs 一次 IN 查询把若干订单的昵称与商品名捞回来，避免后台列表
+// 一页 20 行打 40 次单条查询。用 LEFT JOIN：订单引用的用户或商品可能已被删，
+// 此时保留空串让上层回落成「用户 #12」这类可读占位，而不是把整行弄丢。
+func (r *ExchangeOrderRepository) LabelsByOrderIDs(ids []uint64) (map[uint64]dto.ExchangeOrderLabel, error) {
+	out := make(map[uint64]dto.ExchangeOrderLabel, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+
+	var rows []struct {
+		ID           uint64
+		UserNickname string
+		ItemName     string
+	}
+	err := r.db.Table("exchange_orders AS o").
+		Select("o.id AS id, COALESCE(u.nickname, '') AS user_nickname, COALESCE(i.name, '') AS item_name").
+		Joins("LEFT JOIN users AS u ON u.id = o.user_id").
+		Joins("LEFT JOIN exchange_items AS i ON i.id = o.item_id").
+		Where("o.id IN ?", ids).
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+
+	for _, row := range rows {
+		out[row.ID] = dto.ExchangeOrderLabel{UserNickname: row.UserNickname, ItemName: row.ItemName}
+	}
+	return out, nil
+}
+
 // CountByStatus counts orders by status
 func (r *ExchangeOrderRepository) CountByStatus(status string) (int64, error) {
 	var count int64

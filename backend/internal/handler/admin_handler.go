@@ -50,6 +50,9 @@ type ExchangeItemRepo interface {
 type ExchangeOrderRepo interface {
 	ListAllFilter(q dto.ListQuery) ([]model.ExchangeOrder, int64, error)
 	CountAll() (int64, error)
+	// LabelsByOrderIDs 给后台列表补「谁换的 / 换了什么」。列表页只显示 user_id /
+	// item_id 等于把外键摊给运营看，运营还得自己去另一页对 ID。
+	LabelsByOrderIDs(ids []uint64) (map[uint64]dto.ExchangeOrderLabel, error)
 }
 
 // RecoveryPointRepo defines the subset of RecoveryPointRepository used by AdminHandler.
@@ -506,7 +509,38 @@ func (h *AdminHandler) ListOrders(c *gin.Context) {
 		return
 	}
 
-	response.Paginated(c, orders, total, q.Page, q.PageSize)
+	ids := make([]uint64, 0, len(orders))
+	for _, o := range orders {
+		ids = append(ids, o.ID)
+	}
+	// 补昵称/商品名失败不该让整页 500：这两列是「让运营少点两次跳转」的辅助信息，
+	// 订单本身的 id/状态/积分都还在。降级成空串，前端回落到「用户 #ID」。
+	labels, err := h.exchangeOrderRepo.LabelsByOrderIDs(ids)
+	if err != nil {
+		log.Printf("admin: ListOrders labels enrich failed (degraded to ids): %v", err)
+		labels = nil
+	}
+
+	views := make([]dto.AdminExchangeOrderView, 0, len(orders))
+	for _, o := range orders {
+		view := dto.AdminExchangeOrderView{
+			ID:          o.ID,
+			OrderNo:     o.OrderNo,
+			UserID:      o.UserID,
+			ItemID:      o.ItemID,
+			Quantity:    o.Quantity,
+			TotalPoints: o.TotalPoints,
+			Status:      o.Status,
+			CreatedAt:   o.CreatedAt,
+		}
+		if lbl, ok := labels[o.ID]; ok {
+			view.UserNickname = lbl.UserNickname
+			view.ItemName = lbl.ItemName
+		}
+		views = append(views, view)
+	}
+
+	response.Paginated(c, views, total, q.Page, q.PageSize)
 }
 
 // ListRecyclingOrders retrieves recycling orders for admin review, optionally

@@ -114,7 +114,14 @@ export interface ExchangeItemPayload {
 /** 订单 */
 export interface AdminOrder {
   id: number
+  order_no?: string
   user_id: number
+  /** 后端 LEFT JOIN 出来的昵称；用户已删或联表失败时为空串，前端回落到「用户 #ID」 */
+  user_nickname?: string
+  item_id: number
+  /** 商品名；同上，缺失时回落「商品 #ID」 */
+  item_name?: string
+  quantity?: number
   status: string
   total_points: number
   created_at?: string
