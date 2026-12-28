@@ -623,6 +623,8 @@ export default {
 
     // ポイントモール
     mall: {
+    sample_badge: 'サンプル',
+        sample_hint: '「サンプル」の商品は交換フローのデモ用です。実物はオフラインでの受け渡しとなります。',
       title: 'ポイントモール',
       balance: '現在のポイント',
       available: '利用可能',

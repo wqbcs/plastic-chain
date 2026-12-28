@@ -1376,6 +1376,8 @@ signature_unknown_kid_hint: '签名在，但对应公钥不在公钥集里，先
 
     // 积分商城
     mall: {
+    sample_badge: '示例',
+        sample_hint: '标有「示例」的商品用于走通兑换流程，实物以线下发放为准。',
       title: '积分商城',
       balance: '当前积分',
       available: '可用积分',

@@ -607,6 +607,8 @@ export default {
 
     // Points Mall
     mall: {
+    sample_badge: 'Sample',
+        sample_hint: 'Items marked "Sample" demonstrate the redemption flow; physical goods are handed out offline.',
       title: 'Points Mall',
       balance: 'Current Points',
       available: 'Available',

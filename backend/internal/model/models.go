@@ -342,6 +342,10 @@ type ExchangeItem struct {
 	SortOrder      int       `gorm:"column:sort_order;type:int;default:0" json:"sort_order"`
 	Category       string    `gorm:"column:category;type:varchar(16);default:'OFFICE'" json:"category"`
 	CategoryL2     string    `gorm:"column:category_l2;type:varchar(32);default:''" json:"category_l2"` // 二级类目（CO-2 文创扩展）
+	// DataSource 记录这件商品是不是造数（REAL/DEMO/TEST，空值按 REAL）。
+	// 商品名是运营文案，不能拿来当来源标记 —— 名字里写「[演示]」只是当下凑巧诚实，
+	// 运营改一次名字，演示商品就变成"真实在售"。C 端据此打「示例」角标。
+	DataSource     string    `gorm:"column:data_source;type:varchar(8);not null;default:'REAL';index" json:"data_source"`
 	CreatedAt      time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at"`
 	UpdatedAt      time.Time `gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`
 }

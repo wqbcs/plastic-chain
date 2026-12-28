@@ -61,3 +61,13 @@ export function primaryMaterial(product) {
   const raw = String((product && product.material) || '').split('+')[0].trim()
   return raw || String((product && product.name) || '').slice(0, 6)
 }
+/**
+ * isSampleItem — 这件商品是不是演示/示例数据。
+ *
+ * 判据只看 data_source（后端 exchange_items.data_source，00010 落列），
+ * **不看名字前缀**：名字是运营文案，改一次名就失去标记；
+ * 反过来「[演示] 」这种前缀印在商品名上，商城在用户眼里就是假的。
+ */
+export function isSampleItem(item) {
+  return !!(item && item.data_source === 'DEMO')
+}

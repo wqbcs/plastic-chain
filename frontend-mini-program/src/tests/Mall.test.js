@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { redeemGate, pickupGate, requiresPickupPoint, primaryMaterial, pickupPointIdFor, gridColumnsFor } from '../utils/mall'
+import { redeemGate, pickupGate, requiresPickupPoint, primaryMaterial, pickupPointIdFor, gridColumnsFor, isSampleItem } from '../utils/mall'
 
 describe('redeemGate - 进入详情前的门槛', () => {
   it('未登录一律先要登录：哪怕商品 0 分可兑', () => {
@@ -105,5 +105,22 @@ describe('primaryMaterial - 无图占位文案', () => {
   it('两者都没有也不会崩', () => {
     expect(primaryMaterial({})).toBe('')
     expect(primaryMaterial(null)).toBe('')
+  })
+})
+
+describe('isSampleItem - 示例商品判定', () => {
+  it('只看 data_source，不看名字前缀', () => {
+    // 商城首屏曾经 7 件全叫「[演示] xxx」——内部标记印在商品名上，用户直接判定商城是假的。
+    // 现在标记进列，名字回归纯文案：前缀不该再有任何判定作用。
+    expect(isSampleItem({ data_source: 'DEMO' })).toBe(true)
+    expect(isSampleItem({ data_source: 'REAL' })).toBe(false)
+    expect(isSampleItem({ data_source: '' })).toBe(false)
+    expect(isSampleItem({ name: '[演示] 钥匙扣' })).toBe(false)
+  })
+
+  it('缺字段/空对象不抛错（老接口字段缺失时按真实商品展示，不误标示例）', () => {
+    expect(isSampleItem(null)).toBe(false)
+    expect(isSampleItem(undefined)).toBe(false)
+    expect(isSampleItem({})).toBe(false)
   })
 })

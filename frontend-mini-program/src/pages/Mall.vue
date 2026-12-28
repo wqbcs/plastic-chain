@@ -39,9 +39,15 @@
           <van-grid-item v-for="product in filteredProducts" :key="product.id" class="product-cell">
             <!-- 商品图可能为空（早期上架或合作点位没拍图）。留一个物料标签占位，
                  比一张灰白空格更像"这件东西是回收料做的"，也不会让网格塌陷。 -->
-            <van-image v-if="product.image_url" :src="product.image_url" fit="cover" class="product-image" />
-            <view v-else class="product-image product-image-fallback">
-              <text class="fallback-material">{{ primaryMaterial(product) }}</text>
+            <view class="product-image-wrap">
+              <van-image v-if="product.image_url" :src="product.image_url" fit="cover" class="product-image" />
+              <view v-else class="product-image product-image-fallback">
+                <text class="fallback-material">{{ primaryMaterial(product) }}</text>
+              </view>
+              <!-- 「是不是造数」由后端 data_source 承载（00010），这里只负责说人话：
+                   名字里写「[演示]」等于把内部标记印在商品上，用户一眼就判定商城是假的。
+                   角标固定在图上角，位置不随商品名长短漂移。 -->
+              <van-tag v-if="isSampleItem(product)" class="sample-tag">{{ t('mall.sample_badge') }}</van-tag>
             </view>
             <view class="product-info">
               <view class="product-name">{{ product.name }}</view>
@@ -53,6 +59,11 @@
             </view>
           </van-grid-item>
         </van-grid>
+        <!-- 示例商品的说人话说明：角标只说「这不完全是真货」，具体边界写在这里一次。 -->
+        <view v-if="!loadingProducts && hasSampleProducts" class="sample-note">
+          <van-icon name="info-o" class="sample-note__icon" />
+          <text class="sample-note__text">{{ t('mall.sample_hint') }}</text>
+        </view>
         <!-- 空态要分清两种：真的没上架，还是这个分类里的都兑完了。
              「限量限定」那一栏必然空（售罄不进 C 端列表），只写「暂无商品」
              会让人以为限量款根本不存在 —— 那正好把产品规则说反。 -->
@@ -72,6 +83,13 @@
       @update:show="showDetailDrawer = $event"
     >
       <div v-if="detailProduct" class="drawer-content">
+        <van-notice-bar
+          v-if="isSampleItem(detailProduct)"
+          left-icon="info-o"
+          :text="t('mall.sample_hint')"
+          wrapable
+          class="sample-notice"
+        />
         <van-cell-group inset>
           <van-cell :title="detailProduct.name" :value="detailProduct.category_l2 || detailProduct.category" :label="t('mall.category_label')" />
           <van-cell :title="t('mall.required_points')" :value="detailProduct.required_points" />
@@ -139,7 +157,7 @@ import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { useResource } from '@/composables/useResource'
 import { getCache, setCache } from '@/utils/cache'
-import { primaryMaterial, redeemGate, pickupPointIdFor, gridColumnsFor } from '@/utils/mall'
+import { primaryMaterial, redeemGate, pickupPointIdFor, gridColumnsFor, isSampleItem } from '@/utils/mall'
 import { captureError } from '@/utils/errorBoundary'
 import { useI18nStore } from '@/locale/i18n'
 
@@ -187,6 +205,9 @@ const filteredProducts = computed(() => {
   }
   return p
 })
+
+/** 当前分类里有没有示例商品：有才显示那行说明，避免真实商品列表里挂一句无关解释。 */
+const hasSampleProducts = computed(() => filteredProducts.value.some(isSampleItem))
 
 async function init() {
   try {
@@ -346,6 +367,41 @@ onUnmounted(() => {
   border-radius: var(--su-radius-card);
   box-shadow: var(--su-shadow);
 }
+/* 商品图容器：给浮标一个定位上下文，图片本身仍按原样式铺满 */
+.product-image-wrap {
+  position: relative;
+  width: 100%;
+  line-height: 0;
+}
+/* 示例角标：角标固定在图左上角，7 张卡片位置一致；
+   白底半透明是为了在任何商品图上都能读，不抢「名称 + 积分」的主视觉。 */
+.sample-tag {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 0 5px;
+  font-size: 10px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--su-text-1);
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(46, 74, 58, 0.16);
+  border-radius: 4px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+/* 示例说明：一行灰字，说清「能兑、但实物以线下发放为准」 */
+.sample-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0 12px 12px;
+  padding: 8px 10px;
+  background: rgba(46, 74, 58, 0.06);
+  border-radius: var(--su-radius-card);
+  .sample-note__icon { font-size: 13px; color: var(--su-text-2); margin-top: 1px; }
+  .sample-note__text { flex: 1; font-size: 12px; line-height: 1.5; color: var(--su-text-2); }
+}
+.sample-notice { margin-bottom: 8px; }
 .product-image { border-radius: 10px; width: 100%; height: 108px; margin-bottom: 8px; }
 /* 卡片内容必须能收敛：名称最多两行、按钮一行不折。
    390 宽下三列时「立即兑换」会被压成两行，看起来像排版坏了。 */

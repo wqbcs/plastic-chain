@@ -48,3 +48,32 @@ func TestListActive_ExcludesSoldOutAndDerivesStockStatus(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, model.StockStatusOutOfStock, detail.StockStatus) // 详情仍可按 id 查到
 }
+
+
+// TestListActive_KeepsDemoItemsButTagsThem 钉住一条产品裁定：
+// 演示商品**不隐藏**（隐藏后演示库的商城直接空掉，评委点进去什么都看不到），
+// 但必须带着 data_source=DEMO 出接口，让 C 端能打「示例」角标。
+// 也就是说「是不是造数」这件事只能由列承载，不能靠名字前缀 —— 名字是运营文案。
+func TestListActive_KeepsDemoItemsButTagsThem(t *testing.T) {
+	db, repo := newExchangeItemTestDB(t)
+
+	items := []model.ExchangeItem{
+		{SpuID: 11, SkuID: 11, Name: "再生塑料钥匙扣", RequiredPoints: 50, StockQuantity: 10,
+			SupplyType: model.SupplyTypePartnerPickup, IsActive: true, DataSource: model.DataSourceDemo},
+		{SpuID: 12, SkuID: 12, Name: "联名托特包", RequiredPoints: 1200, StockQuantity: 3,
+			SupplyType: model.SupplyTypePartnerPickup, IsActive: true, DataSource: model.DataSourceReal},
+	}
+	require.NoError(t, db.Create(&items).Error)
+
+	rows, total, err := repo.ListActive(1, 10, "")
+	require.NoError(t, err)
+	require.Equal(t, int64(2), total, "演示商品必须仍出现在 C 端列表里（不隐藏）")
+
+	byName := map[string]model.ExchangeItem{}
+	for _, row := range rows {
+		byName[row.Name] = row
+	}
+	require.Equal(t, model.DataSourceDemo, byName["再生塑料钥匙扣"].DataSource,
+		"演示商品必须带 DEMO 标记出接口，否则前端无从打「示例」角标")
+	require.Equal(t, model.DataSourceReal, byName["联名托特包"].DataSource)
+}

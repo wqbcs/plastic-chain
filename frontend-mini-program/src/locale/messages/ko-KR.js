@@ -623,6 +623,8 @@ export default {
 
     // 포인트 쇼핑몰
     mall: {
+    sample_badge: '샘플',
+        sample_hint: '「샘플」 표시 상품은 교환 흐름 시연용이며, 실물은 오프라인에서 수령합니다.',
       title: '포인트 쇼핑몰',
       balance: '현재 포인트',
       available: '사용 가능',

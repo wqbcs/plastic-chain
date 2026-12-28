@@ -38,10 +38,12 @@ const (
 	demoPointLng     = 103.78
 	demoMaterial     = "PET"
 	demoCarbonFactor = 1.72 // kgCO2e / kg PET，与碳因子表同量级（演示用）
-	// demoItemPrefix 同时是「演示商品」的识别标记与可读名字前缀。
-	// 商品表没有 notes 字段可打标，只能靠名字前缀；用「[演示] 」而不是模糊
-	// 关键词，是为了 --clean 的 LIKE '[演示]%' 绝不会误删真实商品。
-	demoItemPrefix = "[演示] "
+	// legacyDemoItemPrefix 是 00010 之前的临时做法：商品表没有来源列，
+	// 只能把「[演示] 」塞进名字当标记。问题是名字就是用户看到的商品名，
+	// 商城首屏 7 件全叫「[演示] xxx」，商城在用户眼里就是假的。
+	// 现在来源落在 exchange_items.data_source，名字回归纯文案；
+	// 这个常量只留给 --clean 兼容存量带前缀的行，新数据不再写前缀。
+	legacyDemoItemPrefix = "[演示] "
 	// 演示核验员账号：闭环里唯一把「已投递」变成「积分」的角色。
 	// 没有它，本机永远测不到 M 端（/m/login → 扫码核销 → 积分落账）这一段，
 	// 而这一段正是整条链路唯一还没被演示数据覆盖的地方。
@@ -110,7 +112,7 @@ func main() {
 	fmt.Printf("\n商城商品（%d 件，已存在的会跳过）：\n", len(demoItems()))
 	fmt.Printf("%-22s %-8s %-6s %-6s %s\n", "名称", "分类", "积分", "库存", "供应方式")
 	for _, it := range demoItems() {
-		fmt.Printf("%-22s %-8s %-6d %-6d %s\n", demoItemPrefix+it.name, it.category, it.points, it.stock, it.supply)
+		fmt.Printf("%-22s %-8s %-6d %-6d %s\n", it.name, it.category, it.points, it.stock, it.supply)
 	}
 	last := len(windows) - 1
 	fmt.Printf("\n合计 %.2f kg；当月（%s）应为 %.2f kg，近 %d 个月合计 %.2f kg\n",
@@ -206,7 +208,7 @@ func main() {
 	fmt.Printf("商城演示商品：新增/补图 %d 件（其余已存在且已配图，幂等跳过），现在共有 %d 件可用。\n",
 		items, len(demoItems()))
 	fmt.Println("刷新后台看板：本月循环重量应等于上表最后一行。")
-	fmt.Println("刷新 C 端 /mall：应能看到「[演示]」商品并走通兑换；清理用 --clean。")
+	fmt.Println("刷新 C 端 /mall：应能看到带「示例」角标的商品并走通兑换；清理用 --clean。")
 }
 
 // demoItemImage 把商品的二级分类 slug 映射成演示主图路径。
@@ -262,7 +264,7 @@ func ensureDemoItems(db *gorm.DB) (int, error) {
 	seeds := demoItems()
 	names := make([]string, 0, len(seeds))
 	for _, s := range seeds {
-		names = append(names, demoItemPrefix+s.name)
+		names = append(names, s.name)
 	}
 
 	var existing []string
@@ -277,7 +279,7 @@ func ensureDemoItems(db *gorm.DB) (int, error) {
 	created := 0
 	updated := 0
 	for i, s := range seeds {
-		full := demoItemPrefix + s.name
+		full := s.name
 		if have[full] {
 			// 幂等补图：只补 image_url 还是空的行。运营自己填过的图一律不动 ——
 			// 演示种子不该反压真实运营操作（与库存/上下架同一条纪律）。
@@ -306,6 +308,8 @@ func ensureDemoItems(db *gorm.DB) (int, error) {
 			Category:       s.category,
 			CategoryL2:     s.categoryL2,
 			ImageURL:       demoItemImage(s.categoryL2),
+			// 演示商品必须打标：名字不再承担来源语义（见 legacyDemoItemPrefix 注释）。
+			DataSource: model.DataSourceDemo,
 		}
 		if err := db.Create(&item).Error; err != nil {
 			return created + updated, err
@@ -473,7 +477,9 @@ func cleanDemo(db *gorm.DB) (cleanCounts, error) {
 
 	// 演示商品按名字前缀回收：前缀里带方括号，MySQL LIKE 对普通字符按字面匹配，
 	// 不会把真实商品名字里偶然出现的「演示」二字一起删掉。
-	res = db.Where("name LIKE ?", demoItemPrefix+"%").Delete(&model.ExchangeItem{})
+	// 双条件：新数据靠 data_source，存量带「[演示] 」前缀的老行也能清掉。
+	res = db.Where("data_source = ? OR name LIKE ?", model.DataSourceDemo, legacyDemoItemPrefix+"%").
+		Delete(&model.ExchangeItem{})
 	if res.Error != nil {
 		return c, res.Error
 	}
