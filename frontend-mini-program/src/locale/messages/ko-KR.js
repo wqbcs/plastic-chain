@@ -466,9 +466,12 @@ export default {
       title: '행성 잠금 해제',
       current: '현재 행성',
       default_planet: '지구',
+      next_target: '다음 행성',
       reward: '{name} 잠금 해제 시 {points} 포인트 획득',
       empty: '아직 해금할 행성 데이터가 없습니다. 먼저 한 번 배출해 보세요',
       load_failed: '행성 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요',
+      gap_action: '{kg} kg 더 회수하면 해제',
+      all_unlocked: '모든 행성 잠금 해제 완료 — 계속 이어가 주세요',
     },
 
     // 오늘의 현황

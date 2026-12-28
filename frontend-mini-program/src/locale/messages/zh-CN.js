@@ -472,9 +472,12 @@ export default {
       title: '星球解锁',
       current: '当前星球',
       default_planet: '地球',
+      next_target: '下一颗星球',
       reward: '解锁 {name} 可得 {points} 积分',
       empty: '还没有可解锁的星球数据，先完成一次投递再来看看',
       load_failed: '星球数据加载失败，请稍后重试（下拉或重新进入本页）',
+      gap_action: '再回收 {kg} kg 即可解锁',
+      all_unlocked: '全部星球已解锁，继续保持循环',
     },
 
     // 今日动态

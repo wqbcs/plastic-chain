@@ -466,9 +466,12 @@ export default {
       title: '惑星解除',
       current: '現在の惑星',
       default_planet: '地球',
+      next_target: '次の惑星',
       reward: '{name}を解除すると{points}ポイント獲得',
       empty: '解放できる惑星データがまだありません。まず1回投入してみてください',
       load_failed: '惑星データの読み込みに失敗しました。しばらくしてから再度お試しください',
+      gap_action: 'あと {kg} kg 回収すると解除',
+      all_unlocked: 'すべての惑星を解除済み。この調子で続けましょう',
     },
 
     // 本日の動向

@@ -456,9 +456,12 @@ export default {
       title: 'Planet Unlock',
       current: 'Current planet',
       default_planet: 'Earth',
+      next_target: 'Next planet',
       reward: 'Unlock {name} to earn {points} points',
       empty: 'No planet data yet — finish one drop-off and come back.',
       load_failed: 'Failed to load planet data. Please try again later.',
+      gap_action: 'Recycle {kg} kg more to unlock',
+      all_unlocked: 'All planets unlocked — keep the loop going',
     },
 
     feed: {

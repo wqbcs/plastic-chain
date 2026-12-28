@@ -11,7 +11,7 @@
 
 import { describe, it, expect, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
-import { getNextPlanet, calculatePlanetProgress } from '../api/planet'
+import { getNextPlanet, calculatePlanetProgress, planetGapKg } from '../api/planet'
 import { useGamificationStore } from '../store/gamification'
 
 describe('getNextPlanet', () => {
@@ -50,6 +50,27 @@ describe('calculatePlanetProgress', () => {
   it('常规进度四舍五入', () => {
     expect(calculatePlanetProgress(5, 20)).toBe(25)
     expect(calculatePlanetProgress(6.4, 20)).toBe(32)
+  })
+})
+
+describe('planetGapKg - 还差多少 kg 解锁', () => {
+  it('正常差值保留一位小数（0.4 kg 也是要投一次的，不能取整成 0）', () => {
+    expect(planetGapKg(6.4, 10)).toBe(3.6)
+    expect(planetGapKg(9.6, 10)).toBe(0.4)
+    expect(planetGapKg(0, 10)).toBe(10)
+  })
+
+  it('已达标/超额/负数一律归零，不出现「还差 -2 kg」', () => {
+    expect(planetGapKg(10, 10)).toBe(0)
+    expect(planetGapKg(12, 10)).toBe(0)
+    expect(planetGapKg(5, 0)).toBe(0)
+    expect(planetGapKg(5, -3)).toBe(0)
+  })
+
+  it('脏输入（undefined / NaN / 字符串数字）不产出 NaN', () => {
+    expect(planetGapKg(undefined, undefined)).toBe(0)
+    expect(planetGapKg(NaN, 10)).toBe(10)
+    expect(planetGapKg('4.2', '10')).toBe(5.8)
   })
 })
 

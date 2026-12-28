@@ -13,8 +13,11 @@
       <!-- 当前进度 -->
       <view class="progress-section">
         <view class="progress-header">
-          <text class="progress-label">{{ t('planet.current') }}</text>
-          <text class="progress-value">{{ currentPlanet?.name || t('planet.default_planet') }}</text>
+          <!-- 还没解锁任何星球时，「当前星球 水星」是错的：水星正是还没解锁的那颗。
+               头部要跟着真实状态改口，否则下面「还差 10kg 解锁水星」和上面「当前星球水星」
+               摆在一起，等于同一屏自相矛盾。 -->
+          <text class="progress-label">{{ hasUnlockedAny ? t('planet.current') : t('planet.next_target') }}</text>
+          <text class="progress-value">{{ targetPlanetName }}</text>
         </view>
         <view class="progress-bar-wrap">
           <van-progress
@@ -24,10 +27,15 @@
             color="var(--su-primary)"
             track-color="var(--su-primary-tint)"
           />
-          <text class="progress-text">
-            {{ toFixed(userCarbonKg, 1) }} / {{ toFixed(nextPlanetKg, 0) }} kg
-          </text>
+          <!-- 刻度放在进度条下方两端。旧写法把这段文字绝对定位到条的上方右侧，
+               结果和水星/金星的名字压在一起（图上两个文字重叠）。 -->
+          <view class="progress-scale">
+            <text class="progress-scale__item">{{ toFixed(userCarbonKg, 1) }} kg</text>
+            <text class="progress-scale__item">{{ toFixed(nextPlanetKg, 0) }} kg</text>
+          </view>
         </view>
+        <!-- 进度条只说明「大概到哪了」，能行动的信息是「还差多少」 -->
+        <text v-if="gapHint" class="progress-hint">{{ gapHint }}</text>
       </view>
 
       <!-- 加载失败/无数据时明说，别留一片只有渐变背景的空白 -->
@@ -75,7 +83,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { useGamificationStore } from '@/store/gamification'
-import { getPlanetState, getNextPlanet, calculatePlanetProgress } from '@/api/planet'
+import { getPlanetState, getNextPlanet, calculatePlanetProgress, getPlanetProgress, planetGapKg } from '@/api/planet'
 import { useI18nStore } from '@/locale/i18n'
 
 const router = useRouter()
@@ -85,6 +93,8 @@ const gamificationStore = useGamificationStore()
 const planets = ref([])
 const loading = ref(false)
 const loadError = ref('')
+// 服务端进度（/planets/progress）。拿不到就退回客户端算法，不阻塞页面渲染。
+const serverProgress = ref(null)
 
 const currentPlanet = computed(() => {
   const state = gamificationStore.planetState
@@ -104,6 +114,18 @@ const nextPlanetKg = computed(() => {
   return gamificationStore.planetState?.next_planet_kg || 0
 })
 
+/** 是否已经解锁了至少一颗星球：决定头部写「当前星球」还是「下一颗星球」。 */
+const hasUnlockedAny = computed(() => {
+  return (Array.isArray(planets.value) ? planets.value : []).some((p) => p && p.is_unlocked)
+})
+
+/** 头部展示的目标星球：优先下一颗要解锁的；全解锁后退回当前星球。 */
+const targetPlanetName = computed(() => {
+  const next = nextPlanet.value
+  if (next && next.name) return next.name
+  return (currentPlanet.value && currentPlanet.value.name) || t('planet.default_planet')
+})
+
 const userCarbonKg = computed(() => {
   // 优先用 /planets 自己带回来的累计减碳：这一页的解锁状态就是按它算的，
   // 进度条若改读游戏化中心的数字，会出现「已解锁到新芽，进度却是 0/20」的自相矛盾。
@@ -113,7 +135,32 @@ const userCarbonKg = computed(() => {
 })
 
 const progressPercent = computed(() => {
+  // 服务端进度优先：它和「是否真的解锁」是同一份判定。
+  if (serverProgress.value && serverProgress.value.all_unlocked) return 100
+  if (serverProgress.value && Number.isFinite(serverProgress.value.progress)) {
+    return Math.min(100, Math.max(0, Math.round(serverProgress.value.progress)))
+  }
   return calculatePlanetProgress(userCarbonKg.value, nextPlanetKg.value)
+})
+
+/**
+ * 「还差 X kg 解锁 Y」。
+ *
+ * 三个来源的优先级（从可信到次之）：服务端 progress → /planets 的下一颗门槛 → 不显示。
+ * 全部解锁时说明白，而不是让进度条停在 100% 让人猜是不是卡住了。
+ */
+const gapHint = computed(() => {
+  const sp = serverProgress.value
+  if (sp && sp.all_unlocked) return t('planet.all_unlocked')
+  const target = sp && sp.next_planet_kg ? sp.next_planet_kg : nextPlanetKg.value
+  const current = sp && Number.isFinite(sp.total_carbon_kg) ? sp.total_carbon_kg : userCarbonKg.value
+  const name = nextPlanet.value && nextPlanet.value.name
+  if (!target || !name) return ''
+  const gap = planetGapKg(current, target)
+  if (gap <= 0) return ''
+  // 星球名字已经在头部「下一颗星球 · 水星」出现过，文案里再点一遍就是同一屏说两遍，
+  // 所以这里只说差多少、给动作（再回收多少）。
+  return t('planet.gap_action', { kg: toFixed(gap, 1) })
 })
 
 function goBack() {
@@ -157,6 +204,16 @@ async function loadPlanets() {
 }
 
 onMounted(loadPlanets)
+
+// 进度单独拉：它失败不该把整页打成「加载失败」——主体（星球列表）已经渲染出来了，
+// 只是少了「还差 X kg」这一句，进度条自动退回客户端算法。
+onMounted(async () => {
+  try {
+    serverProgress.value = await getPlanetProgress()
+  } catch (e) {
+    serverProgress.value = null
+  }
+})
 </script>
 
 <style scoped>
@@ -199,12 +256,24 @@ onMounted(loadPlanets)
   position: relative;
 }
 
-.progress-text {
-  position: absolute;
-  right: 0;
-  top: -20px;
+.progress-scale {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+}
+
+.progress-scale__item {
   color: rgba(255, 255, 255, 0.7);
   font-size: 12px;
+}
+
+/* 「还差 X kg 解锁 Y」：深蓝底上要够亮，且不能压在进度条上 */
+.progress-hint {
+  display: block;
+  margin-top: 10px;
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 13px;
+  line-height: 1.4;
 }
 
 .planet-grid {
