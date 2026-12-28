@@ -5,20 +5,6 @@
     </template>
   </van-nav-bar>
 
-  <!-- 无障碍面板入口 -->
-  <van-button
-    type="default"
-    size="small"
-    icon="setting-o"
-    class="a11y-toggle-btn"
-    @click="showA11yPanel = true"
-    :aria-label="$t('profile.a11y')"
-  >
-    {{ $t('profile.a11y') }}
-  </van-button>
-
-  <A11yPanel v-model:show="showA11yPanel" />
-
   <view class="profile-page">
     <ErrorBoundary :error="error" @retry="load">
       <van-pull-refresh v-model="refreshing" @refresh="load">
@@ -30,7 +16,8 @@
             </view>
             <view class="user-info">
               <view class="nickname">{{ user.nickname || $t('profile.default_name') }}</view>
-              <view class="user-id">ID: {{ user.id || '-' }}</view>
+              <!-- 原先这里印「ID: 68」——内部自增主键，对用户没有意义，
+                   唯一作用是把系统编号暴露在脸上。加入时间才是用户认得的坐标。 -->
               <view class="join-date">{{ $t('profile.joined_at', { date: formatDate(user.created_at) }) }}</view>
             </view>
           </view>
@@ -44,10 +31,11 @@
               class="badge-item"
               :class="{ earned: badge.earned }"
             >
-              <view class="badge-icon" :class="badgeColor(badge.type)">
+              <view class="badge-icon" :class="[badgeColor(badge.type), { 'badge-icon--locked': !badge.earned }]">
                 <van-icon :name="badge.icon" size="24" />
               </view>
               <view class="badge-name">{{ badge.name }}</view>
+              <view v-if="!badge.earned" class="badge-locked">{{ $t('profile.badge_locked') }}</view>
             </view>
             <view v-if="!badges.length" class="badge-empty">
               {{ badgesFailed ? $t('profile.badge_load_failed') : $t('profile.badge_empty') }}
@@ -63,9 +51,13 @@
               class="milestone-item"
               :class="{ reached: m.reached }"
             >
-              <van-icon :name="m.reached ? 'success' : 'clock-o'" />
+              <van-icon :name="m.reached ? 'success' : 'clock-o'" :color="m.reached ? 'var(--su-primary)' : 'var(--su-text-3)'" />
               <view class="milestone-label">{{ $t(m.labelKey) }}</view>
-              <view class="milestone-carbon">{{ m.carbon_kg }}kg</view>
+              <!-- 只印「10kg」阈值看不出走到哪：左上角的对勾只管「到没到」，
+                   差多少全靠用户自己拿 2.5 和 10 心算。这里直接把进度写在右侧。 -->
+              <view class="milestone-carbon" :class="{ 'milestone-carbon--reached': m.reached }">
+                {{ m.reached ? $t('profile.milestone_reached') : milestoneProgressText(m) }}
+              </view>
             </view>
           </view>
 
@@ -127,9 +119,7 @@ import { getMyCertificates } from '@/api/certificate'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import LanguageToggle from '@/components/i18n/LanguageToggle.vue'
-import A11yPanel from '@/components/i18n/A11yPanel.vue'
 import { useI18nStore } from '@/locale/i18n'
-import { getA11yPrefs, setProfile, isReducedMotion } from '@/utils/a11yPrefs'
 import { userFacingError } from '@/utils/apiFailure'
 
 const router = useRouter()
@@ -142,7 +132,6 @@ const certsFailed = ref(false)
 const badgesFailed = ref(false)
 const carbonStatText = computed(() => (carbonFailed.value ? '--' : stats.value.carbon_kg.toFixed(1)))
 const certStatText = computed(() => (certsFailed.value ? '--' : String(stats.value.certificates)))
-const showA11yPanel = ref(false)
 const user = ref({})
 const stats = ref({
   total_recycled: 0,
@@ -251,12 +240,17 @@ function updateMilestones() {
   }))
 }
 
-function goTo(path) {
-  router.push(path)
+/**
+ * 未达成里程碑的进度文案：「7.5 / 10 kg」。
+ * 当前值按阈值封顶（减碳 12kg 时 10kg 那一档显示 10 / 10 并打勾，不是 12 / 10）。
+ */
+function milestoneProgressText(m) {
+  const current = Math.min(stats.value.carbon_kg, m.carbon_kg)
+  return `${current.toFixed(1)} / ${m.carbon_kg} kg`
 }
 
-function toggleA11y() {
-  showA11yPanel.value = !showA11yPanel.value
+function goTo(path) {
+  router.push(path)
 }
 
 onMounted(load)
@@ -342,6 +336,27 @@ onMounted(load)
 .bg-green { background: var(--su-primary); }
 .bg-gold { background: var(--su-accent); }
 .bg-gray { background: var(--su-text-3); }
+/* 未获得的徽章必须一眼看出没拿到：模板一直在挂 .earned，但样式表里
+   从来没有对应规则 —— 2.5kg 的用户看到「百公斤达人」也是实心蓝，
+   等于把还没拿到的奖章提前发了（实拍抓到）。改成虚线空圈 + 灰图标。 */
+.badge-icon.badge-icon--locked {
+  background: transparent;
+  border: 1px dashed var(--su-line);
+  color: var(--su-text-3);
+}
+.badge-item:not(.earned) .badge-name {
+  color: var(--su-text-3);
+  font-weight: 400;
+}
+.badge-item:not(.earned) {
+  box-shadow: none;
+  background: rgba(46, 74, 58, 0.04);
+}
+.badge-locked {
+  font-size: 10px;
+  color: var(--su-text-3);
+  margin-top: 2px;
+}
 .badge-name {
   font-size: 12px;
   color: var(--su-text-1);
@@ -376,8 +391,11 @@ onMounted(load)
 }
 .milestone-carbon {
   font-size: 13px;
-  color: var(--su-primary);
+  color: var(--su-text-2);
   font-weight: 600;
+}
+.milestone-carbon--reached {
+  color: var(--su-primary);
 }
 .stats-grid {
   display: grid;
@@ -421,17 +439,6 @@ onMounted(load)
   color: var(--su-text-2);
 }
 
-.a11y-toggle-btn {
-  position: fixed;
-  bottom: 24px;
-  right: 24px;
-  z-index: 1000;
-  border-radius: 50%;
-  width: 48px;
-  height: 48px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-}
+/* 无障碍入口只在全局 A11yToolbar 里挂一个：同一页面放两套面板
+   （页面级浮球 + 全局工具栏）会让人分不清哪个真的改了字号。 */
 </style>
