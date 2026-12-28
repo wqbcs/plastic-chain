@@ -16,7 +16,7 @@
           <van-icon name="clock-o" size="40" class="sc-invalid__icon" />
           <div class="sc-invalid__title">{{ t('sharedCarbon.invalid_title') }}</div>
           <div class="sc-invalid__body">{{ t('sharedCarbon.invalid_body') }}</div>
-          <van-button type="primary" round block class="sc-cta" @click="goHome">
+          <van-button type="primary" round block class="sc-cta" @click="goMyImpact">
             {{ t('sharedCarbon.invalid_cta') }}
           </van-button>
         </view>
@@ -46,7 +46,7 @@
 
           <view class="sc-note">{{ t('sharedCarbon.note') }}</view>
 
-          <van-button type="primary" round block class="sc-cta" @click="goHome">
+          <van-button type="primary" round block class="sc-cta" @click="goFindPoints">
             {{ t('sharedCarbon.cta') }}
           </van-button>
         </template>
@@ -121,8 +121,17 @@ function humanDate(iso: string) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-function goHome() {
-  router.push('/')
+/**
+ * 转化落点：直奔「附近回收点」，而不是回首页让路人再找一遍入口。
+ * 这一页的访客不是老用户，最短路径就是「哪里有回收点 → 去投」。
+ */
+function goFindPoints() {
+  router.push('/map-nearby')
+}
+
+/** 失效页的 CTA：他有兴趣，就带他去自己的碳账本（未登录会由路由守卫接走） */
+function goMyImpact() {
+  router.push('/my-impact')
 }
 
 function goBack() {

@@ -26,7 +26,8 @@ vi.mock('@/utils/errorBoundary', () => ({ captureError: vi.fn() }))
 const stubs = {
   'van-nav-bar': { template: '<div class="nav-stub" />' },
   'van-icon': { template: '<i />' },
-  'van-button': { template: '<button class="btn-stub"><slot /></button>' },
+  // 桩件必须把 click 冒泡给父组件，否则「点 CTA 去哪」这类路由断言测不出来
+  'van-button': { template: '<button class="btn-stub" @click="$emit(\'click\')"><slot /></button>' },
 }
 
 async function mountPage(token) {
@@ -115,5 +116,25 @@ describe('SharedCarbon 分享落地页', () => {
     })
     const wrapper = await mountPage('abc')
     expect(wrapper.text()).toContain('2026-12-30')
+  })
+
+  // 转化落点：看分享的人不是老用户，CTA 必须直奔「附近回收点」而不是回首页再找入口
+  it('有效链接的 CTA 直达 /map-nearby', async () => {
+    getSharedCarbon.mockResolvedValue({
+      carbon_kg: 3.4,
+      scope: 'carbon:read',
+      expires_at: '2026-12-30T10:00:00Z',
+      share_path: '/share/carbon/abc',
+    })
+    const wrapper = await mountPage('abc')
+    await wrapper.find('.sc-cta').trigger('click')
+    expect(push).toHaveBeenCalledWith('/map-nearby')
+  })
+
+  it('失效页的 CTA 指向自己的碳账本 /my-impact', async () => {
+    getSharedCarbon.mockRejectedValue({ status: 404 })
+    const wrapper = await mountPage('gone')
+    await wrapper.find('.sc-cta').trigger('click')
+    expect(push).toHaveBeenCalledWith('/my-impact')
   })
 })

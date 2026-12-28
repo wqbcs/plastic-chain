@@ -75,3 +75,15 @@ node scripts/check_*.mjs（18 条）            → 全 PASS
 实测：`/open/qr/share-link` 对合法分享链接返回 `200 image/png`（446 B），
 对 `https://evil.example/x` 返回 403；`MyImpact` 海报内 `.pf-qr` 的 `src` 指向该端点
 且 `naturalWidth > 0`（真的加载出来了）。
+
+## 分享流量的落点（同日追加）
+
+看分享的人不是老用户，CTA 不该回首页让他再找一遍入口：
+
+| 状态 | CTA | 去向 |
+| --- | --- | --- |
+| 链接有效 | 我也去回收塑料 | `/map-nearby`（免登录可看点位，投放时才要求登录） |
+| 链接失效 | 去看我的碳数据 | `/my-impact`（`requiresAuth`，未登录由路由守卫接走） |
+
+两条落点都有单测钉住（`SharedCarbon.test.js` 的「有效链接的 CTA 直达 /map-nearby」与
+「失效页的 CTA 指向自己的碳账本 /my-impact」），避免以后改文案时把去向改掉。
