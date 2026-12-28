@@ -20,7 +20,7 @@
               <view class="stat-label">{{ $t('certificate.total_carbon') }}</view>
             </view>
             <view class="stat-card">
-              <view class="stat-value">{{ teams.length }}</view>
+              <view class="stat-value">{{ teamCertCount }}</view>
               <view class="stat-label">{{ $t('certificate.team_cert') }}</view>
             </view>
           </view>
@@ -68,10 +68,24 @@
     <van-popup v-model:show="showIssueModal" position="bottom" round>
       <view class="issue-modal">
         <view class="modal-title">{{ $t('certificate.issue_modal_title') }}</view>
-        <van-field v-model="issueForm.subjectType" :label="$t('certificate.type')" :placeholder="$t('certificate.type_placeholder')">
+        <!-- 证书载的是「签发这一刻的累计减碳量」，是快照不是增量。减碳量没变时
+             再签一张，内容会和上一张一模一样——先说清楚，别让用户以为系统重了。 -->
+        <view class="modal-hint">{{ $t('certificate.issue_hint') }}</view>
+        <!-- 「类型」不能直接绑 subjectType：那是 USER / TEAM 枚举码，实拍到
+             输入框里赤裸裸显示「USER」。展示走标签，选中态靠按钮实心/描边区分，
+             两个大实心按钮并排时用户根本看不出自己选的是哪个。 -->
+        <van-field :model-value="subjectTypeLabel" :label="$t('certificate.type')" readonly>
           <template #button>
-            <van-button size="small" type="primary" @click="issueForm.subjectType = 'USER'">{{ $t('certificate.user_type') }}</van-button>
-            <van-button size="small" type="primary" @click="issueForm.subjectType = 'TEAM'">{{ $t('certificate.team_type') }}</van-button>
+            <van-button
+              size="small"
+              :type="issueForm.subjectType === 'USER' ? 'primary' : 'default'"
+              @click="issueForm.subjectType = 'USER'"
+            >{{ $t('certificate.user_type') }}</van-button>
+            <van-button
+              size="small"
+              :type="issueForm.subjectType === 'TEAM' ? 'primary' : 'default'"
+              @click="issueForm.subjectType = 'TEAM'"
+            >{{ $t('certificate.team_type') }}</van-button>
           </template>
         </van-field>
         <van-field v-if="issueForm.subjectType === 'TEAM'" v-model="issueForm.subjectId" :label="$t('certificate.team_id')" type="number" :placeholder="$t('certificate.team_id_placeholder')"></van-field>
@@ -162,8 +176,21 @@ const issueForm = ref({
   subjectId: '',
 })
 
-const totalCarbon = computed(() => certificates.value.reduce((sum, c) => sum + c.carbon_kg, 0))
-const teams = computed(() => certificates.value.filter(c => c.subject_type === 'TEAM').length)
+// 「累计减碳」不能把证书的 carbon_kg 加起来：每张证书载的是**签发那一刻的
+// 累计减碳量**（后端 IssueCert 取碳账户总量），是快照不是增量。同一个人同一
+// 批料连签两张，相加就把这份减碳数了两遍（实拍：7.65kg 连签两次 → 页面 15.3）。
+// 所以取最大值 = 最新一张快照 = 这个人真实的累计减碳。
+const totalCarbon = computed(() =>
+  certificates.value.reduce((max, c) => Math.max(max, Number(c.carbon_kg) || 0), 0),
+)
+// 团队证书张数：computed 已经是数字，模板里直接插值。
+// 早前模板写成 `teams.length`，对数字取 length 恒为 undefined，
+// 第三张统计卡在页面上永远是个空白格（实拍抓到的）。
+const teamCertCount = computed(() => certificates.value.filter(c => c.subject_type === 'TEAM').length)
+// 签发类型的中文展示：USER / TEAM 只活在下发参数里，不直接上屏。
+const subjectTypeLabel = computed(() =>
+  issueForm.value.subjectType === 'TEAM' ? t('certificate.team_type') : t('certificate.user_type'),
+)
 
 const filteredCertificates = computed(() => {
   if (activeTab.value === 'all') return certificates.value
@@ -357,6 +384,13 @@ onMounted(load)
   font-weight: 600;
   color: var(--su-text-1);
   margin-bottom: 16px;
+  text-align: center;
+}
+.modal-hint {
+  margin: -6px 0 14px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--su-text-3);
   text-align: center;
 }
 .modal-actions {

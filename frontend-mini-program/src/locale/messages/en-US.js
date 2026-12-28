@@ -264,6 +264,7 @@ export default {
       team_type: 'Team',
       empty: 'No certificates',
       issue_modal_title: 'Issue Carbon Reduction Certificate',
+      issue_hint: 'Issued against your current cumulative reduction. If it has not changed, the new certificate matches the previous one.',
       type: 'Type',
       type_placeholder: 'Select certificate type',
       team_id: 'Team ID',

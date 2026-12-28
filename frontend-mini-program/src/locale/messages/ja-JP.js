@@ -265,6 +265,7 @@ export default {
       team_type: 'チーム',
       empty: '証明書なし',
       issue_modal_title: 'カーボン削減証明書発行',
+      issue_hint: '現在の累計削減量で発行します。削減量が変わっていない場合、新しい証明書は前回と同じ内容になります。',
       type: 'タイプ',
       type_placeholder: '証明書タイプを選択',
       team_id: 'チームID',

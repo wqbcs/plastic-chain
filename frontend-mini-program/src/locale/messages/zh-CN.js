@@ -271,6 +271,7 @@ export default {
       team_type: '团队',
       empty: '暂无证书',
       issue_modal_title: '签发碳减排证书',
+      issue_hint: '按当前累计减碳量签发。减碳量没变时，新证书内容会与上一张相同。',
       type: '类型',
       type_placeholder: '选择证书类型',
       team_id: '团队ID',

@@ -265,6 +265,7 @@ export default {
       team_type: '팀',
       empty: '인증서 없음',
       issue_modal_title: '탄소 감량 인증서 발급',
+      issue_hint: '현재 누적 감축량으로 발급됩니다. 감축량이 변하지 않았다면 새 증서는 이전 증서와 같은 내용입니다.',
       type: '타입',
       type_placeholder: '인증서 타입 선택',
       team_id: '팀 ID',
