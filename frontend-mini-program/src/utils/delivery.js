@@ -46,8 +46,7 @@ export function isVerifyCodeExpired(expiresAt, nowMs = Date.now()) {
   return nowMs > t
 }
 
-/** 汇总：待核验笔数、已核验笔数与重量、待落账积分（给页面顶部一句话说清现状）。 */
-export function summarizeDeliveries(items) {
+/** 汇总：待核验笔数、已核验笔数与重量、待落账积分（给页面顶部一句话说清现状）。 */export function summarizeDeliveries(items) {
   const list = Array.isArray(items) ? items : []
   let pendingCount = 0
   let verifiedCount = 0
@@ -85,4 +84,22 @@ export function sortByCreatedDesc(items) {
     return Number.isFinite(t) ? t : -Infinity
   }
   return [...list].sort((a, b) => ts(b) - ts(a))
+}
+
+/**
+ * 把续期接口的返回值并回订单对象（就地更新，返回同一对象引用）。
+ *
+ * 为什么单独抽出来：新码必须立刻显示在用户正盯着的那张卡上，任何一次「整页刷新」
+ * 都会让他以为按钮没生效而重复点，每多点一次就多作废一张码。合并规则（新码优先、
+ * 缺失时保留旧值）是可单测的逻辑，不该埋在组件里。
+ *
+ * 兼容 verification_code 这个别名：核销路径用的是 verification_code，
+ * 续期接口用的是 verify_code，两个字段名在系统里同时存在，不做猜测式覆盖。
+ */
+export function applyRenewedCode(order, payload) {
+  if (!order || !payload) return order
+  const code = payload.verify_code || payload.verification_code
+  if (code) order.verify_code = code
+  if (payload.verify_code_expires_at) order.verify_code_expires_at = payload.verify_code_expires_at
+  return order
 }

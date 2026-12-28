@@ -462,6 +462,7 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 			c.POST("/recycling-orders/preview", recyclingHandler.PreviewOrder)
 			c.POST("/recycling-orders/submit", recyclingHandler.SubmitOrder)
 			c.GET("/recycling-orders", recyclingHandler.ListOrders)
+			c.POST("/recycling-orders/:id/renew-code", recyclingHandler.RenewVerifyCode)
 			c.GET("/carbon-accounts/me", recyclingHandler.GetCarbonAccount)
 			// F5 个人影响面板（可分享 / 可审计 / 抗漂绿）
 			c.GET("/carbon-accounts/me/impact", recyclingHandler.PersonalImpact)

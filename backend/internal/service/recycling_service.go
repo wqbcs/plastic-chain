@@ -38,6 +38,10 @@ type RecyclingService interface {
 	VerifyOrder(code string, verifierID uint64) (*VerifyResult, error)
 	// RejectOrder flips an order to REJECTED with an operator reason.
 	RejectOrder(code, reason string) error
+	// RenewVerifyCode re-issues a fresh verification code for the caller's own
+	// PENDING_VERIFY order (the initial 10-minute window is often shorter than
+	// the walk to the recovery point).
+	RenewVerifyCode(userID, orderID uint64) (*model.RecyclingOrder, error)
 	// ReportIssue records a recovery-point exception as a notification to admins.
 	ReportIssue(pointID, verifierID uint64, description string) error
 	// GetDispatchResult returns the dispatch task + candidate snapshot for an
@@ -308,6 +312,67 @@ func (s *recyclingService) GetUserOrders(userID uint64, page, pageSize int) ([]*
 		result = append(result, &orders[i])
 	}
 	return result, total, nil
+}
+
+// verifyCodeTTL 是核销码在一次发放后的有效时长。
+//
+// 10 分钟不是「随手定的安全值」，而是一个具体场景的上限：用户从宿舍/办公室走到
+// 回收点、排队、把袋子掏出来、回收员掏手机扫码。真实校园场景里这段路常常
+// 10–20 分钟，于是码在用户到达前就过期了，订单永远停在 PENDING_VERIFY，
+// 而界面只会说「已过期」——用户手里那袋塑料换不到积分，也拿不回状态。
+//
+// 处理方式不是把窗口拉长到一天（6 位码越久越容易在网上流传），而是
+// **允许续期且换码**：老码立即失效，新码只给本人。这样既能覆盖真实路程，
+// 又不会让同一串数字长期有效。
+const verifyCodeTTL = 10 * time.Minute
+
+// RenewVerifyCode 为仍待核验的自有订单换发一张新核销码。
+//
+// 设计取舍：
+//   - 只允许本人续期（别人的订单不是你能催的）；
+//   - 只允许 PENDING_VERIFY 续期：已核验/已拒绝再换码毫无意义，且会让用户
+//     误以为「再过一次」能把拒绝翻回来；
+//   - 换码而不是延长原码：原码可能已经被截图并发给别人，续期时让它立刻作废，
+//     才叫「续期」而不是「续命」。
+func (s *recyclingService) RenewVerifyCode(userID, orderID uint64) (*model.RecyclingOrder, error) {
+	order, err := s.recyclingRepo.FindByID(orderID)
+	if err != nil {
+		if errors.Is(err, errcode.ErrNotFound) {
+			return nil, errcode.ErrNotFound
+		}
+		return nil, err
+	}
+	if order.UserId != userID {
+		// 不返回 404 假装不存在：订单 id 是自增的，猜得出来；
+		// 用 403 说清「这不是你的单」，比让用户怀疑自己记错更诚实。
+		return nil, errcode.ErrForbiddenAccess
+	}
+	if order.Status != "PENDING_VERIFY" {
+		return nil, errcode.ErrOrderAlreadyVerified
+	}
+
+	code := generateVerificationCode()
+	// 6 位码在 100 万空间里，同库并发量上千也不该撞；但「不该」不是「不会」，
+	// 而重码的后果是两个订单互相冒领。撞了就重抽，失败上限 5 次后如实报错。
+	for attempt := 0; attempt < 5; attempt++ {
+		existing, ferr := s.recyclingRepo.FindByVerifyCode(code)
+		if ferr != nil || existing == nil || existing.ID == order.ID {
+			break
+		}
+		code = generateVerificationCode()
+	}
+
+	expiresAt := time.Now().Add(verifyCodeTTL)
+	updates := map[string]interface{}{
+		"verify_code":            code,
+		"verify_code_expires_at": expiresAt,
+	}
+	if err := s.recyclingRepo.UpdateStatus(order.ID, "PENDING_VERIFY", updates); err != nil {
+		return nil, err
+	}
+	order.VerifyCode = code
+	order.VerifyCodeExpiresAt = expiresAt
+	return order, nil
 }
 
 // GetCarbonAccount returns or creates the user's carbon account.

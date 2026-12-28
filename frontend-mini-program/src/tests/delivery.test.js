@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  applyRenewedCode,
   deliveryStatusMeta,
   formatVerifyCode,
   isVerifyCodeExpired,
@@ -102,5 +103,37 @@ describe('sortByCreatedDesc', () => {
     const input = [{ id: 1, created_at: '2026-12-01T10:00:00Z' }, { id: 2, created_at: '2026-12-02T10:00:00Z' }]
     sortByCreatedDesc(input)
     expect(input.map((o) => o.id)).toEqual([1, 2])
+  })
+})
+
+describe('applyRenewedCode', () => {
+  it('把新码与新的到期时间就地写回订单', () => {
+    const order = { id: 5, verify_code: '111111', verify_code_expires_at: '2026-12-27T10:00:00Z' }
+    const returned = applyRenewedCode(order, {
+      verify_code: '222222',
+      verify_code_expires_at: '2026-12-27T10:10:00Z',
+    })
+    expect(returned).toBe(order)
+    expect(order.verify_code).toBe('222222')
+    expect(order.verify_code_expires_at).toBe('2026-12-27T10:10:00Z')
+  })
+
+  it('兼容 verification_code 别名（核销路径用的字段名）', () => {
+    const order = { id: 5, verify_code: '111111' }
+    applyRenewedCode(order, { verification_code: '333333' })
+    expect(order.verify_code).toBe('333333')
+  })
+
+  it('返回体缺字段时不得清空旧值：宁可留着旧码，也不要让卡片变成空白', () => {
+    const order = { id: 5, verify_code: '111111', verify_code_expires_at: '2026-12-27T10:00:00Z' }
+    applyRenewedCode(order, {})
+    expect(order.verify_code).toBe('111111')
+    expect(order.verify_code_expires_at).toBe('2026-12-27T10:00:00Z')
+  })
+
+  it('空参数安全', () => {
+    expect(applyRenewedCode(null, { verify_code: '1' })).toBeNull()
+    const order = { id: 1, verify_code: '111111' }
+    expect(applyRenewedCode(order, null)).toBe(order)
   })
 })

@@ -226,6 +226,47 @@ func (h *RecyclingHandler) VerifyDelivery(c *gin.Context) {
 	response.Success(c, verifyBody)
 }
 
+// RenewVerifyCode re-issues the caller's own pending verification code.
+//
+//	POST /api/v1/recycling-orders/:id/renew-code
+//
+// 为什么需要这个端点：核销码只有 10 分钟有效期，而用户从宿舍走到回收点、
+// 排队、掏袋子，常常就超过 10 分钟了。没有续期路径的话，这些订单会永久卡在
+// PENDING_VERIFY —— 用户手里那袋塑料已经交出去了，但系统里没有任何办法把它变成积分。
+func (h *RecyclingHandler) RenewVerifyCode(c *gin.Context) {
+	userID, _ := c.Get("user_id")
+	uid, _ := userID.(uint64)
+
+	orderID, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil || orderID == 0 {
+		response.BadRequest(c, "invalid order id")
+		return
+	}
+
+	order, err := h.recyclingService.RenewVerifyCode(uid, orderID)
+	switch {
+	case errors.Is(err, errcode.ErrNotFound):
+		response.NotFound(c, "order not found")
+		return
+	case errors.Is(err, errcode.ErrForbiddenAccess):
+		c.JSON(http.StatusForbidden, gin.H{"code": 403, "message": "this order belongs to another user"})
+		return
+	case errors.Is(err, errcode.ErrOrderAlreadyVerified):
+		c.JSON(http.StatusConflict, gin.H{"code": 409, "message": "order is no longer pending verification"})
+		return
+	case err != nil:
+		response.InternalError(c, "failed to renew verification code")
+		return
+	}
+
+	response.Success(c, gin.H{
+		"id":                     order.ID,
+		"status":                 order.Status,
+		"verify_code":            order.VerifyCode,
+		"verify_code_expires_at": order.VerifyCodeExpiresAt,
+	})
+}
+
 // RejectOrder flips a pending order to REJECTED with an operator reason (FE-1).
 //
 //	POST /api/v1/m/reject  { "verification_code": "...", "reason": "..." }

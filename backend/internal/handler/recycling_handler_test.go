@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -26,6 +27,7 @@ type mockRecyclingService struct {
 	submitReturnFunc     func(userID uint64, orderID uint64) error
 	verifyOrderFunc      func(code string, verifierID uint64) (*service.VerifyResult, error)
 	rejectOrderFunc      func(code, reason string) error
+	renewVerifyCodeFunc  func(userID, orderID uint64) (*model.RecyclingOrder, error)
 	incrementStockFunc   func(pointID uint64, weightKg float64) error
 	reportIssueFunc      func(pointID, adminID uint64, desc string) error
 	countPendingFunc     func() (int64, error)
@@ -90,6 +92,13 @@ func (m *mockRecyclingService) RejectOrder(code, reason string) error {
 		return m.rejectOrderFunc(code, reason)
 	}
 	return nil
+}
+
+func (m *mockRecyclingService) RenewVerifyCode(userID, orderID uint64) (*model.RecyclingOrder, error) {
+	if m.renewVerifyCodeFunc != nil {
+		return m.renewVerifyCodeFunc(userID, orderID)
+	}
+	return &model.RecyclingOrder{ID: orderID, Status: "PENDING_VERIFY", VerifyCode: "654321"}, nil
 }
 
 func (m *mockRecyclingService) IncrementStockKg(pointID uint64, weightKg float64) error {
@@ -218,6 +227,72 @@ func TestRecyclingHandler_SubmitOrder(t *testing.T) {
 
 	svc.SubmitOrder(c)
 	assert.Equal(t, http.StatusCreated, w.Code)
+}
+
+// 续期核销码：10 分钟窗口经常短于「走到回收点」的路程，必须有换码路径，
+// 否则这些订单会永久卡在 PENDING_VERIFY（货已交、积分永远不到账）。
+func TestRecyclingHandler_RenewVerifyCode(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	var gotUser, gotOrder uint64
+	svc := NewRecyclingHandler(&mockRecyclingService{
+		renewVerifyCodeFunc: func(userID, orderID uint64) (*model.RecyclingOrder, error) {
+			gotUser, gotOrder = userID, orderID
+			return &model.RecyclingOrder{
+				ID:                  orderID,
+				Status:              "PENDING_VERIFY",
+				VerifyCode:          "654321",
+				VerifyCodeExpiresAt: time.Now().Add(10 * time.Minute),
+			}, nil
+		},
+	})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/recycling-orders/7/renew-code", nil)
+	c.Params = gin.Params{{Key: "id", Value: "7"}}
+	c.Set("user_id", uint64(3))
+
+	svc.RenewVerifyCode(c)
+
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, uint64(3), gotUser, "续期必须用调用者身份，不能信任 body")
+	assert.Equal(t, uint64(7), gotOrder)
+	assert.Contains(t, w.Body.String(), "654321")
+	assert.Contains(t, w.Body.String(), "verify_code_expires_at")
+}
+
+func TestRecyclingHandler_RenewVerifyCode_Rejects(t *testing.T) {
+	cases := []struct {
+		name   string
+		param  string
+		err    error
+		expect int
+	}{
+		{"订单不存在", "9", errcode.ErrNotFound, http.StatusNotFound},
+		{"别人的订单", "9", errcode.ErrForbiddenAccess, http.StatusForbidden},
+		{"已核验/已拒绝", "9", errcode.ErrOrderAlreadyVerified, http.StatusConflict},
+		{"非法 id", "abc", nil, http.StatusBadRequest},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			gin.SetMode(gin.TestMode)
+			svc := NewRecyclingHandler(&mockRecyclingService{
+				renewVerifyCodeFunc: func(uint64, uint64) (*model.RecyclingOrder, error) {
+					return nil, tc.err
+				},
+			})
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/recycling-orders/"+tc.param+"/renew-code", nil)
+			c.Params = gin.Params{{Key: "id", Value: tc.param}}
+			c.Set("user_id", uint64(1))
+
+			svc.RenewVerifyCode(c)
+			assert.Equal(t, tc.expect, w.Code)
+			// 拒绝时不能顺手把码回给调用方。
+			assert.NotContains(t, w.Body.String(), "verify_code\"")
+		})
+	}
 }
 
 func TestRecyclingHandler_SubmitOrder_BadRequest(t *testing.T) {

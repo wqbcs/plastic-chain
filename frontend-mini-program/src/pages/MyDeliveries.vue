@@ -63,6 +63,18 @@
                 <view class="pending-hint">
                   {{ codeExpired(o) ? t('deliveries.code_expired') : t('deliveries.pending_hint') }}
                 </view>
+                <!-- 10 分钟窗口常常短于「走到回收点」的路程。码过期后不能只让用户干看着：
+                     这里换发一张新码（后端会作废旧码），把卡住的订单重新变成可核销。 -->
+                <view
+                  v-if="o.verify_code && codeExpired(o)"
+                  class="renew-btn"
+                  :class="{ 'is-busy': renewingId === o.id }"
+                  role="button"
+                  tabindex="0"
+                  @click.stop="renewCode(o)"
+                >
+                  {{ renewingId === o.id ? t('common.loading') : t('deliveries.renew_code') }}
+                </view>
                 <!-- 下单时没带定位的订单没有归属点位，而核销按「实际去的点位」记账，
                      所以这里不说「去哪家」，只给可执行的下一步：找最近的回收点。 -->
                 <view class="pending-nearby" @click="goNearby">
@@ -97,11 +109,13 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { showToast } from 'vant'
 import api from '@/api'
 import { useI18nStore } from '@/locale/i18n'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import {
+  applyRenewedCode,
   deliveryStatusMeta,
   formatVerifyCode,
   isVerifyCodeExpired,
@@ -152,6 +166,26 @@ function codeExpired(order) {
 
 function goNearby() {
   router.push('/map-nearby')
+}
+
+// 正在换码的订单 id：只锁这一张卡，避免连点时把同一单换两张码（前一张立刻作废）。
+const renewingId = ref(0)
+
+async function renewCode(order) {
+  if (renewingId.value || !order || !order.id) return
+  renewingId.value = order.id
+  try {
+    const data = await api.renewVerifyCode(order.id)
+    // 就地更新，不整页刷新：用户正在看的这张卡必须立刻显示新码，
+    // 否则他会以为按钮没生效而重复点（每多点一次就多作废一张码）。
+    const target = items.value.find((o) => o.id === order.id)
+    if (target) applyRenewedCode(target, data)
+    showToast(t('deliveries.renew_code_ok'))
+  } catch (e) {
+    showToast(t('deliveries.renew_code_failed'))
+  } finally {
+    renewingId.value = 0
+  }
 }
 
 function toFixed(num, digits = 2) {
@@ -362,6 +396,26 @@ onMounted(async () => {
   border-top: 1px dashed #fcd34d;
   font-size: 12px;
   color: #92400e;
+}
+
+/* 换码是「把卡住的订单救回来」的动作，做成按钮而不是又一行灰字：
+   用户此刻正站在回收点，需要的是一个立刻能点的东西。 */
+.renew-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 132px;
+  margin-top: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #92400e;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.renew-btn.is-busy {
+  opacity: 0.6;
 }
 
 .nearby-arrow {

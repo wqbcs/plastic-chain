@@ -545,6 +545,19 @@ async function verifyRecyclingOrder(orderId: number | string, data: unknown): Pr
   return res.data
 }
 
+/**
+ * 为仍待核验的自有订单换发一张新核销码。
+ *
+ * 后端会作废旧码：续期是「换码」不是「续命」，因为原码可能已经被截图外传。
+ */
+async function renewVerifyCode(orderId: number | string): Promise<JsonRecord> {
+  const res = await request<JsonRecord>({
+    url: `/recycling-orders/${orderId}/renew-code`,
+    method: 'POST',
+  })
+  return res.data
+}
+
 async function getSourceProduct(productCode: string): Promise<JsonRecord> {
   const res = await request<JsonRecord>({ url: `/source/${productCode}` })
   return res.data
@@ -840,6 +853,7 @@ const api = {
   submitRecyclingOrder,
   listRecyclingOrders,
   verifyRecyclingOrder,
+  renewVerifyCode,
   getSourceProduct,
   generateSharePoster,
   listExchangeItems,
