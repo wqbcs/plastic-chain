@@ -26,6 +26,10 @@ type TeamAggRow struct {
 	OrgID       *uint64 `json:"organization_id" gorm:"column:organization_id"`
 	Score       float64 `json:"score" gorm:"column:score"`
 	MemberCount int     `json:"member_count" gorm:"column:member_count"`
+	// DemoMemberCount 是「成员里有多少是演示账号」。团队分数等于成员贡献之和，
+	// 所以这个计数足以判断榜单分数是否含演示数据，不必给 teams 表存一个静态来源列
+	// （成员一变就失真；team.go 也明确聚合指标不落库）。
+	DemoMemberCount int `json:"demo_member_count" gorm:"column:demo_member_count"`
 }
 
 // OrgAggRow is a single aggregated organization ranking row (SP-3). NULL org
@@ -193,31 +197,29 @@ func (r *TeamRepository) CountMembers(teamID uint64) (int, error) {
 func (r *TeamRepository) buildAggQuery(scope, metric string, start, end time.Time) *gorm.DB {
 	hasWindow := scope != "all"
 	sel := "t.id AS team_id, t.name AS team_name, t.avatar_url, t.type, t.organization_id, COUNT(DISTINCT tm.user_id) AS member_count"
-	q := r.db.Table("teams t").Where("t.status = ?", "ACTIVE")
+	q := r.db.Table("teams t").Where("t.status = ?", "ACTIVE").
+		Joins("LEFT JOIN team_members tm ON tm.team_id = t.id")
 
 	switch {
 	case metric == "carbon" && !hasWindow:
 		sel += ", COALESCE(SUM(ca.total_carbon_reduction_kg), 0) AS score"
-		q = q.Select(sel).
-			Joins("LEFT JOIN team_members tm ON tm.team_id = t.id").
-			Joins("LEFT JOIN carbon_accounts ca ON ca.user_id = tm.user_id")
+		q = q.Joins("LEFT JOIN carbon_accounts ca ON ca.user_id = tm.user_id")
 	case metric == "carbon" && hasWindow:
 		sel += ", COALESCE(SUM(ro.carbon_reduction_kg), 0) AS score"
-		q = q.Select(sel).
-			Joins("LEFT JOIN team_members tm ON tm.team_id = t.id").
-			Joins("LEFT JOIN recycling_orders ro ON ro.user_id = tm.user_id AND ro.status = ? AND ro.verified_at >= ? AND ro.verified_at <= ?", "VERIFIED", start, end)
+		q = q.Joins("LEFT JOIN recycling_orders ro ON ro.user_id = tm.user_id AND ro.status = ? AND ro.verified_at >= ? AND ro.verified_at <= ?", "VERIFIED", start, end)
 	case metric == "points" && !hasWindow:
 		sel += ", COALESCE(SUM(u.points_balance), 0) AS score"
-		q = q.Select(sel).
-			Joins("LEFT JOIN team_members tm ON tm.team_id = t.id").
-			Joins("LEFT JOIN users u ON u.id = tm.user_id")
 	default: // points + window
 		sel += ", COALESCE(SUM(pt.amount), 0) AS score"
-		q = q.Select(sel).
-			Joins("LEFT JOIN team_members tm ON tm.team_id = t.id").
-			Joins("LEFT JOIN points_transactions pt ON pt.user_id = tm.user_id AND pt.type = ? AND pt.created_at >= ? AND pt.created_at <= ?", "EARN", start, end)
+		q = q.Joins("LEFT JOIN points_transactions pt ON pt.user_id = tm.user_id AND pt.type = ? AND pt.created_at >= ? AND pt.created_at <= ?", "EARN", start, end)
 	}
-	return q
+
+	// 四种口径都要知道「这队的分是不是演示分」，所以 users 挂在这里统一 JOIN 一次，
+	// 各分支不再各自 JOIN（同一别名重复 JOIN 会直接报错）。
+	// 一个成员在 JOIN 后仍只占一行（carbon_accounts.user_id / users.id 都是唯一键），
+	// 所以这个 CASE 计数与成员数同口径，不会因 score 的 SUM 被重复放大。
+	sel += ", COALESCE(SUM(CASE WHEN COALESCE(u.data_source, 'REAL') = 'DEMO' THEN 1 ELSE 0 END), 0) AS demo_member_count"
+	return q.Select(sel).Joins("LEFT JOIN users u ON u.id = tm.user_id")
 }
 
 // TeamAggRows returns the team ranking for the given scope/metric, ordered by

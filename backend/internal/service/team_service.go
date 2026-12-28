@@ -30,6 +30,10 @@ type TeamLeaderboardEntry struct {
 	TotalPoints            float64 `json:"total_points"`
 	MemberCount            int     `json:"member_count"`
 	DeltaVsPrev            float64 `json:"delta_vs_prev"`
+	// DataSource 为 "DEMO" 时表示这一队的分数全部来自演示账号，前端据此加一句说明。
+	// 只标「整队都是演示」：混合团队的分里既有真也有假，标 DEMO 会误伤真实成员的贡献，
+	// 不标又会漏说明，故这种形态暂时不在此列（当前演示库不存在混合团队）。
+	DataSource string `json:"data_source,omitempty"`
 }
 
 // TeamMemberEntry is a single ranked member inside a team (team detail / 队内个人排名).
@@ -279,6 +283,9 @@ func (s *teamService) assembleEntries(rows []repository.TeamAggRow, metric strin
 			AvatarURL:   row.AvatarURL,
 			MemberCount: row.MemberCount,
 			Tier:        s.TierOf(i+1, total),
+		}
+		if row.MemberCount > 0 && row.DemoMemberCount >= row.MemberCount {
+			e.DataSource = "DEMO"
 		}
 		if metric == "carbon" {
 			e.TotalCarbonReductionKg = row.Score

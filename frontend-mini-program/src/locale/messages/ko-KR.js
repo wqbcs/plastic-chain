@@ -717,7 +717,7 @@ export default {
       unnamed_team: '이름 없는 팀',
       unit_points: '점',
       members_count: '{count}명',
-      ahead: '{value} 앞섬',
+      ahead: '한 단계 위 팀과 {value} 차이',
       load_failed_team: '팀 순위표 로드 실패',
       invite_required: '초대 코드를 입력하세요',
       join_success: '팀에 참여했습니다',

@@ -54,6 +54,9 @@ const (
 	// 刻意不用 "demo:" 前缀：那是巡检/单测的演示登录前缀，回填脚本会把它们标成
 	// TEST 并从榜单排除 —— 演示同学必须是 DEMO，才能留在榜上撑住「有人在比」。
 	demoPeerOpenIDPrefix = "demo_seed_peer_"
+	// demoTeamInvitePrefix 演示团队的邀请码前缀。团队表没有来源列（聚合指标本来
+	// 就不落库），认队与回收都靠这个稳定前缀，和商品那条 legacyDemoItemPrefix 同理。
+	demoTeamInvitePrefix = "DEMO-TEAM-"
 )
 
 func main() {
@@ -91,7 +94,8 @@ func main() {
 		if err != nil {
 			log.Fatalf("清理失败：%v", err)
 		}
-		fmt.Printf("已删除演示数据：订单 %d 笔、用户 %d 个、回收点 %d 个、商品 %d 件\n", c.orders, c.users, c.points, c.items)
+		fmt.Printf("已删除演示数据：订单 %d 笔、用户 %d 个、回收点 %d 个、商品 %d 件、团队 %d 支\n",
+			c.orders, c.users, c.points, c.items, c.teams)
 		return
 	}
 
@@ -217,6 +221,12 @@ func main() {
 		log.Fatalf("写演示同学失败：%v", err)
 	}
 	fmt.Printf("演示同学：新增/补齐积分与碳数据 %d 位（共 %d 位，来源 DEMO）。\n", peers, len(demoPeers()))
+
+	teams, err := ensureDemoTeams(db)
+	if err != nil {
+		log.Fatalf("写演示团队失败：%v", err)
+	}
+	fmt.Printf("演示团队：新建/补成员 %d 处（共 %d 支，成员为上述演示同学）。\n", teams, len(demoTeams()))
 	fmt.Println("刷新后台看板：本月循环重量应等于上表最后一行。")
 	fmt.Println("刷新 C 端 /mall：应能看到带「示例」角标的商品并走通兑换；清理用 --clean。")
 }
@@ -346,6 +356,80 @@ func ensureDemoPeers(db *gorm.DB) (int, error) {
 				return touched, err
 			}
 			touched++
+		}
+	}
+	return touched, nil
+}
+
+// demoTeam 是一个演示团队的静态定义：名称、类型、邀请码、以及由哪几位演示同学组成。
+// 成员刻意复用 ensureDemoPeers 造的 8 位 —— 同一个"人"在个人榜和团队榜里必须是同一个账号，
+// 否则两个榜互相矛盾（榜上第 1 名小林爱回收不属于任何队，团队榜却冒出另一个小林）。
+type demoTeam struct {
+	name       string
+	kind       string // CLASS/DORM/FREE
+	inviteCode string
+	members    []string // 演示同学 open_id；第一个自动当队长
+}
+
+func demoTeams() []demoTeam {
+	return []demoTeam{
+		{"环工2301班", "CLASS", "DEMO-TEAM-01", []string{demoPeerOpenIDPrefix + "01", demoPeerOpenIDPrefix + "02", demoPeerOpenIDPrefix + "03"}},
+		{"6号楼 402 宿舍", "DORM", "DEMO-TEAM-02", []string{demoPeerOpenIDPrefix + "04", demoPeerOpenIDPrefix + "05"}},
+		{"绿源回收社", "FREE", "DEMO-TEAM-03", []string{demoPeerOpenIDPrefix + "06", demoPeerOpenIDPrefix + "07", demoPeerOpenIDPrefix + "08"}},
+	}
+}
+
+// ensureDemoTeams 幂等铺演示团队：按邀请码认队，缺的队建、缺的成员补。
+// 已存在的队不覆盖名字/队长——管理员在后台改过的运营动作不该被种子反压。
+func ensureDemoTeams(db *gorm.DB) (int, error) {
+	touched := 0
+	for _, def := range demoTeams() {
+		var team model.Team
+		if err := db.Where("invite_code = ?", def.inviteCode).Find(&team).Error; err != nil {
+			return touched, err
+		}
+		if team.ID == 0 {
+			team = model.Team{
+				Name:       def.name,
+				Type:       def.kind,
+				Status:     "ACTIVE",
+				InviteCode: def.inviteCode,
+			}
+			if err := db.Create(&team).Error; err != nil {
+				return touched, err
+			}
+			touched++
+		}
+
+		for i, openID := range def.members {
+			var u model.User
+			if err := db.Where("open_id = ?", openID).Find(&u).Error; err != nil {
+				return touched, err
+			}
+			if u.ID == 0 {
+				return touched, fmt.Errorf("演示团队 %s 的成员 %s 不存在（先跑一次 --apply 铺演示同学）", def.name, openID)
+			}
+			var existing model.TeamMember
+			if err := db.Where("user_id = ?", u.ID).Find(&existing).Error; err != nil {
+				return touched, err
+			}
+			if existing.ID == 0 {
+				role := "member"
+				if i == 0 {
+					role = "captain"
+					// CaptainUserID 是 O(1) 直查列，建队时还没成员，只能这时补上。
+					if err := db.Model(&model.Team{}).Where("id = ? AND captain_user_id = 0", team.ID).
+						Update("captain_user_id", u.ID).Error; err != nil {
+						return touched, err
+					}
+				}
+				if err := db.Create(&model.TeamMember{TeamID: team.ID, UserID: u.ID, Role: role}).Error; err != nil {
+					return touched, err
+				}
+				touched++
+			}
+			// 已有 membership 行就什么都不做：user_id 上有唯一索引（一人一队），
+			// 且这个账号可能已被真实团队收走 —— 演示种子不该把真人从队里踢出去。
 		}
 	}
 	return touched, nil
@@ -555,7 +639,7 @@ func ensureDemoVerifier(db *gorm.DB, users *repository.UserRepository, points *r
 }
 
 type cleanCounts struct {
-	orders, users, points, items int64
+	orders, users, points, items, teams int64
 }
 func cleanDemo(db *gorm.DB) (cleanCounts, error) {
 	var c cleanCounts
@@ -613,5 +697,23 @@ func cleanDemo(db *gorm.DB) (cleanCounts, error) {
 		return c, res.Error
 	}
 	c.items = res.RowsAffected
+
+	// 演示团队按邀请码前缀回收：先删成员再删队 —— 反过来会留下指向不存在团队的
+	// team_members 行，而那行占着 user_id 唯一索引，重跑 seed 时人被"粘"在幽灵队里。
+	var teamIDs []uint64
+	if err := db.Model(&model.Team{}).Where("invite_code LIKE ?", demoTeamInvitePrefix+"%").
+		Pluck("id", &teamIDs).Error; err != nil {
+		return c, err
+	}
+	if len(teamIDs) > 0 {
+		if err := db.Where("team_id IN ?", teamIDs).Delete(&model.TeamMember{}).Error; err != nil {
+			return c, err
+		}
+		res = db.Where("id IN ?", teamIDs).Delete(&model.Team{})
+		if res.Error != nil {
+			return c, res.Error
+		}
+		c.teams = res.RowsAffected
+	}
 	return c, nil
 }

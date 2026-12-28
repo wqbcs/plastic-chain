@@ -23,8 +23,8 @@
               <span>{{ t('leaderboard.members_count', { count: memberCount }) }}</span>
             </view>
             <view class="overview-scores">
-              <span>{{ t('teamGoal.carbon_value', { value: entry ? entry.total_carbon_reduction_kg.toFixed(1) : '0' }) }}</span>
-              <span>{{ t('teamGoal.points_value', { value: entry ? entry.total_points.toFixed(0) : '0' }) }}</span>
+              <span>{{ t('teamGoal.carbon_value', { value: entry ? fmtTrim(entry.total_carbon_reduction_kg, 2) : '—' }) }}</span>
+              <span>{{ t('teamGoal.points_value', { value: entry ? fmtInt(entry.total_points) : '—' }) }}</span>
             </view>
           </view>
         </view>
@@ -57,7 +57,7 @@
             :key="m.user_id"
             :class="{ 'rank-current': m.is_current_user }"
             :title="`#${m.rank} ${m.nickname}${m.is_captain ? t('teamGoal.captain_label') : ''}${m.is_current_user ? t('leaderboard.my_label') : ''}`"
-            :label="t('teamGoal.carbon_value', { value: m.carbon_reduction_kg.toFixed(1) })"
+            :label="t('teamGoal.carbon_value', { value: fmtTrim(m.carbon_reduction_kg, 2) })"
           >
             <template #icon>
               <view v-if="m.avatar_url" class="avatar-wrap-sm">
@@ -148,6 +148,7 @@ import SharePoster from '@/components/SharePoster/SharePoster.vue'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { useI18nStore } from '@/locale/i18n'
+import { fmtInt, fmtTrim } from '@/utils/number'
 
 const { t, locale } = useI18nStore()
 const TIER_COLOR = { S: '#f5a623', A: '#ee0a24', B: '#1989fa', C: '#07c160', D: '#969799' }

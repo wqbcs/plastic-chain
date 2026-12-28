@@ -657,7 +657,7 @@ export default {
       unnamed_team: '未命名团队',
       unit_points: '分',
       members_count: '{count} 人',
-      ahead: '领先 {value}',
+      ahead: '距上一名 {value}',
       load_failed_team: '团队榜加载失败',
       invite_required: '请输入邀请码',
       join_success: '已加入团队',

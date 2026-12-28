@@ -63,6 +63,10 @@
             </van-cell>
           </van-list>
           <van-empty v-if="!loading && !entries.length" :description="t('leaderboard.empty_team')" />
+          <!-- 演示队必须说清楚：评委看到「环工2301班 48.4 kg」不会怀疑，但那确实是示例数据 -->
+          <view v-if="!loading && entries.length && hasDemoTeam" class="demo-note">
+            {{ t('leaderboard.demo_note') }}
+          </view>
         </SkeletonLoader>
       </van-pull-refresh>
     </ErrorBoundary>
@@ -78,6 +82,8 @@ import { isUserFacingMessage } from '@/utils/apiFailure'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { useI18nStore } from '@/locale/i18n'
+import { hasDemoEntries } from '@/utils/leaderboard'
+import { fmtInt, fmtTrim } from '@/utils/number'
 
 // Tier 徽章（S/A/B/C/D），颜色与等级对应。定义在本文件以贴合架构文件清单（不新增组件文件）。
 const TIER_COLOR = { S: '#f5a623', A: '#ee0a24', B: '#1989fa', C: '#07c160', D: '#969799' }
@@ -98,6 +104,9 @@ const scopeOptions = computed(() => [
 ])
 const metric = ref('carbon')
 const entries = ref([])
+// 团队榜的「演示口径」按成员来源派生（后端只标整队都是演示账号的队），
+// 判定逻辑与个人榜共用同一个纯函数，避免两处各写一遍。
+const hasDemoTeam = computed(() => hasDemoEntries(entries.value))
 const myTeam = ref(null)
 const inviteCode = ref('')
 const joining = ref(false)
@@ -113,7 +122,11 @@ function isMyTeam(e) {
 }
 function scoreLabel(e) {
   const isCarbon = metric.value === 'carbon'
-  const score = isCarbon ? e.total_carbon_reduction_kg : e.total_points
+  // 碳最多两位小数（与期看板同精度），积分是计数不给小数位；
+  // 直接插值会把 64.35000000000001 这种浮点尾巴原样上屏。
+  const score = isCarbon
+    ? fmtTrim(e.total_carbon_reduction_kg, 2)
+    : fmtInt(e.total_points)
   const unit = isCarbon ? ' kg CO₂' : ` ${t('leaderboard.unit_points')}`
   const parts = [score + unit, t('leaderboard.members_count', { count: e.member_count })]
   if (e.delta_vs_prev && e.delta_vs_prev > 0) {
@@ -245,6 +258,13 @@ onMounted(load)
   background: var(--su-surface);
 }
 .join-field { flex: 1; }
+.demo-note {
+  margin: 8px 12px 16px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--su-text-3, #969799);
+  text-align: center;
+}
 .tier-tag {
   display: inline-block;
   min-width: 18px;

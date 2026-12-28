@@ -717,7 +717,7 @@ export default {
       unnamed_team: '名称未設定チーム',
       unit_points: 'ポイント',
       members_count: '{count} 人',
-      ahead: '{value} リード',
+      ahead: '1 つ上のチームと {value} 差',
       load_failed_team: 'チームランキング読み込み失敗',
       invite_required: '招待コードを入力してください',
       join_success: 'チームに参加しました',

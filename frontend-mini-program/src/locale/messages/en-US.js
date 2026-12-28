@@ -701,7 +701,7 @@ export default {
       unnamed_team: 'Unnamed Team',
       unit_points: 'pts',
       members_count: '{count} members',
-      ahead: 'Ahead by {value}',
+      ahead: '{value} behind the team above',
       load_failed_team: 'Team leaderboard load failed',
       invite_required: 'Please enter an invite code',
       join_success: 'Joined the team',
