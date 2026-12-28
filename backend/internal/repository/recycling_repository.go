@@ -96,14 +96,43 @@ func (r *RecyclingOrderRepository) RejectOrder(code, reason string) error {
 
 // ListPendingByPoint returns PENDING_VERIFY orders for a recovery point, oldest
 // first (FIFO for the verifier queue), paginated.
+// ListPendingByPoint 严格口径：只数「归属就是这个点位」的待核验单。
+//
+// 给看板/负载统计用。它和下面的 ListPendingReachableByPoint 刻意分开：
+// 看板要回答「这个点位自己的压力有多大」，一张未归属的单同时计入四个点位，
+// 会让每个点位的压力都虚高，运营照着它加人就成了照着错的数字加人。
 func (r *RecyclingOrderRepository) ListPendingByPoint(pointID uint64, page, pageSize int) ([]model.RecyclingOrder, int64, error) {
 	var orders []model.RecyclingOrder
 	var total int64
-	r.db.Model(&model.RecyclingOrder{}).
-		Where("recovery_point_id = ? AND status = ?", pointID, "PENDING_VERIFY").
-		Count(&total)
+	cond := "recovery_point_id = ? AND status = ?"
+	r.db.Model(&model.RecyclingOrder{}).Where(cond, pointID, "PENDING_VERIFY").Count(&total)
 	offset := (page - 1) * pageSize
-	err := r.db.Where("recovery_point_id = ? AND status = ?", pointID, "PENDING_VERIFY").
+	err := r.db.Where(cond, pointID, "PENDING_VERIFY").
+		Order("created_at ASC").Offset(offset).Limit(pageSize).Find(&orders).Error
+	return orders, total, err
+}
+
+// ListPendingReachableByPoint 返回「这个点位能当场结清」的待核验订单：
+// 本点位的单，加上 recovery_point_id = 0 的未归属单。
+//
+// 为什么要把未归属单也放进来：C 端提交只传材质/重量/定位，点位由派单决定；
+// 没定位（或本地点位都派不上）时订单就带着 recovery_point_id = 0 落库 ——
+// 料是真的被人拎过来了，只是系统当时不知道它属于谁。
+// 而任何点位管理员按 point_id 过滤都看不到它 —— 于是料被人收走了、单却谁也核不动，
+// 只能等宽限期过后被系统自动关闭：用户积分归零、平台丢了一条真实回收记录。
+// 线上真实数据的形态很直白：一度 12 条 EXPIRED 全是 point_id = 0。
+//
+// 为什么不怕「四个人都能看到同一张单」：核销走状态机，第一个人核掉之后
+// 后到的人拿到 4007 OrderAlreadyVerified，不会重复发积分。而归属由
+// resolveAttribution 保证 —— 核销人绑单点位时以签收为准，把 0 订正成他的点位，
+// 也就是说「谁真的收到这袋料，这条记录就归谁」，这正是数据血缘要的事实。
+func (r *RecyclingOrderRepository) ListPendingReachableByPoint(pointID uint64, page, pageSize int) ([]model.RecyclingOrder, int64, error) {
+	var orders []model.RecyclingOrder
+	var total int64
+	cond := "((recovery_point_id = ? OR recovery_point_id = 0) AND status = ?)"
+	r.db.Model(&model.RecyclingOrder{}).Where(cond, pointID, "PENDING_VERIFY").Count(&total)
+	offset := (page - 1) * pageSize
+	err := r.db.Where(cond, pointID, "PENDING_VERIFY").
 		Order("created_at ASC").Offset(offset).Limit(pageSize).Find(&orders).Error
 	return orders, total, err
 }

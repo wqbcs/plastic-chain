@@ -304,7 +304,11 @@ type pendingOrderView struct {
 	Status         string    `json:"status"`
 	VerifyCodeTail string    `json:"verify_code_tail"`
 	TailAmbiguous  bool      `json:"tail_ambiguous"`
-	ExpiresAt      time.Time `json:"verify_code_expires_at"`
+	// Unassigned 表示用户提交时没选点位（recovery_point_id = 0）。这类单此刻只有
+	// 「本点位能结清」的语义，真正的归属要等扫码签收那一刻才确定。前端必须说清楚，
+	// 否则回收员会以为这张单是别人点位的，从而拒收一袋真料。
+	Unassigned bool      `json:"unassigned"`
+	ExpiresAt  time.Time `json:"verify_code_expires_at"`
 	Expired        bool      `json:"expired"`
 	CreatedAt      time.Time `json:"created_at"`
 }
@@ -352,6 +356,8 @@ func (h *RecyclingHandler) GetPendingOrders(c *gin.Context) {
 			ExpiresAt:      o.VerifyCodeExpiresAt,
 			Expired:        o.VerifyCodeExpiresAt.Before(now),
 			CreatedAt:      o.CreatedAt,
+			// 0 = 用户提交时没选点位，这张单还没归属任何人。
+			Unassigned: o.RecoveryPointID == 0,
 		})
 	}
 	for i := range views {

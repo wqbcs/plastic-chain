@@ -475,6 +475,8 @@ export default {
       just_now: 'Just submitted',
       wait_min: 'Waiting {n} min',
       points: '~{n} pts',
+      // Submitted without choosing a point: unowned until someone actually takes the material.
+      unassigned: 'This order had no location and was not dispatched to a point: settle it here once you take the material, and it will be booked to this point.',
       hint: 'Oldest first. The code only lives on the user phone — ask them to show it.',
       go_scan: 'Scan to verify',
       load_failed: 'Could not load the queue — pull down to retry',

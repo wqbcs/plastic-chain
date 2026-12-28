@@ -131,19 +131,46 @@ func TestRecyclingOrder_RejectOrder_NotFound(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestRecyclingOrder_ListPendingByPoint(t *testing.T) {
+func TestRecyclingOrder_ListPendingReachableByPoint(t *testing.T) {
 	db := setupRecyclingDB(t)
 	repo := NewRecyclingOrderRepository(db)
 	db.Exec("ALTER TABLE recycling_orders ADD COLUMN recovery_point_id BIGINT UNSIGNED DEFAULT 0")
 	repo.Create(&model.RecyclingOrder{UserId: 1, MaterialType: "PET", WeightKg: 1.0, RecoveryPointID: 10})
 	repo.Create(&model.RecyclingOrder{UserId: 2, MaterialType: "HDPE", WeightKg: 2.0, RecoveryPointID: 10})
 
-	orders, total, err := repo.ListPendingByPoint(10, 1, 10)
+
+	orders, total, err := repo.ListPendingReachableByPoint(10, 1, 10)
 	require.NoError(t, err)
 	require.Equal(t, int64(2), total)
 	require.Len(t, orders, 2)
 }
 
+// 未指定点位的单必须出现在点位队列里，否则它谁也核不动，只能等超时被系统关掉。
+// 但别的点位的单不能被捎带进来 —— 那是「看到别人的料」。
+func TestRecyclingOrder_ListPendingReachableIncludesUnassigned(t *testing.T) {
+	db := setupRecyclingDB(t)
+	repo := NewRecyclingOrderRepository(db)
+	// 点位 99 真实存在：否则外键约束会让这条造不出来，"别人的料"就没被测到。
+	require.NoError(t, db.Create(&model.RecoveryPoint{ID: 99, Name: "别家点位", Status: "ACTIVE"}).Error)
+
+	require.NoError(t, repo.Create(&model.RecyclingOrder{UserId: 1, MaterialType: "PET", WeightKg: 1.0, RecoveryPointID: 10}))
+	require.NoError(t, repo.Create(&model.RecyclingOrder{UserId: 2, MaterialType: "PET", WeightKg: 1.0, RecoveryPointID: 0}))
+	require.NoError(t, repo.Create(&model.RecyclingOrder{UserId: 3, MaterialType: "PET", WeightKg: 1.0, RecoveryPointID: 99}))
+	// 已核销的未归属单不回流到队列（repo.Create 会强制 PENDING_VERIFY，所以这里直写）
+	require.NoError(t, db.Create(&model.RecyclingOrder{UserId: 4, MaterialType: "PET", WeightKg: 1.0, RecoveryPointID: 0, Status: "VERIFIED"}).Error)
+
+	orders, total, err := repo.ListPendingReachableByPoint(10, 1, 10)
+	require.NoError(t, err)
+	require.Equal(t, int64(2), total)
+	require.Len(t, orders, 2)
+	seen := map[uint64]bool{}
+	for _, o := range orders {
+		seen[o.RecoveryPointID] = true
+	}
+	require.True(t, seen[10], "本点位单必须在队列里")
+	require.True(t, seen[0], "未归属单必须在队列里")
+	require.False(t, seen[99], "别的点位的单不能被捎带进来")
+}
 func TestRecyclingOrder_ListByStatus(t *testing.T) {
 	db := setupRecyclingDB(t)
 	repo := NewRecyclingOrderRepository(db)

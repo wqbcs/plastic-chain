@@ -36,6 +36,11 @@
           <text class="p-remain">{{ remainText(o) }}</text>
           <text class="p-points">{{ t('verifyPending.points', { n: o.pending_points }) }}</text>
         </view>
+        <!-- 用户提交时没选点位：这张单还没归属任何人，谁真的收到这袋料就记在谁的点位上。
+             不说清楚这一句，回收员会把它当成「别人点位的单」而拒收。 -->
+        <view v-if="o.unassigned" class="p-unassigned">
+          {{ t('verifyPending.unassigned') }}
+        </view>
       </view>
 
       <!-- 过期单默认收起：码已经失效，用户不在场时看它没有意义，
@@ -312,6 +317,15 @@ onUnmounted(() => {
 .p-expired {
   font-size: 12px;
   color: var(--su-accent, #d68828);
+}
+.p-unassigned {
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--su-accent-soft, rgba(214, 136, 40, 0.12));
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--su-text-2);
 }
 .p-points {
   font-size: 12px;

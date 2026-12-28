@@ -872,6 +872,38 @@ func TestRecyclingHandler_GetPendingOrders_FlagsAmbiguousTail(t *testing.T) {
 	assert.True(t, got.Data.Orders[0].Expired, "过期码要标出来，现场才知道要请用户续期")
 }
 
+// 未选点位的单要能被认出来：它不是「别人的料」，而是「还没归属、谁收到归谁」。
+func TestRecyclingHandler_GetPendingOrders_FlagsUnassigned(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	expires := time.Now().Add(5 * time.Minute)
+	svc := NewRecyclingHandler(&mockRecyclingService{
+		listPendingForManagerFunc: func(uint64, int, int) ([]model.RecyclingOrder, int64, uint64, error) {
+			return []model.RecyclingOrder{
+				{ID: 88, RecoveryPointID: 0, VerifyCode: "471058", VerifyCodeExpiresAt: expires},
+				{ID: 89, RecoveryPointID: 4, VerifyCode: "990112", VerifyCodeExpiresAt: expires},
+			}, 2, 4, nil
+		},
+	})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/m/pending-orders", nil)
+	c.Set("m_admin_id", uint64(16))
+
+	svc.GetPendingOrders(c)
+
+	assert.Equal(t, http.StatusOK, w.Code)
+	var got struct {
+		Data struct {
+			Orders []pendingOrderView `json:"orders"`
+		} `json:"data"`
+	}
+	assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
+	assert.Len(t, got.Data.Orders, 2)
+	assert.True(t, got.Data.Orders[0].Unassigned, "recovery_point_id=0 的单必须标成未归属")
+	assert.False(t, got.Data.Orders[1].Unassigned, "本点位单不能被误标")
+}
+
 // 账号没绑点位 = 没有队列可读，403 而不是空列表。
 func TestRecyclingHandler_GetPendingOrders_UnboundIsForbidden(t *testing.T) {
 	gin.SetMode(gin.TestMode)

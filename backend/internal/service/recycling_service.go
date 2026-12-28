@@ -593,7 +593,7 @@ func (s *recyclingService) ListPendingForManager(managerUserID uint64, page, pag
 		}
 		return nil, 0, 0, err
 	}
-	orders, total, err := s.recyclingRepo.ListPendingByPoint(point.ID, page, pageSize)
+	orders, total, err := s.recyclingRepo.ListPendingReachableByPoint(point.ID, page, pageSize)
 	if err != nil {
 		return nil, 0, point.ID, err
 	}
