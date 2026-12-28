@@ -121,16 +121,26 @@
     </el-row>
 
     <el-card shadow="never" class="recent-card">
-      <template #header>近期订单</template>
+      <template #header>
+        <div class="series-card__head">
+          <span>最近 {{ recentOrders.length || 5 }} 单（含未入账）</span>
+          <span class="series-card__hint">按提交时间倒序，状态与上方漏斗同一口径</span>
+        </div>
+      </template>
       <el-table :data="recentOrders">
-        <el-table-column prop="id" label="订单号" width="120" />
-        <el-table-column prop="user_id" label="用户" />
+        <!-- 数字列一律右对齐：1 / 2 / 0.80 混排时左对齐会读成参差不齐，
+             右对齐小数点和个位才能对齐成一列 -->
+        <el-table-column prop="id" label="订单号" width="110" align="right" />
+        <el-table-column prop="user_id" label="用户 ID" width="110" align="right" />
+        <el-table-column label="重量(kg)" width="110" align="right">
+          <template #default="{ row }">{{ fmtKg(row.weight_kg) }}</template>
+        </el-table-column>
         <el-table-column label="状态">
           <template #default="{ row }">
             <el-tag :type="statusTagType(row.status)" size="small">{{ statusLabel(row.status) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="创建时间" min-width="160">
+        <el-table-column label="提交时间" min-width="160">
           <template #default="{ row }">{{ fmtDateTime(row.created_at) }}</template>
         </el-table-column>
         <template #empty>

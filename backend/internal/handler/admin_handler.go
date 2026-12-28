@@ -23,6 +23,9 @@ type RecyclingOrderRepo interface {
 	// 真的进了碳账本、多少被超时/驳回漏掉」。
 	CountByStatus() (map[string]int64, error)
 	ListByStatus(status string, page, pageSize int) ([]model.RecyclingOrder, int64, error)
+	// ListRecent 给看板「近期订单」表用：不分状态取最近 N 单。
+	// 只取 VERIFIED 会让这张表和隔壁的核验漏斗自相矛盾（漏斗说漏了 21 单，表里看不到）。
+	ListRecent(limit int) ([]model.RecyclingOrder, error)
 }
 
 // ExchangeItemRepo defines the subset of ExchangeItemRepository used by AdminHandler.
@@ -101,7 +104,8 @@ func (h *AdminHandler) GetDashboard(c *gin.Context) {
 	}
 
 	pendingCount, _ := h.orderRepo.CountPending()
-	recentOrders, _, _ := h.orderRepo.ListByStatus("VERIFIED", 1, 5)
+	// 「近期订单」取最近 5 单（不分状态）：只取已通过的会让这张表和核验漏斗互相矛盾。
+	recentOrders, _ := h.orderRepo.ListRecent(5)
 	itemTotal, _ := h.exchangeItemRepo.CountAll()
 	orderTotal, _ := h.exchangeOrderRepo.CountAll()
 	// 核验漏斗：提交了多少、通过多少、超时/驳回漏掉多少。

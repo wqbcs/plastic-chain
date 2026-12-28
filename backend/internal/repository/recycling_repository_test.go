@@ -98,6 +98,50 @@ func TestRecyclingOrder_FindByVerifyCode_NotFound(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestRecyclingOrder_ListRecent_MixedStatus(t *testing.T) {
+	db := setupRecyclingDB(t)
+	repo := NewRecyclingOrderRepository(db)
+	repo.Create(&model.RecyclingOrder{UserId: 1, MaterialType: "PET", WeightKg: 1.0})
+	repo.Create(&model.RecyclingOrder{UserId: 2, MaterialType: "PET", WeightKg: 2.0})
+	repo.Create(&model.RecyclingOrder{UserId: 3, MaterialType: "PET", WeightKg: 3.0})
+	repo.UpdateStatus(1, "VERIFIED", nil)
+	repo.UpdateStatus(2, "EXPIRED", nil)
+	// 3 号留在 PENDING_VERIFY
+
+	recent, err := repo.ListRecent(5)
+	require.NoError(t, err)
+	require.Len(t, recent, 3)
+
+	// 关键：不分状态。如果这里只返回 VERIFIED，看板那张表就会和核验漏斗自相矛盾
+	statuses := map[string]bool{}
+	for _, o := range recent {
+		statuses[o.Status] = true
+	}
+	require.True(t, statuses["PENDING_VERIFY"])
+	require.True(t, statuses["VERIFIED"])
+	require.True(t, statuses["EXPIRED"])
+}
+
+func TestRecyclingOrder_ListRecent_LimitAndOrder(t *testing.T) {
+	db := setupRecyclingDB(t)
+	repo := NewRecyclingOrderRepository(db)
+	for i := 1; i <= 7; i++ {
+		require.NoError(t, repo.Create(&model.RecyclingOrder{UserId: uint64(i), MaterialType: "PET", WeightKg: float64(i)}))
+	}
+
+	recent, err := repo.ListRecent(3)
+	require.NoError(t, err)
+	require.Len(t, recent, 3)
+	// 最新的在前：7/6/5
+	require.Equal(t, uint64(7), recent[0].UserId)
+	require.Equal(t, uint64(5), recent[2].UserId)
+
+	// limit 非法时回落 5，不至于返回全表
+	recent, err = repo.ListRecent(0)
+	require.NoError(t, err)
+	require.Len(t, recent, 5)
+}
+
 func TestRecyclingOrder_CountByStatus(t *testing.T) {
 	db := setupRecyclingDB(t)
 	repo := NewRecyclingOrderRepository(db)

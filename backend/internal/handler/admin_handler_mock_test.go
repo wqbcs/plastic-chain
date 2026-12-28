@@ -25,6 +25,7 @@ type mockRecyclingOrderRepo struct {
 	listByStatusErr  error
 	countPendingErr  error
 	countByStatusErr error
+	listRecentErr    error
 }
 
 func (m *mockRecyclingOrderRepo) ListByStatus(status string, page, pageSize int) ([]model.RecyclingOrder, int64, error) {
@@ -62,6 +63,22 @@ func (m *mockRecyclingOrderRepo) CountByStatus() (map[string]int64, error) {
 	out := make(map[string]int64)
 	for _, o := range m.orders {
 		out[o.Status]++
+	}
+	return out, nil
+}
+
+// ListRecent 按「后加入的在前」返回：mock 里 orders 的顺序就是创建顺序，
+// 真实仓储按 created_at DESC，这里用倒序模拟同一个语义。
+func (m *mockRecyclingOrderRepo) ListRecent(limit int) ([]model.RecyclingOrder, error) {
+	if m.listRecentErr != nil {
+		return nil, m.listRecentErr
+	}
+	if limit <= 0 {
+		limit = 5
+	}
+	out := make([]model.RecyclingOrder, 0, limit)
+	for i := len(m.orders) - 1; i >= 0 && len(out) < limit; i-- {
+		out = append(out, m.orders[i])
 	}
 	return out, nil
 }

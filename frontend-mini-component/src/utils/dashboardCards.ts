@@ -18,6 +18,7 @@ export interface DashboardSummaryLike {
   total_recycled_kg?: number | null
   total_carbon_kg?: number | null
   pending_orders?: number | null
+  today_orders?: number | null
   recent_orders?: unknown[] | null
 }
 
@@ -39,10 +40,9 @@ export function buildStatCards(summary: DashboardSummaryLike | null | undefined,
     { label: '总回收量(kg)', value: value(fmtKg(s.total_recycled_kg)) },
     { label: '碳减排(kg)', value: value(fmtKg(s.total_carbon_kg)) },
     { label: '待处理订单', value: value(fmtInt(s.pending_orders)) },
-    // 没给 recent_orders 是「没取到」，给了空数组才是「真的没有近期订单」
-    {
-      label: '近期订单',
-      value: value(fmtInt(Array.isArray(s.recent_orders) ? s.recent_orders.length : undefined)),
-    },
+    // 原来是「近期订单」，取 recent_orders.length —— 那只是个固定 5 条列表的长度，
+    // 恒等于 5，下方表格里就摆着这五条，纯重复。换成「今日提交」：它是唯一能回答
+    // 「今天平台有没有在动」的数，而且后端早就在返回 today_orders，只是一直没上屏。
+    { label: '今日提交', value: value(fmtInt(s.today_orders)) },
   ]
 }

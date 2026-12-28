@@ -213,6 +213,21 @@ func (r *RecyclingOrderRepository) ListByStatus(status string, page, pageSize in
 	return orders, total, err
 }
 
+// ListRecent 返回最近 N 单（**不分状态**），按创建时间倒序。
+//
+// 为什么需要它：后台看板原来用 ListByStatus("VERIFIED", 1, 5) 填「近期订单」表，
+// 于是那张表只显示已通过的单，而同一屏的核验漏斗写着「21 单未入账」——
+// 运营看不到任何一条未入账的单，两个信息互相矛盾。标题叫「近期订单」，
+// 内容却是「最近 5 笔已通过的订单」。
+func (r *RecyclingOrderRepository) ListRecent(limit int) ([]model.RecyclingOrder, error) {
+	if limit <= 0 {
+		limit = 5
+	}
+	var orders []model.RecyclingOrder
+	err := r.db.Order("created_at DESC").Order("id DESC").Limit(limit).Find(&orders).Error
+	return orders, err
+}
+
 // UpdateRecoveryPointID syncs only the recovery_point_id column of an order.
 // Used by the dispatch reassign path (iron rule #4: one column, no status /
 // stock / carbon / points side effects).

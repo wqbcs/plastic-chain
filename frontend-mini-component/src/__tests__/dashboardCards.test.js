@@ -12,6 +12,7 @@ const REAL = {
   total_recycled_kg: 41.7,
   total_carbon_kg: 90.188,
   pending_orders: 0,
+  today_orders: 0,
   recent_orders: [1, 2, 3, 4, 5],
 }
 
@@ -53,10 +54,11 @@ describe('buildStatCards：KPI 格式化', () => {
     expect(byLabel['活跃回收点']).toBe('4')
     expect(byLabel['兑换订单']).toBe('1')
     expect(byLabel['待处理订单']).toBe('0')
-    expect(byLabel['近期订单']).toBe('5')
+    // 今日提交：0 是真实值（今天还没人回收），不能被显示成「—」
+    expect(byLabel['今日提交']).toBe('0')
   })
 
-  it('八张卡片的顺序与标签保持不变（运营看惯了的位置）', () => {
+  it('八张卡片的顺序与标签锁定（运营看惯了的位置）', () => {
     const labels = buildStatCards(REAL, false).map((c) => c.label)
     expect(labels).toEqual([
       '注册用户',
@@ -66,8 +68,14 @@ describe('buildStatCards：KPI 格式化', () => {
       '总回收量(kg)',
       '碳减排(kg)',
       '待处理订单',
-      '近期订单',
+      '今日提交',
     ])
+  })
+
+  it('「近期订单」这张恒等于 5 的重复卡已被「今日提交」替换', () => {
+    const labels = buildStatCards(REAL, false).map((c) => c.label)
+    expect(labels).not.toContain('近期订单')
+    expect(labels).toContain('今日提交')
   })
 
   it('概览失败时整排都是「—」，不给会被人当真的 0', () => {
@@ -79,11 +87,9 @@ describe('buildStatCards：KPI 格式化', () => {
     const cards = buildStatCards({}, false)
     expect(cards.every((c) => c.value === '—')).toBe(true)
 
-    const cardsNoRecent = buildStatCards({ recent_orders: null }, false)
-    expect(cardsNoRecent.find((c) => c.label === '近期订单')?.value).toBe('—')
-    // 空数组才是「真的没有近期订单」，此时可以显示 0
-    const cardsEmptyRecent = buildStatCards({ recent_orders: [] }, false)
-    expect(cardsEmptyRecent.find((c) => c.label === '近期订单')?.value).toBe('0')
+    // 今天真的没人提交时才显示 0
+    const cardsZeroToday = buildStatCards({ today_orders: 0 }, false)
+    expect(cardsZeroToday.find((c) => c.label === '今日提交')?.value).toBe('0')
     // summary 整个为空也不能炸
     expect(buildStatCards(null, false)).toHaveLength(8)
   })
