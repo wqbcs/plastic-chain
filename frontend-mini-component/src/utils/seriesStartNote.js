@@ -22,3 +22,36 @@ export function buildSeriesStartNote(startedMonth, series) {
 
   return `折线从 ${started} 起才有已核验记录；此前的 0 表示「尚未开始」，不是零回收。`
 }
+
+/**
+ * 把 12 桶序列按「起点月份」切成两段，供折线画成两种线型。
+ *
+ * 为什么不能只靠那句注解：注解在图表下方，而运营看图时眼睛在线上。图上的前段
+ * 只要还是实线，它读起来就和「回收量掉到 0」完全一样。所以前段要变成灰色虚线 +
+ * 空心点，正式段才是品牌色实线。
+ *
+ * 返回 { cut, before, live }：
+ *   cut    —— 起点在序列里的下标；-1 表示「整段都是已开始在跑的」，图上不必分段
+ *   before —— 前段数据：cut 之前的桶保留原值（通常是 0），cut 之后全部 null（不画）
+ *   live   —— 正式段数据：cut 之前全部 null，从 cut 起保留原值
+ * 两段都用 `connectNulls:false`，交界处自然断开，不会出现「从 0 平滑爬升」的假象。
+ */
+export function splitSeriesAtStart(startedMonth, series) {
+  const months = Array.isArray(series) ? series : []
+  const values = months.map((p) => (p && typeof p.kg === 'number' ? p.kg : 0))
+  const empty = { cut: -1, before: [], live: values.slice() }
+
+  const started = typeof startedMonth === 'string' ? startedMonth.trim() : ''
+  if (!started || months.length === 0) return empty
+
+  const cut = months.findIndex((p) => p && p.month === started)
+  // 起点不在窗口里（窗口被改过、或给了未来月份）：宁可不分段，也不要切在一个
+  // 找不到的刻度上 —— 那会把整条线画丢。
+  if (cut <= 0) return empty
+
+  return {
+    cut,
+    before: values.map((v, i) => (i < cut ? v : null)),
+    live: values.map((v, i) => (i >= cut ? v : null)),
+  }
+}

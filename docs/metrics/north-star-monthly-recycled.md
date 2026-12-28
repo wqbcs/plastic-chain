@@ -110,3 +110,19 @@ series_started_month: "2006-01"   // 全表最早一条已核验订单所在的�
 - [x] 后台 store 三处 summary（初始 / 成功 / 失败回退）形状一致，新字段不会只加在一处
       （`__tests__/dashboard.test.js`）
 - [x] 真实 dist + 真实后端 + 无头 Chrome：`.series-card__note` 文本命中，页面无错误条
+补充（2026-12-27，图上不再只靠一句注解）：
+
+注释在图表下方，而运营看图时眼睛在线上。只要前段还是实线，它读起来就和「回收量掉到 0」
+一模一样。所以折线本身也分段：
+
+- 前段（尚未开始）：灰色虚线 + 空心点，`connectNulls:false`；
+- 正式段（已核验）：品牌色实线 + 面积填充，交界处与虚线**断开**，不画「从 0 平滑爬升」的假象；
+- 顶部加图例（只在真的分段时出现），两段名字分别是「尚未开始」「已核验回收量」。
+
+拆分逻辑同样是纯函数：`utils/seriesStartNote.js: splitSeriesAtStart(startedMonth, series)`
+（返回 `{ cut, before, live }`；起点等于第一桶 / 早起于窗口 / 不在窗口里 / 空序列一律
+`cut=-1` 不分段，避免把线画丢），`__tests__/seriesStartNote.test.js` 现有 11 例覆盖
+「交界处不重叠不留洞」「脏数据按 0」「起点那一桶属于正式段」。
+
+验收：真实 dist + 真实后端 + 无头 Chrome（`scripts/check_admin_visual.mjs`），
+`/dashboard` 折线墨量 56,612，图例两段可见，无运行期异常。

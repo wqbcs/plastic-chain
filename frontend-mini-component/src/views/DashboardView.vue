@@ -100,7 +100,7 @@ import { storeToRefs } from 'pinia'
 import { useDashboardStore } from '@/store/dashboard'
 import { useECharts } from '@/composables/useECharts'
 import { fmtDateTime, fmtKg } from '@/utils/format'
-import { buildSeriesStartNote } from '@/utils/seriesStartNote'
+import { buildSeriesStartNote, splitSeriesAtStart } from '@/utils/seriesStartNote'
 import TableEmpty from '@/components/TableEmpty.vue'
 
 const ORDER_STATUS = { PENDING: '待处理', COMPLETED: '已完成' }
@@ -145,28 +145,63 @@ const seriesStartNote = computed(() =>
   buildSeriesStartNote(summary.value.series_started_month, monthSeries.value)
 )
 
+// 图上也要分段：注解在图表下方，而眼睛在线上。前段（尚未开始）画灰色虚线 + 空心点，
+// 正式段画品牌色实线。两段断开而不是连起来，避免把「还没跑」看成「从 0 爬升」。
+const northStarSplit = computed(() =>
+  splitSeriesAtStart(summary.value.series_started_month, monthSeries.value)
+)
+const hasSplit = computed(() => northStarSplit.value.cut > 0)
+
 // 北极星折线：x 轴只显示「月」两位数，减少视觉噪声；y 轴单位 kg 写在 name 上。
 const northStarChart = useECharts(() => ({
   animation: false,
-  grid: { left: 44, right: 16, top: 24, bottom: 28 },
+  grid: { left: 44, right: 16, top: 32, bottom: 28 },
   tooltip: { trigger: 'axis', valueFormatter: (v) => `${v} kg` },
+  legend: hasSplit.value
+    ? { top: 0, right: 0, itemWidth: 14, itemHeight: 8, textStyle: { color: '#5b6b60', fontSize: 11 } }
+    : undefined,
   xAxis: {
     type: 'category',
     data: monthSeries.value.map((p) => p.month),
     axisLabel: { formatter: (v) => String(v).slice(5) },
   },
   yAxis: { type: 'value', name: 'kg' },
-  series: [
-    {
-      type: 'line',
-      smooth: true,
-      symbolSize: 6,
-      data: monthSeries.value.map((p) => p.kg),
-      lineStyle: { color: '#1f4d33', width: 2 },
-      itemStyle: { color: '#1f4d33' },
-      areaStyle: { color: 'rgba(31, 77, 51, 0.10)' },
-    },
-  ],
+  series: hasSplit.value
+    ? [
+        {
+          name: '尚未开始',
+          type: 'line',
+          smooth: false,
+          connectNulls: false,
+          symbol: 'emptyCircle',
+          symbolSize: 5,
+          data: northStarSplit.value.before,
+          lineStyle: { color: '#b6c2b9', width: 1.5, type: 'dashed' },
+          itemStyle: { color: '#b6c2b9', borderWidth: 1 },
+        },
+        {
+          name: '已核验回收量',
+          type: 'line',
+          smooth: true,
+          connectNulls: false,
+          symbolSize: 6,
+          data: northStarSplit.value.live,
+          lineStyle: { color: '#1f4d33', width: 2 },
+          itemStyle: { color: '#1f4d33' },
+          areaStyle: { color: 'rgba(31, 77, 51, 0.10)' },
+        },
+      ]
+    : [
+        {
+          type: 'line',
+          smooth: true,
+          symbolSize: 6,
+          data: monthSeries.value.map((p) => p.kg),
+          lineStyle: { color: '#1f4d33', width: 2 },
+          itemStyle: { color: '#1f4d33' },
+          areaStyle: { color: 'rgba(31, 77, 51, 0.10)' },
+        },
+      ],
 }))
 
 const rankChart = useECharts(() => ({
