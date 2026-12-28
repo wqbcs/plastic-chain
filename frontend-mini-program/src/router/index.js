@@ -37,6 +37,9 @@ const VerifyScanView = () => import('@/pages/VerifyScan.vue')
 const VerifyStockView = () => import('@/pages/VerifyStock.vue')
 const VerifyReportView = () => import('@/pages/VerifyReport.vue')
 const PointsLedgerView = () => import('@/pages/PointsLedger.vue')
+// 投递记录：投递之后到核验之间的「真空期」此前没有任何界面能看到，
+// 用户只能靠余额变化猜自己的货到哪一步了。
+const MyDeliveriesView = () => import('@/pages/MyDeliveries.vue')
 const UserProfileView = () => import('@/pages/UserProfile/UserProfile.vue')
 const DPPScanView = () => import('@/pages/DPPScan.vue')
 const MyImpactView = () => import('@/pages/MyImpact.vue')
@@ -200,6 +203,14 @@ const routes = [
     name: 'points-ledger',
     component: PointsLedgerView,
     meta: { titleKey: 'route.points_ledger', subpackage: 'core', requiresAuth: true },
+  },
+  {
+    // 投递记录：待核验（核销码还在有效期内）/ 已核验（实得积分）/ 已拒绝（原因）。
+    // requiresAuth 是硬条件——这是「我的」数据，未登录看不到。
+    path: '/my-deliveries',
+    name: 'my-deliveries',
+    component: MyDeliveriesView,
+    meta: { titleKey: 'route.my_deliveries', subpackage: 'core', requiresAuth: true },
   },
   {
     // 个人主页：徽章 / 里程碑 / 无障碍偏好。页面早已实现但一直没有路由与入口，

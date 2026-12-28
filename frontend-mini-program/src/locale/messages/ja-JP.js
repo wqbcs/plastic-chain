@@ -85,6 +85,7 @@ export default {
       menu_profile: 'マイページ',
       menu_tasks: 'タスクセンター',
       menu_points_ledger: 'ポイント履歴',
+      menu_deliveries: '持ち込み履歴',
       menu_certificate: '私の環境証明書',
       menu_share: '友達招待',
       menu_gamification: '成長センター',
@@ -104,6 +105,7 @@ export default {
 
     // AIキャプチャ & リサイクル
     ai_capture: {
+      view_deliveries: '持ち込み履歴を見る',
       title: 'AIリサイクル',
       capture: '撮影',
       processing: '識別中...',
@@ -969,6 +971,29 @@ signature_unknown_kid_hint: '署名はありますが対応する公開鍵が鍵
     },
 
     // ポイント履歴
+    // 持ち込み履歴：持ち込みから検証までの「空白期間」には画面がなかった。
+    deliveries: {
+      title: '持ち込み履歴',
+      pending_count: '検証待ち',
+      verified_count: '検証済み',
+      verified_kg: '検証済みkg',
+      empty: '持ち込み履歴はまだありません',
+      empty_action: '撮影して持ち込む',
+      verify_code: '検証コード',
+      pending_hint: '拠点で回収員に渡して検証してもらうと、ポイントが加算されます',
+      nearby_hint: '近くのどの回収拠点でも受け付けます',
+      code_expired: 'コードの有効期限が切れました。拠点に再発行を依頼してください',
+      awarded: '加算済み',
+      points_unit: 'ポイント',
+      rejected_reason: '未承認の理由：',
+      rejected_no_reason: '理由の記載なし',
+      material_unknown: 'プラスチック',
+      load_more: 'さらに読み込む',
+      no_more: 'これ以上ありません',
+      status_pending: '検証待ち',
+      status_verified: '検証済み',
+      status_rejected: '未承認',
+    },
     points_ledger: {
       title: 'ポイント履歴',
       balance_label: '現在のポイント',
@@ -1341,6 +1366,7 @@ signature_unknown_kid_hint: '署名はありますが対応する公開鍵が鍵
       verify_stock: '在庫登録',
       verify_report: '異常報告',
       points_ledger: 'ポイント履歴',
+      my_deliveries: '持ち込み履歴',
       profile: 'マイページ',
       dpp_scan: 'デジタル製品パスポート',
       my_impact: 'マイインパクト',

@@ -19,6 +19,9 @@ const MENU_DEFS = [
   { name: 'profile', titleKey: 'home.menu_profile', path: '/profile' },
   { name: 'tasks', titleKey: 'home.menu_tasks', path: '/tasks' },
   { name: 'points-ledger', titleKey: 'home.menu_points_ledger', path: '/points-ledger' },
+  // 投递记录排在积分流水之前：用户关心的是「我那袋货核验了没有」，
+  // 积分的来龙去脉是第二层。此前投递后到核验之间没有任何界面可见。
+  { name: 'my-deliveries', titleKey: 'home.menu_deliveries', path: '/my-deliveries' },
   { name: 'certificate', titleKey: 'home.menu_certificate', path: '/certificates' },
   { name: 'share', titleKey: 'home.menu_share', path: '/share' },
   { name: 'gamification', titleKey: 'home.menu_gamification', path: '/gamification' },

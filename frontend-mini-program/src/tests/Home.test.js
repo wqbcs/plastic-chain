@@ -66,6 +66,8 @@ describe('「我的」抽屉二级入口', () => {
       '/gamification',
       '/league',
       '/points-ledger',
+      // 投递记录：投递之后到核验之间的唯一可见界面
+      '/my-deliveries',
       '/share',
       '/dpp-scan',
       // 核验链路（/verify-scan、/verify-stock、/verify-report）的唯一入口

@@ -84,6 +84,7 @@ export default {
       menu_profile: 'My Profile',
       menu_tasks: 'Task Center',
       menu_points_ledger: 'Points Ledger',
+      menu_deliveries: 'My Deliveries',
       menu_certificate: 'My Certificates',
       menu_share: 'Invite Friends',
       menu_gamification: 'Growth Center',
@@ -103,6 +104,7 @@ export default {
 
     // AI Capture & Recycle
     ai_capture: {
+      view_deliveries: 'View my deliveries',
       title: 'AI Recycle',
       capture: 'Take Photo',
       processing: 'Recognizing...',
@@ -953,6 +955,29 @@ signature_unknown_kid_hint: 'The signature exists but its public key is missing 
     },
 
     // Points Ledger
+    // Deliveries: the gap between dropping off and verification had no screen at all.
+    deliveries: {
+      title: 'My Deliveries',
+      pending_count: 'Pending',
+      verified_count: 'Verified',
+      verified_kg: 'Verified kg',
+      empty: 'No deliveries yet',
+      empty_action: 'Take a photo to deliver',
+      verify_code: 'Verify code',
+      pending_hint: 'Hand it to the collector at the point; points land once verified',
+      nearby_hint: 'Any nearby recovery point can verify it',
+      code_expired: 'Code expired — ask the point to reissue it',
+      awarded: 'Credited',
+      points_unit: 'points',
+      rejected_reason: 'Rejected because: ',
+      rejected_no_reason: 'no reason recorded',
+      material_unknown: 'Plastic',
+      load_more: 'Load more',
+      no_more: 'No more records',
+      status_pending: 'Pending',
+      status_verified: 'Verified',
+      status_rejected: 'Rejected',
+    },
     points_ledger: {
       title: 'Points History',
       balance_label: 'Current Points',
@@ -1325,6 +1350,7 @@ signature_unknown_kid_hint: 'The signature exists but its public key is missing 
       verify_stock: 'Register Inventory',
       verify_report: 'Report an Issue',
       points_ledger: 'Points History',
+      my_deliveries: 'My Deliveries',
       profile: 'My Profile',
       dpp_scan: 'Digital Product Passport',
       my_impact: 'My Impact',

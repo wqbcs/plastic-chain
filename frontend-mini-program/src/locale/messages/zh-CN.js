@@ -88,6 +88,7 @@ export default {
       menu_profile: '我的主页',
       menu_tasks: '任务中心',
       menu_points_ledger: '积分流水',
+      menu_deliveries: '投递记录',
       menu_certificate: '我的环保证书',
       menu_share: '邀请好友',
       menu_gamification: '成长中心',
@@ -107,6 +108,7 @@ export default {
 
     // AI识别回收
     ai_capture: {
+      view_deliveries: '查看投递记录',
       title: 'AI回收',
       capture: '拍照回收',
       processing: '识别中...',
@@ -918,6 +920,29 @@ signature_unknown_kid_hint: '签名在，但对应公钥不在公钥集里，先
     },
 
     // 积分流水
+    // 投递记录：投递之后到核验之间的那段「真空期」，此前没有任何界面可见。
+    deliveries: {
+      title: '投递记录',
+      pending_count: '待核验',
+      verified_count: '已核验',
+      verified_kg: '已核验kg',
+      empty: '还没有投递记录',
+      empty_action: '拍一张去投递',
+      verify_code: '核销码',
+      pending_hint: '到点位交给回收员核销；核验通过后积分自动到账',
+      nearby_hint: '就近任一回收点都能核销',
+      code_expired: '核销码已过期，请联系点位重新生成',
+      awarded: '已到账',
+      points_unit: '积分',
+      rejected_reason: '未通过原因：',
+      rejected_no_reason: '回收点未填原因',
+      material_unknown: '塑料',
+      load_more: '加载更多',
+      no_more: '没有更多了',
+      status_pending: '待核验',
+      status_verified: '已核验',
+      status_rejected: '未通过',
+    },
     points_ledger: {
       title: '积分流水',
       balance_label: '当前积分',
@@ -1361,6 +1386,7 @@ signature_unknown_kid_hint: '签名在，但对应公钥不在公钥集里，先
       verify_stock: '登记库存',
       verify_report: '异常上报',
       points_ledger: '积分流水',
+      my_deliveries: '投递记录',
       profile: '我的主页',
       dpp_scan: '数字产品护照',
       my_impact: '我的影响',

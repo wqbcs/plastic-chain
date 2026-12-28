@@ -343,6 +343,12 @@
         </div>
       </div>
 
+      <!-- 下单成功后就地给出去处：此后到核验之间是「真空期」，
+           没有入口的话用户只能靠余额猜自己的货走到哪一步了。 -->
+      <div class="btn-ghost view-deliveries" @click="goDeliveries">
+        <van-icon name="orders-o" />{{ t('ai_capture.view_deliveries') }}
+      </div>
+
       <div class="btn-primary cand-home" @click="goHome">
         <span class="sheen"></span>{{ t('ai_capture.back_home') }}
       </div>
@@ -795,6 +801,11 @@ async function submitOrder() {
   } finally {
     isSubmitting.value = false
   }
+}
+
+// 投递成功后去「投递记录」看这笔订单的状态与核销码
+function goDeliveries() {
+  router.push('/my-deliveries')
 }
 
 // 返回上一页

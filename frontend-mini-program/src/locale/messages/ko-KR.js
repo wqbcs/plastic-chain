@@ -85,6 +85,7 @@ export default {
       menu_profile: '내 프로필',
       menu_tasks: '태스크 센터',
       menu_points_ledger: '포인트 내역',
+      menu_deliveries: '배출 내역',
       menu_certificate: '나의 환경 인증서',
       menu_share: '친구 초대',
       menu_gamification: '성장 센터',
@@ -104,6 +105,7 @@ export default {
 
     // AI Capture & Recycle
     ai_capture: {
+      view_deliveries: '배출 내역 보기',
       title: 'AI 리사이클',
       capture: '사진 찍기',
       processing: '식별 중...',
@@ -969,6 +971,29 @@ signature_unknown_kid_hint: '서명은 있으나 해당 공개 키가 키 집합
     },
 
     // 포인트 내역
+    // 배출 내역: 배출 후 검증까지의 공백 기간에는 화면이 없었다.
+    deliveries: {
+      title: '배출 내역',
+      pending_count: '검증 대기',
+      verified_count: '검증 완료',
+      verified_kg: '검증 kg',
+      empty: '아직 배출 내역이 없습니다',
+      empty_action: '촬영해서 배출하기',
+      verify_code: '검증 코드',
+      pending_hint: '거점에서 수거원에게 제시하면 검증 후 포인트가 적립됩니다',
+      nearby_hint: '가까운 회수 거점이면 어디서든 확인됩니다',
+      code_expired: '코드가 만료되었습니다. 거점에 재발급을 요청하세요',
+      awarded: '적립 완료',
+      points_unit: '포인트',
+      rejected_reason: '미승인 사유: ',
+      rejected_no_reason: '사유 미기재',
+      material_unknown: '플라스틱',
+      load_more: '더 불러오기',
+      no_more: '더 이상 없습니다',
+      status_pending: '검증 대기',
+      status_verified: '검증 완료',
+      status_rejected: '미승인',
+    },
     points_ledger: {
       title: '포인트 내역',
       balance_label: '현재 포인트',
@@ -1341,6 +1366,7 @@ signature_unknown_kid_hint: '서명은 있으나 해당 공개 키가 키 집합
       verify_stock: '재고 등록',
       verify_report: '이상 신고',
       points_ledger: '포인트 내역',
+      my_deliveries: '배출 내역',
       profile: '내 프로필',
       dpp_scan: '디지털 제품 여권',
       my_impact: '나의 영향력',
