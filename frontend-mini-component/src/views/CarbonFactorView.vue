@@ -10,6 +10,15 @@
         确保减排计算可追溯、口径一致。
       </el-alert>
 
+    <!--
+      空库时后端也会把「此刻正在生效的内置因子」一起返回（id 为空），否则页面写「暂无碳因子」，
+      而回收单正按 PET 3.06 kgCO₂e/kg 在记账 —— 运营以为没在管碳账，实际管的那张表根本没上屏。
+    -->
+    <el-alert v-if="builtinPendingCount > 0" type="warning" :closable="false" class="hint">
+        下表有 {{ builtinPendingCount }} 条来自系统内置因子表，它们此刻就在参与减排计算，
+        但还没有写进因子配置表——点「编辑」保存一次，才算成为可审计的运营配置。
+      </el-alert>
+
       <el-table :data="rows" v-loading="loading" stripe border>
         <el-table-column prop="material_type" label="品类" width="120" />
         <el-table-column prop="recycle_reduction_factor" label="回收减排因子" width="130" />
@@ -19,7 +28,8 @@
         <el-table-column label="来源" width="130">
           <template #default="{ row }">
             <el-tag :type="sourceTag(row.source)" size="small">{{ sourceLabel(row.source) }}</el-tag>
-            <div v-if="row.standard_version" class="sub">{{ row.standard_version }}</div>
+            <div v-if="isBuiltinPending(row)" class="sub">未落库</div>
+            <div v-else-if="row.standard_version" class="sub">{{ row.standard_version }}</div>
           </template>
         </el-table-column>
         <el-table-column prop="is_active" label="启用" width="80">
@@ -40,6 +50,9 @@
 
     <!-- 编辑/新增对话框 -->
     <el-dialog v-model="dialogVisible" :title="editing ? '编辑碳因子' : '新增碳因子'" width="520px">
+      <el-alert v-if="editingPending" type="warning" :closable="false" class="hint">
+        这一行还是系统内置默认值，没有落库。保存后才会写进因子配置表，成为可审计的运营口径。
+      </el-alert>
       <el-form :model="form" label-width="120px">
         <el-form-item label="品类">
           <el-input v-model="form.material_type" :disabled="editing" placeholder="如 PET / HDPE" />
@@ -83,7 +96,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
 import TableEmpty from '@/components/TableEmpty.vue'
@@ -134,6 +147,16 @@ async function load() {
 
 const SOURCE_LABEL = { BUILTIN: '系统内置', TIANGONG: '天工 TIDAS', IPCC: 'IPCC', CUSTOM: '自定义' }
 
+// 内置回退行由服务端补齐、没有主键（id 为 0 或缺失）：它代表「此刻正在用、但还没落库」的因子。
+// 不能把它当普通行静默显示，否则运营会以为自己早就配置好了。
+function isBuiltinPending(row) {
+  return !!row && !row.id && (row.source || 'BUILTIN') === 'BUILTIN'
+}
+
+const builtinPendingCount = computed(() => rows.value.filter(isBuiltinPending).length)
+// 正在编辑的那一行是否是内置回退行（保存前要提醒：这次保存会真的把它落库）
+const editingPending = ref(false)
+
 function sourceLabel(src) {
   return SOURCE_LABEL[src] || src || '系统内置'
 }
@@ -146,12 +169,14 @@ function sourceTag(src) {
 
 function openCreate() {
   editing.value = false
+  editingPending.value = false
   form.value = emptyForm()
   dialogVisible.value = true
 }
 
 function openEdit(row) {
   editing.value = true
+  editingPending.value = isBuiltinPending(row)
   form.value = { ...row }
   dialogVisible.value = true
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
+	"github.com/plastic-chain/backend/internal/domain/carbon"
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/repository"
 	"github.com/plastic-chain/backend/internal/service"
@@ -69,6 +70,10 @@ func decodeData(t *testing.T, w *httptest.ResponseRecorder) map[string]interface
 }
 
 // TestCarbonHandler_List returns every coefficient (active or not) with provenance.
+//
+// 期望值从 2 变成 7 是有意的行为变更：运营配了 PET / PVC 两行，其余 5 种材质此刻
+// 正按 domain/carbon 的内置表在算（getCarbonFactor 的回退路径），所以列表必须把它们
+// 也摆出来，否则页面写「暂无配置」，而系统实际在用内置因子记账。
 func TestCarbonHandler_List(t *testing.T) {
 	_, h := newCarbonHandler(t)
 
@@ -86,15 +91,26 @@ func TestCarbonHandler_List(t *testing.T) {
 
 	coeffs, ok := data["coefficients"].([]interface{})
 	require.True(t, ok)
-	require.Len(t, coeffs, 2, "List must return active AND inactive rows")
+	require.Len(t, coeffs, len(carbon.BuiltinDisclosures()),
+		"运营配置行 + 内置回退行：两种都得在，前者可编辑，后者是此刻真正生效的口径")
 
 	materials := map[string]bool{}
+	builtinPending := map[string]float64{}
 	for _, c := range coeffs {
 		m := c.(map[string]interface{})
-		materials[m["material_type"].(string)] = true
+		mat := m["material_type"].(string)
+		materials[mat] = true
+		// 内置回退行没有主键：前端据此标注「未落库」，运营保存一次才转成可审计配置。
+		if m["id"] == nil || m["id"] == float64(0) {
+			builtinPending[mat] = m["recycle_reduction_factor"].(float64)
+		}
 	}
 	assert.True(t, materials["PET"], "PET should be listed")
 	assert.True(t, materials["PVC"], "inactive PVC should still be listed by admin List")
+	assert.Equal(t, float64(0), builtinPending["PET"], "PET 已由运营配置，不应再补一条内置行")
+	assert.Equal(t, float64(0), builtinPending["PVC"], "PVC 已有运营行（虽停用），不应重复")
+	assert.Equal(t, carbon.BuiltinReductionFactor("HDPE"), builtinPending["HDPE"],
+		"未配置的材质必须带出内置因子值，且与计算口径同一个数")
 }
 
 // TestCarbonHandler_Upsert persists a new coefficient and echoes it back.

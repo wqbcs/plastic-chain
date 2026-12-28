@@ -16,8 +16,14 @@ import (
 // `carbon_score = weightKg × factor` computation chain — it only supplies the
 // factor values read by recycling_service.getCarbonFactor.
 type CarbonService interface {
-	// List returns every coefficient (active or not) with provenance, for admin.
+	// List returns every configured coefficient (active or not) with provenance.
 	List() ([]model.CarbonCoefficient, error)
+	// EffectiveList returns the coefficients that are actually in force right now:
+	// configured rows plus BUILTIN fallbacks for every material the operator has
+	// not configured yet. This is what the admin page must show, because an empty
+	// table there does NOT mean "no factor is being applied" — the recycling
+	// service still charges PET at the BUILTIN 3.06 kgCO₂e/kg.
+	EffectiveList() ([]model.CarbonCoefficient, error)
 	// Upsert inserts or updates the coefficient for a material_type.
 	Upsert(coeff *model.CarbonCoefficient) error
 	// Import validates and upserts every row, returning the count applied.
@@ -60,6 +66,22 @@ func normalizeSource(src string) string {
 // List returns every coefficient with provenance.
 func (s *carbonService) List() ([]model.CarbonCoefficient, error) {
 	return s.repo.ListWithSource()
+}
+
+// EffectiveList 返回「此刻真正在生效」的因子集合：配置行 + 未配置材质的内置回退行。
+//
+// 为什么后台必须看这个而不是 List：库里一行都没配置时 List 返回空数组，后台页面写
+// 「暂无碳因子」，可回收单此刻正按 domain/carbon 的内置表在算（PET 3.06 kgCO₂e/kg）。
+// 运营看到的「没有因子」和系统实际在用的因子是两回事——他以为没在管碳账，
+// 实际动手的那张表根本没上屏。Export 仍走 List（导出要能回灌配置，不能混入幻影行）。
+//
+// 内置回退行没有主键（id=0），前端据此标注「未落库」；运营保存一次才真正写进配置表。
+func (s *carbonService) EffectiveList() ([]model.CarbonCoefficient, error) {
+	rows, err := s.repo.ListWithSource()
+	if err != nil {
+		return nil, err
+	}
+	return mergeBuiltinDisclosures(rows), nil
 }
 
 // Upsert inserts or updates a single coefficient, normalizing its source.

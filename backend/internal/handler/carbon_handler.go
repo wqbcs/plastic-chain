@@ -25,11 +25,14 @@ func NewCarbonHandler(svc service.CarbonService, carbonRepo *repository.CarbonRe
 	return &CarbonHandler{svc: svc, carbonRepo: carbonRepo}
 }
 
-// List returns every coefficient with provenance (active or not).
+// List returns every coefficient in force, with provenance.
+//
+// 用 EffectiveList 而不是 List：库里没配置行时，后台仍须看到内置回退因子——
+// 那些正是此刻参与碳减排计算的值（见 service.EffectiveList 的注释）。
 //
 //	GET /api/v1/admin/carbon-coefficients
 func (h *CarbonHandler) List(c *gin.Context) {
-	coeffs, err := h.svc.List()
+	coeffs, err := h.svc.EffectiveList()
 	if err != nil {
 		response.InternalError(c, "failed to list coefficients")
 		return
