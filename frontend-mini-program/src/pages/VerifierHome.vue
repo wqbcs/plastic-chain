@@ -73,9 +73,19 @@
         <view class="v-welcome-logout" @click="onLogout">{{ t('verifierHome.logout') }}</view>
       </view>
 
+      <!-- 点位已停用：登录照样放行（存量订单必须能结清），但必须在这一屏就把
+           「不要收新料」说清楚。后台停用只是把 C 端入口关掉，线下的人是看不到
+           后台那一列的；不给这行提示，停用就只是一个后台标签。 -->
+      <view v-if="store.recoveryPointStatus === 'INACTIVE'" class="v-inactive">
+        <van-icon name="warning-o" size="18" />
+        <view class="v-inactive-text">
+          <div class="v-inactive-title">{{ t('verifierHome.point_inactive_title') }}</div>
+          <div class="v-inactive-sub">{{ t('verifierHome.point_inactive_sub') }}</div>
+        </view>
+      </view>
+
       <section class="action-grid">
-        <div class="action-card primary" @click="goScan">
-          <van-icon name="scan" size="34" />
+        <div class="action-card primary" @click="goScan">          <van-icon name="scan" size="34" />
           <div class="action-name">{{ t('verifierHome.action_scan') }}</div>
           <div class="action-desc">{{ t('verifierHome.action_scan_desc') }}</div>
         </div>
@@ -611,8 +621,34 @@ function openTrace() {
   padding: 4px 8px;
 }
 
-.action-grid {
-  display: grid;
+/* 点位停用提示：橘色而非红色 —— 这不是错误，是「今天只结账、不收货」的运营状态 */
+.v-inactive {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 16px 16px 0;
+  padding: 14px 16px;
+  border-radius: var(--su-radius-card);
+  background: rgba(183, 68, 44, 0.08);
+  border: 1px solid rgba(183, 68, 44, 0.28);
+  color: #b7442c;
+}
+.v-inactive-text {
+  flex: 1;
+  min-width: 0;
+}
+.v-inactive-title {
+  font-size: 14px;
+  font-weight: 700;
+}
+.v-inactive-sub {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--su-text-2);
+}
+
+.action-grid {  display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 16px;
   padding: 24px 16px 0;

@@ -389,6 +389,47 @@ func TestMLoginSuccess(t *testing.T) {
 	// 点位随登录一起下发：库存登记/异常上报不该让回收员手填点位 ID。
 	require.Equal(t, float64(7), data["recovery_point_id"])
 	require.Equal(t, "兰工坪校区东门", data["recovery_point_name"])
+	// 状态缺失按 ACTIVE 处理，前端才不会把老数据当成停用
+	require.Equal(t, "", data["recovery_point_status"])
+}
+
+// TestMLoginReturnsInactivePointStatus 守的是「停用只关收料、不关结账」这条语义：
+// 停用点位上的核验员仍必须能登录，否则压在 PENDING_VERIFY 的存量订单
+// 只能等宽限期被系统关掉，用户丢积分、货也计不进账。
+// 但状态必须如实下发，M 端界面才能把「只处理存量」说出来。
+func TestMLoginReturnsInactivePointStatus(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	require.NoError(t, jwt.Init("test-secret-key-for-jwt-signing-at-least-32-chars!!"))
+
+	hash, err := crypto.BcryptHash("test-password", 10)
+	require.NoError(t, err)
+
+	mockRepo := &mockRecoveryPointRepository{
+		findByPhoneFn: func(phone string) (*model.RecoveryPoint, error) {
+			return &model.RecoveryPoint{ID: 9, Name: "兰州西站回收点", ManagerUserID: 43, Status: "INACTIVE"}, nil
+		},
+	}
+	mockUserSvc := &mockUserService{
+		getMeFn: func(id uint64) (*model.User, error) {
+			return &model.User{ID: 43, PasswordHash: hash}, nil
+		},
+	}
+	h := &AuthHandler{recoveryRepo: mockRepo, userService: mockUserSvc}
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/m/login",
+		strings.NewReader(`{"phone":"13800138000","password":"test-password"}`))
+	c.Request.Header.Set("Content-Type", "application/json")
+
+	h.MLogin(c)
+
+	require.Equal(t, http.StatusOK, w.Code, "停用点位也必须能登录（存量订单要结清）")
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	data := body["data"].(map[string]any)
+	require.Equal(t, "INACTIVE", data["recovery_point_status"])
+	require.NotEmpty(t, data["token"])
 }
 
 // TestMLoginMissingFields verifies missing fields returns 400.

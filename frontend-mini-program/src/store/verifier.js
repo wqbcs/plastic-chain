@@ -16,6 +16,11 @@ export const useVerifierStore = defineStore('verifier', () => {
   const role = ref(getCache(VERIFIER_CACHE_KEY, null)?.role || '')
   const recoveryPointId = ref(getCache(VERIFIER_CACHE_KEY, null)?.recovery_point_id || 0)
   const recoveryPointName = ref(getCache(VERIFIER_CACHE_KEY, null)?.recovery_point_name || '')
+  // 点位状态（ACTIVE / INACTIVE）。停用点位的核验员仍可登录结清存量订单，
+  // 但界面必须明确「只处理存量、不要再收新料」，否则停用只是后台的一个标签。
+  const recoveryPointStatus = ref(
+    getCache(VERIFIER_CACHE_KEY, null)?.recovery_point_status || 'ACTIVE'
+  )
   const loading = ref(false)
   const lastResult = ref(null) // 最近一次核验结果（用于结果页展示）
 
@@ -29,12 +34,14 @@ export const useVerifierStore = defineStore('verifier', () => {
       role.value = data.role || 'manager'
       recoveryPointId.value = Number(data.recovery_point_id) || 0
       recoveryPointName.value = data.recovery_point_name || ''
+      recoveryPointStatus.value = String(data.recovery_point_status || 'ACTIVE').toUpperCase()
       setCache(VERIFIER_CACHE_KEY, {
         token: token.value,
         m_admin_id: adminId.value,
         role: role.value,
         recovery_point_id: recoveryPointId.value,
         recovery_point_name: recoveryPointName.value,
+        recovery_point_status: recoveryPointStatus.value,
       })
       return data
     } finally {
@@ -52,6 +59,7 @@ export const useVerifierStore = defineStore('verifier', () => {
     role.value = ''
     recoveryPointId.value = 0
     recoveryPointName.value = ''
+    recoveryPointStatus.value = 'ACTIVE'
     lastResult.value = null
     setCache(VERIFIER_CACHE_KEY, null)
   }
@@ -66,6 +74,7 @@ export const useVerifierStore = defineStore('verifier', () => {
     role,
     recoveryPointId,
     recoveryPointName,
+    recoveryPointStatus,
     loading,
     lastResult,
     login,

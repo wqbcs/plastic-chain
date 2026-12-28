@@ -1299,6 +1299,8 @@ signature_unknown_kid_hint: 'The signature exists but its public key is missing 
     verifierHome: {
       title: 'Verifier Workstation',
       subtitle: 'Staff sign-in for recycling points',
+      point_inactive_title: 'This point is deactivated',
+      point_inactive_sub: 'Handle backlog only: verify or reject orders already in the queue, and stop accepting new drop-offs. Ask operations to re-enable it in the admin console when collection should resume.',
       tagline: 'Trust · Precision · Sustainability',
       note: 'Accounts are issued by your recycling point administrator.',
       logout: 'Log out',

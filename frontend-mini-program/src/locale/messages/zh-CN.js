@@ -1203,6 +1203,8 @@ signature_unknown_kid_hint: '签名在，但对应公钥不在公钥集里，先
     verifierHome: {
       title: '核验员工作台',
       subtitle: '回收点工作人员登录入口',
+      point_inactive_title: '本点位已停用',
+      point_inactive_sub: '只处理存量投递：把已经压在队列里的单核销或拒绝掉，不要再收新料。需要恢复收料，请联系运营在后台重新启用。',
       tagline: '可信 · 精密 · 可持续',
       note: '账号由回收点管理员统一开通',
       logout: '退出',

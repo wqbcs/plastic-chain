@@ -218,5 +218,12 @@ func (h *AuthHandler) MLogin(c *gin.Context) {
 		// 手填错了就会把库存记到别人的点位上。
 		"recovery_point_id":   point.ID,
 		"recovery_point_name": point.Name,
+		// 点位状态必须随登录一起下发，且**不在这里拦停用点位**：
+		// 停用的是「收新料」的资格，不是「结清存量」的资格。停用之前已经
+		// 投递出去的订单还压在 PENDING_VERIFY 上，如果连登录都拦住，这些单
+		// 就只能等 2 小时宽限期被系统自动关掉，用户白白丢积分，货也计不进账。
+		// 所以这里如实下发状态，由 M 端界面把「只处理存量、不要再收新料」
+		// 说清楚——拦截点应该在收货动作（后台派单/C 端可见性），不在核销。
+		"recovery_point_status": point.Status,
 	})
 }

@@ -1315,6 +1315,8 @@ signature_unknown_kid_hint: '서명은 있으나 해당 공개 키가 키 집합
     verifierHome: {
       title: '검증원 워크스테이션',
       subtitle: '수거점 직원 로그인',
+      point_inactive_title: '이 거점은 중지되었습니다',
+      point_inactive_sub: '기존 접수 건만 처리하세요. 대기 중인 주문을 검증하거나 거절하고, 새 재료는 받지 마세요. 다시 수거하려면 관리자 콘솔에서 활성화를 요청하세요.',
       tagline: '신뢰 · 정밀 · 지속가능',
       note: '계정은 수거점 관리자가 발급합니다.',
       logout: '로그아웃',
