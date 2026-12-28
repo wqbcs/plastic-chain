@@ -31,7 +31,13 @@
     <el-table :data="users" v-loading="loading">
       <el-table-column prop="id" label="ID" width="80" />
       <el-table-column prop="nickname" label="昵称" />
-      <el-table-column prop="phone" label="手机号" />
+      <el-table-column label="手机号">
+        <template #default="{ row }">
+          <span v-if="row.phone">{{ row.phone }}</span>
+          <!-- 整列空白会被读成「加载失败」或「手机号都是空的但没人管」；说清楚就是没绑 -->
+          <span v-else class="cell-muted">未绑定</span>
+        </template>
+      </el-table-column>
       <el-table-column prop="points_balance" label="积分" width="100" />
       <el-table-column prop="carbon_level" label="等级" width="110">
         <template #default="{ row }">
@@ -189,5 +195,9 @@ onMounted(load)
   margin-top: 12px;
   display: flex;
   justify-content: flex-end;
+}
+.cell-muted {
+  color: var(--su-text-3);
+  font-size: 12px;
 }
 </style>

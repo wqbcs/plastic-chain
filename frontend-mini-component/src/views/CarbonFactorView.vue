@@ -40,7 +40,6 @@
         <el-table-column label="操作" min-width="140">
           <template #default="{ row }">
             <el-button size="small" link type="primary" @click="openEdit(row)">编辑</el-button>
-            <el-button size="small" link type="primary" @click="onImportOne(row)">导入来源</el-button>
           </template>
         </el-table-column>
         <template #empty>
@@ -103,7 +102,6 @@ import TableEmpty from '@/components/TableEmpty.vue'
 import {
   listCarbonCoefficients,
   upsertCarbonCoefficient,
-  importCarbonCoefficients,
   exportCarbonCoefficients,
 } from '@/api/carbon'
 
@@ -195,16 +193,10 @@ async function onSave() {
   }
 }
 
-// 从天工等 LCA 源导入单条（演示：填充来源字段后保存）
-async function onImportOne(row) {
-  try {
-    await importCarbonCoefficients([{ ...row, source: row.source || 'TIANGONG' }])
-    ElMessage.success('导入成功')
-    await load()
-  } catch (e) {
-    /* 拦截器已统一提示 */
-  }
-}
+// 「导入来源」按钮已移除：它并没有去天工/IPCC 拉数据，只是把屏幕上这一行原样
+// 再存一次并盖上来源标签——自己给自己作证，比没有按钮更坏。
+// 批量导入接口（POST /admin/carbon-coefficients/import）后端仍在，等真正接上
+// TIDAS / CSV 通道时再补 UI，不留假按钮。
 
 async function onExport() {
   try {
