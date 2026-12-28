@@ -190,7 +190,9 @@
       <div class="preview-frame">
         <van-image :src="imagePreview" fit="cover" class="preview-image" />
         <div v-if="recognizing" class="recognizing-mask">
-          <van-loading color="#fff" :text="t('ai_capture.ai_recognizing')" />
+          <!-- Vant 4 的 Loading 没有 text prop（文字走默认插槽），写 :text 会被静默忽略，
+               识别中的提示语就永远不出现。 -->
+          <van-loading color="#fff" vertical>{{ t('ai_capture.ai_recognizing') }}</van-loading>
         </div>
       </div>
       <div class="res-buttons">

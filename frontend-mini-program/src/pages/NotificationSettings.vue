@@ -18,10 +18,12 @@
           <van-icon :name="iconFor(item.event_type)" />
         </span>
         <span class="setting-label">{{ item.label }}</span>
+        <!-- Vant 4 的 Switch 打开态配色 prop 是 active-color；`color` 早已不是它的 prop，
+             写了等于没设，开关会是默认蓝色，跟全站品牌绿不一致。 -->
         <van-switch
           class="setting-switch"
           :model-value="isOn(item.event_type)"
-          color="var(--su-primary)"
+          active-color="var(--su-primary)"
           size="22"
           @change="(v) => onToggle(item.event_type, v)"
         />

@@ -162,6 +162,13 @@ jobs:
         if: matrix.app == 'frontend-mini-program'
         run: node scripts/check_vant_tags.mjs
 
+      # Vant prop 门禁：属性名写错时 Vue 不报错，属性落到 DOM 上被忽略，
+      # 组件退回默认值（2026-12-27 商城「永远 4 列」就是这么来的：
+      # 模板写 :column-count，而 Grid 的 prop 叫 column-num）。
+      - name: Vant prop gate
+        if: matrix.app == 'frontend-mini-program'
+        run: node scripts/check_vant_props.mjs --selftest && node scripts/check_vant_props.mjs
+
       # 路由可达性门禁：每条路由都必须有入口，或进白名单并写清原因。
       # 历史上多次出现「页面写完、测试也过，但没有任何入口」的情况。
       - name: Route reachability gate

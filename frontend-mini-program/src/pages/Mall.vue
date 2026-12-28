@@ -113,8 +113,10 @@
       <van-empty v-if="recoveryPoints && recoveryPoints.length === 0" :description="t('mall.pickup_not_open')" />
     </van-popup>
 
-    <!-- Success Popup -->
-    <van-popup :show="showSuccess" round center @update:show="showSuccess = $event">
+    <!-- Success Popup：Vant 4 的 Popup 默认就是居中定位，`center` 不是它的 prop
+         （那是 Vant 2 的写法），写了也只会落到 DOM 上被忽略；`full-round` 同理，
+         圆角按钮的 prop 是 round。 -->
+    <van-popup :show="showSuccess" round class="success-popup" @update:show="showSuccess = $event">
       <div v-if="exchangeOrder" class="success-content">
         <van-icon name="passed" size="64" color="var(--su-primary)" />
         <div class="success-title">{{ t('mall.redeem_success') }}</div>
@@ -122,7 +124,7 @@
           <van-col span="12"><span>{{ t('mall.order_no') }}</span><view>{{ exchangeOrder.order_no }}</view></van-col>
           <van-col span="12"><span>{{ t('mall.pickup_code') }}</span><view style="font-family:monospace;">{{ exchangeOrder.self_pickup_code }}</view></van-col>
         </van-row>
-        <van-button full-round color="var(--su-primary)" @click="closeSuccess">{{ t('mall.view_details') }}</van-button>
+        <van-button block round color="var(--su-primary)" @click="closeSuccess">{{ t('mall.view_details') }}</van-button>
       </div>
     </van-popup>
   </div>
