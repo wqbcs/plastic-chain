@@ -148,6 +148,8 @@ export default {
       weight_hint: '后端按该重量计算积分与碳减排，请如实填写。',
       estimate_points: '估算积分',
       pending_assignment: '待分配',
+      point_no: '点位 #{id}',
+      assigned_no_verifier: '该点位当前没有可登录的核验员：到店后无法当场核销，请先确认后再前往。',
       verification_code: '核验码',
       dispatch_note: '未获取定位，本次未自动派单；请凭核验码到就近回收点投放。',
       dropoff_preset: '投放点：{name}',

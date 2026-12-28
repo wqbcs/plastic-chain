@@ -145,6 +145,8 @@ export default {
       weight_hint: '이 중량을 기준으로 포인트와 탄소 감축량이 계산됩니다. 정확히 입력해 주세요.',
       estimate_points: '포인트 예측',
       pending_assignment: '배정 대기',
+      point_no: '거점 #{id}',
+      assigned_no_verifier: '이 거점에는 현재 로그인 가능한 검증자가 없습니다. 현장 즉시 승인이 불가하니 확인 후 방문하세요.',
       verification_code: '인증 코드',
       dispatch_note: '위치를 확인할 수 없어 이번에는 자동 배정하지 않았습니다. 인증 코드로 가까운 수거 거점에 투입해 주세요.',
       dropoff_preset: '투입 거점: {name}',

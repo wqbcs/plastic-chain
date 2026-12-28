@@ -144,6 +144,8 @@ export default {
       weight_hint: 'Points and carbon reduction are calculated from this weight. Please enter the actual value.',
       estimate_points: 'Estimate Points',
       pending_assignment: 'Pending Assignment',
+      point_no: 'Point #{id}',
+      assigned_no_verifier: 'No verifier is on duty at this point right now: it cannot be checked off on the spot. Please confirm before you go.',
       verification_code: 'Verification Code',
       dispatch_note: 'Location unavailable, so no automatic dispatch this time. Please use the verification code to drop off at the nearest collection point.',
       dropoff_preset: 'Drop-off point: {name}',

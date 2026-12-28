@@ -40,3 +40,40 @@ export function confidencePercentOf(confidence) {
   if (!Number.isFinite(n) || n < 0 || n > 1) return ''
   return String(Math.round(n * 100))
 }
+
+/**
+ * 派单结果里被指派的那个点位（按 id 去候选快照里找）。
+ *
+ * 只拿一个 id 是不够的：用户要走去的是一个具体地点。后端 dispatch 只回
+ * assigned_point_id，名字在 candidates 快照里；没有定位时甚至连快照都没有，
+ * 这时页面必须如实退化成「点位 #N」，而不是把一个数据库主键当地址印出来。
+ */
+export function findAssignedPoint(candidates, assignedPointId) {
+  const id = Number(assignedPointId) || 0
+  if (!id || !Array.isArray(candidates)) return null
+  return candidates.find((c) => Number(c && c.point_id) === id) || null
+}
+
+/**
+ * 「已指派回收点」这一行的取值：名字优先，其次「点位 #N」，都没有就说「待分配」。
+ * t 由调用方注入，保持纯函数可测。
+ */
+export function assignedPointLabelOf(candidates, assignedPointId, t) {
+  const id = Number(assignedPointId) || 0
+  if (!id) return t('ai_capture.pending_assignment')
+  const point = findAssignedPoint(candidates, id)
+  if (point && point.name) return point.name
+  return t('ai_capture.point_no', { id })
+}
+
+/**
+ * 被指派的点位当前有没有可登录的核验员。
+ *
+ * false 表示「这一单到店后没人能当场核销」。必须在下单成功的那一刻就说，
+ * 而不是让用户站在门口才发现积分拿不到。候选快照缺失时返回 false（不知道
+ * 不等于没问题，页面不会因此多印一句警告）。
+ */
+export function assignedPointHasNoVerifier(candidates, assignedPointId) {
+  const point = findAssignedPoint(candidates, assignedPointId)
+  return !!point && point.verifier_ready === false
+}

@@ -145,6 +145,8 @@ export default {
       weight_hint: 'バックエンドはこの重量でポイントとCO₂削減量を計算します。正確に入力してください。',
       estimate_points: 'ポイントを試算',
       pending_assignment: '未割り当て',
+      point_no: '拠点 #{id}',
+      assigned_no_verifier: 'この拠点には現在ログイン可能な検証員がいません。現地での即時承認ができないため、確認してから向かってください。',
       verification_code: '認証コード',
       dispatch_note: '位置情報を取得できなかったため、今回は自動割り当てを行いませんでした。認証コードを使って最寄りの回収拠点に投入してください。',
       dropoff_preset: '投入拠点：{name}',

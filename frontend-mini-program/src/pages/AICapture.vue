@@ -333,7 +333,10 @@
       </div>
       <div class="dispatch-cell">
         <span class="cell-label">{{ t('ai_capture.dispatch_title') }}</span>
-        <span class="cell-value">{{ assignedPointId ? ('#' + assignedPointId) : t('ai_capture.pending_assignment') }}</span>
+        <!-- 以前这里印的是裸主键「#1」。用户要拿着手机走去的是某个具体地点，
+             不是数据库里的第 1 行；候选卡里有名字，就从候选里取。取不到（用户没开定位）
+             也至少写成「点位 #1」，让人看得出这是编号而不是别的东西。 -->
+        <span class="cell-value">{{ assignedPointLabel }}</span>
       </div>
       <div v-if="resultOrder && resultOrder.verification_code" class="dispatch-cell">
         <span class="cell-label">{{ t('ai_capture.verification_code') }}</span>
@@ -346,6 +349,11 @@
 
       <div v-if="!assignedPointId" class="dispatch-note">{{ t('ai_capture.dispatch_note') }}</div>
       <div v-if="reassignNotice" class="dispatch-note is-warn">{{ reassignNotice }}</div>
+      <!-- 派到的点位没人能核销，就必须在「已经交完货」这一刻说清楚：
+           候选卡上的标记是在选择时提示，而这条是说「你现在这一单会卡在哪里」。 -->
+      <div v-if="assignedPointNoVerifier" class="dispatch-note is-warn">
+        {{ t('ai_capture.assigned_no_verifier') }}
+      </div>
 
       <div class="cand-title" v-if="candidates.length">{{ t('ai_capture.nearby_points') }}</div>
       <div v-for="c in candidates" :key="c.point_id" class="cand-card">
@@ -424,7 +432,14 @@ import {
 import { clearanceOf, materialsLabel } from '@/utils/mapMarker'
 import { toFixed, fmtKg, fmtSigned } from '@/utils/number'
 import { materialLabel } from '@/utils/material'
-import { manualMaterialActions, isManualResult, confidencePercentOf } from '@/utils/capture'
+import {
+  manualMaterialActions,
+  isManualResult,
+  confidencePercentOf,
+  findAssignedPoint,
+  assignedPointLabelOf,
+  assignedPointHasNoVerifier,
+} from '@/utils/capture'
 
 const router = useRouter()
 const route = useRoute()
@@ -576,6 +591,15 @@ const manualMode = computed(() => isManualResult(result.value))
 
 /** 手动选材质的候选（PET 塑料瓶 / HDPE 塑料桶 …），文案走 feed.material 词条。 */
 const materialActions = computed(() => manualMaterialActions(t))
+
+/** 派单结果里那个点位本身（先按 id 去候选快照里找；找不到就是没有名细）。 */
+const assignedPoint = computed(() => findAssignedPoint(candidates.value, assignedPointId.value))
+
+/** 成功页「已指派回收点」的取值：名字优先，退化成「点位 #N」，绝不印裸 #1。 */
+const assignedPointLabel = computed(() => assignedPointLabelOf(candidates.value, assignedPointId.value, t))
+
+/** 派到的点位当前没有可登录的核验员：这一单到店后没人能当场核销。 */
+const assignedPointNoVerifier = computed(() => assignedPointHasNoVerifier(candidates.value, assignedPointId.value))
 
 // 获取置信度文本
 function getConfidenceText(confidence) {
