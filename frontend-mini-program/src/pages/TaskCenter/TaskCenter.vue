@@ -46,7 +46,10 @@
                 <view class="task-progress-track">
                   <view class="task-progress-fill" :style="{ width: percentOf(item) + '%' }"></view>
                 </view>
-                <text class="task-progress-text">{{ formatNumber(item.current) }} / {{ formatNumber(item.task.target) }}</text>
+                <text class="task-progress-text">
+                  {{ formatNumber(Math.min(item.current, item.task.target)) }} / {{ formatNumber(item.task.target) }}
+                  <text v-if="overageOf(item) > 0" class="task-progress-over">超额 +{{ formatNumber(overageOf(item)) }}</text>
+                </text>
               </view>
               <text v-else class="task-unsupported">{{ t('taskCenter.progress_unsupported') }}</text>
 
@@ -131,6 +134,14 @@ function percentOf(item: TaskProgress): number {
   // 只有服务端明确支持的口径才渲染进度条；percent 也以服务端为准。
   if (!item.metric_supported) return 0
   return Math.max(0, Math.min(100, item.percent))
+}
+
+// 超额完成量。进度条已经封顶在 100%，文字再写「2 / 1」会让人以为是算错了；
+// 真实数字不藏，但要说清它是超额，而不是把两套口径摆在一起自相矛盾。
+function overageOf(item: TaskProgress): number {
+  if (!item.metric_supported) return 0
+  const over = item.current - item.task.target
+  return over > 0 ? over : 0
 }
 
 function canClaim(item: TaskProgress): boolean {
@@ -349,6 +360,12 @@ onMounted(loadProgress)
   color: var(--su-text-2);
   display: block;
   margin-top: 2px;
+}
+
+.task-progress-over {
+  margin-left: 4px;
+  color: var(--su-brand, #2f7d5d);
+  font-size: 11px;
 }
 
 .task-unsupported {

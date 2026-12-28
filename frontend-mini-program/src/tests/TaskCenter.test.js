@@ -104,6 +104,23 @@ describe('TaskCenter · 真实进度', () => {
     expect(wrapper.findAll('.task-progress-block')).toHaveLength(2)
   })
 
+  it('超额完成时进度封顶、超额量单独标出，不写「2 / 1」', async () => {
+    mockProgress([
+      progressOf(dailyTask, { current: 2, completed: true, percent: 100 }),
+      progressOf(weeklyTask, { current: 3.1, completed: true, percent: 100 }),
+    ])
+    const wrapper = await render()
+
+    const text = wrapper.text()
+    // 进度条封顶 100%，文字也不能出现「2 / 1」这种自相矛盾的写法。
+    expect(text).not.toContain('2 / 1')
+    expect(text).toContain('1 / 1')
+    expect(text).toContain('超额 +1')
+
+    expect(text).toContain('3 / 3')
+    expect(text).toContain('超额 +0.1')
+  })
+
   it('无权威口径的任务（share）只显示暂未开放，不渲染 0%', async () => {
     mockProgress([
       progressOf(dailyTask, { current: 1, completed: true, percent: 100 }),
