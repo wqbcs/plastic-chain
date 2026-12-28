@@ -1063,6 +1063,7 @@ signature_unknown_kid_hint: '서명은 있으나 해당 공개 키가 키 집합
       filter_planet_unlock: '행성 잠금 해제',
       filter_invite_reward: '초대 보상',
       filter_exchange: '교환 지출',
+      exchange_refund: '교환 환급',
       filter_admin_adjust: '관리자 조정',
       filter_registration_bonus: '신규 사용자 보너스',
       filter_wechat_login_bonus: '위챗 로그인 보너스',

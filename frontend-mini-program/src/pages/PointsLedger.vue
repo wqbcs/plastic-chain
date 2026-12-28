@@ -38,7 +38,7 @@
             </view>
             <view class="item-content">
               <view class="item-header">
-                <text class="item-type">{{ sourceTypeLabel(item.source_type, t) }}</text>
+                <text class="item-type">{{ sourceTypeLabel(item.source_type, t, item.amount) }}</text>
                 <text class="item-amount" :class="getAmountClass(item.amount)">{{ fmtSigned(item.amount) }}</text>
               </view>
               <view v-if="getItemDescription(item)" class="item-desc">{{ getItemDescription(item) }}</view>
@@ -224,7 +224,7 @@ function getAmountClass(amount) {
 function getItemDescription(item) {
   const desc = (item.description || '').trim()
   if (!desc) return ''
-  return desc === sourceTypeLabel(item.source_type, t) ? '' : desc
+  return desc === sourceTypeLabel(item.source_type, t, item.amount) ? '' : desc
 }
 
 // 格式化时间

@@ -1063,6 +1063,7 @@ signature_unknown_kid_hint: '署名はありますが対応する公開鍵が鍵
       filter_planet_unlock: '惑星アンロック',
       filter_invite_reward: '招待報酬',
       filter_exchange: '交換支出',
+      exchange_refund: '交換返金',
       filter_admin_adjust: '管理者調整',
       filter_registration_bonus: '新規ユーザーボーナス',
       filter_wechat_login_bonus: 'WeChatログインボーナス',

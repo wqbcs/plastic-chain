@@ -1010,6 +1010,7 @@ signature_unknown_kid_hint: '签名在，但对应公钥不在公钥集里，先
       filter_planet_unlock: '星球解锁',
       filter_invite_reward: '邀请奖励',
       filter_exchange: '兑换支出',
+      exchange_refund: '兑换退回',
       filter_admin_adjust: '管理员调整',
       filter_registration_bonus: '新人奖励',
       filter_wechat_login_bonus: '微信登录奖励',

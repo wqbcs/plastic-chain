@@ -1047,6 +1047,7 @@ signature_unknown_kid_hint: 'The signature exists but its public key is missing 
       filter_planet_unlock: 'Planet unlock',
       filter_invite_reward: 'Invite reward',
       filter_exchange: 'Redemption',
+      exchange_refund: 'exchange refund',
       filter_admin_adjust: 'Admin adjustment',
       filter_registration_bonus: 'New user bonus',
       filter_wechat_login_bonus: 'WeChat login bonus',

@@ -50,9 +50,23 @@ export const STATUS_LABEL_KEYS = {
   RETURNED: 'points_ledger.status_returned',
 }
 
-/** 来源类型展示名；没有词条就回落原始码，不臆造译名。 */
-export function sourceTypeLabel(sourceType, t) {
+/**
+ * 来源类型展示名；没有词条就回落原始码，不臆造译名。
+ *
+ * EXCHANGE 一个码承载两种相反的事：花积分换东西（amount < 0）和取消兑换退回
+ * （amount > 0）。原先两种情况都是「兑换支出」，于是退款那一行写着「兑换支出
+ * +50」——支出却加了分，用户会以为账记错了。这里按金额方向分开口径。
+ *
+ * @param {string} sourceType 后端 source_type
+ * @param {(k: string) => string} t 翻译函数
+ * @param {number} [amount] 该笔积分变动额（正=入账，负=出账）
+ */
+export function sourceTypeLabel(sourceType, t, amount) {
   if (!sourceType) return ''
+  if (sourceType === 'EXCHANGE' && Number(amount) > 0) {
+    const refund = t('points_ledger.exchange_refund')
+    if (refund !== 'points_ledger.exchange_refund') return refund
+  }
   const key = SOURCE_LABEL_KEYS[sourceType]
   if (!key) return String(sourceType)
   const label = t(key)
