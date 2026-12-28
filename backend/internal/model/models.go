@@ -129,6 +129,18 @@ type RecyclingOrder struct {
 	// 可空 varchar，对存量行与既有 AutoMigrate 向后兼容（沿用 S2 区划字段做法）。
 	PointAttribution string `gorm:"column:point_attribution;type:varchar(16);index" json:"point_attribution"`
 
+	// DataSource 标明这单是真实业务，还是演示/测试造出来的数据。
+	//
+	// 为什么要单独一列，而不是继续用 notes：notes 是业务备注，会被系统覆盖。
+	// 实测证据（2026-12-27 库）：18 单超时订单的 notes 全被超时任务改写成
+	// 「超时未核销，系统自动关闭」，原本的 demo-seed 标记被冲得一个不剩，
+	// 于是「这 18 单能不能算平台流失」在数据库里再也查不出来。
+	// 一个会被业务写入覆盖的字段，不能承担「这个数字能不能上答辩台」的判定。
+	//
+	// 取值：REAL（真实）/ DEMO（演示造数）/ TEST（自动化测试）。
+	// 默认 REAL 是刻意的：宁可漏标，不可把真实订单误标成演示而被人「合理地」忽略。
+	DataSource string `gorm:"column:data_source;type:varchar(8);not null;default:'REAL';index" json:"data_source"`
+
 	CreatedAt time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at"`
 	UpdatedAt time.Time `gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`
 }
@@ -143,6 +155,21 @@ const (
 	// AttributionDeclared — 客户端声称且经服务端存在性校验。
 	AttributionDeclared = "DECLARED"
 )
+
+// 数据来源常量。与归属来源同理用显式字符串：这些值会出现在看板文案与对账表里。
+const (
+	// DataSourceReal — 真实业务产生，默认值。
+	DataSourceReal = "REAL"
+	// DataSourceDemo — 演示/种子造数（cmd/seeddemo、手工 SQL 补数）。
+	DataSourceDemo = "DEMO"
+	// DataSourceTest — 自动化测试写入。
+	DataSourceTest = "TEST"
+)
+
+// IsRealSource 判断这单能否计入对外口径（空值按 REAL 处理：存量行迁移前都是真实单）。
+func (o RecyclingOrder) IsRealSource() bool {
+	return o.DataSource == "" || o.DataSource == DataSourceReal
+}
 
 func (RecyclingOrder) TableName() string { return "recycling_orders" }
 

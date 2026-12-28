@@ -108,6 +108,64 @@ func (r *RecyclingOrderRepository) CountByStatus() (map[string]int64, error) {
 	return out, nil
 }
 
+// CountByDataSource 统计订单的数据来源构成（REAL / DEMO / TEST）。
+//
+// 存在的理由：核验漏斗与超时率只有在「真实订单」上才有运营含义。演示库里
+// 造出来的 18 单超时，如果和真实超时混在一个分母里，会让 61.8% 的通过率
+// 看起来像是业务失败，而实际上那只是没有人去扫演示码（见 2026-12-28 归因文档）。
+//
+// 空值按 REAL 计（迁移前写入的行确实来源未知，但把未知当 REAL 是保守选择：
+// 宁可漏标演示数据，也不把真实订单从口径里剔掉）。
+func (r *RecyclingOrderRepository) CountByDataSource() (map[string]int64, error) {
+	type row struct {
+		DataSource string
+		Cnt        int64
+	}
+	var rows []row
+	err := r.db.Model(&model.RecyclingOrder{}).
+		Select("CASE WHEN data_source IS NULL OR data_source = '' THEN ? ELSE data_source END AS data_source, COUNT(*) AS cnt", model.DataSourceReal).
+		Group("data_source").
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]int64, len(rows))
+	for _, x := range rows {
+		out[x.DataSource] = x.Cnt
+	}
+	return out, nil
+}
+
+// CountByStatusForSource 按数据来源过滤后再做状态分组。
+//
+// 为什么要这个而不是「前端拿总数减掉 demo」：状态与来源是两个维度，
+// 减法算不出「真实订单里超时了几单」，而恰恰是这个数字决定要不要改核销流程。
+// 看板的漏斗必须建立在真实订单上，否则 61.8% 的通过率里混着没人去扫的演示码。
+func (r *RecyclingOrderRepository) CountByStatusForSource(source string) (map[string]int64, error) {
+	type row struct {
+		Status string
+		Cnt    int64
+	}
+	q := r.db.Model(&model.RecyclingOrder{}).
+		Select("status, COUNT(*) AS cnt").
+		Group("status")
+	if source == model.DataSourceReal {
+		// 空值等价的 REAL：迁移前写入的行 data_source 为空，它们确实是真实订单
+		q = q.Where("(data_source = ? OR data_source IS NULL OR data_source = '')", source)
+	} else {
+		q = q.Where("data_source = ?", source)
+	}
+	var rows []row
+	if err := q.Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	out := make(map[string]int64, len(rows))
+	for _, x := range rows {
+		out[x.Status] = x.Cnt
+	}
+	return out, nil
+}
+
 // RejectOrder flips an order to REJECTED and records the operator reason in
 // notes (FE-1 reject path). Returns ErrNotFound when the code is unknown.
 func (r *RecyclingOrderRepository) RejectOrder(code, reason string) error {

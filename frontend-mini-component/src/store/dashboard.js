@@ -34,6 +34,13 @@ export function emptySummary() {
     // 回收订单的状态分布（核验漏斗）。null 表示「这项没取到」，{} 表示「一单都没有」——
     // 两者在看板上必须长得不一样，跟 month_series 的 0 有两种含义是同一个道理。
     order_status_counts: null,
+    // 只算真实订单的状态分布 —— 漏斗真正的口径。与上面那个分开存，是因为
+    // 「全量状态分布」仍有用途（一眼看清库里到底有多少单，含演示），
+    // 但用它算通过率会把演示造数算成业务指标。
+    // 注意：这里故意不拿 order_status_counts 兜底 —— 兜底就等于把演示数据又算回去。
+    real_order_status_counts: null,
+    // 订单来源构成 { REAL, DEMO, TEST }。看板据此写明「多少是演示数据」。
+    order_source_counts: null,
   }
 }
 
@@ -73,6 +80,15 @@ export const useDashboardStore = defineStore('dashboard', {
           // 那会把「没取到」伪装成「一单都没有」）
           order_status_counts:
             d.order_status_counts && typeof d.order_status_counts === 'object' ? d.order_status_counts : null,
+          // 与上面同一条规则：取不到就保留 null，绝不退回全量口径。
+          real_order_status_counts:
+            d.real_order_status_counts && typeof d.real_order_status_counts === 'object'
+              ? d.real_order_status_counts
+              : null,
+          order_source_counts:
+            d.order_source_counts && typeof d.order_source_counts === 'object'
+              ? d.order_source_counts
+              : null,
         }
       } catch (e) {
         // 容错：接口失败时回到空摘要，不让异常冒泡中断页面，

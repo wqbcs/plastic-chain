@@ -2,6 +2,7 @@ package handler
 
 import (
 	"errors"
+	"log"
 	"strconv"
 	"strings"
 
@@ -22,6 +23,13 @@ type RecyclingOrderRepo interface {
 	// CountByStatus 给看板的核验漏斗用：按状态分组数订单，回答「提交的塑料有多少
 	// 真的进了碳账本、多少被超时/驳回漏掉」。
 	CountByStatus() (map[string]int64, error)
+	// CountByDataSource 给看板的口径说明用：订单里有几单是演示/测试造出来的。
+	// 漏斗的分母一旦混入造数，通过率与超时率就不能再当业务指标读 ——
+	// 这件事必须能被界面说清楚，而不是留给人去猜。
+	CountByDataSource() (map[string]int64, error)
+	// CountByStatusForSource 让漏斗能只算真实订单：状态 × 来源是两个维度，
+	// 用「总数减 demo」算不出「真实订单里超时了几单」。
+	CountByStatusForSource(source string) (map[string]int64, error)
 	ListByStatus(status string, page, pageSize int) ([]model.RecyclingOrder, int64, error)
 	// ListRecent 给看板「近期订单」表用：不分状态取最近 N 单。
 	// 只取 VERIFIED 会让这张表和隔壁的核验漏斗自相矛盾（漏斗说漏了 21 单，表里看不到）。
@@ -110,7 +118,26 @@ func (h *AdminHandler) GetDashboard(c *gin.Context) {
 	orderTotal, _ := h.exchangeOrderRepo.CountAll()
 	// 核验漏斗：提交了多少、通过多少、超时/驳回漏掉多少。
 	// 取失败时给 nil 而不是空 map，前端据此知道「这项没取到」而不是「全为 0」。
-	statusCounts, _ := h.orderRepo.CountByStatus()
+	statusCounts, err := h.orderRepo.CountByStatus()
+	if err != nil {
+		log.Printf("[admin/dashboard] CountByStatus 失败: %v", err)
+	}
+	// 数据来源构成：漏斗的分母里混了演示订单时，通过率与超时率都不能直接当业务指标读。
+	// 实测教训（2026-12-27 库）：18 单超时全部来自一小时内的造数，真实核验能力
+	// 与 32.7% 的超时率毫无关系。把构成摆出来，比让人事后去猜更可靠。
+	// 注意这里不再用 `_` 吞 error：这两个统计是本次新增的口径核心，
+	// 一旦 SQL 或映射出问题，唯一的外在表现就是「漏斗空了」，
+	// 没有日志的话只能对着数据库重跑 SQL 猜。
+	sourceCounts, err := h.orderRepo.CountByDataSource()
+	if err != nil {
+		log.Printf("[admin/dashboard] CountByDataSource 失败: %v", err)
+	}
+	// 只看真实订单的状态分布：漏斗的分母。取不到就给 nil，前端按「没取到」处理，
+	// 不要退化成「把混了演示的全量当真实」—— 那正是这次要修的东西。
+	realStatusCounts, err := h.orderRepo.CountByStatusForSource(model.DataSourceReal)
+	if err != nil {
+		log.Printf("[admin/dashboard] CountByStatusForSource(REAL) 失败: %v", err)
+	}
 
 	response.Success(c, gin.H{
 		"pending_orders":    pendingCount,
@@ -133,6 +160,13 @@ func (h *AdminHandler) GetDashboard(c *gin.Context) {
 		// 键是 recycling_orders 的原始状态码（PENDING_VERIFY/VERIFIED/REJECTED/EXPIRED），
 		// 中文文案由前端 utils/orderStatus 统一映射 —— 同一套枚举不在两端各写一遍。
 		"order_status_counts": statusCounts,
+		// 键是 REAL / DEMO / TEST。前端据此在漏斗旁标注「其中 N 单为演示数据」，
+		// 而不是把演示数据静默算进业务指标。
+		"order_source_counts": sourceCounts,
+		// 只算真实订单的状态分布 —— 核验漏斗的口径。混入演示数据的漏斗会让人
+		// 去优化一个并不存在的流程问题（实测：全量口径下超时率 32.7%，
+		// 真实订单口径下是另一回事，而这批"超时"其实来自一次造数）。
+		"real_order_status_counts": realStatusCounts,
 	})
 }
 

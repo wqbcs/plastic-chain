@@ -96,6 +96,7 @@
                 <div v-if="funnel.leaked > 0" class="funnel__meta-warn">
                   {{ funnel.leaked }} 单未入账（待核验 / 超时 / 驳回）
                 </div>
+                <div v-if="sourceNote" class="funnel__meta-note">{{ sourceNote }}</div>
               </div>
             </div>
 
@@ -281,7 +282,22 @@ const rankChart = useECharts(() => ({
 // 原图把用户数、商品数、订单数画在同一条 y 轴上，除第一根外全贴着零线，
 // 信息量为零还占半个卡位；换成「提交 → 入账」的闸门结构后，
 // 运营能一眼看到有多少塑料被挡在碳账本之外。
-const funnel = computed(() => buildVerifyFunnel(summary.value.order_status_counts))
+// 漏斗口径 = 仅真实订单。后端 real_order_status_counts 取不到时**不回落**到全量：
+// 回落就等于把演示造数又算回业务指标里，那正是这条口径要解决的事。
+// 返回 null 时视图会显示「没有取到」并提供重试，而不是画一个看起来很假的通过率。
+const funnel = computed(() => buildVerifyFunnel(summary.value?.real_order_status_counts))
+
+// 演示/测试数据构成：有演示单时在漏斗卡里明说，没有就不提（避免无话找话的空行）。
+// 这段文案的价值不在于「好看」，而在于评审问「这些数字是真的吗」时，
+// 屏幕上已经先回答了：多少是真实的，多少是造出来演示的。
+const sourceNote = computed(() => {
+  const counts = summary.value?.order_source_counts
+  if (!counts || typeof counts !== 'object') return ''
+  const demo = Number(counts.DEMO || 0) + Number(counts.TEST || 0)
+  if (!demo) return ''
+  const real = Number(counts.REAL || 0)
+  return `口径：真实订单 ${real} 单；另有 ${demo} 单演示/测试数据未计入漏斗`
+})
 
 const totalCredited = computed(() => {
   const row = funnel.value?.rows.find((r) => r.credited)
@@ -421,6 +437,10 @@ onMounted(() => {
   line-height: 1.7;
 }
 /* 未入账那行用暖色提醒：它是这一屏唯一「需要人去追」的量 */
+.funnel__meta-note {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
 .funnel__meta-warn {
   color: #b8860b;
 }

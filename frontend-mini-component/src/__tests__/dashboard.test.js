@@ -146,4 +146,38 @@ describe('summary 形状一致性', () => {
     expect(Object.keys(store.summary).sort()).toEqual(Object.keys(emptySummary()).sort())
     expect(store.error).toBe(true)
   })
+
+  // 口径守卫：漏斗必须只认 real_order_status_counts。
+  // 早前后端只给全量分布，29 单演示数据（其中 11 单超时）被算进漏斗，
+  // 于是「超时率」看起来像个流程问题，实际是没有人去扫演示码。
+  it('real_order_status_counts 缺失时保持 null，不回落到全量口径', async () => {
+    m.getDashboard.mockResolvedValue({
+      order_status_counts: { VERIFIED: 10, EXPIRED: 5 },
+    })
+
+    const store = useDashboardStore()
+    await store.load()
+
+    expect(store.summary.order_status_counts).toEqual({ VERIFIED: 10, EXPIRED: 5 })
+    expect(store.summary.real_order_status_counts).toBeNull()
+    expect(store.summary.order_source_counts).toBeNull()
+  })
+
+  it('后端给出真实口径与来源构成时原样透传', async () => {
+    m.getDashboard.mockResolvedValue({
+      real_order_status_counts: { VERIFIED: 17, EXPIRED: 7, REJECTED: 3, PENDING_VERIFY: 2 },
+      order_source_counts: { REAL: 29, DEMO: 29 },
+    })
+
+    const store = useDashboardStore()
+    await store.load()
+
+    expect(store.summary.real_order_status_counts).toEqual({
+      VERIFIED: 17,
+      EXPIRED: 7,
+      REJECTED: 3,
+      PENDING_VERIFY: 2,
+    })
+    expect(store.summary.order_source_counts).toEqual({ REAL: 29, DEMO: 29 })
+  })
 })

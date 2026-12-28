@@ -174,6 +174,10 @@ func main() {
 				VerifyCode:          code,
 				VerifyCodeExpiresAt: createdAt.Add(10 * time.Minute),
 				Notes:               demoSeedMark,
+				// 来源必须落库，不能只写在 notes：超时任务会把 notes 改写成
+				// 「超时未核销，系统自动关闭」，实测已经发生过一次（18 单演示数据
+				// 的 demo 标记被全部冲掉，导致看板口径无法解释）。见 00008 迁移。
+				DataSource: model.DataSourceDemo,
 			}
 			if err := orderRepo.Create(&order); err != nil {
 				log.Fatalf("写订单失败：%v", err)

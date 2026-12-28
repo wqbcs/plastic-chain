@@ -234,8 +234,12 @@ func (s *recyclingService) SubmitOrder(userID uint64, req model.RecyclingOrderCr
 		// credit against — and is calibrated to the actual credit when VerifyOrder
 		// lands (the anti-greenwashing delta, disclosed not hidden).
 		PendingPoints: int(math.Round(calcInfluencePoints(req.WeightKg, carbonScore))),
-		CreatedAt:     time.Now(),
-		UpdatedAt:     time.Now(),
+		// 显式写 REAL，不依赖 DB 默认值：GORM 对有 default 标签的零值字段会省略该列
+		// （让数据库默认生效），但那是"通常行为"，不是我们能保证的契约。
+		// 这一列决定「这单能不能计入对外口径」，宁可多写一行，也不要靠隐式语义。
+		DataSource: model.DataSourceReal,
+		CreatedAt:  time.Now(),
+		UpdatedAt:  time.Now(),
 	}
 
 	// ===== 落点：用户已选点位优先，其次派单，最后才是「无定位时的手工点位」=====

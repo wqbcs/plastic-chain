@@ -67,6 +67,37 @@ func (m *mockRecyclingOrderRepo) CountByStatus() (map[string]int64, error) {
 	return out, nil
 }
 
+// CountByDataSource 与真实仓储同样把空值折算成 REAL：测试里塞一个没设
+// DataSource 的订单（等于真实建单路径），它必须出现在 REAL 这一桶里，
+// 而不是跑到一个叫 "" 的第三桶去 —— 后者会让口径说明少算一单而不报警。
+func (m *mockRecyclingOrderRepo) CountByDataSource() (map[string]int64, error) {
+	out := make(map[string]int64)
+	for _, o := range m.orders {
+		ds := o.DataSource
+		if ds == "" {
+			ds = model.DataSourceReal
+		}
+		out[ds]++
+	}
+	return out, nil
+}
+
+// CountByStatusForSource 与 CountByDataSource 用同一套空值折算，保证
+// 「按来源分桶的总和」与「按来源过滤后分状态的总和」永远对得上。
+func (m *mockRecyclingOrderRepo) CountByStatusForSource(source string) (map[string]int64, error) {
+	out := make(map[string]int64)
+	for _, o := range m.orders {
+		ds := o.DataSource
+		if ds == "" {
+			ds = model.DataSourceReal
+		}
+		if ds == source {
+			out[o.Status]++
+		}
+	}
+	return out, nil
+}
+
 // ListRecent 按「后加入的在前」返回：mock 里 orders 的顺序就是创建顺序，
 // 真实仓储按 created_at DESC，这里用倒序模拟同一个语义。
 func (m *mockRecyclingOrderRepo) ListRecent(limit int) ([]model.RecyclingOrder, error) {
