@@ -16,7 +16,7 @@
           <!-- 实时折线：回收量 / 碳减排 -->
           <view class="chart-card">
             <view class="card-title">{{ t('dashboard.recycled_trend') }}</view>
-            <canvas type="2d" id="dashboard-chart" class="chart-canvas"></canvas>
+            <canvas ref="chartCanvas" type="2d" id="dashboard-chart" class="chart-canvas"></canvas>
           </view>
 
           <!-- 核心指标卡 -->
@@ -67,7 +67,7 @@
  *   - 指数退避重连 + 心跳（见 src/utils/ws.js）
  * 复用 P4 基础设施：ErrorBoundary / SkeletonLoader / useResource / cache / captureError
  */
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 // ECharts 不在这里静态引入（见 initChart 注释）：它只在「小程序 canvas 画图」时才需要。
 import DashboardSocket, {
   RealtimeSocket,
@@ -79,6 +79,7 @@ import DashboardSocket, {
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { useResource } from '@/composables/useResource'
+import { buildWsUrl } from '@/utils/wsBase'
 import { getCache, setCache } from '@/utils/cache'
 import { captureError } from '@/utils/errorBoundary'
 import { useI18nStore } from '@/locale/i18n'
@@ -95,10 +96,10 @@ const props = defineProps({
 })
 
 // 浏览器 H5 与微信小程序分别走原生 WebSocket / wx.connectSocket；
-// 默认 WS 基址与 Home.vue 通知通道一致（剥离 /api/v1 后缀，dev 直连 8080）。
-const WS_BASE = (import.meta.env.VITE_WS_BASE_URL || 'ws://localhost:8080').replace(/\/api\/v1$/, '')
+// 基址统一由 utils/wsBase 推导（默认同源，不再硬编码 localhost:8080 —— 见该文件头）。
 const WS_URL =
-  props.url || (import.meta.env.VITE_WS_DASHBOARD_URL || `${WS_BASE}/ws/dashboard`)
+  props.url ||
+  (import.meta.env.VITE_WS_DASHBOARD_URL || buildWsUrl('/ws/dashboard'))
 // 有 wx 全局（小程序）走 DashboardSocket；否则浏览器原生 RealtimeSocket。
 const useNativeSocket = typeof wx === 'undefined' && typeof WebSocket !== 'undefined'
 
@@ -108,6 +109,12 @@ const ring = ref(buildRingBuffer([], getCache('dashboard.ring', []), RING_BUFFER
 const wsState = ref('connecting')
 let socket = null
 let chart = null
+// H5 下图表画在这个 canvas 上：用模板 ref 拿元素，而不是 document.getElementById。
+// 后者在真浏览器里「能用」，但把组件挂到未 attach 的容器里（单测、SSR 后的隐藏面板）就查不到，
+// 且页面里万一出现第二个同 id 元素会静默画错对象。
+const chartCanvas = ref(null)
+// H5 下挂到 window 的 resize 回调：卸载时必须摘掉，否则路由来回切会越挂越多
+let h5ResizeHandler = null
 let firstResolved = false
 
 // 数据资源组合式：loading（骨架屏）/ error（错误边界）/ retry（重连）
@@ -159,16 +166,21 @@ function buildOption() {
   const times = ring.value.map((p) => formatTime(p.ts))
   const recycled = ring.value.map((p) => p.recycled)
   const carbon = ring.value.map((p) => p.carbon)
+  // 图例名必须和 series.name 一致，否则图例是「有配置、没内容」的一块空白：
+  // 早前这里用 total_recycled / total_carbon（大卡文案），和 series 的 volume/carbon 对不上，
+  // 于是图上永远看不到图例，而且没有任何报错 —— 属于最典型的静默不渲染。
+  const volName = `${t('dashboard.volume_series')}(kg)`
+  const co2Name = `${t('dashboard.carbon_series')}(kg)`
   return {
     animation: false,
     grid: { left: 44, right: 16, top: 36, bottom: 24 },
     tooltip: { trigger: 'axis' },
-    legend: { data: [t('dashboard.total_recycled') + '(kg)', t('dashboard.total_carbon') + '(kg)'], top: 0, textStyle: { fontSize: 10 } },
+    legend: { data: [volName, co2Name], top: 0, textStyle: { fontSize: 10 } },
     xAxis: { type: 'category', boundaryGap: false, data: times, axisLabel: { fontSize: 10 } },
     yAxis: { type: 'value', axisLabel: { fontSize: 10 } },
     series: [
       {
-        name: t('dashboard.volume_series'),
+        name: volName,
         type: 'line',
         smooth: false,
         showSymbol: false,
@@ -178,7 +190,7 @@ function buildOption() {
         data: recycled
       },
       {
-        name: t('dashboard.carbon_series'),
+        name: co2Name,
         type: 'line',
         smooth: false,
         showSymbol: false,
@@ -192,7 +204,15 @@ function buildOption() {
 }
 
 function updateChart() {
-  if (!chart) return
+  if (!chart) {
+    // 骨架屏期间 canvas 根本不在 DOM 里（onMounted 时取不到），首帧数据到达后才有 ——
+    // 所以每张快照都补一次「还没有图就先建图」。没有这行，慢网/首次访问时大屏永远是白框。
+    // 走 nextTick：此刻刚给 latest 赋值，DOM 还没把 canvas 渲染出来。
+    nextTick(() => {
+      if (!chart) initChart()
+    })
+    return
+  }
   try {
     chart.setOption(buildOption())
   } catch (e) {
@@ -201,41 +221,82 @@ function updateChart() {
 }
 
 /**
- * 小程序 canvas type=2d 初始化（仅小程序运行时；测试环境 wx 缺失则跳过）
+ * 两条运行时的图表初始化：小程序 canvas node / 浏览器 DOM canvas。
  *
- * ECharts 走运行时动态 import 而不是顶部静态 import：它 1.1MB（gzip ~378KB），
- * 而 H5 下这个函数第一行就 return（H5 没有 wx.createSelectorQuery）——顶部静态
- * import 等于让每个页面（含地图页）都为一段根本不会执行的代码付费。
- * 拆成动态后它只在「真的在小程序里画图」时才下载。
+ * ECharts 走运行时动态 import 而不是顶部静态 import：按需版仍有 600KB+
+ * （gzip ~210KB），不该让每个页面（含地图页）都背。
+ *
+ * 历史教训：这里曾经第一行就是 `if (!wx.createSelectorQuery) return`，于是
+ * **浏览器里「实时大屏」只有一块 220px 高的空白画布** —— 没图、也没解释。
+ * 而大屏最常见的打开方式恰恰是浏览器投屏。空白画布比画错的图更糟：
+ * 画错至少看得出来是错的。现在两条运行时共用同一份 buildOption 与同一个
+ * canvas 元素，只是取尺寸的通道不同（wx node / DOM element）。
  */
 async function initChart() {
-  if (typeof wx === 'undefined' || !wx.createSelectorQuery) return
+  if (chart) return // 幂等：快照/patch 会多次触发补建，不能重复 init
+  const isMiniProgram = typeof wx !== 'undefined' && typeof wx.createSelectorQuery === 'function'
+  const isBrowser = !isMiniProgram && typeof document !== 'undefined'
+  if (!isMiniProgram && !isBrowser) return // 测试环境：wx 与 DOM canvas 都不在
+  // 先把 wx 抓成本地引用：下面有一个 await，等回到这里时全局 wx 可能已经不在了
+  // （小程序销毁、单测 afterEach 删全局），届时裸写 wx.xxx 会抛 ReferenceError。
+  const wxApi = isMiniProgram ? wx : null
+
   let echarts
   try {
-    echarts = await import('echarts')
+    // 按需版：只装折线图 + grid/tooltip/legend（见 utils/echartsCore 的清单纪律），
+    // 整包是 1.13MB / gzip 381KB —— 小程序主包红线 2MB，这一项就吃掉一半。
+    echarts = (await import('@/utils/echartsCore')).default
   } catch (e) {
     captureError(e, { page: 'Dashboard', phase: 'loadEcharts' })
     return
   }
-  try {
-    wx.createSelectorQuery()
-      .select('#dashboard-chart')
-      .fields({ node: true, size: true })
-      .exec((res) => {
-        if (!res || !res[0] || !res[0].node) return
-        const canvas = res[0].node
-        const dpr = (wx.getWindowInfo && wx.getWindowInfo().pixelRatio) || 2
-        canvas.width = res[0].width * dpr
-        canvas.height = res[0].height * dpr
-        chart = echarts.init(canvas, null, {
-          width: res[0].width,
-          height: res[0].height,
-          devicePixelRatio: dpr
+
+  if (wxApi) {
+    try {
+      wxApi.createSelectorQuery()
+        .select('#dashboard-chart')
+        .fields({ node: true, size: true })
+        .exec((res) => {
+          if (!res || !res[0] || !res[0].node) return
+          const canvas = res[0].node
+          const dpr = (wxApi.getWindowInfo && wxApi.getWindowInfo().pixelRatio) || 2
+          canvas.width = res[0].width * dpr
+          canvas.height = res[0].height * dpr
+          chart = echarts.init(canvas, null, {
+            width: res[0].width,
+            height: res[0].height,
+            devicePixelRatio: dpr
+          })
+          chart.setOption(buildOption())
         })
-        chart.setOption(buildOption())
-      })
+    } catch (e) {
+      captureError(e, { page: 'Dashboard', phase: 'initChart' })
+    }
+    return
+  }
+
+  // ---- H5：真浏览器 canvas ----
+  try {
+    // 优先模板 ref；getElementById 只作兜底（兼容 ref 尚未赋值的边缘时机）
+    const canvas = chartCanvas.value || document.getElementById('dashboard-chart')
+    if (!canvas || typeof canvas.getContext !== 'function') return
+    // 尺寸取 CSS 盒子（.chart-canvas 是 width:100% / height:220px），
+    // 再用 devicePixelRatio 放大 backing store —— 否则高 DPI 屏上线条是糊的。
+    const w = canvas.clientWidth || 320
+    const h = canvas.clientHeight || 220
+    const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1
+    canvas.width = Math.round(w * dpr)
+    canvas.height = Math.round(h * dpr)
+    chart = echarts.init(canvas, null, { width: w, height: h, devicePixelRatio: dpr })
+    chart.setOption(buildOption())
+    if (typeof window !== 'undefined') {
+      h5ResizeHandler = () => {
+        if (chart) chart.resize()
+      }
+      window.addEventListener('resize', h5ResizeHandler)
+    }
   } catch (e) {
-    captureError(e, { page: 'Dashboard', phase: 'initChart' })
+    captureError(e, { page: 'Dashboard', phase: 'initChartH5' })
   }
 }
 
@@ -306,6 +367,12 @@ watch(
   { immediate: true }
 )
 
+// canvas 一出现就建图：骨架屏退场与首帧数据常常是同一轮渲染，等下一张快照才建图
+// 就意味着中间有几秒是一块白框（真机上表现为「大屏没有图」）。
+watch(chartCanvas, (el) => {
+  if (el && !chart) initChart()
+})
+
 onMounted(() => {
   initChart()
   if (props.autoConnect) start()
@@ -313,6 +380,20 @@ onMounted(() => {
 
 onUnmounted(() => {
   if (socket) socket.close()
+  if (typeof window !== 'undefined' && h5ResizeHandler) {
+    window.removeEventListener('resize', h5ResizeHandler)
+    h5ResizeHandler = null
+  }
+  // canvas 实例要显式 dispose：ECharts 会挂 rAF 与事件监听，只置空引用不释放，
+  // 离开大屏页后它仍在后台跑。
+  if (chart) {
+    try {
+      chart.dispose()
+    } catch (e) {
+      /* 已释放则忽略 */
+    }
+    chart = null
+  }
 })
 
 // 连接状态展示

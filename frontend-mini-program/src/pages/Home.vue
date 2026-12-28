@@ -124,6 +124,7 @@ import { HOME_CARDS } from '@/config/homeCards'
 import { HOME_MENU } from '@/config/homeMenu'
 import { getGreeting } from '@/composables/useHomeLogic'
 import { NotifySocket, dispatchGameEvent } from '@/utils/ws'
+import { deriveWsBase } from '@/utils/wsBase'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import OnboardingGuide from '@/components/OnboardingGuide.vue'
@@ -186,7 +187,7 @@ let notifySocket = null
 function connectNotifySocket() {
   const token = api.authToken.value || ''
   if (!token) return
-  const base = (import.meta.env.VITE_WS_BASE_URL || 'ws://localhost:8080').replace(/\/api\/v1$/, '')
+  const base = deriveWsBase({ explicit: import.meta.env.VITE_WS_BASE_URL, apiBase: import.meta.env.VITE_API_BASE_URL })
   notifySocket = new NotifySocket({
     url: `${base}/ws/notify?token=${encodeURIComponent(token)}`,
   })

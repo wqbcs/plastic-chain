@@ -25,6 +25,7 @@ import { readFile, readdir, stat } from 'node:fs/promises'
 import { readFileSync, appendFileSync, existsSync } from 'node:fs'
 import { join, extname, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { sealRecord, buildEnvelope, sha256Hex, sealPassport } from './dpp-seal.mjs'
 import { buildJwks, signPassport, verifyOffline, signableFields, loadDemoKey, JWKS_PATH, SIG_ALGO } from './dpp-sign.mjs'
@@ -604,7 +605,7 @@ function isApiEndpoint(pathname, sub) {
 }
 
 function makeServer() {
-  return createServer(async (req, res) => {
+  const server = createServer(async (req, res) => {
     const url = new URL(req.url, `http://localhost:${PORT}`)
     if (DEBUG_LOG) {
       // 在响应结束时才记状态码：分支里已经写过头，这里只读取
@@ -719,6 +720,130 @@ function makeServer() {
     }
     await serveStatic(req, url, res)
   })
+  // 大屏页（/dashboard）要一条 WS 流。体验站原本没有 WS：浏览器连后端 8080 会被自家 CSP
+  // （connect-src 'self' wss: https:）拦住，页面上永远是「出错了，请点击重试」。
+  // 这里在同一个端口上就地提供 /ws/dashboard，于是前端只要连同源即可，CSP、离线演示都不再打架。
+  server.on('upgrade', (req, socket, head) => handleUpgrade(req, socket, head))
+  return server
+}
+
+/* ------------------------------------------------------------------ *
+ * 极简 WebSocket：只做体验站大屏需要的那一点点（文本帧推送 + 心跳/关闭应答）
+ * 不引入 ws 依赖，是为了让体验站保持「node 单文件、零安装」的演示前提。
+ * ------------------------------------------------------------------ */
+const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
+
+function wsFrameText(text) {
+  const payload = Buffer.from(String(text), 'utf8')
+  const len = payload.length
+  let head
+  if (len < 126) {
+    head = Buffer.from([0x81, len])
+  } else if (len < 65536) {
+    head = Buffer.alloc(4)
+    head[0] = 0x81
+    head[1] = 126
+    head.writeUInt16BE(len, 2)
+  } else {
+    head = Buffer.alloc(10)
+    head[0] = 0x81
+    head[1] = 127
+    head.writeBigUInt64BE(BigInt(len), 2)
+  }
+  return Buffer.concat([head, payload])
+}
+
+/**
+ * 体验站大屏的演示快照：字段口径与后端 /ws/dashboard 一致（ws.js 的 shapeSnapshot 只认这些），
+ * 数值来自 fixtures 的库存，外加一条缓慢爬升的「今日回收」让折线看得出走势。
+ * 这是**体验站演示数**，不是真实库数据 —— 页面上也不该被当成经营事实。
+ */
+function buildDemoSnapshot(tick) {
+  const active = (FIXTURE.points || []).filter((p) => p.status === 'ACTIVE')
+  const stocks = active.map((p) => Number(p.current_stock_kg) || 0)
+  const baseRecycled = 24.3 // 与 backend/cmd/seeddemo 播的演示库对齐，方便两边对照
+  const recycled = baseRecycled + tick * 0.6
+  return {
+    type: 'snapshot',
+    ts: Date.now(),
+    total_recycled_kg: Number(recycled.toFixed(2)),
+    total_carbon_kg: Number((recycled * 0.65).toFixed(2)),
+    active_points: active.length,
+    today_orders: 6 + (tick % 5),
+    total_users: 2,
+    points_circulated: Math.round(recycled * 12),
+    recovery_points: active
+      .map((p) => ({ id: p.id, name: p.name, stock_kg: Number(p.current_stock_kg) || 0 }))
+      .sort((a, b) => b.stock_kg - a.stock_kg)
+      .slice(0, 5),
+    _demo: stocks.length ? 'experience-station' : 'experience-station-empty',
+  }
+}
+
+function handleUpgrade(req, socket, head) {
+  const url = new URL(req.url, `http://localhost:${PORT}`)
+  if (url.pathname.replace(/\/+$/, '') !== '/ws/dashboard') {
+    socket.end('HTTP/1.1 404 Not Found\r\n\r\n')
+    return
+  }
+  const key = req.headers['sec-websocket-key']
+  if (!key) {
+    socket.end('HTTP/1.1 400 Bad Request\r\n\r\n')
+    return
+  }
+  const accept = createHash('sha1').update(key + WS_GUID).digest('base64')
+  socket.write(
+    'HTTP/1.1 101 Switching Protocols\r\n' +
+      'Upgrade: websocket\r\n' +
+      'Connection: Upgrade\r\n' +
+      `Sec-WebSocket-Accept: ${accept}\r\n\r\n`
+  )
+
+  let tick = 0
+  const push = () => {
+    if (socket.destroyed || !socket.writable) return
+    try {
+      socket.write(wsFrameText(JSON.stringify(buildDemoSnapshot(tick++))))
+    } catch (e) {
+      /* 对端已走，交给下面的 close 事件收尾 */
+    }
+  }
+  push() // 首帧立刻发：骨架屏不用等一个心跳周期
+  const timer = setInterval(push, 2000)
+
+  const stop = () => {
+    clearInterval(timer)
+    try {
+      socket.destroy()
+    } catch (e) {
+      /* ignore */
+    }
+  }
+  socket.on('close', stop)
+  socket.on('error', stop)
+  // 客户端可能发 close/ping：只用最小代价回一句，不解析掩码负载（体验站不需要读客户端数据）
+  socket.on('data', (buf) => {
+    if (!buf || !buf.length) return
+    const opcode = buf[0] & 0x0f
+    if (opcode === 0x8) {
+      // 关闭握手：回一个 close 帧再断
+      try {
+        socket.write(Buffer.from([0x88, 0x00]))
+      } catch (e) {
+        /* ignore */
+      }
+      stop()
+      return
+    }
+    if (opcode === 0x9) {
+      try {
+        socket.write(Buffer.from([0x8a, 0x00])) // pong（空负载够用）
+      } catch (e) {
+        /* ignore */
+      }
+    }
+  })
+  if (head && head.length) socket.unshift(head)
 }
 
 async function selftest() {
@@ -946,6 +1071,29 @@ async function selftest() {
     } else {
       checks.push(['体验站产物不把接口打到外部域名', 'skip'])
     }
+    // 体验站是对外服务的静态站点，.map 一旦跟着产物走，等于把源码（含内部注释与接口细节）
+    // 和几 MB 体积一起发出去。构建里已经默认关掉，这条断言守住「别再被打开」。
+    if (existsSync(join(DIST, 'index.html'))) {
+      const maps = []
+      const walk = async (dir) => {
+        for (const ent of await readdir(dir, { withFileTypes: true })) {
+          const p = join(dir, ent.name)
+          if (ent.isDirectory()) await walk(p)
+          else if (ent.name.endsWith('.map')) maps.push(p)
+        }
+      }
+      try {
+        await walk(DIST)
+      } catch (e) {
+        maps.push(`读不到 dist：${e.message}`)
+      }
+      checks.push([
+        maps.length ? `体验站产物不得带 sourcemap（命中 ${maps[0]}，用 npm run build:demo 重建）` : '体验站产物不带 sourcemap',
+        maps.length === 0,
+      ])
+    } else {
+      checks.push(['体验站产物不带 sourcemap', 'skip'])
+    }
     // 判定函数本身也要守：同名前台路由不能被当成 API。这是上面那条断言的通用形态，    // 换个端点复用时不用再各写一遍「有没有被吃掉」。
     checks.push([
       'isApiEndpoint 不把同名前台路由当 API',
@@ -963,6 +1111,35 @@ async function selftest() {
         isApiEndpoint('/api/v1/recycling-orders/submit', '/recycling-orders/submit') === true &&
         isApiEndpoint('/recycling-orders/submit', '/recycling-orders/submit') === false,
     ])
+    // 大屏 WS：体验站必须自己提供流。否则前端会去打后端 8080，被自家 CSP
+    // （connect-src 'self' wss: https:）拦掉，页面只剩「出错了，请点击重试」。
+    const wsSnap = typeof WebSocket === 'undefined'
+      ? 'skip'
+      : await new Promise((resolve) => {
+          let done = false
+          const sock = new WebSocket(`ws://127.0.0.1:${server.address().port}/ws/dashboard`)
+          const timer = setTimeout(() => {
+            if (!done) { done = true; try { sock.close() } catch (e) {} resolve(null) }
+          }, 4000)
+          sock.onmessage = (ev) => {
+            if (done) return
+            done = true
+            clearTimeout(timer)
+            try { sock.close() } catch (e) {}
+            try { resolve(JSON.parse(ev.data)) } catch (e) { resolve(null) }
+          }
+          sock.onerror = () => { if (!done) { done = true; clearTimeout(timer); resolve(null) } }
+        })
+    if (wsSnap !== 'skip') {
+      checks.push([
+        '大屏 WS 同源可用，首帧是 snapshot 且字段齐',
+        !!wsSnap &&
+          wsSnap.type === 'snapshot' &&
+          typeof wsSnap.total_recycled_kg === 'number' &&
+          typeof wsSnap.total_carbon_kg === 'number' &&
+          Array.isArray(wsSnap.recovery_points),
+      ])
+    }
   } finally {
     server.close()
   }

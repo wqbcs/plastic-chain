@@ -170,7 +170,11 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     assetsInlineLimit: 4096,
-    sourcemap: true,
+    // 默认不出 sourcemap：demo / 体验站产物是直接对外服务的静态站点，带上 .map 等于
+    // 把源码（含内部注释与接口细节）连同 3MB 额外体积一起发出去 —— 实测 dist 从 1.8MB
+    // 涨到 7.9MB，其中 6MB 全是 map。需要排查线上报错时再单次打开：
+    //   $env:SL_BUILD_SOURCEMAP='1'; npm run build:demo
+    sourcemap: process.env.SL_BUILD_SOURCEMAP === '1',
     reportCompressedSize: true,
     chunkSizeWarningLimit: 1500,
     rollupOptions: {

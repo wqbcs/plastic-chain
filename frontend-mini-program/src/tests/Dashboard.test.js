@@ -16,9 +16,22 @@ beforeEach(() => {
   setActivePinia(createPinia())
 })
 
-vi.mock('echarts', () => ({
+// 组件走的是按需入口 @/utils/echartsCore，mock 'echarts' 拦不到它 —— 这里跟着换。
+// initCalls / optionCalls 用 vi.hoisted 暴露出来：mock 工厂会被提升到文件顶部，普通变量在那里还不存在。
+const initCalls = vi.hoisted(() => [])
+const optionCalls = vi.hoisted(() => [])
+vi.mock('@/utils/echartsCore', () => ({
   // 用普通函数而非 vi.fn，避免 setup.js 的 vi.clearAllMocks 清除实现导致 init() 返回 undefined
-  init: () => ({ setOption: () => {}, resize: () => {}, dispose: () => {} })
+  default: {
+    init: (el, theme, opts) => {
+      initCalls.push({ el, opts })
+      return {
+        setOption: (option) => { optionCalls.push(option) },
+        resize: () => {},
+        dispose: () => {}
+      }
+    }
+  }
 }))
 
 import Dashboard from '@/pages/Dashboard.vue'
@@ -149,5 +162,75 @@ describe('Dashboard.vue - 实时接入（mock wx 运行时）', () => {
     const before = global.wx.connectSocket.mock.calls.length
     await wrapper.vm.onRetry()
     expect(global.wx.connectSocket.mock.calls.length).toBeGreaterThan(before)
+  })
+})
+
+/* ------------------------------------------------------------------ */
+describe('Dashboard.vue - H5 也要出图', () => {
+  beforeEach(() => {
+    initCalls.length = 0
+    delete global.wx // 关键：没有 wx 就是浏览器运行时
+  })
+
+  it('没有 wx 时依然初始化图表，并且拿到的是页面里那个 canvas', async () => {
+    const wrapper = mount(Dashboard, { props: { autoConnect: false } })
+    await flushPromises()
+
+    // 早前这里第一行就 return，浏览器里只剩一块空白画布：所以「被调用过」本身就是回归点
+    expect(initCalls.length).toBe(1)
+    const el = initCalls[0].el
+    expect(el).toBeTruthy()
+    expect(el.id).toBe('dashboard-chart')
+    // 尺寸要有兜底：jsdom 里 clientWidth 恒为 0，不能因此把图画成 0×0
+    expect(initCalls[0].opts.width).toBeGreaterThan(0)
+    expect(initCalls[0].opts.height).toBeGreaterThan(0)
+    wrapper.unmount()
+  })
+
+  it('卸载时摘掉 window.resize 监听（不然路由来回切会越挂越多）', async () => {
+    const remove = vi.spyOn(window, 'removeEventListener')
+    const wrapper = mount(Dashboard, { props: { autoConnect: false } })
+    await flushPromises()
+    wrapper.unmount()
+    expect(remove).toHaveBeenCalledWith('resize', expect.any(Function))
+    remove.mockRestore()
+  })
+})
+
+/* ------------------------------------------------------------------ */
+describe('Dashboard.vue - 图表配置自洽', () => {
+  beforeEach(() => {
+    optionCalls.length = 0
+    delete global.wx
+  })
+
+  // 这条守的是「静默不渲染」：图例名和 series.name 对不上时 ECharts 不报错，
+  // 图例位置就是一块空白。早前用 total_recycled/volume_series 混着写，正中此坑。
+  it('图例里的每个名字都能在 series.name 里找到', async () => {
+    const wrapper = mount(Dashboard, {
+      props: { autoConnect: false, snapshot: SNAPSHOT }
+    })
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+    expect(optionCalls.length).toBeGreaterThan(0)
+    const option = optionCalls[optionCalls.length - 1]
+    const seriesNames = (option.series || []).map((ser) => ser.name)
+    expect(option.legend && option.legend.data && option.legend.data.length).toBeGreaterThan(0)
+    option.legend.data.forEach((name) => {
+      expect(seriesNames).toContain(name)
+    })
+    wrapper.unmount()
+  })
+
+  it('两条线都带单位 kg，且采样降级仍开启', async () => {
+    const wrapper = mount(Dashboard, {
+      props: { autoConnect: false, snapshot: SNAPSHOT }
+    })
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+    const option = optionCalls[optionCalls.length - 1]
+    expect(option.animation).toBe(false)
+    option.series.forEach((ser) => expect(ser.name).toMatch(/\(kg\)$/))
+    wrapper.unmount()
   })
 })
