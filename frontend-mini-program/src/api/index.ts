@@ -344,8 +344,14 @@ async function doRefresh(): Promise<string> {
     method: 'POST',
     data: {},
   })
-  if (!env || env.code !== 0 || !env.data || !env.data.access_token) {
-    throw new Error('refresh failed')
+  if (!env) throw new Error('refresh failed')
+  if (env.code !== 0 || !env.data || !env.data.access_token) {
+    // HTTP 200 但业务码非 0 = 服务端**明确**判掉了这次换发（如 2004 刷新令牌无效、
+    // 40101 匿名请求）。这类失败要归到「凭据不可用」，否则前端会把它当可重试错误，
+    // 保留一个已经死掉的会话，每次整页加载都白打一枪。
+    const err = new Error(env.message || 'refresh failed') as HttpError
+    err.response = { status: 401, data: env }
+    throw err
   }
   authToken.value = env.data.access_token
   return authToken.value
@@ -366,7 +372,11 @@ function handleUnauthorized(opts: RequestOptions): Promise<string> {
     })
     .catch((err) => {
       notifySubscribers(null)
-      // 刷新失败：令牌已不可信，清空本地并重定向到登录页。
+      // 429 / 5xx / 断网**不是**「登录已失效」：HttpOnly 里的刷新令牌还在，
+      // 下一次请求再试一次就能恢复。老代码一律按「过期」处理 —— 清 token + 跳登录，
+      // 结果被限流误伤的用户看到的就是「随机掉线、要重新登录」。
+      if (!isCredentialInvalid(err)) throw err
+      // 刷新真的被判无效（401/403）：令牌已不可信，清空本地并重定向到登录页。
       clearTokens()
       redirectToLogin()
       throw err
@@ -374,6 +384,18 @@ function handleUnauthorized(opts: RequestOptions): Promise<string> {
     .finally(() => {
       isRefreshing = false
     })
+}
+
+/**
+ * 换发失败是不是「凭据不可用」。
+ *
+ * 只有 401/403 说明刷新令牌被服务端否掉；429（限流）、5xx（服务抖动）、
+ * status 0（网络断）都属于**可重试**，绝不能当成登录过期把用户踢出去。
+ */
+export function isCredentialInvalid(error: unknown): boolean {
+  const e = error as HttpError
+  const status = e && e.response ? e.response.status : 0
+  return status === 401 || status === 403
 }
 
 function redirectToLogin(): void {
@@ -847,6 +869,8 @@ const api = {
   // 工具方法
   bootstrap,
   isLoggedIn,
+  // 换发失败的分流口径（限流/抖动 vs 凭据失效），单测与页面共用同一份判定
+  isCredentialInvalid,
   init,
   setUnauthorizedHandler,
   _resetAuthState,

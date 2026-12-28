@@ -401,7 +401,14 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 	// 大量学生共用同一 NAT 出口，直接套 authLimiter(per-IP) 会让整栋宿舍楼互相
 	// 挤占配额 → token 刷新失败即掉线，大面积误伤真实用户。
 	// token 缺失/伪造/过期导致解析失败时回落到 ClientIP，确保"解析失败"不会成为绕过口。
-	refreshLimiter := middleware.RateLimit(10.0/60.0, 3, refreshRateKey)
+	//
+	// 额度 60/min burst 10：access token 只在内存，**每次整页加载都要换发一次**
+	// （H5 强刷、从微信返回、直达链接都会整页加载）。10/min 那种额度会把正常用户
+	// 直接打成 429，而 429 在前端看起来和「登录过期」没区别 —— 实测在 11 个页面
+	// 连续整页访问时就复现了「被踢回登录页」。换发本身是有 HttpOnly 刷新令牌的
+	// 低风险操作（令牌高熵、服务端校验），按用户放宽到 60/min 既够正常浏览，
+	// 也仍能挡住拿单个账号刷爆的脚本。
+	refreshLimiter := middleware.RateLimit(60.0/60.0, 10, refreshRateKey)
 
 	// AUTHZ-1: /api/v1/m/login 限流。登录端点无 token 可 key，只能按 IP 计数；
 	// 但登录是人触发、频率低，给 10/min 比 C 端 authLimiter 的 5/min 略宽松，
