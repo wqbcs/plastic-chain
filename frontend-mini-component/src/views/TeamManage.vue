@@ -43,7 +43,9 @@
       </el-table-column>
       <el-table-column prop="captain_name" label="队长" />
       <el-table-column prop="member_count" label="人数" width="80" />
-      <el-table-column prop="total_carbon_reduction_kg" label="总碳减排" width="110" />
+      <el-table-column label="总碳减排(kg)" width="120">
+        <template #default="{ row }">{{ fmtKg(row.total_carbon_reduction_kg) }}</template>
+      </el-table-column>
       <el-table-column label="等级" width="70">
         <template #default="{ row }">
           <el-tag :color="tierColor(row.tier)" effect="dark" size="small">{{ row.tier || 'D' }}</el-tag>
@@ -151,6 +153,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
 import TableEmpty from '@/components/TableEmpty.vue'
 import * as teamApi from '@/api/team'
+import { fmtKg } from '@/utils/format'
 
 const loading = ref(false)
 // 团队表：加载失败时不能显示「暂无团队」（见 components/TableEmpty.vue）

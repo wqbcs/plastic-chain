@@ -26,7 +26,9 @@
       <el-table-column prop="id" label="订单ID" width="90" />
       <el-table-column prop="user_id" label="用户ID" width="90" />
       <el-table-column prop="recovery_point_id" label="回收点" width="90" />
-      <el-table-column prop="weight_kg" label="重量(kg)" width="100" />
+      <el-table-column label="重量(kg)" width="100">
+        <template #default="{ row }">{{ fmtKg(row.weight_kg) }}</template>
+      </el-table-column>
       <el-table-column prop="status" label="状态" width="130">
         <template #default="{ row }">
           <el-tag :type="tagTypeOf(row.status)" size="small">
@@ -89,7 +91,12 @@ import { ref, computed, onMounted } from 'vue'
 import PageContainer from '@/components/PageContainer.vue'
 import TableEmpty from '@/components/TableEmpty.vue'
 import * as adminApi from '@/api/admin'
-import { fmtDateTime } from '@/utils/format'
+import { fmtDateTime, fmtKg } from '@/utils/format'
+import {
+  RECYCLING_STATUS_TABS,
+  recyclingStatusLabel,
+  recyclingStatusTag,
+} from '@/utils/orderStatus'
 
 const rows = ref([])
 const loading = ref(false)
@@ -101,30 +108,12 @@ const total = ref(0)
 const detailVisible = ref(false)
 const current = ref(null)
 
-const VERIFY_STATUS = {
-  PENDING_VERIFY: '待核验',
-  VERIFIED: '已通过',
-  REJECTED: '已驳回',
-  // 与 C 端同一档口径：后台叫「已关闭」，说明里指明是超时未核销，
-  // 避免运营把它读成「被人工关闭」。
-  EXPIRED: '已关闭（超时）',
-}
-function statusLabel(s) {
-  return VERIFY_STATUS[s] || s
-}
-function tagTypeOf(s) {
-  if (s === 'VERIFIED') return 'success'
-  if (s === 'REJECTED') return 'danger'
-  if (s === 'EXPIRED') return 'info'
-  return 'warning'
-}
+// 状态文案与页签口径来自 utils/orderStatus，和看板「近期订单」共用一份，
+// 免得同一批回收订单在两个页面上叫两个名字。
+const statusLabel = recyclingStatusLabel
+const tagTypeOf = recyclingStatusTag
 
-const STATUS_TABS = [
-  { value: 'PENDING_VERIFY', label: '待核验' },
-  { value: 'VERIFIED', label: '已通过' },
-  { value: 'REJECTED', label: '已驳回' },
-  { value: 'EXPIRED', label: '已关闭' },
-]
+const STATUS_TABS = RECYCLING_STATUS_TABS
 const statusFilter = ref('PENDING_VERIFY')
 const statusCountText = computed(
   () => STATUS_TABS.find((t) => t.value === statusFilter.value)?.label || '',

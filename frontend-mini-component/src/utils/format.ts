@@ -17,6 +17,16 @@ export function fmtKg(value?: number | null): string {
   const fixed = Number.isInteger(n) ? String(n) : n.toFixed(2)
   return fixed.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 }
+/**
+ * 把计数量（用户数、订单数、点位数）格式化成整数：千位分隔，不显示小数点。
+ * 计数和重量是两种东西——计数加小数位是假精度，重量丢小数位是抹掉半公斤。
+ * 非数值返回「—」，理由同 fmtKg。
+ */
+export function fmtInt(value?: number | null): string {
+  if (value === null || value === undefined || Number.isNaN(Number(value))) return '—'
+  return String(Math.floor(Number(value))).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+}
+
 /** 把 ISO/RFC3339 时间戳格式化为本地 `YYYY-MM-DD HH:mm`；空值返回空串。 */
 export function fmtDateTime(iso?: string | null): string {
   if (!iso) return ''

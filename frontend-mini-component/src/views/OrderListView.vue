@@ -65,6 +65,7 @@ import PageContainer from '@/components/PageContainer.vue'
 import TableEmpty from '@/components/TableEmpty.vue'
 import * as adminApi from '@/api/admin'
 import { fmtDateTime } from '@/utils/format'
+import { exchangeStatusLabel, exchangeStatusTag } from '@/utils/orderStatus'
 
 const loading = ref(false)
 // 这次加载是失败还是「真没数据」，由表格空体区分呈现（见 TableEmpty）
@@ -78,15 +79,10 @@ const status = ref('')
 const orderBy = ref('created_at')
 const orderDir = ref('desc')
 
-const ORDER_STATUS = { PENDING: '待处理', COMPLETED: '已完成' }
-function statusLabel(s) {
-  return ORDER_STATUS[s] || s
-}
-function statusTagType(s) {
-  if (s === 'COMPLETED') return 'success'
-  if (s === 'PENDING') return 'warning'
-  return 'info'
-}
+// 兑换订单的状态表统一放 utils/orderStatus：这里原来只写了 { PENDING, COMPLETED }，
+// 后端还有 CANCELLED（用户自己取消），落到这里会显示原始大写码。
+const statusLabel = exchangeStatusLabel
+const statusTagType = exchangeStatusTag
 
 async function load() {
   loading.value = true

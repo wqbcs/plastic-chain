@@ -100,18 +100,16 @@ import { storeToRefs } from 'pinia'
 import { useDashboardStore } from '@/store/dashboard'
 import { useECharts } from '@/composables/useECharts'
 import { fmtDateTime, fmtKg } from '@/utils/format'
+import { buildStatCards } from '@/utils/dashboardCards'
+import { recyclingStatusLabel, recyclingStatusTag } from '@/utils/orderStatus'
 import { buildSeriesStartNote, splitSeriesAtStart } from '@/utils/seriesStartNote'
 import TableEmpty from '@/components/TableEmpty.vue'
 
-const ORDER_STATUS = { PENDING: '待处理', COMPLETED: '已完成' }
-function statusLabel(s) {
-  return ORDER_STATUS[s] || s
-}
-function statusTagType(s) {
-  if (s === 'COMPLETED') return 'success'
-  if (s === 'PENDING') return 'warning'
-  return 'info'
-}
+// 状态文案走 utils/orderStatus 的单一口径：此前这里自带一张 { PENDING, COMPLETED } 表，
+// 与后端 recycling_orders 的真实枚举（VERIFIED/EXPIRED/REJECTED）完全不相交，
+// 于是「近期订单」每行都直接把 VERIFIED 印在 tag 里。
+const statusLabel = recyclingStatusLabel
+const statusTagType = recyclingStatusTag
 
 const store = useDashboardStore()
 const { summary, loading, error } = storeToRefs(store)
@@ -121,18 +119,7 @@ function reload() {
   store.load()
 }
 
-const cards = computed(() => [
-  { label: '注册用户', value: summary.value.user_total },
-  { label: '兑换商品', value: summary.value.item_total },
-  // recovery_total 装的是 active_points = 活跃回收点数，原来标成「活跃积分」是错的：
-  // 运营会拿这个数当积分池规模，跟 points_circulated 对不上就对不出账。
-  { label: '活跃回收点', value: summary.value.recovery_total },
-  { label: '兑换订单', value: summary.value.order_total },
-  { label: '总回收量(kg)', value: summary.value.total_recycled_kg },
-  { label: '碳减排(kg)', value: summary.value.total_carbon_kg },
-  { label: '待处理订单', value: summary.value.pending_orders },
-  { label: '近期订单', value: summary.value.recent_orders.length },
-])
+const cards = computed(() => buildStatCards(summary.value, !!error.value))
 
 const recentOrders = computed(() => summary.value.recent_orders || [])
 const monthSeries = computed(() => summary.value.month_series || [])
@@ -156,7 +143,7 @@ const hasSplit = computed(() => northStarSplit.value.cut > 0)
 const northStarChart = useECharts(() => ({
   animation: false,
   grid: { left: 44, right: 16, top: 32, bottom: 28 },
-  tooltip: { trigger: 'axis', valueFormatter: (v) => `${v} kg` },
+  tooltip: { trigger: 'axis', valueFormatter: (v) => `${fmtKg(v)} kg` },
   legend: hasSplit.value
     ? { top: 0, right: 0, itemWidth: 14, itemHeight: 8, textStyle: { color: '#5b6b60', fontSize: 11 } }
     : undefined,
@@ -204,16 +191,30 @@ const northStarChart = useECharts(() => ({
       ],
 }))
 
+// 库存排名用横向条形：点位名是中文长串（「兰工坪校区东门回收点」），
+// 竖着画时 4 个名字在 570px 里必然糊成一团，而且 0 kg 那个点位的柱子根本看不见——
+// 运营会以为「这个点不存在」。横向排布能把名字完整放在左侧，0 值至少还留一行名字。
+// inverse 让第一名在顶部：排名从上往下读，不跟着 echarts 的「类目从下往上」倒过来。
 const rankChart = useECharts(() => ({
   animation: false,
-  tooltip: { trigger: 'axis' },
-  xAxis: { type: 'category', data: summary.value.recovery_points.map((p) => p.name) },
-  yAxis: { type: 'value' },
+  // 库存是公斤数，悬停时也得走 fmtKg：后端 decimal→float 会带出 12.300000000000001 这种尾巴
+  tooltip: { trigger: 'axis', valueFormatter: (v) => `${fmtKg(v)} kg` },
+  grid: { left: 8, right: 56, top: 8, bottom: 24, containLabel: true },
+  xAxis: { type: 'value', name: 'kg', nameGap: 12, axisLabel: { formatter: (v) => fmtKg(v) } },
+  yAxis: {
+    type: 'category',
+    inverse: true,
+    data: summary.value.recovery_points.map((p) => p.name),
+    axisLabel: { width: 148, overflow: 'truncate' },
+  },
   series: [
     {
       type: 'bar',
+      barMaxWidth: 18,
       data: summary.value.recovery_points.map((p) => p.stock_kg),
-      itemStyle: { color: '#1f4d33' },
+      itemStyle: { color: '#1f4d33', borderRadius: [0, 3, 3, 0] },
+      // 数值直接写在条尾：横向条形图不写数值，读者还得回头对坐标轴
+      label: { show: true, position: 'right', formatter: (p) => fmtKg(p.value), color: '#5b6b60', fontSize: 11 },
     },
   ],
 }))

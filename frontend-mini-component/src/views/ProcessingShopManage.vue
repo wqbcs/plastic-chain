@@ -29,8 +29,12 @@
           <el-tag :type="statusTagType(row.status)">{{ statusLabel(row.status) }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="input_kg" label="原料(kg)" width="100" />
-      <el-table-column prop="output_kg" label="成品(kg)" width="100" />
+      <el-table-column label="原料(kg)" width="100">
+        <template #default="{ row }">{{ fmtKg(row.input_kg) }}</template>
+      </el-table-column>
+      <el-table-column label="成品(kg)" width="100">
+        <template #default="{ row }">{{ fmtKg(row.output_kg) }}</template>
+      </el-table-column>
       <el-table-column prop="product_name" label="产品名" min-width="120" />
       <el-table-column prop="trace_code" label="溯源码" width="140" />
       <el-table-column label="更新时间" width="170">
@@ -136,7 +140,7 @@ import {
   advanceBatch,
   recordProduct,
 } from '@/api/processingShop'
-import { fmtDateTime } from '@/utils/format'
+import { fmtDateTime, fmtKg } from '@/utils/format'
 
 const statusOptions = [
   { label: '待生产', value: 'PENDING' },
