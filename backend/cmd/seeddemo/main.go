@@ -32,6 +32,10 @@ const (
 	demoPointAddr    = "演示用地址：仅本地开发库可见"
 	demoMaterial     = "PET"
 	demoCarbonFactor = 1.72 // kgCO2e / kg PET，与碳因子表同量级（演示用）
+	// demoItemPrefix 同时是「演示商品」的识别标记与可读名字前缀。
+	// 商品表没有 notes 字段可打标，只能靠名字前缀；用「[演示] 」而不是模糊
+	// 关键词，是为了 --clean 的 LIKE '[演示]%' 绝不会误删真实商品。
+	demoItemPrefix = "[演示] "
 )
 
 func main() {
@@ -69,7 +73,7 @@ func main() {
 		if err != nil {
 			log.Fatalf("清理失败：%v", err)
 		}
-		fmt.Printf("已删除演示数据：订单 %d 笔、用户 %d 个、回收点 %d 个\n", c.orders, c.users, c.points)
+		fmt.Printf("已删除演示数据：订单 %d 笔、用户 %d 个、回收点 %d 个、商品 %d 件\n", c.orders, c.users, c.points, c.items)
 		return
 	}
 
@@ -89,6 +93,12 @@ func main() {
 		perWindow[i] = kg
 		total = round2(total + kg)
 		fmt.Printf("%-8s  %-5d  %.2f\n", w.Label, *perMonth, kg)
+	}
+
+	fmt.Printf("\n商城商品（%d 件，已存在的会跳过）：\n", len(demoItems()))
+	fmt.Printf("%-22s %-8s %-6s %-6s %s\n", "名称", "分类", "积分", "库存", "供应方式")
+	for _, it := range demoItems() {
+		fmt.Printf("%-22s %-8s %-6d %-6d %s\n", demoItemPrefix+it.name, it.category, it.points, it.stock, it.supply)
 	}
 	last := len(windows) - 1
 	fmt.Printf("\n合计 %.2f kg；当月（%s）应为 %.2f kg，近 %d 个月合计 %.2f kg\n",
@@ -150,7 +160,97 @@ func main() {
 	}
 
 	fmt.Printf("\n已写入 %d 笔演示订单（回收点 #%d、用户 #%d）。\n", written, point.ID, user.ID)
-	fmt.Println("刷新后台看板：本月循环重量应等于上表最后一行；清理用 --clean。")
+
+	items, err := ensureDemoItems(db)
+	if err != nil {
+		log.Fatalf("写演示商品失败：%v", err)
+	}
+	fmt.Printf("商城演示商品：新增 %d 件（其余已存在，幂等跳过），现在共有 %d 件可用。\n",
+		items, len(demoItems()))
+	fmt.Println("刷新后台看板：本月循环重量应等于上表最后一行。")
+	fmt.Println("刷新 C 端 /mall：应能看到「[演示]」商品并走通兑换；清理用 --clean。")
+}
+
+// demoItem 是演示商品的种子定义：写成确定性表格而不是随机生成，
+// 每次跑出来的价格、库存、分类都可复核。
+//
+// 为什么需要它：商城页面在空库上只会显示「暂无商品」，而「回收 → 积分 →
+// 兑换」是这个产品的核心闭环 —— 空商城等于闭环断在最后一环，看图看不出
+// 任何东西（既看不出卡片的排版对不对，也看不出积分门槛是否合理）。
+type demoItem struct {
+	name     string
+	desc     string
+	material string
+	points   int
+	stock    int
+	supply   string
+	sort     int
+	category string
+	categoryL2 string
+}
+
+// demoItems 覆盖四个一级分类，且刻意包含：
+//   - 一个 50 分的低价款：访客只看几次回收就能兑换，闭环才验证得动；
+//   - 一个库存 3 的紧张款：看得见「仅剩」状态；
+//   - 一个 VIRTUAL 虚拟款：不要求自提点，验证「虚拟商品免选点」分支。
+func demoItems() []demoItem {
+	return []demoItem{
+		{"再生塑料钥匙扣", "回收 PET 压片+激光刻字，校园限定款", "100%再生PET", 50, 120, model.SupplyTypePartnerPickup, 10, "ART", "KEYCHAIN"},
+		{"桌面收纳盒", "三格分区，rPET 一体注塑，边角做了圆润处理", "95%再生PET+5%PP", 260, 40, model.SupplyTypePartnerPickup, 20, "OFFICE", "DESK"},
+		{"折叠菜篮", "可压扁收纳，承重 8kg，用于替代一次性塑料袋", "80%再生PP", 300, 25, model.SupplyTypePartnerPickup, 30, "HOME", "KITCHEN"},
+		{"磨砂水杯", "双层隔热，杯壁含回收 PET 碎料可见纹理", "90%再生PET", 500, 12, model.SupplyTypePartnerPickup, 40, "OFFICE", "DRINKWARE"},
+		{"再生陶塑花盆", "注塑盖体+回收陶粒，套装含接水盘", "70%再生PP+陶粒", 600, 8, model.SupplyTypePartnerPickup, 50, "HOME", "GARDEN"},
+		{"电子环保护照皮肤", "兑换即时生效，无需自提，可在护照页切换", "虚拟权益（无物料）", 80, 999, model.SupplyTypeVirtual, 5, "ART", "DIGITAL"},
+		{"联名限定环保托特包", "合作方联名，限量编号，售完不补", "100%再生帆布+RPET", 1200, 3, model.SupplyTypePartnerPickup, 60, "LIMITED", "BAG"},
+	}
+}
+
+// ensureDemoItems 幂等铺演示商品：按完整名字查重，已存在的跳过，
+// 不覆盖管理员在后台改过的库存/上下架状态（演示数据不该反压真实运营操作）。
+func ensureDemoItems(db *gorm.DB) (int, error) {
+	seeds := demoItems()
+	names := make([]string, 0, len(seeds))
+	for _, s := range seeds {
+		names = append(names, demoItemPrefix+s.name)
+	}
+
+	var existing []string
+	if err := db.Model(&model.ExchangeItem{}).Where("name IN ?", names).Pluck("name", &existing).Error; err != nil {
+		return 0, err
+	}
+	have := make(map[string]bool, len(existing))
+	for _, n := range existing {
+		have[n] = true
+	}
+
+	created := 0
+	for i, s := range seeds {
+		full := demoItemPrefix + s.name
+		if have[full] {
+			continue
+		}
+		item := model.ExchangeItem{
+			// spu_id/swu_id 在这张表里只是「同一商品的主子关系」占位，没有外键，
+			// 也不参与任何联表查询；给每件演示商品一个稳定的不重复值即可。
+			SpuID:          uint(90000 + i),
+			SkuID:          uint(90000 + i),
+			Name:           full,
+			Description:    s.desc,
+			Material:       s.material,
+			RequiredPoints: s.points,
+			StockQuantity:  s.stock,
+			SupplyType:     s.supply,
+			IsActive:       true,
+			SortOrder:      s.sort,
+			Category:       s.category,
+			CategoryL2:     s.categoryL2,
+		}
+		if err := db.Create(&item).Error; err != nil {
+			return created, err
+		}
+		created++
+	}
+	return created, nil
 }
 
 // demoWeight 给出确定性重量（不随机）：演示数据每次跑都要一致，
@@ -204,7 +304,7 @@ func ensureDemoUser(repo *repository.UserRepository) (*model.User, error) {
 }
 
 type cleanCounts struct {
-	orders, users, points int64
+	orders, users, points, items int64
 }
 
 func cleanDemo(db *gorm.DB) (cleanCounts, error) {
@@ -226,5 +326,13 @@ func cleanDemo(db *gorm.DB) (cleanCounts, error) {
 		return c, res.Error
 	}
 	c.points = res.RowsAffected
+
+	// 演示商品按名字前缀回收：前缀里带方括号，MySQL LIKE 对普通字符按字面匹配，
+	// 不会把真实商品名字里偶然出现的「演示」二字一起删掉。
+	res = db.Where("name LIKE ?", demoItemPrefix+"%").Delete(&model.ExchangeItem{})
+	if res.Error != nil {
+		return c, res.Error
+	}
+	c.items = res.RowsAffected
 	return c, nil
 }

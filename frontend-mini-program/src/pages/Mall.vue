@@ -32,8 +32,11 @@
     <!-- Product Grid -->
     <ErrorBoundary :error="productError" @retry="retryProducts">
       <SkeletonLoader :loading="loadingProducts" :row="6">
-        <van-grid :column-count="isIOS ? 2 : 3" gap="15px" class="product-grid">
-          <van-grid-item v-for="product in filteredProducts" :key="product.id">
+        <!-- Vant 4 的列数 prop 是 column-num（不是 column-count！）。
+             写错名字时属性落到原生 attribute 上被忽略，Vant 用默认 4 列 ——
+             这就是 390 宽手机上一直排 4 列、名称竖折/按钮换行的真正原因。 -->
+        <van-grid :column-num="gridColumns" :gutter="10" class="product-grid">
+          <van-grid-item v-for="product in filteredProducts" :key="product.id" class="product-cell">
             <!-- 商品图可能为空（早期上架或合作点位没拍图）。留一个物料标签占位，
                  比一张灰白空格更像"这件东西是回收料做的"，也不会让网格塌陷。 -->
             <van-image v-if="product.image_url" :src="product.image_url" fit="cover" class="product-image" />
@@ -46,7 +49,7 @@
                 <span class="points-required">{{ product.required_points }} {{ t('mall.points_unit') }}</span>
                 <span :class="['stock-status', product.stock_status]">{{ getStockStatusText(product.stock_status) }}</span>
               </view>
-              <van-button round color="var(--su-primary)" @click="showProductDetail(product)">{{ t('mall.redeem_now') }}</van-button>
+              <van-button round size="small" block color="var(--su-primary)" class="redeem-btn" @click="showProductDetail(product)">{{ t('mall.redeem_now') }}</van-button>
             </view>
           </van-grid-item>
         </van-grid>
@@ -126,7 +129,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import api from '@/api'
@@ -134,7 +137,7 @@ import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { useResource } from '@/composables/useResource'
 import { getCache, setCache } from '@/utils/cache'
-import { primaryMaterial, redeemGate } from '@/utils/mall'
+import { primaryMaterial, redeemGate, pickupPointIdFor, gridColumnsFor } from '@/utils/mall'
 import { captureError } from '@/utils/errorBoundary'
 import { useI18nStore } from '@/locale/i18n'
 
@@ -146,8 +149,16 @@ const showPickupDrawer = ref(false)
 const showSuccess = ref(false)
 const userInfo = ref(getCache('mall.user', {}) || {})
 
-// iOS 设备列数适配（修复原模板 isIOS 未定义问题）
-const isIOS = typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent || '')
+// 商品栅格列数：按**可用宽度**算，而不是按机型猜（规则见 utils/mall.js，可单测）。
+// 旧实现 `isIOS ? 2 : 3` 在 390 宽的安卓/桌面 H5 上会排出 3~4 列，卡片只有 100
+// 出头，商品名竖着折行、「立即兑换」被挤成两行。
+const gridColumns = ref(2)
+function computeGridColumns() {
+  gridColumns.value = gridColumnsFor(typeof window !== 'undefined' ? window.innerWidth || 375 : 375)
+}
+function onViewportResize() {
+  computeGridColumns()
+}
 
 // 商品列表：骨架屏 + 缓存兜底 + 错误边界
 const productResource = useResource(
@@ -266,11 +277,10 @@ async function confirmExchange() {
       return
     }
   }
-  if (!selectedPickupPoint.value) {
-    // 虚拟权益本身不需要自提点，但后端 CreateOrder 目前仍把 pickup_point_id
-    // 标为 binding:"required"（backend/internal/handler/mall_handler.go:114）。
-    // 这里不伪造点位，如实提示接口待修正；后端改好后删掉这个分支即可。
-    showToast(t('mall.virtual_requires_pickup'))
+  if (!selectedPickupPoint.value && requiresPickupPoint.value) {
+    // 兜底：走到这里说明上面那个分支被改坏了。虚拟权益不走这条，后端
+    // CreateOrder 按 supply_type 判定自提点必填，VIRTUAL 传 0 是合法的。
+    showToast(t('mall.select_pickup_first'))
     return
   }
 
@@ -279,7 +289,9 @@ async function confirmExchange() {
     exchangeOrder.value = await api.createExchangeOrder({
       item_id: detailProduct.value.id,
       quantity: 1,
-      pickup_point_id: selectedPickupPoint.value.id
+      // 虚拟权益没有自提点，传 0 让后端按 supply_type 放行；
+      // 不要为了「凑一个字段」塞假点位 id —— 那正是旧的 {id:1} 假点位来源。
+      pickup_point_id: pickupPointIdFor(detailProduct.value.supply_type, selectedPickupPoint.value)
     })
     showSuccess.value = true
   } catch (e) {
@@ -295,7 +307,19 @@ function closeSuccess() {
   init()
 }
 
-onMounted(init)
+onMounted(() => {
+  computeGridColumns()
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('resize', onViewportResize, { passive: true })
+  }
+  init()
+})
+
+onUnmounted(() => {
+  if (typeof window !== 'undefined' && window.removeEventListener) {
+    window.removeEventListener('resize', onViewportResize)
+  }
+})
 </script>
 
 <style scoped>
@@ -320,7 +344,17 @@ onMounted(init)
   border-radius: var(--su-radius-card);
   box-shadow: var(--su-shadow);
 }
-.product-image { border-radius: 10px; width: 100%; height: 120px; margin-bottom: 8px; }
+.product-image { border-radius: 10px; width: 100%; height: 108px; margin-bottom: 8px; }
+/* 卡片内容必须能收敛：名称最多两行、按钮一行不折。
+   390 宽下三列时「立即兑换」会被压成两行，看起来像排版坏了。 */
+.product-cell { align-content: flex-start; }
+.product-info { width: 100%; padding: 0 2px; }
+.redeem-btn {
+  margin-top: 6px;
+  font-size: 12px;
+  white-space: nowrap;
+  font-weight: 600;
+}
 /* 无商品图时的占位：用物料成分配色，不填假图，也不留白块 */
 .product-image-fallback {
   display: flex;
@@ -343,15 +377,32 @@ onMounted(init)
 }
 .product-info {
   padding: 8px;
-  .product-name { font-size: 14px; font-weight: 600; color: var(--su-text-1); margin-bottom: 4px; }
+  .product-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--su-text-1);
+    margin-bottom: 4px;
+    line-height: 1.35;
+    min-height: 2.7em;
+    /* 名称压到两行：演示/真实商品名都可能带前缀，撑到三四行会把整行卡片拉高 */
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    word-break: break-word;
+  }
   .product-meta {
     display: flex;
     justify-content: space-between;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
     font-size: 12px;
     color: var(--su-text-2);
     /* --su-accent 是装饰金，作正文只有 2.22:1（App.vue 的注释里本来就写着「不作正文」）。
        这里改用深琥珀（白底 6.1:1），保留「金色=积分」的语义。 */
-    .points-required { color: var(--su-warn); font-weight: 700; }
+    .points-required { color: var(--su-warn); font-weight: 700; white-space: nowrap; }
+    .stock-status { white-space: nowrap; }
     .stock-status.sufficient { color: var(--su-primary); }
     .stock-status.low { color: var(--su-warn); }
     .stock-status.out_of_stock { color: var(--su-danger); }

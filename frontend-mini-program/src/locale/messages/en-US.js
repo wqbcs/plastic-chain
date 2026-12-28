@@ -605,7 +605,6 @@ export default {
       pickup_not_open: 'Pickup points are not available yet',
       pickup_not_open_retry: 'Pickup points are unavailable, please try again later',
       select_pickup_first: 'Please select a pickup point first',
-      virtual_requires_pickup: 'Digital benefits cannot be redeemed without a pickup point yet: the server still requires one',
       // My exchange orders (list + cancel)
       orders: {
         title: 'My Exchange Orders',

@@ -1271,7 +1271,6 @@ signature_unknown_kid_hint: '签名在，但对应公钥不在公钥集里，先
       pickup_not_open: '自提点暂未开放',
       pickup_not_open_retry: '自提点暂未开放，请稍后再试',
       select_pickup_first: '请先选择自提点',
-      virtual_requires_pickup: '虚拟权益暂不支持免自提点兑换：服务端仍要求自提点',
       // 我的兑换订单（C 端订单列表 + 取消）
       orders: {
         title: '我的兑换订单',

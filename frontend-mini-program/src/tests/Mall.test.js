@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { redeemGate, pickupGate, requiresPickupPoint, primaryMaterial } from '../utils/mall'
+import { redeemGate, pickupGate, requiresPickupPoint, primaryMaterial, pickupPointIdFor, gridColumnsFor } from '../utils/mall'
 
 describe('redeemGate - 进入详情前的门槛', () => {
   it('未登录一律先要登录：哪怕商品 0 分可兑', () => {
@@ -52,6 +52,44 @@ describe('requiresPickupPoint - 供应类型判定', () => {
   it('空值按需要选点处理（宁可多选一次，也不提交一条没点位的实物订单）', () => {
     expect(requiresPickupPoint('')).toBe(true)
     expect(requiresPickupPoint(null)).toBe(true)
+  })
+})
+
+describe('pickupPointIdFor - 提交给后端的自提点 id', () => {
+  it('虚拟权益一律传 0（后端按 supply_type 放行，不塞假点位）', () => {
+    expect(pickupPointIdFor('VIRTUAL', null)).toBe(0)
+    // 用户先前在别的商品上选过点，切到虚拟商品也不能把这个点带过去
+    expect(pickupPointIdFor('VIRTUAL', { id: 7 })).toBe(0)
+  })
+
+  it('实物返回所选点位的 id；字符串 id 也转成数字', () => {
+    expect(pickupPointIdFor('PARTNER_PICKUP', { id: 4 })).toBe(4)
+    expect(pickupPointIdFor('SELF_OP', { id: '12' })).toBe(12)
+  })
+
+  it('实物但没选点 → 0（由 pickupGate 先拦，不会走到请求）', () => {
+    expect(pickupPointIdFor('PARTNER_PICKUP', null)).toBe(0)
+    expect(pickupPointIdFor('PARTNER_PICKUP', {})).toBe(0)
+    expect(pickupPointIdFor('PARTNER_PICKUP', { id: 'abc' })).toBe(0)
+  })
+})
+
+describe('gridColumnsFor - 商品栅格列数', () => {
+  it('390 宽的手机排两列（旧的三列会把按钮压成两行）', () => {
+    expect(gridColumnsFor(390)).toBe(2)
+    expect(gridColumnsFor(375)).toBe(2)
+  })
+
+  it('超窄屏也不少于两列（一列会让卡片拉成巨幅）', () => {
+    expect(gridColumnsFor(320)).toBe(2)
+    expect(gridColumnsFor(0)).toBe(2)
+    expect(gridColumnsFor(undefined)).toBe(2)
+  })
+
+  it('平板/桌面按可用宽度加到三列、四列封顶', () => {
+    expect(gridColumnsFor(768)).toBe(4)
+    expect(gridColumnsFor(640)).toBe(3)
+    expect(gridColumnsFor(2000)).toBe(4)
   })
 })
 

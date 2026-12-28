@@ -621,7 +621,6 @@ export default {
       pickup_not_open: '受取場所は現在利用できません',
       pickup_not_open_retry: '受取場所は利用できません。後でもう一度お試しください',
       select_pickup_first: '先に受取場所を選択してください',
-      virtual_requires_pickup: 'デジタル特典は受取場所なしでは交換できません：サーバーが受取場所を必須としています',
       // 自分の交換注文（一覧 + キャンセル）
       orders: {
         title: '交換注文履歴',

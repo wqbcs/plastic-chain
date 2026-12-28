@@ -27,8 +27,35 @@ export function requiresPickupPoint(supplyType) {
 }
 
 /**
+ * 兑换请求里的 pickup_point_id。
+ *
+ * 后端按 supply_type 判守卫（mall_handler.go:157）：VIRTUAL 允许 0，
+ * 实物不传会 400。前端**不能**为了凑字段塞假点位——历史 bug 就是这么来的。
+ * 虚拟商品即便用户之前选过点，也传 0，避免订单挂上一个无意义的自提点。
+ */
+export function pickupPointIdFor(supplyType, selectedPoint) {
+  if (!requiresPickupPoint(supplyType)) return 0
+  const id = selectedPoint && selectedPoint.id
+  return typeof id === 'number' || typeof id === 'string' ? Number(id) || 0 : 0
+}
+
+/**
+ * 商品栅格列数：按可用宽度算，不按机型猜。
+ *
+ * 旧实现 `isIOS ? 2 : 3` 在 390 宽的安卓/桌面 H5 上会排出 3~4 列，
+ * 每格只剩 100 出头，商品名竖着折行、「立即兑换」被压成两行。
+ * 一列至少 150px 才放得下「4 字名称 + 积分 + 按钮」。
+ */
+export function gridColumnsFor(width, { minCell = 150, chrome = 44, min = 2, max = 4 } = {}) {
+  const usable = Math.max(0, Number(width) || 0) - chrome
+  const cols = Math.floor(usable / minCell)
+  if (!Number.isFinite(cols)) return min
+  return Math.min(max, Math.max(min, cols))
+}
+
+/**
  * 无商品图时的占位文案：只取主成分。
- * 非 iOS 是三列网格，每格只有 60 来 px 宽，"95% rPET + 5% 硅胶" 这种全称会挤成三行小字。
+ * 栅格在手机上通常是两列（每格约 160px），"95% rPET + 5% 硅胶" 这种全称会挤成三行小字。
  */
 export function primaryMaterial(product) {
   const raw = String((product && product.material) || '').split('+')[0].trim()

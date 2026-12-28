@@ -621,7 +621,6 @@ export default {
       pickup_not_open: '픽업장소가 아직 열리지 않았습니다',
       pickup_not_open_retry: '픽업장소가 열리지 않았습니다. 잠시 후 다시 시도해 주세요',
       select_pickup_first: '먼저 픽업장소를 선택해 주세요',
-      virtual_requires_pickup: '디지털 혜택은 픽업장소 없이 교환할 수 없습니다: 서버가 픽업장소를 요구합니다',
       // 내 교환 주문 (목록 + 취소)
       orders: {
         title: '내 교환 주문',
