@@ -290,6 +290,58 @@ func TestRecyclingOrder_SumVerified(t *testing.T) {
 	require.InDelta(t, 4.0, carbon, 0.01)
 }
 
+// 演示/测试单不能进业务口径：累计重量与碳都只算真实订单。
+// 实测背景：dev 库 43.20 kg 里 24.30 kg 是 DEMO 单，直接对外展示等于拿造数当成绩。
+func TestRecyclingOrder_SumVerified_ExcludesNonRealSource(t *testing.T) {
+	db := setupRecyclingDB(t)
+	repo := NewRecyclingOrderRepository(db)
+
+	real := &model.RecyclingOrder{UserId: 1, MaterialType: "PET", WeightKg: 5.0, CarbonReductionKg: 2.5, DataSource: model.DataSourceReal}
+	demo := &model.RecyclingOrder{UserId: 2, MaterialType: "HDPE", WeightKg: 9.0, CarbonReductionKg: 4.5, DataSource: model.DataSourceDemo}
+	legacy := &model.RecyclingOrder{UserId: 3, MaterialType: "PP", WeightKg: 1.0, CarbonReductionKg: 0.5} // 空值 = 迁移前存量，按 REAL
+	for _, o := range []*model.RecyclingOrder{real, demo, legacy} {
+		require.NoError(t, repo.Create(o))
+		require.NoError(t, repo.UpdateStatus(o.ID, "VERIFIED", nil))
+	}
+
+	weight, carbon, err := repo.SumVerified()
+	require.NoError(t, err)
+	// 只含 real(5.0) + legacy(1.0)；demo 的 9.0 被挡在外面
+	require.InDelta(t, 6.0, weight, 0.01)
+	require.InDelta(t, 3.0, carbon, 0.01)
+
+	orders, exclKg, exclCarbon, err := repo.SumVerifiedExcluded()
+	require.NoError(t, err)
+	require.EqualValues(t, 1, orders)
+	require.InDelta(t, 9.0, exclKg, 0.01)
+	require.InDelta(t, 4.5, exclCarbon, 0.01)
+}
+
+// 月度窗口与序列同样只算真实订单，否则「本月北极星」会被造数顶上去。
+func TestRecyclingOrder_MonthWindow_ExcludesNonRealSource(t *testing.T) {
+	db := setupRecyclingDB(t)
+	repo := NewRecyclingOrderRepository(db)
+
+	src := func(source string, weight float64) *model.RecyclingOrder {
+		o := &model.RecyclingOrder{UserId: 1, MaterialType: "PET", WeightKg: weight, DataSource: source}
+		require.NoError(t, repo.Create(o))
+		require.NoError(t, repo.UpdateStatus(o.ID, "VERIFIED", nil))
+		return o
+	}
+	src(model.DataSourceReal, 2.0)
+	src(model.DataSourceDemo, 20.0)
+
+	start := time.Now().Add(-1 * time.Hour)
+	end := time.Now().Add(1 * time.Hour)
+	kg, err := repo.SumVerifiedInWindow(start, end)
+	require.NoError(t, err)
+	require.InDelta(t, 2.0, kg, 0.01)
+
+	points, err := repo.ListVerifiedWeightSince(start)
+	require.NoError(t, err)
+	require.Len(t, points, 1)
+	require.InDelta(t, 2.0, points[0].WeightKg, 0.01)
+}
 func TestRecyclingOrder_CountToday(t *testing.T) {
 	db := setupRecyclingDB(t)
 	repo := NewRecyclingOrderRepository(db)

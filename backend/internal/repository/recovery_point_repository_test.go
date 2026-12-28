@@ -33,6 +33,41 @@ func TestRecoveryPoint_ListActive(t *testing.T) {
 	require.Equal(t, "C", points[1].Name)
 }
 
+// 演示点位不进面向用户的列表，也不占「活跃回收点」这个对外披露的座数。
+// 背景：实拍时 C 端排行榜上出现「[演示] 校园东门回收点 22.7 kg」，
+// 它与真实网点并排出现，用户没有任何理由怀疑它是假的。
+func TestRecoveryPoint_DemoPointsHiddenFromUserFacingLists(t *testing.T) {
+	db := setupRecoveryPointDB(t)
+	repo := NewRecoveryPointRepository(db)
+
+	require.NoError(t, db.Create(&model.RecoveryPoint{Name: "真实A", Status: "ACTIVE"}).Error)
+	require.NoError(t, db.Create(&model.RecoveryPoint{Name: "[演示] B", Status: "ACTIVE", DataSource: model.DataSourceDemo}).Error)
+	// 空来源按 REAL：迁移前的老点位必须继续可见
+	require.NoError(t, db.Create(&model.RecoveryPoint{Name: "存量C", Status: "ACTIVE"}).Error)
+
+	active, err := repo.ListActive()
+	require.NoError(t, err)
+	names := make([]string, 0, len(active))
+	for _, p := range active {
+		names = append(names, p.Name)
+	}
+	require.ElementsMatch(t, []string{"真实A", "存量C"}, names)
+
+	paged, total, err := repo.ListActivePaged(1, 10)
+	require.NoError(t, err)
+	require.EqualValues(t, 2, total, "分页 total 必须与列表口径一致")
+	require.Len(t, paged, 2)
+
+	count, err := repo.CountActive()
+	require.NoError(t, err)
+	require.EqualValues(t, 2, count)
+
+	// 后台仍要能看到演示点位（要能改它、停用它）
+	adminRows, adminTotal, err := repo.AdminList(1, 10)
+	require.NoError(t, err)
+	require.EqualValues(t, 3, adminTotal)
+	require.Len(t, adminRows, 3)
+}
 func TestRecoveryPoint_FindByID_Success(t *testing.T) {
 	db := setupRecoveryPointDB(t)
 	repo := NewRecoveryPointRepository(db)

@@ -1151,6 +1151,7 @@ signature_unknown_kid_hint: '서명은 있으나 해당 공개 키가 키 집합
       month_trend: '월별 재활용 추이',
       series_hint: '{year}년 {month}월 이전의 빈 달은 플랫폼 운영 이전이며, 회수량 0이 아닙니다.',
       month_series: '재활용량',
+      excluded_demo: '데모 데이터 {count}건은 집계에서 제외',
       unit_kg: 'kg',
       connecting_text: '연결 중...',
       reconnecting: '재연결 중...',

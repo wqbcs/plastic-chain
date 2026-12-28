@@ -33,6 +33,9 @@
               </view>
             </van-grid-item>
           </van-grid>
+          <!-- 演示数据在生产环境不存在，所以这行在生产不会出现（值为 0 时隐藏）。
+               写出来是因为 dev 库里确实混着造数单：数字变小得有地方解释。 -->
+          <view v-if="excludedNote" class="chart-note excluded-note">{{ excludedNote }}</view>
 
           <!-- 回收点库存排行 -->
           <view class="card-title">{{ t('dashboard.recovery_ranking') }}</view>
@@ -141,6 +144,13 @@ const seriesNote = computed(() => {
     year: String(started).slice(0, 4),
     month: String(Number(String(started).slice(5, 7)))
   })
+})
+
+/** 未计入的演示数据。与后台同一口径：北极星只算真实订单。 */
+const excludedNote = computed(() => {
+  const n = Number(latest.value?.excluded_demo_orders || 0)
+  if (!n) return ''
+  return t('dashboard.excluded_demo', { count: fmtInt(n) })
 })
 
 /** 核心指标卡（顺序固定，渲染时取 latest 字段） */
@@ -496,6 +506,9 @@ const stateClass = computed(() =>
   border-radius: var(--su-radius-card);
   padding: 10px;
   box-shadow: var(--su-shadow);
+}
+.excluded-note {
+  margin-top: 2px;
 }
 .chart-note {
   margin-top: 6px;

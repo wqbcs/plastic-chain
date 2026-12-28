@@ -31,6 +31,7 @@
           <span class="north-star__dot">·</span>
           <span>历史累计 {{ fmtKg(summary.total_recycled_kg) }} kg</span>
         </div>
+        <div v-if="excludedNote" class="north-star__excluded">{{ excludedNote }}</div>
       </div>
     </el-card>
 
@@ -290,6 +291,15 @@ const funnel = computed(() => buildVerifyFunnel(summary.value?.real_order_status
 // 演示/测试数据构成：有演示单时在漏斗卡里明说，没有就不提（避免无话找话的空行）。
 // 这段文案的价值不在于「好看」，而在于评审问「这些数字是真的吗」时，
 // 屏幕上已经先回答了：多少是真实的，多少是造出来演示的。
+// 北极星未计入的演示数据。文案只报事实、不打感情牌：多少单、多少 kg。
+// 演示数据在生产环境不存在，因此这行在生产不会出现（值为 0 时整行隐藏）。
+const excludedNote = computed(() => {
+  const o = Number(summary.value?.excluded_demo_orders || 0)
+  if (!o) return ''
+  const kg = Number(summary.value?.excluded_demo_kg || 0)
+  return `未计入：${o} 单演示数据${kg ? `（${fmtKg(kg)} kg）` : ''}`
+})
+
 const sourceNote = computed(() => {
   const counts = summary.value?.order_source_counts
   if (!counts || typeof counts !== 'object') return ''
@@ -360,6 +370,11 @@ onMounted(() => {
 }
 .north-star__dot {
   margin: 0 6px;
+}
+.north-star__excluded {
+  margin-top: 4px;
+  color: var(--su-text-3);
+  font-size: 12px;
 }
 .series-card__head {
   display: flex;

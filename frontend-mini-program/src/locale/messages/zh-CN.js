@@ -1022,6 +1022,7 @@ signature_unknown_kid_hint: '签名在，但对应公钥不在公钥集里，先
       month_trend: '月度回收走势',
       series_hint: '{year} 年 {month} 月之前的空白月份是平台尚未开始运营，不是零回收。',
       month_series: '回收量',
+      excluded_demo: '另有 {count} 条演示数据未计入',
       unit_kg: 'kg',
       connecting_text: '正在连接...',
       reconnecting: '重连中...',

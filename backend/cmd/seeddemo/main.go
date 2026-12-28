@@ -359,6 +359,10 @@ func ensureDemoPoint(repo *repository.RecoveryPointRepository) (*model.RecoveryP
 		Lng:              demoPointLng,
 		Status:           "ACTIVE",
 		CapacityPerDayKg: 200,
+		// 演示点位必须打标：它此前靠名字里的 [演示] 才"看起来"是演示，
+		// 而名字随时会被运营改掉。实拍里它带着 22.7 kg 库存排在
+		// C 端排行榜真实点位之间。见 00009 迁移。
+		DataSource: model.DataSourceDemo,
 	}
 	if err := repo.CreatePoint(&p); err != nil {
 		return nil, err

@@ -108,6 +108,71 @@ func TestDashboardSnapshotShape(t *testing.T) {
 	}
 }
 
+// TestDashboardSnapshotExcludesDemoOrders 守住两件事：
+//  1. 演示单不进北极星、累计重量与碳 —— 否则对外宣称的核心指标里混着造数；
+//  2. excluded_demo_kg 与 excluded_demo_carbon_kg 各是各的 —— 两个都叫 kg，
+//     接错返回值时编译和大部分断言都不会响，只有实跑数字能看出来。
+func TestDashboardSnapshotExcludesDemoOrders(t *testing.T) {
+	db := setupTestDB(t)
+
+	userRepo := repository.NewUserRepository(db)
+	if err := userRepo.Create(&model.User{OpenID: "demo_scope_u", Nickname: "U", Status: "ACTIVE"}); err != nil {
+		t.Fatalf("seed user: %v", err)
+	}
+	recoveryRepo := repository.NewRecoveryPointRepository(db)
+	if err := recoveryRepo.Create(&model.RecoveryPoint{Name: "P", Status: "ACTIVE"}); err != nil {
+		t.Fatalf("seed point: %v", err)
+	}
+	pointsRepo := repository.NewPointsTransactionRepository(db)
+	orderRepo := repository.NewRecyclingOrderRepository(db)
+
+	seedVerified := func(source string, weight, carbon float64) {
+		o := model.RecyclingOrder{UserId: 1, MaterialType: "PET", WeightKg: weight, CarbonReductionKg: carbon, DataSource: source, CreatedAt: time.Now()}
+		if err := orderRepo.Create(&o); err != nil {
+			t.Fatalf("seed order: %v", err)
+		}
+		if err := orderRepo.UpdateStatus(o.ID, "VERIFIED", nil); err != nil {
+			t.Fatalf("promote order: %v", err)
+		}
+	}
+	seedVerified(model.DataSourceReal, 6, 2)
+	seedVerified(model.DataSourceDemo, 20, 9)
+
+	svc := NewDashboardService(orderRepo, recoveryRepo, userRepo, pointsRepo)
+	snap, err := svc.BuildSnapshot()
+	if err != nil {
+		t.Fatalf("BuildSnapshot failed: %v", err)
+	}
+
+	if snap.TotalRecycledKg != 6 {
+		t.Fatalf("total recycled kg 只算真实订单：expected 6, got %v", snap.TotalRecycledKg)
+	}
+	if snap.MonthRecycledKg != 6 {
+		t.Fatalf("month kg 只算真实订单：expected 6, got %v", snap.MonthRecycledKg)
+	}
+	if snap.TotalCarbonKg != 2 {
+		t.Fatalf("carbon kg 只算真实订单：expected 2, got %v", snap.TotalCarbonKg)
+	}
+	if snap.ExcludedDemoOrders != 1 {
+		t.Fatalf("excluded orders: expected 1, got %v", snap.ExcludedDemoOrders)
+	}
+	if snap.ExcludedDemoKg != 20 {
+		t.Fatalf("excluded kg 是重量不是碳：expected 20, got %v", snap.ExcludedDemoKg)
+	}
+	if snap.ExcludedDemoCarbon != 9 {
+		t.Fatalf("excluded carbon: expected 9, got %v", snap.ExcludedDemoCarbon)
+	}
+
+	// 12 个月序列同样不能含演示单：整块图都得是真实口径，否则柱子和上面的数打架
+	var seriesTotal float64
+	for _, p := range snap.MonthSeries {
+		seriesTotal += p.Kg
+	}
+	if seriesTotal != 6 {
+		t.Fatalf("month series 只算真实订单：expected 6, got %v", seriesTotal)
+	}
+}
+
 // TestDashboardSnapshotNorthStarUsesCalendarMonth 是北极星口径的守门测试：
 // 月度循环重量必须只算「本自然月 + 已核验」，不能退化成累计量或用 created_at
 // 之外的时间口径。造三条订单，只有一条属于本月且已核验。

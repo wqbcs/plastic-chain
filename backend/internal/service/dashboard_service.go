@@ -39,7 +39,13 @@ type DashboardSnapshot struct {
 	// SeriesStartedMonth 是「有记录以来的第一个已核验月份」（"2006-01"，无数据时为空串）。
 	// 它的用处只有一个：把 MonthSeries 里「平台还没开始」的月份和「真的零回收」区分开。
 	// 两者在图上都是 0，但含义完全不同 —— 前者不该被当成运营失误。
-	SeriesStartedMonth string              `json:"series_started_month"`
+	SeriesStartedMonth string `json:"series_started_month"`
+	// ExcludedDemoOrders / ExcludedDemoKg 是**没有**计入上面任何重量指标的
+	// 已核验订单（演示/测试来源）。它们存在的唯一目的是让「北极星变小」有解释：
+	// 没有这两个字段，屏幕上就是一个说不清为什么小了一半的数字。
+	ExcludedDemoOrders int64               `json:"excluded_demo_orders"`
+	ExcludedDemoKg     float64             `json:"excluded_demo_kg"`
+	ExcludedDemoCarbon float64             `json:"excluded_demo_carbon_kg"`
 	RecoveryPoints     []RecoveryPointStat `json:"recovery_points"`
 }
 
@@ -136,6 +142,13 @@ func (s *DashboardService) BuildSnapshot() (*DashboardSnapshot, error) {
 		return nil, err
 	}
 
+	// 被排除的演示数据：失败不拖垮整帧（它只是注解），取不到就当 0 并保持空说明。
+	excludedOrders, excludedKg, excludedCarbon, exclErr := s.orderRepo.SumVerifiedExcluded()
+	if exclErr != nil {
+		// 注解取值失败就当没有，不拖垮整帧
+		excludedOrders, excludedKg, excludedCarbon = 0, 0, 0
+	}
+
 	// 起点月份失败不该拖垮整帧：它只是给折线图加一句「此前是尚未开始」的注解。
 	// 取不到就留空串，前端按「没有这条信息」处理，图上仍然是 12 个桶。
 	startedMonth := ""
@@ -192,6 +205,9 @@ func (s *DashboardService) BuildSnapshot() (*DashboardSnapshot, error) {
 		MonthLabel:         monthLabel,
 		MonthSeries:        monthSeries,
 		SeriesStartedMonth: startedMonth,
+		ExcludedDemoOrders: excludedOrders,
+		ExcludedDemoKg:     excludedKg,
+		ExcludedDemoCarbon: excludedCarbon,
 		RecoveryPoints:     ranked,
 	}, nil
 }

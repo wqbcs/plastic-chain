@@ -50,6 +50,9 @@ const SNAPSHOT = {
   month_label: '2026-12',
   // 第一个「有已核验记录」的月份：图上 1-6 月的空柱要解释成「还没开始」
   series_started_month: '2026-07',
+  // 演示数据：生产环境为 0（不渲染说明行），dev 库里确实混着造数单
+  excluded_demo_orders: 18,
+  excluded_demo_kg: 24.3,
   month_series: [
     { month: '2026-01', kg: 0 },
     { month: '2026-02', kg: 0 },
@@ -313,7 +316,38 @@ describe('Dashboard.vue - 空白月份的解释', () => {
     }
     const wrapper = mount(Dashboard, { props: { autoConnect: false, snapshot: snap } })
     await flushPromises()
-    expect(wrapper.find('.chart-note').exists()).toBe(false)
+    // 只看「图表注解」：.chart-note 与演示数据说明共用类名，
+    // 宽断言会把另一条说明也算进去，测试就变成了「只要有一行字就红」
+    expect(wrapper.find('.chart-note:not(.excluded-note)').exists()).toBe(false)
+    wrapper.unmount()
+  })
+})
+
+describe('Dashboard.vue - 演示数据说明', () => {
+  beforeEach(() => {
+    delete global.wx
+  })
+
+  // 北极星改成只算真实订单后，数字会比「含演示」小一截。
+  // 屏幕上一个变小的数字、没有解释，评审第一反应是数据丢了。
+  it('有演示数据时明说条数，且与图表注解互不干扰', async () => {
+    const wrapper = mount(Dashboard, { props: { autoConnect: false, snapshot: SNAPSHOT } })
+    await flushPromises()
+    const excl = wrapper.find('.excluded-note')
+    expect(excl.exists()).toBe(true)
+    expect(excl.text()).toContain('18')
+    // 图表注解仍在，两条各自独立：一个说月份，一个说演示数据
+    const chart = wrapper.find('.chart-note:not(.excluded-note)')
+    expect(chart.exists()).toBe(true)
+    expect(chart.text()).toContain('尚未开始')
+    wrapper.unmount()
+  })
+
+  it('没有演示数据时不啰嗦（生产环境的常态）', async () => {
+    const snap = { ...SNAPSHOT, excluded_demo_orders: 0, excluded_demo_kg: 0 }
+    const wrapper = mount(Dashboard, { props: { autoConnect: false, snapshot: snap } })
+    await flushPromises()
+    expect(wrapper.find('.excluded-note').exists()).toBe(false)
     wrapper.unmount()
   })
 })

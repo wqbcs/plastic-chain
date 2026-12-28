@@ -26,6 +26,10 @@ export function emptySummary() {
     // 最早一条已核验记录所在的自然月（"2006-01"）。用来把序列里「尚未开始」的月份
     // 和「真的零回收」区分开：两者在折线上都是 0，含义却完全不同。
     series_started_month: '',
+    // 被挡在业务口径之外的已核验演示/测试单量与重量。北极星只算真实订单，
+    // 这两个字段负责解释「为什么数字比昨天小」——没有它们就是一句说不清的缩水。
+    excluded_demo_orders: 0,
+    excluded_demo_kg: 0,
     total_carbon_kg: 0,
     today_orders: 0,
     points_circulated: 0,
@@ -71,6 +75,8 @@ export const useDashboardStore = defineStore('dashboard', {
           month_label: d.month_label || '',
           month_series: d.month_series || [],
           series_started_month: d.series_started_month || '',
+          excluded_demo_orders: d.excluded_demo_orders || 0,
+          excluded_demo_kg: d.excluded_demo_kg || 0,
           total_carbon_kg: d.total_carbon_kg || 0,
           today_orders: d.today_orders || 0,
           points_circulated: d.points_circulated || 0,

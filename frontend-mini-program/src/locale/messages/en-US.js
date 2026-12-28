@@ -1135,6 +1135,7 @@ signature_unknown_kid_hint: 'The signature exists but its public key is missing 
       month_trend: 'Monthly recycling trend',
       series_hint: 'Blank months before {year}-{month} predate the platform launch — they are not months with zero recycling.',
       month_series: 'Recycled',
+      excluded_demo: '{count} demo records are excluded',
       unit_kg: 'kg',
       connecting_text: 'Connecting...',
       reconnecting: 'Reconnecting...',

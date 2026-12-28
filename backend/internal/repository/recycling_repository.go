@@ -136,6 +136,25 @@ func (r *RecyclingOrderRepository) CountByDataSource() (map[string]int64, error)
 	return out, nil
 }
 
+// SumVerifiedExcluded 统计被挡在业务口径之外的已核验订单：单数、重量、碳。
+//
+// 存在的理由不是「统计癖」：北极星改真实口径后会明显变小，如果屏幕上只有
+// 一个变小了的数字，评审第一反应是「数据丢了 / 是不是出 bug」。把被排除的
+// 部分摆出来，等于同时回答「真实成绩多少」和「差的那块是什么」。
+//
+// 判定用「非空且不等于 REAL」而不是 IN ('DEMO','TEST')：将来再加来源类型
+// （比如 BENCH）也会自动落进被排除一侧，不需要回来改这条 SQL。
+func (r *RecyclingOrderRepository) SumVerifiedExcluded() (orders int64, weightKg, carbonKg float64, err error) {
+	row := r.db.Model(&model.RecyclingOrder{}).
+		Where("status = ? AND data_source IS NOT NULL AND data_source <> '' AND data_source <> ?", "VERIFIED", model.DataSourceReal).
+		Select("COUNT(*), COALESCE(SUM(weight_kg), 0), COALESCE(SUM(carbon_reduction_kg), 0)").
+		Row()
+	if err := row.Scan(&orders, &weightKg, &carbonKg); err != nil {
+		return 0, 0, 0, err
+	}
+	return orders, weightKg, carbonKg, nil
+}
+
 // CountByStatusForSource 按数据来源过滤后再做状态分组。
 //
 // 为什么要这个而不是「前端拿总数减掉 demo」：状态与来源是两个维度，
@@ -150,8 +169,9 @@ func (r *RecyclingOrderRepository) CountByStatusForSource(source string) (map[st
 		Select("status, COUNT(*) AS cnt").
 		Group("status")
 	if source == model.DataSourceReal {
-		// 空值等价的 REAL：迁移前写入的行 data_source 为空，它们确实是真实订单
-		q = q.Where("(data_source = ? OR data_source IS NULL OR data_source = '')", source)
+		// 空值等价的 REAL：迁移前写入的行 data_source 为空，它们确实是真实订单。
+		// 这里与重量聚合共用 realSourceCond，避免两处口径各写一遍、某天只改一处。
+		q = q.Where(realSourceCond, source)
 	} else {
 		q = q.Where("data_source = ?", source)
 	}
@@ -306,11 +326,27 @@ func (r *RecyclingOrderRepository) UpdateRecoveryPointID(id, pointID uint64) err
 // an empty table yields zero instead of NULL. The carbon figure sums
 // carbon_reduction_kg (the real reduction), NOT carbon_score — the two columns
 // are distinct and must not be conflated.
+// realSourceCond 是「能计入对外业务口径的真实订单」的 SQL 条件片段。
+//
+// 空值等价于 REAL：迁移 00008 之前的行没有 data_source，它们确实来自真实业务，
+// 把「未知」当 REAL 是保守选择 —— 宁可少剔，也不要误剔真实订单。
+//
+// 为什么集中成一个常量：重量、碳、状态分布三类聚合共用同一条口径。分开写的话，
+// 迟早出现「漏斗已按真实订单算、上面的总重量还含演示单」——同一块屏两个数字
+// 互相打脸，而这正是本轮问题的起点（43.20 kg 里有 24.30 kg 是造数）。
+const realSourceCond = "(data_source = ? OR data_source IS NULL OR data_source = '')"
+
+// SumVerified 返回全平台累计已核验的回收重量与碳减排量。
+//
+// **只统计真实订单**：演示数据（seeddemo / 造数 SQL）不进这个数。
+// 实测依据：dev 库 43.20 kg 里 24.30 kg 来自 DEMO 单，如果把两者相加当作
+// 平台成果对外展示，就是拿演示数据当业务数据。生产库没有 DEMO 单，
+// 因此这条过滤对生产行为无影响，只是把 demo 库的假数字挡在口径之外。
 func (r *RecyclingOrderRepository) SumVerified() (float64, float64, error) {
 	var weightKg float64
 	var carbonKg float64
 	row := r.db.Model(&model.RecyclingOrder{}).
-		Where("status = ?", "VERIFIED").
+		Where("status = ? AND "+realSourceCond, "VERIFIED", model.DataSourceReal).
 		Select("COALESCE(SUM(weight_kg), 0), COALESCE(SUM(carbon_reduction_kg), 0)").
 		Row()
 	if err := row.Scan(&weightKg, &carbonKg); err != nil {
@@ -336,7 +372,8 @@ func (r *RecyclingOrderRepository) SumVerified() (float64, float64, error) {
 func (r *RecyclingOrderRepository) SumVerifiedInWindow(start, end time.Time) (float64, error) {
 	var weightKg float64
 	row := r.db.Model(&model.RecyclingOrder{}).
-		Where("status = ? AND created_at >= ? AND created_at < ?", "VERIFIED", start, end).
+		Where("status = ? AND created_at >= ? AND created_at < ? AND "+realSourceCond,
+			"VERIFIED", start, end, model.DataSourceReal).
 		Select("COALESCE(SUM(weight_kg), 0)").
 		Row()
 	if err := row.Scan(&weightKg); err != nil {
@@ -360,7 +397,8 @@ type VerifiedWeightPoint struct {
 func (r *RecyclingOrderRepository) ListVerifiedWeightSince(since time.Time) ([]VerifiedWeightPoint, error) {
 	var points []VerifiedWeightPoint
 	err := r.db.Model(&model.RecyclingOrder{}).
-		Where("status = ? AND created_at >= ?", "VERIFIED", since).
+		Where("status = ? AND created_at >= ? AND "+realSourceCond,
+			"VERIFIED", since, model.DataSourceReal).
 		Order("created_at ASC").
 		Find(&points).Error
 	return points, err
@@ -401,7 +439,8 @@ func (r *RecyclingOrderRepository) CountToday() (int64, error) {
 	now := time.Now()
 	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	err := r.db.Model(&model.RecyclingOrder{}).
-		Where("created_at >= ?", start).
+		// 与重量聚合同一口径：今日「有没有人真的来投」不能被演示单回答。
+		Where("created_at >= ? AND "+realSourceCond, start, model.DataSourceReal).
 		Count(&count).Error
 	return count, err
 }

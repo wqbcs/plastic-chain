@@ -240,6 +240,12 @@ type RecoveryPoint struct {
 	CapacityPerDayKg float64 `gorm:"column:capacity_per_day_kg;type:decimal(6,2);default:100" json:"capacity_per_day_kg"`
 	QRCodeURL        string  `gorm:"column:qr_code_url;type:varchar(255)" json:"qr_code_url"`
 
+	// DataSource 与 recycling_orders 同款：区分真实点位与演示/测试点位。
+	// 为什么点位也要分：实拍发现 C 端排行榜上出现「[演示] 校园东门回收点 22.7 kg」，
+	// 普通用户会把它当成真的网点。名字里带 [演示] 只是碰巧诚实，
+	// 不能让口径依赖命名巧合 —— 名字随时会被运营改掉。
+	DataSource string `gorm:"column:data_source;type:varchar(8);not null;default:'REAL';index" json:"data_source"`
+
 	// —— 区域覆盖矩阵维度（S2 红旅·实效性）——
 	// 结构化行政区划是**单一真源**。留空时由 pkg/region 从 Address 兜底解析；
 	// 解析不出即如实计入"未识别"，绝不臆测填充。所有字段可空，保证对存量数据
@@ -280,6 +286,12 @@ type RecoveryPoint struct {
 }
 
 func (RecoveryPoint) TableName() string { return "recovery_points" }
+
+// IsRealSource 判断点位能否出现在面向用户的列表里。
+// 空值按 REAL：迁移前的点位都是真实点位，宁可多展示也不误藏真实网点。
+func (p RecoveryPoint) IsRealSource() bool {
+	return p.DataSource == "" || p.DataSource == DataSourceReal
+}
 
 // Product is a finished recycled good with a unique trace code.
 type Product struct {

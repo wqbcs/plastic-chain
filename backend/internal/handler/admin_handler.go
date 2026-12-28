@@ -150,13 +150,18 @@ func (h *AdminHandler) GetDashboard(c *gin.Context) {
 		// month_series 里的 0 有两种含义：真的零回收，和平台还没开始。
 		// 把起点月份一起给出去，前端才能把这两种情况在图上说清楚。
 		"series_started_month": snapshot.SeriesStartedMonth,
-		"total_carbon_kg":      snapshot.TotalCarbonKg,
-		"active_points":        snapshot.ActivePoints,
-		"today_orders":         snapshot.TodayOrders,
-		"points_circulated":    snapshot.PointsCirculated,
-		"recovery_points":      snapshot.RecoveryPoints,
-		"item_total":           itemTotal,
-		"order_total":          orderTotal,
+		// 被挡在业务口径之外的已核验演示/测试单量。KPI 与漏斗都只算真实订单，
+		// 这两个字段让「数字变小」有解释，而不是让人怀疑取数坏了。
+		"excluded_demo_orders":    snapshot.ExcludedDemoOrders,
+		"excluded_demo_kg":        snapshot.ExcludedDemoKg,
+		"excluded_demo_carbon_kg": snapshot.ExcludedDemoCarbon,
+		"total_carbon_kg":         snapshot.TotalCarbonKg,
+		"active_points":           snapshot.ActivePoints,
+		"today_orders":            snapshot.TodayOrders,
+		"points_circulated":       snapshot.PointsCirculated,
+		"recovery_points":         snapshot.RecoveryPoints,
+		"item_total":              itemTotal,
+		"order_total":             orderTotal,
 		// 键是 recycling_orders 的原始状态码（PENDING_VERIFY/VERIFIED/REJECTED/EXPIRED），
 		// 中文文案由前端 utils/orderStatus 统一映射 —— 同一套枚举不在两端各写一遍。
 		"order_status_counts": statusCounts,

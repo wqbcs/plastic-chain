@@ -1151,6 +1151,7 @@ signature_unknown_kid_hint: '署名はありますが対応する公開鍵が鍵
       month_trend: '月次回収の推移',
       series_hint: '{year} 年 {month} 月以前の空白はプラットフォーム開始前であり、回収ゼロではありません。',
       month_series: '回収量',
+      excluded_demo: 'デモデータ {count} 件は集計に含めていません',
       unit_kg: 'kg',
       connecting_text: '接続中...',
       reconnecting: '再接続中...',

@@ -134,7 +134,10 @@ func isoAreaRadius(areaKm2 float64) *int {
 // ListActive retrieves all active recovery points
 func (r *RecoveryPointRepository) ListActive() ([]model.RecoveryPoint, error) {
 	var points []model.RecoveryPoint
-	err := r.db.Where("status = ?", "ACTIVE").Order("name ASC").Find(&points).Error
+	// 只给真实点位：C 端排行榜与派单候选都不该出现演示网点。
+	// realSourceCond 与订单共用同一条口径（见 recycling_repository.go）。
+	err := r.db.Where("status = ? AND "+realSourceCond, "ACTIVE", model.DataSourceReal).
+		Order("name ASC").Find(&points).Error
 	if err != nil {
 		return points, err
 	}
@@ -160,7 +163,10 @@ func (r *RecoveryPointRepository) ListActivePaged(page, pageSize int) ([]model.R
 		points []model.RecoveryPoint
 		total  int64
 	)
-	q := r.db.Model(&model.RecoveryPoint{}).Where("status = ?", "ACTIVE")
+	// 与 ListActive 同口径：分页列表也要挡掉演示点位，否则「共 N 条」
+	// 与排行榜的座数对不上，前端会以为少了一个点位。
+	q := r.db.Model(&model.RecoveryPoint{}).
+		Where("status = ? AND "+realSourceCond, "ACTIVE", model.DataSourceReal)
 	if err := q.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
@@ -346,7 +352,10 @@ func (r *RecoveryPointRepository) AdminList(page, pageSize int) ([]model.Recover
 // CountActive returns the number of currently active recovery points.
 func (r *RecoveryPointRepository) CountActive() (int64, error) {
 	var count int64
-	err := r.db.Model(&model.RecoveryPoint{}).Where("status = ?", "ACTIVE").Count(&count).Error
+	// 「活跃回收点」是对外披露的服务能力指标，演示点位不计入。
+	err := r.db.Model(&model.RecoveryPoint{}).
+		Where("status = ? AND "+realSourceCond, "ACTIVE", model.DataSourceReal).
+		Count(&count).Error
 	return count, err
 }
 
