@@ -6,7 +6,13 @@
     <title>塑链 - 循环数字孪生系统</title>
     <meta name="description" content="塑链循环数字孪生系统 - 微信小程序前端" />
     <link rel="icon" href="/favicon.ico" type="image/x-icon" />
-    <link rel="preload" href="/manifest.json" as="link" />
+    <!-- 此前这两行引用的是不存在的文件：favicon 与 manifest 在 dist 里都没有，
+         每次打开页面都是两条 404。另外 preload 的 as="link" 不是合法取值
+         （合法值是 script/style/font/image/fetch…），浏览器只会忽略它并报警告。
+         这里改成真正的 manifest 声明 + 移动端地址栏配色。 -->
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#1E4D3A" />
   </head>
   <body>
     <div id="app"></div>
