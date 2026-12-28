@@ -58,9 +58,11 @@ vi.mock('element-plus', () => ({
   },
 }))
 
-// ===== mock：echarts（大屏依赖，不做真实图表渲染）=====
-vi.mock('echarts', () => ({
-  init: vi.fn(() => ({ setOption: vi.fn(), dispose: vi.fn(), resize: vi.fn() })),
+// ===== mock：ECharts 装配入口（大屏依赖，不做真实图表渲染）=====
+// 指向 utils/echartsCore 而不是 'echarts'：整包从后台产物里移除后，
+// 唯一还持有 echarts 的地方就是这个自己装配的核心文件。
+vi.mock('@/utils/echartsCore', () => ({
+  echarts: { init: vi.fn(() => ({ setOption: vi.fn(), dispose: vi.fn(), resize: vi.fn() })) },
 }))
 
 const mockHttp = vi.mocked(http)

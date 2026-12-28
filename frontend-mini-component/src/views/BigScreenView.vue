@@ -43,7 +43,7 @@
 
 <script setup>
 import { ref, onMounted, onBeforeUnmount, nextTick } from 'vue'
-import * as echarts from 'echarts'
+import { echarts } from '@/utils/echartsCore'
 import http from '@/api/index'
 
 const teamChart = ref(null)

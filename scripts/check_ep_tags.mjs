@@ -93,10 +93,24 @@ for (const [tag, files] of used) {
   if (!ok) missing.push({ tag, files: [...files].slice(0, 3) })
 }
 
-// 注册方式自证：全量注册才能用这些标签；改成按需注册时这里会先红
-// 允许带 options（目前是 { locale: zhCn }），否则「挂中文语言包」这种纯增强改动会被门禁误判成「改成按需注册」
+// 注册方式自证：不再接受「全量注册」这一种形态。
+// 现在后台是显式按需装配（src/element.js + src/elementStyles.js），所以这里改成更强的口径：
+// 模板里出现的每一个 el-*，都必须在 element.js 的 COMPONENTS 里登记过组件名，
+// 并且 elementStyles.js 里要有对应的 theme-chalk 样式 —— 漏哪一个都是一块静默消失/
+// 没穿衣服的 UI，而这正是本门禁存在的理由。
+// 反过来说，如果谁又改回 app.use(ElementPlus) 整包引入，这条会以「有多余登记/整包样式」
+// 之外的方式暴露：整包样式文件 element-plus/dist/index.css 会被下面的样式断言抓到。
+const REGISTRY = path.join(SRC, 'element.js')
+const STYLES = path.join(SRC, 'elementStyles.js')
 const mainSrc = readFileSync(path.join(SRC, 'main.js'), 'utf8')
-const fullRegister = /app\.use\(ElementPlus\s*[,)]/.test(mainSrc)
+
+function camelFromTag(tag) {
+  return 'El' + tag.replace(/^el-/, '').split('-').map((s) => s.charAt(0).toUpperCase() + s.slice(1)).join('')
+}
+function kebabFromComponent(name) {
+  // ElDropdownItem → el-dropdown-item；注意不能再前缀一次 'el-'（会拼出 el--alert）
+  return 'el' + name.slice(2).replace(/([A-Z])/g, '-$1').toLowerCase()
+}
 
 let failed = false
 if (missing.length) {
@@ -104,13 +118,66 @@ if (missing.length) {
   console.error('✗ 以下 el-* 标签在 Element Plus 里不存在（页面会静默少一块）：')
   for (const m of missing) console.error(`    - ${m.tag}  ← ${m.files.join(', ')}`)
 }
-if (!fullRegister) {
+
+let registered = null
+try {
+  registered = new Set(
+    [...readFileSync(REGISTRY, 'utf8').matchAll(/^\s{2}(El[A-Za-z]+),$/gm)].map((m) => m[1])
+  )
+} catch (e) {
   failed = true
-  console.error('✗ src/main.js 里没有 app.use(ElementPlus)：若改成按需注册，请同步升级本门禁的判定口径')
+  console.error(`✗ 读不到按需装配的登记文件 ${path.relative(ROOT, REGISTRY)}：${e.message}`)
+}
+if (registered && registered.size === 0) {
+  failed = true
+  console.error('✗ element.js 里没解析到任何 El* 组件 —— 解析器坏了，结论不可用')
+}
+
+const unregistered = []
+if (registered) {
+  for (const [tag, files] of used) {
+    const name = camelFromTag(tag)
+    if (!registered.has(name)) unregistered.push({ tag, name, files: [...files].slice(0, 2) })
+  }
+  if (unregistered.length) {
+    failed = true
+    console.error('✗ 以下 el-* 标签没在 src/element.js 登记（按需装配下，未登记的组件渲染为空）：')
+    for (const u of unregistered) {
+      console.error(`    - ${u.tag}（应登记 ${u.name}） ← ${u.files.join(', ')}`)
+    }
+  }
+}
+
+// 样式对账：登记了组件就必须有对应样式，否则组件在、长得像没穿衣服。
+let stylesSrc = ''
+try {
+  stylesSrc = readFileSync(STYLES, 'utf8')
+} catch (e) {
+  failed = true
+  console.error(`✗ 读不到样式清单 ${path.relative(ROOT, STYLES)}：${e.message}`)
+}
+if (stylesSrc) {
+  const missingStyles = []
+  for (const name of registered || []) {
+    const css = kebabFromComponent(name)
+    if (!stylesSrc.includes(`${css}.css`)) missingStyles.push(css)
+  }
+  if (missingStyles.length) {
+    failed = true
+    console.error('✗ 以下组件登记了但没有对应样式（组件会「没穿衣服」）：')
+    for (const css of missingStyles) console.error(`    - ${css}.css  ← src/elementStyles.js`)
+  }
+  // 只认真正的 import 语句：注释里提到 dist/index.css 是在解释「为什么不引它」
+  if (/import\s+['"]element-plus\/dist\/index\.css['"]/.test(mainSrc + stylesSrc)) {
+    failed = true
+    console.error('✗ 仍在引 element-plus/dist/index.css（整包样式），按需装配等于白做')
+  }
 }
 
 if (failed) {
   console.error('\n✗ Element Plus 标签门禁未通过')
   process.exit(1)
 }
-console.log(`✓ frontend-mini-component：${used.size} 种 el-* 标签都存在，且 Element Plus 已全量注册`)
+console.log(
+  `✓ frontend-mini-component：${used.size} 种 el-* 标签都存在、都已登记，且样式齐全`
+)

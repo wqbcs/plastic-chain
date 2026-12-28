@@ -20,7 +20,7 @@ WebCrypto / 只用标准库的 Python / Go 后端），并交叉断言结论一�
 | `ai-inference/` | Python + FastAPI + YOLO 塑料识别服务（诚实性契约：无真实权重默认 503，不伪造结果） |
 | `frontend-mini-program/` | C 端用户前台（Vue 3 + Vant 4 + Pinia + Vite，**当前为 H5 SPA 形态**，非原生小程序） |
 | `frontend-mini-component/` | 运营管理后台（Vue 3 + Element Plus + Vite） |
-| `scripts/` | 门禁脚本：契约审计 `audit_contract.py`、文档引用完整性 `check_git_refs.py`、同形字扫描 `check_homoglyphs.py`、首屏体积 `check_first_screen_budget.mjs`、Vant 组件体检 `check_vant_tags.mjs`、Element Plus 组件体检 `check_ep_tags.mjs`、Element Plus 图标体检 `check_ep_icons.mjs`、词条结构 `check_i18n_structure.mjs`、路由可达性 `check_route_reachability.mjs`、变异测试台 |
+| `scripts/` | 门禁脚本：契约审计 `audit_contract.py`、文档引用完整性 `check_git_refs.py`、同形字扫描 `check_homoglyphs.py`、首屏体积 `check_first_screen_budget.mjs`、Vant 组件体检 `check_vant_tags.mjs`、Element Plus 组件体检 `check_ep_tags.mjs`、Element Plus 图标体检 `check_ep_icons.mjs`、后台整包回归与体积 `check_admin_bundle.mjs`、后台视觉（样式/图表真实渲染）`check_admin_visual.mjs`、词条结构 `check_i18n_structure.mjs`、路由可达性 `check_route_reachability.mjs`、变异测试台 |
 | `docs/` | R8–R19 设计/审计/改进文档、ADR（全部在 `docs/adr/`）、部署与设计文档。**先读 `docs/README.md`（文档地图 + 哪份有效）** |
 | `tools/` | 本地开发工具：`demo-server.mjs` 体验站（假后端 + 托管 dist，见 `docs/deployment/DemoServer.md`） |
 | `deliverables/` | 调研与方案交付物 |
@@ -54,7 +54,7 @@ python scripts/audit_contract.py --strict   # 前后端契约审计（硬门禁�
 - Go：`go build` + `go vet` + `go test -race`（原子覆盖率）+ gosec 高危扫描
 - 前端：vitest（C 端带覆盖率阈值：statements/lines 80%、branches 55%、functions 65%）+ `vite build` + vue-tsc（报告态）
 - 契约：`scripts/audit_contract.py --strict`（前后端路由集合差，**硬门禁**，白名单须带 reason/owner/expires）。孤儿路由走三分法：对外/系统端点、待接 UI（按域聚合）、未归类——**未归类即判负**（退出码 5），新端点必须表态是对外还是欠一个 UI，见 `docs/audit/2026-12-27-orphan-route-triage.md`
-- 前端体积：`scripts/check_first_screen_budget.mjs`（C 端首屏同步资源 ≤560KB / gzip ≤200KB，见 ADR-031；后台 ≤1500KB / gzip ≤430KB）
+- 前端体积：`scripts/check_first_screen_budget.mjs`（C 端首屏同步资源 ≤560KB / gzip ≤200KB，见 ADR-031；后台 ≤1050KB / gzip ≤340KB）+ `scripts/check_admin_bundle.mjs`（后台不许回退成整包：源码里禁 `import 'echarts'`，单 chunk / dist 总量设线）
 - 前端组件：`scripts/check_vant_tags.mjs`（C 端模板里的 van-* 必须是 Vant 真实存在的组件，且已在 `plugins/vant.js` 按需注册）+ `scripts/check_ep_tags.mjs`（后台模板里的 el-* 必须是 Element Plus 真实存在的组件）
 - 图标：`scripts/check_ep_icons.mjs`（后台图标名必须**存在 + 已注册 + 有人用**。未知图标名不会报错，只会让那块 UI 变成空白——大屏封榜横幅的 `<Snowflake />` 就这么空了一整个版本）
 - 词条：`scripts/check_i18n_keys.mjs`（键集与代码引用对齐，缺键只减不增）+ `scripts/check_i18n_structure.mjs`（同一文件内不得出现重复模块/重复键——重复键会被后者静默覆盖，前端只会渲染裸键名）

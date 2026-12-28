@@ -241,10 +241,17 @@ jobs:
         run: node scripts/check_first_screen_budget.mjs --dist=frontend-mini-program/dist
 
       # 后台首屏预算：PC 后台不追求移动端那么紧，但需要一条数字线防回归。
-      # 基线（图标改按需注册后）：1431.7KB / gzip 405.7KB，这里留约 5% 余量。
+      # 基线（Element Plus + ECharts 双双改按需装配后）：931.9KB / gzip 271.8KB。
+      # 收紧到 1050 / 340：剩下的余量够加一两个组件或一种新图表，但不够把整包塞回来。
       - name: Admin first-screen budget gate
         if: matrix.app == 'frontend-mini-component'
-        run: node scripts/check_first_screen_budget.mjs --dist=frontend-mini-component/dist --budget-kb=1500 --gzip-kb=430
+        run: node scripts/check_first_screen_budget.mjs --dist=frontend-mini-component/dist --budget-kb=1050 --gzip-kb=340
+
+      # 后台「整包回归」门禁：拦 import 'echarts' 整包（约 1MB）+ 单 chunk / dist 总量膨胀。
+      # 与上面的首屏门禁互补：首屏只看 index.html 同步引用的资源，这里看全量与源码写法。
+      - name: Admin bundle regression gate
+        if: matrix.app == 'frontend-mini-component'
+        run: node scripts/check_admin_bundle.mjs
 
       - name: Upload build dist artifact
         if: always()

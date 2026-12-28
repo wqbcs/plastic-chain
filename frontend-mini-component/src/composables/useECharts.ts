@@ -5,8 +5,8 @@
  * 版本（R13 P0② T3）；行为完全一致，返回契约（el / render）保持不变。
  */
 import { onBeforeUnmount, onMounted, ref, watch, Ref } from 'vue'
-import * as echarts from 'echarts'
-import type { EChartsOption } from 'echarts'
+import { echarts } from '@/utils/echartsCore'
+import type { EChartsOption } from '@/utils/echartsCore'
 
 export interface UseEChartsReturn {
   el: Ref<HTMLElement | null>
