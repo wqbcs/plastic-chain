@@ -82,7 +82,7 @@ import { isUserFacingMessage } from '@/utils/apiFailure'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { useI18nStore } from '@/locale/i18n'
-import { hasDemoEntries } from '@/utils/leaderboard'
+import { avatarHue, avatarInitial, hasDemoEntries } from '@/utils/leaderboard'
 import { fmtInt, fmtTrim } from '@/utils/number'
 
 // Tier 徽章（S/A/B/C/D），颜色与等级对应。定义在本文件以贴合架构文件清单（不新增组件文件）。
@@ -134,13 +134,14 @@ function scoreLabel(e) {
   }
   return parts.join(' · ')
 }
-// Q7 首字母色块兜底：头像缺失时用 team_name 首字符 + 由 team_id 派生的稳定色相。
+// Q7 首字母色块兜底：头像缺失时用队名首字符 + 由 team_id 派生的稳定色相。
+// 两个函数与个人榜共用 utils/leaderboard.js —— 同一套算法在两张榜里各写一份，
+// 迟早会出现「同一个队在两页颜色不一样」。
 function avatarColor(teamId) {
-  const hue = (Number(teamId) * 47) % 360
-  return `hsl(${hue}, 60%, 55%)`
+  return `hsl(${avatarHue(teamId)}, 60%, 55%)`
 }
 function avatarText(name) {
-  return name && name.length ? name.charAt(0) : '?'
+  return avatarInitial(name)
 }
 
 async function loadMyTeam() {

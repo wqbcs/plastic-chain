@@ -9,3 +9,19 @@ export function hasDemoEntries(entries) {
   if (!Array.isArray(entries)) return false
   return entries.some((e) => e && e.data_source === 'DEMO')
 }
+
+/**
+ * 头像缺失时的兜底色相：由 id 派生，同一个人（同一支队）每次都是同一个颜色。
+ * 47 这个乘数是挑过的——相邻 id 之间相差约 47°，肉眼能分开，又不至于形成渐变。
+ */
+export function avatarHue(id) {
+  const n = Number(id)
+  if (!Number.isFinite(n)) return 0
+  return (Math.trunc(n) * 47) % 360
+}
+
+/** 兜底色块上的字符：昵称/队名的第一个字；空名字给 '?'，不留空白方块。 */
+export function avatarInitial(name) {
+  if (typeof name !== 'string' || name.length === 0) return '?'
+  return name.charAt(0)
+}

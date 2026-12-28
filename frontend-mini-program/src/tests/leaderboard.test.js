@@ -3,7 +3,7 @@
  * 复用 api.test.js 的 wx.request mock 方案加载真实 api 模块。
  */
 import { describe, it, expect, beforeEach, beforeAll, vi, afterEach } from 'vitest'
-import { hasDemoEntries } from '../utils/leaderboard'
+import { avatarHue, avatarInitial, hasDemoEntries } from '../utils/leaderboard'
 
 let api
 beforeAll(async () => {
@@ -120,5 +120,37 @@ describe('hasDemoEntries - 榜单诚实口径', () => {
     expect(hasDemoEntries([])).toBe(false)
     expect(hasDemoEntries(null)).toBe(false)
     expect(hasDemoEntries([null, undefined, {}])).toBe(false)
+  })
+})
+
+describe('头像兜底 - 首字色块', () => {
+  it('色相由 id 派生：同一个人永远同一个颜色，不同人基本不同', () => {
+    expect(avatarHue(69)).toBe(avatarHue(69))
+    expect(avatarHue(69)).not.toBe(avatarHue(70))
+    // 乘数 47 保证相邻 id 相隔约 47°，肉眼能分开
+    expect(avatarHue(1)).toBe(47)
+    expect(avatarHue(2)).toBe(94)
+  })
+
+  it('色相永远落在 0–359，不因 id 变大而溢出', () => {
+    for (const id of [0, 1, 7, 360, 999, 123456]) {
+      const h = avatarHue(id)
+      expect(h).toBeGreaterThanOrEqual(0)
+      expect(h).toBeLessThan(360)
+    }
+  })
+
+  it('脏 id 不产生 NaN 颜色（会渲染成透明方块）', () => {
+    expect(avatarHue(null)).toBe(0)
+    expect(avatarHue(undefined)).toBe(0)
+    expect(avatarHue('')).toBe(0)
+  })
+
+  it('首字：中文取第一个字，空名字给问号', () => {
+    expect(avatarInitial('小林爱回收')).toBe('小')
+    expect(avatarInitial('ABC')).toBe('A')
+    expect(avatarInitial('')).toBe('?')
+    expect(avatarInitial(null)).toBe('?')
+    expect(avatarInitial(undefined)).toBe('?')
   })
 })

@@ -26,7 +26,11 @@
             >
               <template #icon>
                 <van-image v-if="e.avatar_url" :src="e.avatar_url" round width="40" height="40" class="avatar" />
-                <van-icon v-else name="manager" size="40" class="avatar" />
+                <!-- 没有头像的人原来是一模一样的灰色人形图标，八行看下来像「还没加载出来」。
+                     首字色块既能区分人，也不需要任何图片资源。 -->
+                <view v-else class="avatar avatar-block" :style="{ background: `hsl(${avatarHue(e.user_id)}, 60%, 55%)` }">
+                  {{ avatarInitial(e.nickname) }}
+                </view>
               </template>
             </van-cell>
           </van-list>
@@ -51,7 +55,7 @@ import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { useMainStore } from '@/store'
 import { useI18nStore } from '@/locale/i18n'
-import { hasDemoEntries } from '@/utils/leaderboard'
+import { avatarHue, avatarInitial, hasDemoEntries } from '@/utils/leaderboard'
 
 const router = useRouter()
 const store = useMainStore()
@@ -119,6 +123,16 @@ onMounted(load)
 /* 个人/团队 与 指标 两组 tabs 之间轻微留白 */
 .leaderboard-page :deep(.van-tabs) + :deep(.van-tabs) { margin-top: 2px; }
 .avatar { margin-right: 10px; }
+.avatar-block {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 40px;
+  text-align: center;
+}
 /* 当前用户行高亮：绿色描边 + 浅底，突出“我”的位置 */
 .rank-current :deep(.van-cell__title) {
   color: var(--su-primary);
