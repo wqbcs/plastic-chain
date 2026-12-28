@@ -14,6 +14,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	"gorm.io/driver/mysql"
@@ -131,6 +132,19 @@ func main() {
 	}
 
 	orderRepo := repository.NewRecyclingOrderRepository(db)
+	// 幂等键：演示订单的 verify_code 是确定性编号（DEMO0101…），同一编号
+	// 只会描述「同一个月同一笔」。没有这一步，重复跑 --apply 就会再插一遍，
+	// 而月度循环重量正是这个产品的北极星指标 —— 多跑两次就把指标翻倍，
+	// 且看不出任何异常（页面数字只是变大，图也照样好看）。
+	var seededCodes []string
+	if err := db.Model(&model.RecyclingOrder{}).Where("notes = ?", demoSeedMark).Pluck("verify_code", &seededCodes).Error; err != nil {
+		log.Fatalf("读已有演示订单失败：%v", err)
+	}
+	seeded := make(map[string]bool, len(seededCodes))
+	for _, c := range seededCodes {
+		seeded[c] = true
+	}
+
 	written := 0
 	for i, w := range windows {
 		for j := 0; j < *perMonth; j++ {
@@ -141,6 +155,10 @@ func main() {
 			}
 			createdAt := time.Date(w.Start.Year(), w.Start.Month(), day, 10+j, 15, 0, 0, w.Start.Location())
 			weight := demoWeight(i, j)
+			code := fmt.Sprintf("DEMO%02d%02d", i+1, j+1)
+			if seeded[code] {
+				continue
+			}
 
 			order := model.RecyclingOrder{
 				UserId:              user.ID,
@@ -149,7 +167,7 @@ func main() {
 				WeightKg:            weight,
 				CarbonReductionKg:   round2(weight * demoCarbonFactor),
 				InfluencePoints:     round2(weight * 10),
-				VerifyCode:          fmt.Sprintf("DEMO%02d%02d", i+1, j+1),
+				VerifyCode:          code,
 				VerifyCodeExpiresAt: createdAt.Add(10 * time.Minute),
 				Notes:               demoSeedMark,
 			}
@@ -177,10 +195,23 @@ func main() {
 	if err != nil {
 		log.Fatalf("写演示商品失败：%v", err)
 	}
-	fmt.Printf("商城演示商品：新增 %d 件（其余已存在，幂等跳过），现在共有 %d 件可用。\n",
+	fmt.Printf("商城演示商品：新增/补图 %d 件（其余已存在且已配图，幂等跳过），现在共有 %d 件可用。\n",
 		items, len(demoItems()))
 	fmt.Println("刷新后台看板：本月循环重量应等于上表最后一行。")
 	fmt.Println("刷新 C 端 /mall：应能看到「[演示]」商品并走通兑换；清理用 --clean。")
+}
+
+// demoItemImage 把商品的二级分类 slug 映射成演示主图路径。
+//
+// 为什么按 slug 推导而不是在表里再写一列：图与商品的关系在这里是 1:1 且
+// 命名稳定（KEYCHAIN → keychain.webp），多写一列只会多一处能和文件名走散。
+// 图片资源随 C 端发在 public/images/items 下，走站内绝对路径；真实运营
+// 上传的图仍是 CDN 绝对地址，两种写法前端都直接可用。
+func demoItemImage(slug string) string {
+	if slug == "" {
+		return ""
+	}
+	return "/images/items/" + strings.ToLower(slug) + ".webp"
 }
 
 // demoItem 是演示商品的种子定义：写成确定性表格而不是随机生成，
@@ -236,9 +267,19 @@ func ensureDemoItems(db *gorm.DB) (int, error) {
 	}
 
 	created := 0
+	updated := 0
 	for i, s := range seeds {
 		full := demoItemPrefix + s.name
 		if have[full] {
+			// 幂等补图：只补 image_url 还是空的行。运营自己填过的图一律不动 ——
+			// 演示种子不该反压真实运营操作（与库存/上下架同一条纪律）。
+			res := db.Model(&model.ExchangeItem{}).
+				Where("name = ? AND (image_url IS NULL OR image_url = '')", full).
+				Update("image_url", demoItemImage(s.categoryL2))
+			if res.Error != nil {
+				return created + updated, res.Error
+			}
+			updated += int(res.RowsAffected)
 			continue
 		}
 		item := model.ExchangeItem{
@@ -256,13 +297,14 @@ func ensureDemoItems(db *gorm.DB) (int, error) {
 			SortOrder:      s.sort,
 			Category:       s.category,
 			CategoryL2:     s.categoryL2,
+			ImageURL:       demoItemImage(s.categoryL2),
 		}
 		if err := db.Create(&item).Error; err != nil {
-			return created, err
+			return created + updated, err
 		}
 		created++
 	}
-	return created, nil
+	return created + updated, nil
 }
 
 // demoWeight 给出确定性重量（不随机）：演示数据每次跑都要一致，
