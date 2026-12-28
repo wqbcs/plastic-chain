@@ -23,6 +23,7 @@ import (
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/period"
 	"github.com/plastic-chain/backend/internal/repository"
+	"github.com/plastic-chain/backend/pkg/crypto"
 )
 
 const (
@@ -36,6 +37,12 @@ const (
 	// 商品表没有 notes 字段可打标，只能靠名字前缀；用「[演示] 」而不是模糊
 	// 关键词，是为了 --clean 的 LIKE '[演示]%' 绝不会误删真实商品。
 	demoItemPrefix = "[演示] "
+	// 演示核验员账号：闭环里唯一把「已投递」变成「积分」的角色。
+	// 没有它，本机永远测不到 M 端（/m/login → 扫码核销 → 积分落账）这一段，
+	// 而这一段正是整条链路唯一还没被演示数据覆盖的地方。
+	demoVerifierPhone    = "13900000001"
+	demoVerifierPassword = "Verifier@2026"
+	demoVerifierOpenID   = "demo_seed_verifier"
 )
 
 func main() {
@@ -116,6 +123,11 @@ func main() {
 	user, err := ensureDemoUser(repository.NewUserRepository(db))
 	if err != nil {
 		log.Fatalf("建演示用户失败：%v", err)
+	}
+	// 演示点位必须挂上核验员，否则 /m/login 按 contact_phone 查不到点位，
+	// M 端在这套演示数据上依然登不进（这就是本轮修的那个断裂）。
+	if err := ensureDemoVerifier(db, repository.NewUserRepository(db), repository.NewRecoveryPointRepository(db), point); err != nil {
+		log.Fatalf("建演示核验员失败：%v", err)
 	}
 
 	orderRepo := repository.NewRecyclingOrderRepository(db)
@@ -303,10 +315,66 @@ func ensureDemoUser(repo *repository.UserRepository) (*model.User, error) {
 	return &u, nil
 }
 
+// ensureDemoVerifier 建（或复用）演示核验员账号并把它绑到演示点位上。
+//
+// 幂等口径：
+//   - 账号按 open_id 复用，已存在时只在口令为空/与期望不一致时才重写 hash，
+//     避免每次 seed 都让正在用的口令失效；
+//   - 点位的 contact_phone / manager_user_id 每次都校正（这是 M 端登录的索引，
+//     被手工改歪了也要能靠 seed 拉回来）。
+func ensureDemoVerifier(db *gorm.DB, users *repository.UserRepository, points *repository.RecoveryPointRepository, point *model.RecoveryPoint) error {
+	hash, err := crypto.BcryptHash(demoVerifierPassword, 10)
+	if err != nil {
+		return err
+	}
+
+	var verifier *model.User
+	if existing, ferr := users.FindByOpenID(demoVerifierOpenID); ferr == nil && existing != nil {
+		verifier = existing
+		// 只在 hash 缺失或已对不上演示口令时重写：这样反复 --apply 不会
+		// 把手工改过的口令改回去，但空口令（历史行）一定能被修好。
+		if verifier.PasswordHash == "" || !crypto.ComparePasswordHash(demoVerifierPassword, verifier.PasswordHash) {
+			if uerr := users.Update(verifier.ID, map[string]interface{}{"password_hash": hash}); uerr != nil {
+				return uerr
+			}
+			verifier.PasswordHash = hash
+		}
+		if verifier.Role != "manager" {
+			if uerr := users.Update(verifier.ID, map[string]interface{}{"role": "manager"}); uerr != nil {
+				return uerr
+			}
+			verifier.Role = "manager"
+		}
+	} else {
+		verifier = &model.User{
+			OpenID:       demoVerifierOpenID,
+			Nickname:     "演示核验员（demo-seed）",
+			Phone:        demoVerifierPhone,
+			Role:         "manager",
+			PasswordHash: hash,
+			Status:       "ACTIVE",
+		}
+		if cerr := users.Create(verifier); cerr != nil {
+			return cerr
+		}
+	}
+
+	if point.ContactPhone != demoVerifierPhone || point.ManagerUserID != verifier.ID {
+		if uerr := points.UpdateFields(point.ID, map[string]interface{}{
+			"contact_phone":   demoVerifierPhone,
+			"manager_user_id": verifier.ID,
+		}); uerr != nil {
+			return uerr
+		}
+		point.ContactPhone = demoVerifierPhone
+		point.ManagerUserID = verifier.ID
+	}
+	return nil
+}
+
 type cleanCounts struct {
 	orders, users, points, items int64
 }
-
 func cleanDemo(db *gorm.DB) (cleanCounts, error) {
 	var c cleanCounts
 	res := db.Where("notes = ?", demoSeedMark).Delete(&model.RecyclingOrder{})
@@ -320,6 +388,12 @@ func cleanDemo(db *gorm.DB) (cleanCounts, error) {
 		return c, res.Error
 	}
 	c.users = res.RowsAffected
+
+	res = db.Where("open_id = ?", demoVerifierOpenID).Delete(&model.User{})
+	if res.Error != nil {
+		return c, res.Error
+	}
+	c.users += res.RowsAffected
 
 	res = db.Where("name = ?", demoPointName).Delete(&model.RecoveryPoint{})
 	if res.Error != nil {

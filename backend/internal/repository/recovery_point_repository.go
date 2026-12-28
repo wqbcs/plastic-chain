@@ -256,6 +256,24 @@ func (r *RecoveryPointRepository) FindByContactPhone(phone string) (*model.Recov
 	return &point, nil
 }
 
+// UpdateFields 按需更新点位的非库存字段（当前唯一调用方是「绑定核验员」）。
+//
+// 走 map 而不是 Save(整行)：Save 会把调用方手里那份可能过期的 struct 全量写回，
+// 期间别人改过的库存/坐标会被静默覆盖。map 只写点名要改的列。
+func (r *RecoveryPointRepository) UpdateFields(id uint64, changes map[string]interface{}) error {
+	if len(changes) == 0 {
+		return nil
+	}
+	res := r.db.Model(&model.RecoveryPoint{}).Where("id = ?", id).Updates(changes)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return errcode.ErrNotFound
+	}
+	return nil
+}
+
 // UpdateStockKg updates the current stock kg
 func (r *RecoveryPointRepository) UpdateStockKg(id uint64, kg float64) error {
 	return r.db.Model(&model.RecoveryPoint{}).Where("id = ?", id).UpdateColumn("current_stock_kg", kg).Error

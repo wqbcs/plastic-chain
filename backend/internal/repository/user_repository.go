@@ -60,6 +60,27 @@ func (r *UserRepository) FindByOpenID(openid string) (*model.User, error) {
 	return &u, nil
 }
 
+// FindByPhone returns the user matching a phone number (M-end manager accounts
+// are looked up by phone, since that is what the verifier types at /m/login).
+//
+// phone 上没有唯一索引（C 端注册不强制手机号），所以这里不能 First：如果一个
+// 手机号被两个账号占用，First 会随机挑一个，等于把核验员绑到一个不确定的账号上。
+// 只接受唯一命中，多个命中时返回 ErrInvalidParam 让调用方显式报冲突。
+func (r *UserRepository) FindByPhone(phone string) (*model.User, error) {
+	var users []model.User
+	if err := r.db.Where("phone = ?", phone).Limit(2).Find(&users).Error; err != nil {
+		return nil, err
+	}
+	switch len(users) {
+	case 0:
+		return nil, errcode.ErrNotFound
+	case 1:
+		return &users[0], nil
+	default:
+		return nil, errcode.ErrInvalidParam
+	}
+}
+
 // FindByUserName returns the user matching an openid used as a login username.
 // C-end login treats the openid as the username.
 func (r *UserRepository) FindByUserName(username string) (*model.User, error) {

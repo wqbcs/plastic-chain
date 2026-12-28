@@ -278,6 +278,7 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 	sourceHandler := handler.NewSourceHandler(productRepo, sourceProductSvc, cfg.Sharing.TraceBaseURL)
 	mallHandler := handler.NewMallHandler(db, itemRepo, orderRepo, userRepo, pointsRepo, recoveryRepo, locationService)
 	adminHandler := handler.NewAdminHandler(recyclingRepo, itemRepo, orderRepo, recoveryRepo, sysConfigRepo, dashboardService)
+	verifierAdminHandler := handler.NewVerifierAdminHandler(recoveryRepo, userRepo)
 	teamHandler := handler.NewTeamHandler(teamService)
 
 	// B-01: SaaS 订阅计费模块（三级合作模型 + 阶梯定价 + 计量审计）。
@@ -541,6 +542,9 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 			admin.POST("/users/:id/adjust-points", userHandler.AdjustPoints)
 			admin.GET("/recovery-points", adminHandler.ListRecoveryPoints)
 			admin.POST("/recovery-points", adminHandler.CreateRecoveryPoint)
+			// 给点位配核验员账号（造账号 + 绑点位 + 一次性交回初始口令）。
+			// 没有它，真实点位永远停在「有点位、没核验员」，M 端核销进不来。
+			admin.POST("/recovery-points/:id/verifier", verifierAdminHandler.BindVerifier)
 			admin.GET("/exchange-items", adminHandler.ListAdminItems)
 			admin.POST("/exchange-items", adminHandler.CreateItem)
 			admin.PUT("/exchange-items/:id", adminHandler.UpdateItem)
