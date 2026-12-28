@@ -1046,6 +1046,8 @@ signature_unknown_kid_hint: 'The signature exists but its public key is missing 
       type_admin: 'Admin adjustment',
       type_invite: 'Invite reward',
       type_challenge: 'Challenge reward',
+      status_voided: 'Voided',
+      status_returned: 'Returned',
     },
 
     errors: {

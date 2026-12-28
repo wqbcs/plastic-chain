@@ -204,9 +204,11 @@ func (s *authService) WechatLogin(code string) (string, string, error) {
 			Type:         "EARN",
 			SourceType:   points.SourceWechatLoginBonus,
 			SourceID:     "wx_" + openid,
-			Description:  "WeChat login bonus",
-			Status:       "CREDITED",
-			CreatedAt:    time.Now(),
+			// 描述与其它发放方保持一致用中文：这条会原样出现在 C 端积分流水里，
+			// 之前写的是 "WeChat login bonus"，中文界面上突然冒一句英文。
+			Description: "微信登录奖励",
+			Status:      "CREDITED",
+			CreatedAt:   time.Now(),
 		}
 		if err := s.pointsRepo.Create(&pointsTx); err != nil {
 			return "", "", err

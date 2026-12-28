@@ -33,35 +33,20 @@
             class="ledger-item"
             @click="onItemClick(item)"
           >
-            <view class="item-icon" :class="getItemIconClass(item.source_type)">
-              <van-icon :name="getItemIconName(item.source_type)" />
+            <view class="item-icon">
+              <van-icon :name="sourceTypeIcon(item.source_type)" />
             </view>
             <view class="item-content">
               <view class="item-header">
-                <text class="item-type">{{ getItemTypeLabel(item.source_type) }}</text>
+                <text class="item-type">{{ sourceTypeLabel(item.source_type, t) }}</text>
                 <text class="item-amount" :class="getAmountClass(item.amount)">{{ fmtSigned(item.amount) }}</text>
               </view>
-              <view class="item-desc">{{ getItemDescription(item) }}</view>
+              <view v-if="getItemDescription(item)" class="item-desc">{{ getItemDescription(item) }}</view>
               <view class="item-footer">
                 <text class="item-balance">{{ t('points_ledger.balance_after', { balance: toFixed(item.balance_after, 0) }) }}</text>
+                <text v-if="statusBadge(item.status, t)" class="item-status">{{ statusBadge(item.status, t) }}</text>
                 <text class="item-time">{{ formatTime(item.created_at) }}</text>
               </view>
-            </view>
-            <!-- 碳流水详情 -->
-            <view v-if="item.source_type === 'RECYCLE'" class="item-detail">
-              <view class="detail-row">
-                <text class="detail-label">{{ t('points_ledger.weight') }}</text>
-                <text class="detail-value">{{ toFixed(item.weight_kg, 2) }} kg</text>
-              </view>
-              <view class="detail-row">
-                <text class="detail-label">{{ t('points_ledger.factor') }}</text>
-                <text class="detail-value">{{ toFixed(item.factor_value, 2) }} {{ item.factor_unit }}</text>
-              </view>
-              <view class="detail-row">
-                <text class="detail-label">{{ t('points_ledger.version') }}</text>
-                <text class="detail-value">{{ item.factor_version }}</text>
-              </view>
-              <view class="formula-text">{{ item.formula_text }}</view>
             </view>
           </view>
         </view>
@@ -90,6 +75,8 @@ import { showToast } from 'vant'
 import api from '@/api'
 import { useI18nStore } from '@/locale/i18n'
 import { toFixed, fmtSigned } from '@/utils/number'
+import { unwrapPage } from '@/utils/page'
+import { sourceTypeLabel, sourceTypeIcon, statusBadge } from '@/utils/pointsLedger'
 
 const router = useRouter()
 const { t } = useI18nStore()
@@ -156,8 +143,10 @@ async function loadTransactions(reset = false) {
       params.type = currentType.value
     }
     const data = await api.listPointsTransactions(params)
-    const list = data?.list || []
-    total.value = data?.total || 0
+    // 后端是 { items, pagination: { total } }，不是 { list, total }
+    const pageData = unwrapPage(data)
+    const list = pageData.items
+    total.value = pageData.total
 
     if (reset) {
       transactions.value = list
@@ -229,45 +218,13 @@ function getAmountClass(amount) {
   return Number(amount) >= 0 ? 'amount-positive' : 'amount-negative'
 }
 
-// 获取图标
-function getItemIconName(sourceType) {
-  const map = {
-    RECYCLE: 'recycle',
-    VERIFY: 'check',
-    EXCHANGE: 'gift',
-    ADMIN: 'setting-o',
-    INVITE: 'friends-o',
-    CHALLENGE: 'medal-o',
-  }
-  return map[sourceType] || 'balance-o'
-}
-
-function getItemIconClass(sourceType) {
-  return `icon-${sourceType.toLowerCase()}`
-}
-
-// 获取类型标签
-function getItemTypeLabel(sourceType) {
-  const map = {
-    RECYCLE: t('points_ledger.type_recycle'),
-    VERIFY: t('points_ledger.type_verify'),
-    EXCHANGE: t('points_ledger.type_exchange'),
-    ADMIN: t('points_ledger.type_admin'),
-    INVITE: t('points_ledger.type_invite'),
-    CHALLENGE: t('points_ledger.type_challenge'),
-  }
-  return map[sourceType] || sourceType
-}
-
-// 获取描述
+// 描述用后端写的那句（points_transactions.description），
+// 原来拼的是 ref_id / weight_kg —— 这两个字段流水表里根本没有，所以永远空。
+// 与标题（来源类型）重复时不再重复一遍：「微信登录奖励 +50 微信登录奖励」像复读机。
 function getItemDescription(item) {
-  if (item.source_type === 'RECYCLE') {
-    return t('points_ledger.description_recycle', { weight: item.weight_kg })
-  }
-  if (item.ref_id) {
-    return t('points_ledger.description_order', { order: item.ref_id })
-  }
-  return ''
+  const desc = (item.description || '').trim()
+  if (!desc) return ''
+  return desc === sourceTypeLabel(item.source_type, t) ? '' : desc
 }
 
 // 格式化时间
@@ -280,7 +237,7 @@ function formatTime(timestamp) {
 
 // 点击流水项
 function onItemClick(item) {
-  if (item.source_type === 'RECYCLE' && item.ref_id) {
+  if (item.source_type === 'RECYCLE_VERIFY' && item.source_id) {
     // 订单详情页与 GET /recycling-orders/:id 都不存在，旧代码跳 /recycling-order
     // 会命中兜底路由，把用户静默弹回首页（看起来像"点了没反应"）。
     // 能力没落地就如实告知，不做假跳转。
@@ -431,30 +388,13 @@ onMounted(async () => {
 
 .item-balance { color: var(--su-text-2); }
 
-/* 碳流水详情 */
-.item-detail {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px dashed var(--su-line);
-}
-
-.detail-row {
-  display: flex;
-  justify-content: space-between;
-  font-size: 12px;
-  margin-bottom: 4px;
-}
-
-.detail-label { color: var(--su-text-3); }
-.detail-value { color: var(--su-text-2); }
-
-.formula-text {
+/* 作废/退回这类「这笔没留在账上」的标记；正常流水不出现 */
+.item-status {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 4px;
   font-size: 11px;
-  color: var(--su-primary);
-  background: var(--su-primary-tint);
-  padding: 6px 8px;
-  border-radius: 6px;
-  margin-top: 6px;
-  word-break: break-all;
+  color: var(--su-danger);
+  background: rgba(198, 40, 40, 0.1);
 }
 </style>

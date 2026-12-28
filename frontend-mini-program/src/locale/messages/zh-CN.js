@@ -1011,6 +1011,8 @@ signature_unknown_kid_hint: '签名在，但对应公钥不在公钥集里，先
       type_admin: '管理员调整',
       type_invite: '邀请奖励',
       type_challenge: '挑战奖励',
+      status_voided: '已作废',
+      status_returned: '已退回',
     },
 
     // 实时看板

@@ -1062,6 +1062,8 @@ signature_unknown_kid_hint: '署名はありますが対応する公開鍵が鍵
       type_admin: '管理者調整',
       type_invite: '招待報酬',
       type_challenge: 'チャレンジ報酬',
+      status_voided: '無効化済み',
+      status_returned: '返還済み',
     },
 
     errors: {

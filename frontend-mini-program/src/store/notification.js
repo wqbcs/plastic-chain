@@ -8,6 +8,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { getCache, setCache } from '@/utils/cache'
+import { unwrapPage } from '@/utils/page'
 import {
   getNotifications,
   getNotificationStats,
@@ -34,8 +35,11 @@ export const useNotificationStore = defineStore('notification', () => {
     loading.value = true
     try {
       const data = await getNotifications(page, pageSize)
-      list.value = Array.isArray(data.list) ? data.list : []
-      total.value = Number(data.total) || list.value.length
+      // 后端是 { items, pagination: { total } }。曾经读 data.list / data.total，
+      // 字段名不存在 → 通知中心永远空、「没有更多了」同时出现，红点却还在。
+      const pageData = unwrapPage(data)
+      list.value = pageData.items
+      total.value = pageData.total
     } finally {
       loading.value = false
     }

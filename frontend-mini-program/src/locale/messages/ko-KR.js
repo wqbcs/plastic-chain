@@ -1062,6 +1062,8 @@ signature_unknown_kid_hint: '서명은 있으나 해당 공개 키가 키 집합
       type_admin: '관리자 조정',
       type_invite: '초대 보상',
       type_challenge: '챌린지 보상',
+      status_voided: '무효 처리됨',
+      status_returned: '반환됨',
     },
 
     errors: {
