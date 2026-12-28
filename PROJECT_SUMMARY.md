@@ -238,26 +238,33 @@ plastic-chain/                          # 项目根目录
 > 供后续读者对齐现状。**所有提交均经侧信道（wb-index）显式清单提交，严禁 `git add -A`。**
 
 ### B.1 合规 / 互操作能力（S15–S30，已闭环）
+
+> **本表的里程碑代号是研发过程记录，不是可 checkout 的证据。** 本仓库对象库曾重建
+> （见 `scripts/check_git_refs.py` 顶部说明），旧提交号已不存在，因此统一不写
+> 无法验证的哈希——把它留着等于用一个查不到的引用当完成证据。要核对某项是否真的
+> 落地，看「内容」列给出的包路径 / 端点 / ADR，并跑 `scripts/check_*.mjs` 与
+> `go test ./...`。
+
 | 里程碑 | Tag / Commit | 内容 |
 |---|---|---|
-| Prometheus 指标 | `r22-prometheus-metrics` `6226e71` | `pkg/metrics` 包 + `/metrics` 端点 + HTTP 中间件 |
-| eIDAS 双签章 | `r23-eidas-adoption` `3b7953b` | `pkg/eidas`（CMS SignedData + RSA-PKCS#1 v1.5 + SHA-256） |
-| OpenDPP JSON-LD 互操作 | `r24-opendpp-interop` `edf8251` | `pkg/ld` + ADR-024 |
+| Prometheus 指标 | `r22-prometheus-metrics` | `pkg/metrics` 包 + `/metrics` 端点 + HTTP 中间件 |
+| eIDAS 双签章 | `r23-eidas-adoption` | `pkg/eidas`（CMS SignedData + RSA-PKCS#1 v1.5 + SHA-256） |
+| OpenDPP JSON-LD 互操作 | `r24-opendpp-interop` | `pkg/ld` + ADR-024 |
 | eIDAS+JSON-LD 接入 BatchPassport | `s25-eidas-jsonld-integration` | EidasSealHash 字段 + `/verify-eidas` + `/jsonld` 端点 |
-| OpenDPP Schema 对齐 | `S27` `1238c2b` | UNTP/DPP 字段对齐 |
-| 性能基准 | `S28` `d75f1dc` | 基准测试套件 |
-| DPP 联合验证端点 | `S29` `110cf05` | `/verify` 三态（seal/eidas/content） |
-| 收尾 | `S30` `e8f3a53` | — |
+| OpenDPP Schema 对齐 | `S27` | UNTP/DPP 字段对齐 |
+| 性能基准 | `S28` | 基准测试套件 |
+| DPP 联合验证端点 | `S29` | `/verify` 三态（seal/eidas/content） |
+| 收尾 | `S30` | — |
 
 ### B.2 C 端消费者能力（R17，旗舰）
-- **R17 DPP 消费者扫码验证** PRD：`docs/R17-dpp-consumer-scan-verify-PRD.md`（`9497f7f`）。
+- **R17 DPP 消费者扫码验证** PRD：`docs/R17-dpp-consumer-scan-verify-PRD.md`。
 - 前端 `DPPScan.vue` + `dpp.ts`：**已注册进 `router/index.js`（`/dpp-scan` 公开路由）+ Home「数字护照」入口**，配真实契约测试 `DPPScan.test.js` / `dpp.test.js`（审计 #1 死链已修复）。
-- 后端 GS1 通用解析器：`GET /open/cert/chain/dpp/resolve/*uri`（审计 #2 死代码已接线，`e020f9c`/`55b9ff3`）。
+- 后端 GS1 通用解析器：`GET /open/cert/chain/dpp/resolve/*uri`（审计 #2 死代码已接线）。
 
 ### B.3 安全 / 可观测（2026-08-26，对抗性审查驱动）
-- **R17 生产阻断修复**：消费者 DPP 验证端点原挂在需 `X-Api-Key` 的 `/open` 组，C 端小程序无密钥 → 401。已拆分 keyless 组（仅按 IP 限流），URL 不变、前端零改动，符合 EU ESPR 2024/1781（`fb5683f` `r18-dpp-public-keyless`）。
-- **DPP 扫码/验证可观测**：`plastic_chain_dpp_scan_total` + `plastic_chain_dpp_verify_state_total{state,result}`（`29ebec9` `r18-dpp-observability`）。
-- eIDAS + Prometheus 接线（`bb5a4b3` `r18-eidas-metrics-wiring`）。
+- **R17 生产阻断修复**：消费者 DPP 验证端点原挂在需 `X-Api-Key` 的 `/open` 组，C 端小程序无密钥 → 401。已拆分 keyless 组（仅按 IP 限流），URL 不变、前端零改动，符合 EU ESPR 2024/1781（`r18-dpp-public-keyless`）。
+- **DPP 扫码/验证可观测**：`plastic_chain_dpp_scan_total` + `plastic_chain_dpp_verify_state_total{state,result}`（`r18-dpp-observability`）。
+- eIDAS + Prometheus 接线（`r18-eidas-metrics-wiring`）。
 
 ### B.4 商业化维度（本轮新增，见 `docs/R18-improvement-plan-2026-08-17.md` §3.6）
 - 市场：DPP 合规服务 $0.6B→$18.5B (CAGR 40.9%)，欧盟中央 DPP 注册表 2026-07 上线。
