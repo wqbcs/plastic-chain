@@ -122,6 +122,11 @@ R12 Q2 的原始裁定是「小程序原生 `wx.getLocation` + `wx.openLocation`
 
 ### 5.5 UX-2 的真实落地方式：不新增 recovery_point_id（2026-12-26 晚）
 
+> **2026-12-27 更新：本节的「不新增」结论已被 [ADR-033](ADR-033-declared-dropoff-point.md) 取代。**
+> 用户在地图上显式选点后 [去投放]，只带坐标会被派单排序挪到别的点（人站 A 点门口、单子挂 B 点，
+> A 点队列看不到这单）。契约现已新增**可选** `recovery_point_id`，由服务端用派单同一份口径
+> （ACTIVE + 材质 + 容量）复核后再决定；不传时行为与本节完全一致。本节保留作为当时的判断记录。
+
 PRD 原文写的是「就近预选点位 → 回填 `recovery_point_id`」。实现时这条已被 R12 FE-4 智能派单取代：下单契约只收 `material_type` / `est_weight_kg` / `origin_lat` / `origin_lng`，并且有契约测试明确禁止再传 `recovery_point_id`（它会把订单挂到一个前端以为存在、后端并不认可的点位上）。派单在后端按「最近且容量可行」分配。
 
 所以 UX-2 落在**坐标**上而不是点位 ID 上：
