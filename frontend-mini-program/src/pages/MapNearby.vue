@@ -728,13 +728,15 @@ onMounted(locateThenLoad)
   color: var(--su-text-2);
 }
 
+/* 两个工具横排：竖排占掉 96px，260px 高的地图上等于让出四成视野，
+   还会把右上角的点位压在白框下面。横排只占一行 44。 */
 .map-tools {
   position: absolute;
   right: 12px;
   top: 12px;
   z-index: 500;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   gap: 8px;
 }
 /* 材质筛选条：贴在药丸行下面，与地图一起滚走 —— 它不是常驻导航，不占满屏。 */

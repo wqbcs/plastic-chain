@@ -15,7 +15,12 @@
       <span>{{ pickHint }}</span>
     </div>
 
-    <div v-if="showService && serviceRings.length" class="point-map__legend" role="note">
+    <div
+      v-if="showService && serviceRings.length"
+      class="point-map__legend"
+      :class="{ 'is-picked': pickMode }"
+      role="note"
+    >
       <span class="point-map__legend-swatch" aria-hidden="true"></span>
       <span>{{ serviceLegend }}</span>
     </div>
@@ -203,12 +208,14 @@ function renderService() {
   rings.forEach((r) => {
     L.circle([r.lat, r.lng], {
       radius: r.radius,
-      color: '#1f4d33',
-      weight: 1.5,
-      opacity: 0.7,
+      color: '#14532d',
+      weight: 1.6,
+      opacity: 0.8,
       dashArray: '6 6',
       fillColor: '#1f4d33',
-      fillOpacity: 0.08,
+      // 0.08 的填充在高德绿地上几乎看不出边界（实测截图只有虚线勉强可见），
+      // 抬到 0.12 仍然不挡瓦片路名，但能一眼分辨「哪些点在圈里」。
+      fillOpacity: 0.12,
       // 圈只表达范围，不可点：点圈抢走 marker 的点击会让「点了没反应」再次出现。
       interactive: false,
     }).addTo(serviceLayer)
@@ -276,7 +283,9 @@ function fit() {
   // 上一次缩放动画还没结束就再 setView，Leaflet 会在过渡回调里拿到已销毁的 pane
   // 并抛错，因此每次改动视野前先 stop()（幂等）。
   map.stop()
-  map.fitBounds(box, { padding: [28, 28], maxZoom: 16 })
+  // 右下角有缩放控件与高德署名、右侧还有浮层工具按钮：对称 28 的内边距会让
+  // 最右下那个点位被白框压住，所以右下多留一些。
+  map.fitBounds(box, { paddingTopLeft: [30, 34], paddingBottomRight: [46, 42], maxZoom: 16 })
 }
 
 function focusActive() {
@@ -429,7 +438,9 @@ onBeforeUnmount(() => {
 .point-map__pick {
   position: absolute;
   left: 12px;
-  right: 12px;
+  /* 右侧留给页面浮层工具（横排两枚 44 按钮）：提示条铺满整行会把按钮盖住，
+     选点过程中还想重新定位就点不到了。 */
+  right: 118px;
   top: 12px;
   z-index: 500;
   display: flex;
@@ -467,16 +478,18 @@ onBeforeUnmount(() => {
   font-size: 12px;
   line-height: 1.4;
 }
-/* 图例压在缩放按钮上方（bottom-right），避开左下角的距离/开放中 pill。 */
+/* 图例放左上：右下角整块被 Leaflet 缩放控件（z-index 1000）占着，放右侧会被
+   缩放按钮压住文字（实测「等面积近似」被截）。左上角在 260px 高的地图里是空的，
+   只有手动选点提示会占顶部，那种情况图例下移一行让位。 */
 .point-map__legend {
   position: absolute;
-  right: 10px;
-  bottom: 76px;
+  left: 12px;
+  top: 12px;
   z-index: 500;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
-  max-width: 168px;
+  max-width: 210px;
   padding: 6px 10px;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.94);
@@ -486,13 +499,17 @@ onBeforeUnmount(() => {
   line-height: 1.35;
   pointer-events: none;
 }
+.point-map__legend.is-picked {
+  top: 62px;
+}
 .point-map__legend-swatch {
   flex: none;
   width: 14px;
   height: 14px;
+  margin-top: 1px;
   border-radius: 50%;
-  border: 1.5px dashed #1f4d33;
-  background: rgba(31, 77, 51, 0.08);
+  border: 1.5px dashed var(--su-primary-strong, #14532d);
+  background: rgba(31, 77, 51, 0.16);
 }
 </style>
 
