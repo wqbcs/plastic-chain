@@ -213,5 +213,10 @@ func (h *AuthHandler) MLogin(c *gin.Context) {
 		"m_admin_id": manager.ID,
 		"role":       "manager",
 		"token":      token,
+		// 核验员登录即代表「我在这个点位值班」，把点位一起返回：
+		// 否则库存登记 / 异常上报只能让回收员手填一个他根本不知道的点位 ID，
+		// 手填错了就会把库存记到别人的点位上。
+		"recovery_point_id":   point.ID,
+		"recovery_point_name": point.Name,
 	})
 }

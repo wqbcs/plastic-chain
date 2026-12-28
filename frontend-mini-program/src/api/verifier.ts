@@ -31,6 +31,10 @@ export interface MLoginResult {
   token: string
   m_admin_id: number
   role: string
+  /** 值班点位 ID：库存登记 / 异常上报直接用它，不再让回收员手填。 */
+  recovery_point_id?: number
+  /** 值班点位名称，仅用于页面展示。 */
+  recovery_point_name?: string
 }
 
 /** 扫码核验结果（backend RecyclingHandler.VerifyDelivery）。 */

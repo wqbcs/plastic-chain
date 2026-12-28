@@ -361,7 +361,7 @@ func TestMLoginSuccess(t *testing.T) {
 
 	mockRepo := &mockRecoveryPointRepository{
 		findByPhoneFn: func(phone string) (*model.RecoveryPoint, error) {
-			return &model.RecoveryPoint{ID: 1, ManagerUserID: 42}, nil
+			return &model.RecoveryPoint{ID: 7, Name: "兰工坪校区东门", ManagerUserID: 42}, nil
 		},
 	}
 	mockUserSvc := &mockUserService{
@@ -386,6 +386,9 @@ func TestMLoginSuccess(t *testing.T) {
 	require.NotEmpty(t, data["token"])
 	require.Equal(t, float64(42), data["m_admin_id"])
 	require.Equal(t, "manager", data["role"])
+	// 点位随登录一起下发：库存登记/异常上报不该让回收员手填点位 ID。
+	require.Equal(t, float64(7), data["recovery_point_id"])
+	require.Equal(t, "兰工坪校区东门", data["recovery_point_name"])
 }
 
 // TestMLoginMissingFields verifies missing fields returns 400.
@@ -412,7 +415,7 @@ func TestMLoginInvalidPassword(t *testing.T) {
 
 	mockRepo := &mockRecoveryPointRepository{
 		findByPhoneFn: func(phone string) (*model.RecoveryPoint, error) {
-			return &model.RecoveryPoint{ID: 1, ManagerUserID: 42}, nil
+			return &model.RecoveryPoint{ID: 7, Name: "兰工坪校区东门", ManagerUserID: 42}, nil
 		},
 	}
 	mockUserSvc := &mockUserService{

@@ -14,7 +14,8 @@ export const useVerifierStore = defineStore('verifier', () => {
   const token = ref(getCache(VERIFIER_CACHE_KEY, null)?.token || '')
   const adminId = ref(getCache(VERIFIER_CACHE_KEY, null)?.m_admin_id || 0)
   const role = ref(getCache(VERIFIER_CACHE_KEY, null)?.role || '')
-  const recoveryPointId = ref(0)
+  const recoveryPointId = ref(getCache(VERIFIER_CACHE_KEY, null)?.recovery_point_id || 0)
+  const recoveryPointName = ref(getCache(VERIFIER_CACHE_KEY, null)?.recovery_point_name || '')
   const loading = ref(false)
   const lastResult = ref(null) // 最近一次核验结果（用于结果页展示）
 
@@ -26,10 +27,14 @@ export const useVerifierStore = defineStore('verifier', () => {
       token.value = data.token || ''
       adminId.value = Number(data.m_admin_id) || 0
       role.value = data.role || 'manager'
+      recoveryPointId.value = Number(data.recovery_point_id) || 0
+      recoveryPointName.value = data.recovery_point_name || ''
       setCache(VERIFIER_CACHE_KEY, {
         token: token.value,
         m_admin_id: adminId.value,
         role: role.value,
+        recovery_point_id: recoveryPointId.value,
+        recovery_point_name: recoveryPointName.value,
       })
       return data
     } finally {
@@ -46,6 +51,7 @@ export const useVerifierStore = defineStore('verifier', () => {
     adminId.value = 0
     role.value = ''
     recoveryPointId.value = 0
+    recoveryPointName.value = ''
     lastResult.value = null
     setCache(VERIFIER_CACHE_KEY, null)
   }
@@ -59,6 +65,7 @@ export const useVerifierStore = defineStore('verifier', () => {
     adminId,
     role,
     recoveryPointId,
+    recoveryPointName,
     loading,
     lastResult,
     login,
