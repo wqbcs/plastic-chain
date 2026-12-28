@@ -117,6 +117,11 @@
         <el-form-item label="排序">
           <el-input-number v-model="form.sort_order" :min="0" />
         </el-form-item>
+        <el-form-item label="物料成分">
+          <!-- C 端没有商品图时，占位标签就是这块文案；不填则退回商品名前 6 字。 -->
+          <el-input v-model="form.material" placeholder="如 100%再生PET（留空用系统默认）" />
+          <div class="form-hint">展示在 C 端无图占位与详情页，尽量写清楚主成分。</div>
+        </el-form-item>
         <el-form-item label="图片 URL（P0 文本输入）">
           <el-input v-model="form.image_url" placeholder="https://..." />
         </el-form-item>
@@ -203,6 +208,7 @@ const emptyForm = () => ({
   name: '',
   category: 'other',
   category_l2: '',
+  material: '',
   required_points: 0,
   stock_quantity: 0,
   supply_type: '',
@@ -261,6 +267,7 @@ function openEdit(row) {
     name: row.name,
     category: row.category || 'other',
     category_l2: row.category_l2 || '',
+    material: row.material || '',
     required_points: row.required_points,
     stock_quantity: row.stock_quantity,
     supply_type: row.supply_type || '',

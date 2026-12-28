@@ -282,9 +282,14 @@ func (h *AdminHandler) CreateItem(c *gin.Context) {
 		StockQuantity  int    `json:"stock_quantity" binding:"required"`
 		SupplyType     string `json:"supply_type"`
 		Category       string `json:"category"`
-		Description    string `json:"description"`
-		ImageURL       string `json:"image_url"`
-		SortOrder      int    `json:"sort_order"`
+		// CategoryL2 / Material 是 C 端会读的字段：二级类目参与 CO-2 筛选与详情展示，
+		// Material 决定「没有商品图时」的占位文案。后台建商品时不给这两个字段，
+		// 后台建出来的商品就永远缺一级筛选依据、占位标签只能退化成商品名前 6 字。
+		CategoryL2  string `json:"category_l2"`
+		Material    string `json:"material"`
+		Description string `json:"description"`
+		ImageURL    string `json:"image_url"`
+		SortOrder   int    `json:"sort_order"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "invalid request body")
@@ -303,10 +308,16 @@ func (h *AdminHandler) CreateItem(c *gin.Context) {
 		StockQuantity:  req.StockQuantity,
 		SupplyType:     supplyType,
 		Category:       req.Category,
+		CategoryL2:     req.CategoryL2,
 		Description:    req.Description,
 		ImageURL:       req.ImageURL,
 		IsActive:       true,
 		SortOrder:      req.SortOrder,
+	}
+	// Material 在库里有默认值（'95%回收塑料+5%硅胶'）；管理员没填时不要显式写空串，
+	// 否则占位文案会拿到一个空字符串，界面上那块标签就白了。
+	if req.Material != "" {
+		item.Material = req.Material
 	}
 	if err := h.exchangeItemRepo.Create(item); err != nil {
 		response.InternalError(c, "failed to create item")

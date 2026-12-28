@@ -169,6 +169,11 @@ jobs:
         if: matrix.app == 'frontend-mini-program'
         run: node scripts/check_vant_props.mjs --selftest && node scripts/check_vant_props.mjs
 
+      # 后台同款门禁：el-* 上的属性名必须是 Element Plus 真实 prop。
+      - name: Element Plus prop gate
+        if: matrix.app == 'frontend-mini-component'
+        run: node scripts/check_element_props.mjs --selftest && node scripts/check_element_props.mjs
+
       # 路由可达性门禁：每条路由都必须有入口，或进白名单并写清原因。
       # 历史上多次出现「页面写完、测试也过，但没有任何入口」的情况。
       - name: Route reachability gate

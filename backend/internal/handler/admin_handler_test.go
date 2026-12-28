@@ -147,6 +147,43 @@ func TestAdminCreateItem(t *testing.T) {
 	require.Equal(t, "sufficient", item["stock_status"], "库存 20 应按阈值派生为 sufficient")
 }
 
+func TestAdminCreateItemKeepsCategoryL2AndMaterial(t *testing.T) {
+	r, adminToken := setupAdminApp(t)
+
+	body := `{"name":"文创杯垫","required_points":300,"stock_quantity":8,"supply_type":"PARTNER_PICKUP","category":"ART","category_l2":"COASTER","material":"100%再生PET"}`
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/exchange-items", bytes.NewBufferString(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	var resp map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	item := resp["data"].(map[string]any)["item"].(map[string]any)
+	// 二级类目参与 C 端 CO-2 筛选，物料决定无图占位文案：丢字段 = 后台建的商品永远缺这两样。
+	require.Equal(t, "COASTER", item["category_l2"])
+	require.Equal(t, "100%再生PET", item["material"])
+}
+
+func TestAdminCreateItemWithoutMaterialKeepsDBDefault(t *testing.T) {
+	r, adminToken := setupAdminApp(t)
+
+	body := `{"name":"无物料商品","required_points":120,"stock_quantity":5,"supply_type":"VIRTUAL"}`
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/exchange-items", bytes.NewBufferString(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	var resp map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	item := resp["data"].(map[string]any)["item"].(map[string]any)
+	// 空串不能覆盖库里的默认值：占位标签会因此白掉一块。
+	require.NotEmpty(t, item["material"], "未填物料时应保留默认值，而不是写空串")
+}
+
 func TestAdminCreateItemRequiresSupplyType(t *testing.T) {
 	r, adminToken := setupAdminApp(t)
 
