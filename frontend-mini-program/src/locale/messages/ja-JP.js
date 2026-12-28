@@ -1261,6 +1261,7 @@ signature_unknown_kid_hint: '署名はありますが対応する公開鍵が鍵
       mint_fail: 'リンクの作成に失敗しました。後でもう一度お試しください',
       copy_btn: 'リンクをコピー',
       open_btn: '開く',
+      qr_alt: 'スキャンしてこの共有リンクを開く',
       copied: 'リンクをコピーしました',
       copy_fail: 'コピーできませんでした。長押しでコピーしてください',
       invalid_title: 'このリンクは無効です',

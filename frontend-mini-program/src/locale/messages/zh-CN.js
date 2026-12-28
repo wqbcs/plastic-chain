@@ -1149,6 +1149,7 @@ signature_unknown_kid_hint: '签名在，但对应公钥不在公钥集里，先
       mint_fail: '链接生成失败，请稍后重试',
       copy_btn: '复制链接',
       open_btn: '打开看看',
+      qr_alt: '扫码打开这条分享链接',
       copied: '链接已复制',
       copy_fail: '复制失败，请长按复制',
       invalid_title: '链接已失效',

@@ -864,6 +864,9 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 			dppPublic.GET("/cert/chain/dpp/:batch_no/verify", batchPassportHandler.VerifyDPP)    // S29 combined verification
 			// D-01: QR code generation for batch GS1 Digital Link URI.
 			dppPublic.GET("/cert/chain/dpp/:batch_no/qr", qrHandler.GenerateBatchQR)
+			// 分享链接出码：海报上要能扫，否则「分享卡」与「可验证链接」还是两张皮。
+			// 内容限 /share/ 前缀，避免这个公开端点变成开放二维码生成器。
+			dppPublic.GET("/qr/share-link", qrHandler.GenerateLinkQR)
 			// 逐件级 QR（写操作）已迁至上方 APIKey 鉴权组 open，见该处注释。
 		}
 

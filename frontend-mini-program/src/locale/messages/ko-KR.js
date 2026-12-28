@@ -1261,6 +1261,7 @@ signature_unknown_kid_hint: '서명은 있으나 해당 공개 키가 키 집합
       mint_fail: '링크 생성에 실패했습니다. 잠시 후 다시 시도해 주세요',
       copy_btn: '링크 복사',
       open_btn: '열기',
+      qr_alt: '스캔하여 이 공유 링크 열기',
       copied: '링크를 복사했습니다',
       copy_fail: '복사하지 못했습니다. 길게 눌러 복사해 주세요',
       invalid_title: '이 링크는 더 이상 유효하지 않습니다',

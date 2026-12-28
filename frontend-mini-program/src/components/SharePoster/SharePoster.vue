@@ -25,6 +25,7 @@
         <span v-for="(line, i) in statLines" :key="i">{{ line }}</span>
       </div>
       <div class="pf-foot">
+        <img v-if="qr" class="pf-qr" :src="qr" :alt="t('sharedCarbon.qr_alt')" />
         <span>{{ dateText }}</span>
         <span class="pf-brand">{{ t('sharePoster.brand') }}</span>
       </div>
@@ -59,6 +60,13 @@ const props = defineProps({
   variant: {
     type: String,
     default: 'personal',
+  },
+  // 分享链接的二维码图片地址（后端 /open/qr/share-link 出图）。
+  // 只在 H5 的 HTML 海报里渲染：小程序 canvas 画 QR 需要先下载图片再 drawImage，
+  // 那条路径尚未实现，传空即不画 —— 不允许出现「有个方框但扫不出来」。
+  qr: {
+    type: String,
+    default: '',
   },
 })
 
@@ -259,5 +267,14 @@ onMounted(draw)
   font-weight: 700;
   letter-spacing: 0.5px;
   opacity: 1;
+}
+.pf-qr {
+  width: 68px;
+  height: 68px;
+  margin: 0 auto 6px;
+  padding: 3px;
+  border-radius: 6px;
+  background: #fff;
+  display: block;
 }
 </style>

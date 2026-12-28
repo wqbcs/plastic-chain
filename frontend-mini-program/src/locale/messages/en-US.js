@@ -1245,6 +1245,7 @@ signature_unknown_kid_hint: 'The signature exists but its public key is missing 
       mint_fail: 'Could not create the link, please retry',
       copy_btn: 'Copy link',
       open_btn: 'Open',
+      qr_alt: 'Scan to open this shared link',
       copied: 'Link copied',
       copy_fail: 'Copy failed — long press to copy',
       invalid_title: 'This link is no longer valid',

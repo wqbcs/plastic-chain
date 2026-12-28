@@ -191,4 +191,36 @@ describe('SharePoster 组件测试', () => {
       expect(url).toBe('')
     })
   })
+
+  // H5（无 uni 运行时）分支：canvas 画不出来，必须给一个可读的 HTML 海报，
+  // 否则那块 375×667 的空白会把页面下方按钮挤到屏外（真实缺陷，已发生）。
+  describe('H5 分支：HTML 海报', () => {
+    it('无 uni 时渲染 HTML 海报，文案与 canvas 版一致', async () => {
+      const wrapper = mount(SharePoster, {
+        props: { data: { nickname: '阿珍', carbon_kg: 12.34, recycles: 40, date: '2026-10-06' } },
+      })
+      await wrapper.vm.$nextTick()
+      const text = wrapper.text()
+      expect(text).toContain('我的减碳贡献')
+      expect(text).toContain('12.3')
+      expect(text).toContain('阿珍')
+      expect(text).toContain('累计投放 40 次')
+      // 不再渲染原生 canvas（H5 里它只会是空白）
+      expect(wrapper.find('canvas').exists()).toBe(false)
+    })
+
+    it('传入 qr 时渲染二维码图片；不传则不渲染（不留空方框）', async () => {
+      const withQr = mount(SharePoster, {
+        props: { data: { carbon_kg: 1, date: '2026-10-06' }, qr: 'https://api.example/open/qr/share-link?content=x' },
+      })
+      await withQr.vm.$nextTick()
+      const img = withQr.find('.pf-qr')
+      expect(img.exists()).toBe(true)
+      expect(img.attributes('src')).toContain('/open/qr/share-link')
+
+      const withoutQr = mount(SharePoster, { props: { data: { carbon_kg: 1, date: '2026-10-06' } } })
+      await withoutQr.vm.$nextTick()
+      expect(withoutQr.find('.pf-qr').exists()).toBe(false)
+    })
+  })
 })

@@ -83,6 +83,7 @@
                   points: 0,
                   date: todayStr,
                 }"
+                :qr="shareQr"
                 ref="posterRef"
               />
               <van-button
@@ -157,7 +158,7 @@ import { getCache, setCache } from '@/utils/cache'
 import { captureError } from '@/utils/errorBoundary'
 import { tierLabelKey } from '@/utils/badgeRules'
 import { copyText } from '@/utils/clipboard'
-import { mintShareLink } from '@/api/carbon'
+import { mintShareLink, shareQrUrl } from '@/api/carbon'
 import { useI18nStore } from '@/locale/i18n'
 
 const router = useRouter()
@@ -177,6 +178,8 @@ const shareUrl = computed(() => {
   const origin = typeof window !== 'undefined' && window.location ? window.location.origin : ''
   return origin && path ? `${origin}${path}` : path
 })
+// 海报上的二维码：只有拿到链接之后才有内容可编码，之前不画（不留空方框）
+const shareQr = computed(() => (shareUrl.value ? shareQrUrl(shareUrl.value) : ''))
 const posterRef = ref(null)
 const posterBusy = ref(false)
 

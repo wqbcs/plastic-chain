@@ -53,9 +53,25 @@ node scripts/check_*.mjs（18 条）            → 全 PASS
 
 ## 已知边界
 
-1. 分享卡 QR 尚未画进去：`SharePoster` 是纯 canvas，后端有 `skip2/go-qrcode`，但还没有
-   「把分享链接转成 QR 贴进海报」的端点或绘制步骤。当前分享靠复制链接传播。
+1. 小程序 canvas 端暂不画二维码：`SharePoster` 的 canvas 分支仍只画文字，
+   QR 只在 H5 的 HTML 海报里渲染。小程序要做需先下载图片再 `drawImage`（未实现）。
 2. 分享页不返回昵称（有意为之，见 ADR-035 后果段）。
 3. 演示账号（游客）碳数据为 0，实测海报与落地页都会显示 `0.0`；真实数据验证使用的是
    后台为真实用户代签的令牌。
 4. 默认有效期 7 天是常量（`shareTTLDefaultSeconds`），若产品要「1 天」需改常量并同步文案。
+
+## 海报二维码（同日追加）
+
+| 文件 | 改动 |
+| --- | --- |
+| `internal/handler/qr_handler.go` | 新增 `GenerateLinkQR`：只编码 `/share/` 前缀的 http(s) 地址，512 字节上限，带 1 天缓存头 |
+| `internal/app/app.go` | `dppPublic.GET("/qr/share-link", qrHandler.GenerateLinkQR)` |
+| `internal/handler/qr_handler_link_test.go`（新） | 空/非绝对/javascript/超长 → 400；外部站点 → 403；分享链接 → 200 且 PNG magic |
+| `src/api/base.ts`（新） | `API_BASE_URL` 单一真相源（`@/api` 在测试里被整体 mock，命名导出拿不到） |
+| `src/api/carbon.ts` | `shareQrUrl(shareUrl)` 拼出二维码图片地址 |
+| `src/components/SharePoster/SharePoster.vue` | 新增 `qr` prop，H5 分支渲染 `.pf-qr`；未传则不画 |
+| `src/pages/MyImpact.vue` | `shareQr` computed，仅在拿到链接后传入 |
+
+实测：`/open/qr/share-link` 对合法分享链接返回 `200 image/png`（446 B），
+对 `https://evil.example/x` 返回 403；`MyImpact` 海报内 `.pf-qr` 的 `src` 指向该端点
+且 `naturalWidth > 0`（真的加载出来了）。

@@ -5,6 +5,8 @@ package handler
 import (
 	"fmt"
 	"net/http"
+	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/plastic-chain/backend/internal/service"
@@ -59,7 +61,47 @@ func (h *QRHandler) GenerateBatchQR(c *gin.Context) {
 	c.Data(http.StatusOK, "image/png", png)
 }
 
-// GenerateItemQR generates a QR code for a single item (batch_no + serial).
+// GenerateLinkQR 为「平台分享链接」出码（当前只用于碳分享落地页 /share/carbon/:token）。
+//
+// 为什么不复用 GenerateBatchQR：那条链路的内容是写死的 GS1 Digital Link（GTIN/Batch/Serial），
+// 与分享链接不是同一件事；把两者塞进一个端点会让 DPP 契约含糊。
+//
+// 为什么必须限域：这是公开端点，若放开任意 content，等于对外提供一个开放二维码生成器
+// 并被拿去印别的站点的码。只接受 http(s) 且路径落在 /share/ 前缀下的地址。
+func (h *QRHandler) GenerateLinkQR(c *gin.Context) {
+	raw := strings.TrimSpace(c.Query("content"))
+	if raw == "" {
+		response.BadRequest(c, "content is required")
+		return
+	}
+	// 512 是「够长的分享链接」与「不进二维码容量上限」之间的安全值
+	if len(raw) > 512 {
+		response.BadRequest(c, "content too long")
+		return
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		response.BadRequest(c, "content must be an absolute http(s) URL")
+		return
+	}
+	if !strings.HasPrefix(u.Path, "/share/") {
+		// response.Error 的第二参是 HTTP status，不能把业务码 2007 当状态码传进去
+		c.JSON(http.StatusForbidden, gin.H{
+			"code":    errcode.ForbiddenAccess,
+			"message": "only platform share links can be encoded",
+			"data":    nil,
+		})
+		return
+	}
+	png, err := qrcode.Encode(raw, qrcode.Medium, 256)
+	if err != nil {
+		response.InternalError(c, err.Error())
+		return
+	}
+	c.Header("Cache-Control", "public, max-age=86400")
+	c.Data(http.StatusOK, "image/png", png)
+}
+
 //
 // 与 GenerateBatchQR 同一响应形态（image/png），但链接带 AI 21 序列号——
 // 件级一码是 ESPR item-level 粒度的载体。serial 经 query 或 JSON body 传入。

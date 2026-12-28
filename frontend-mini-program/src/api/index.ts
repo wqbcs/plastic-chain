@@ -181,10 +181,12 @@ interface WxRequestFail {
   errMsg?: string
 }
 
+import { API_BASE_URL } from './base'
+
 // ==================== 基础配置 ====================
 
 // 基础配置 - 根据 api_spec.md 定义
-const API_BASE: string = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/v1'
+const API_BASE: string = API_BASE_URL
 
 // P0-4 迁移前的历史存储 key —— 现在只用于**清理**残留明文令牌，绝不再写入。
 const LEGACY_STORAGE_KEY = 'mini_program_auth'

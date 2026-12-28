@@ -65,6 +65,17 @@ TTL 夹在 `[1h, 7d]`，默认 7 天，返回 `token / scope / ttl_seconds / exp
   若产品后续要「朋友圈看到是谁」，需后端补脱敏昵称字段，前端不自行拼装。
 - 分享页出现 404/401 一律解释为「链接失效」，只有网络/5xx 才走错误态与重试。
 
+## 补记：海报二维码（同日）
+
+分享卡上若无码，海报与链接仍是两张皮 —— 图被转发出去，看的人还得手动抄地址。
+因此新增 `GET /api/v1/open/qr/share-link?content=`（`dppPublic` 组，沿用 20/min IP 限流）：
+
+- 只接受**绝对 http(s) 且路径以 `/share/` 开头**的内容，其余 403。这个端点是公开的，
+  若放开任意 content 就等于对外提供一个开放二维码生成器，会被拿去印别站的码。
+- 不复用 `GenerateBatchQR`（后者的内容是写死的 GS1 Digital Link），避免 DPP 契约含糊。
+- H5 的 HTML 海报渲染该图；小程序 canvas 端**暂不画**二维码（需先下载图片再 `drawImage`），
+  宁可没有，也不留一个扫不出来的空方框。
+
 ## 验证
 
 - 后端：`go test ./internal/handler -run ShareToken`、`go test ./internal/middleware -run ShareToken`

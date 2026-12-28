@@ -7,6 +7,7 @@
 // 为什么单独一层：页面要展示的是「因子 + 来源 + 标准版本 + 边界 + 不确定度」，
 // 这些字段由后端 CarbonCoefficient 承载，前端不复制任何数字，避免两处漂移。
 import { requestWithRetry } from '@/utils/request'
+import { API_BASE_URL } from '@/api/base'
 import type { RequestOptions } from '@/api'
 
 /** 单个材质的核算因子与溯源信息（backend model.CarbonCoefficient 子集）。 */
@@ -100,4 +101,15 @@ export async function getSharedCarbon(token: string): Promise<SharedCarbonView> 
     anonymous: true,
   })
   return env.data
+}
+
+/**
+ * 把分享链接转成二维码图片地址（后端 `GET /open/qr/share-link?content=`）。
+ *
+ * 为什么不让前端自己生成 QR：二维码编码有纠错等级、版本、掩码等细节，
+ * 自己写一遍就是重复造轮子；后端已经有 go-qrcode，且这个端点只接受本平台分享链接。
+ */
+export function shareQrUrl(shareUrl: string): string {
+  if (!shareUrl) return ''
+  return `${API_BASE_URL}/open/qr/share-link?content=${encodeURIComponent(shareUrl)}`
 }
