@@ -170,7 +170,7 @@ describe('AICapture · 去哪投（CO-1 / UX-2）', () => {
     await flushPromises()
   }
 
-  it('从地图「去投放」进来时，用该点坐标作为 origin（不传 recovery_point_id）', async () => {
+  it('从地图「去投放」进来时，既带该点坐标作 origin，也带 recovery_point_id 让后端尊重选择', async () => {
     useRoute.mockReturnValue({ params: {}, query: POINT_QUERY })
     const wrapper = await mountPage()
     const state = setupState(wrapper)
@@ -187,7 +187,9 @@ describe('AICapture · 去哪投（CO-1 / UX-2）', () => {
     const payload = api.submitRecyclingOrder.mock.calls[0][0]
     expect(payload.origin_lat).toBe(36.054778)
     expect(payload.origin_lng).toBe(103.777496)
-    expect(payload).not.toHaveProperty('recovery_point_id')
+    // 用户在地图上选定过点位：id 必须随单提交。只带坐标会被一次纯坐标排序
+    // 挪到别的点，人到了 A 点门口、单子挂在 B 点，A 点队列里看不到这单。
+    expect(payload.recovery_point_id).toBe(Number(POINT_QUERY.point))
     // 入口先把「要去哪个点」说清楚，用户不必退出流程去地图页确认
     expect(wrapper.find('.dropoff-hint').text()).toContain('兰工坪校区东门回收点')
     wrapper.unmount()

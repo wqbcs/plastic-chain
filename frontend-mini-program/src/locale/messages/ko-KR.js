@@ -148,7 +148,7 @@ export default {
       verification_code: '인증 코드',
       dispatch_note: '위치를 확인할 수 없어 이번에는 자동 배정하지 않았습니다. 인증 코드로 가까운 수거 거점에 투입해 주세요.',
       dropoff_preset: '투입 거점: {name}',
-      dropoff_preset_note: '제출 후 이 거점 기준으로 배정됩니다',
+      dropoff_preset_note: '접수 가능하면 이 거점으로 처리하고, 중지·만용량이면 가장 가까운 접수 가능 거점으로 자동 변경합니다',
       dropoff_nearest: '가장 가까운 곳: {name}',
       dropoff_nearest_note: '제출 후 위치 기준으로 배정됩니다',
       dropoff_reassigned: '이 거점은 현재 접수할 수 없어 {name}(으)로 변경했습니다',

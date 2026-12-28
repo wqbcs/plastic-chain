@@ -423,13 +423,14 @@ const submitted = ref(false)
 const resultOrder = ref(null)
 
 /**
- * CO-1 / UX-2：「去哪投」上下文（只读展示，不参与下单参数）。
+ * CO-1 / UX-2：「去哪投」上下文。
  *
- * 下单契约只收 material_type / est_weight_kg / origin_*，不收 recovery_point_id（契约测试守着），
- * 派单在下单后由后端按「最近且容量可行」决定。所以这里拿到的点位只做两件事：
- *   ① 入口先把最近可用点说清楚，用户不必退出流程去地图页找；
- *   ② 从地图「去投放」进来时，把该点坐标作为 origin，让派单落在用户已经走过去的那一个点上。
- * 不假装用户「选定」了点位——选点这件事归后端派单，前端只负责如实告知。
+ * 从「附近回收点」页点 [去投放] 进来时，query 里带着那个点的 id 与坐标：
+ *   - id 会随下单一起提交（recovery_point_id），后端复核「它此刻还收不收这单」，
+ *     还收就照办 —— 否则会出现「人在 A 点门口交料、单子挂在 B 点」，
+ *     A 点的核验员在队列里根本看不到这一单，料收了、码核不动；
+ *   - 坐标同时作为 origin，用于后端在选中点不可用时改派最近可用点。
+ * 没带 id（用户直接进 AI 识别流程）时行为与之前一致：只按 origin 派单。
  */
 const presetPoint = ref(readPresetPoint(route && route.query))
 const nearestPoint = ref(null)
@@ -757,7 +758,7 @@ function getSubmitOrigin() {
   return origin.value
 }
 
-// 提交订单：按后端真实契约 material_type + est_weight_kg（+ 可选 origin）
+// 提交订单：material_type + est_weight_kg（+ 可选 origin、用户已选点位 id）
 async function submitOrder() {
   if (!result.value) return
   const kg = parseWeight()
@@ -779,6 +780,10 @@ async function submitOrder() {
       payload.origin_lat = loc.lat
       payload.origin_lng = loc.lng
     }
+    // 用户在地图上已经选定的点位：带上 id，让后端优先尊重这个选择。
+    // 服务端会复核它是否还收得动（停用 / 满容量 / 不收这种料时会改派）。
+    const chosenPointId = presetPoint.value && presetPoint.value.id ? Number(presetPoint.value.id) : 0
+    if (chosenPointId > 0) payload.recovery_point_id = chosenPointId
 
     const orderResponse = await api.submitRecyclingOrder(payload)
 

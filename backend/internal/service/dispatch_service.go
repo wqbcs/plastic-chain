@@ -59,9 +59,15 @@ type DispatchService interface {
 	// sorted by verifier availability desc, then distance asc, then remaining
 	// capacity desc.
 	Recommend(lat, lng, weight float64, material string) ([]CandidatePoint, error)
-	// Assign writes an ASSIGNED dispatch task during SubmitOrder. Returns
-	// ErrNoAvailableRecoveryPoint when the capacity-available set is empty.
-	Assign(orderID, userID uint64, lat, lng, weight float64, material string) (*model.DispatchTask, error)
+	// IsCandidate 报告 pointID 是否属于「此刻真收得动这单」的候选集（ACTIVE +
+	// 材质受支持 + 当日容量够）。C 端在地图上已经选定点位时用它在服务端复核一次：
+	// 选中点只要还能收，就按用户的意愿意落单，不再由一次纯坐标排序把他挪走。
+	// 它查询的候选集不受 Top-N 截断影响，所以「离得远但已经走到门口」的点也算数。
+	IsCandidate(pointID uint64, lat, lng, weight float64, material string) (bool, error)
+	// Assign writes an ASSIGNED dispatch task bound to the order. preferredPointID
+	// 非零时表示「订单点位已由用户选定」，派单记录按它落而不是排序首选；
+	// 传 0 则沿用排序首选（verifier-ready tier 优先，其次最近）。
+	Assign(orderID, userID, preferredPointID uint64, lat, lng, weight float64, material string) (*model.DispatchTask, error)
 	// Reassign performs a manual override: syncs the order's recovery_point_id
 	// (one column) + appends a MANUAL_OVERRIDE task. It never touches the order
 	// status, stock, carbon or points.
@@ -172,6 +178,28 @@ func (s *dispatchService) Recommend(lat, lng, weight float64, material string) (
 	return topN(all, defaultTopN), nil
 }
 
+// IsCandidate 报告 pointID 是否落在「此刻真收得动这单」的候选集里。
+//
+// 这是 C 端「我已经选好点位」的服务端复核：候选集判定（ACTIVE、材质受支持、
+// 当日容量未超）与派单完全共用一份逻辑，避免两处口径漂移。查的是未截断的
+// 全集，所以即使用户选的点在 Top-N 之外（比如他已走到门口而排序更偏好近点），
+// 只要还能收就算数。
+func (s *dispatchService) IsCandidate(pointID uint64, lat, lng, weight float64, material string) (bool, error) {
+	if pointID == 0 {
+		return false, nil
+	}
+	all, err := s.recommendAll(lat, lng, weight, material)
+	if err != nil {
+		return false, err
+	}
+	for i := range all {
+		if all[i].PointID == pointID {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // walkableVerifierTier 返回候选点的排序层级：1 = 步行可达且有人能核销，0 = 其他。
 //
 // 距离未知（math.MaxFloat64/2 哨兵）时不可能判定「可达」，因此归 0 层，
@@ -224,9 +252,16 @@ func (s *dispatchService) ComputeSavedCarbon(baselineKm, assignedKm, weightKg fl
 }
 
 // Assign writes an ASSIGNED dispatch task bound to the order. The baseline is the
-// max distance of the capacity-available set; the assigned point is the first
-// candidate (verifier-ready tier first, then nearest).
-func (s *dispatchService) Assign(orderID, userID uint64, lat, lng, weight float64, material string) (*model.DispatchTask, error) {
+// max distance of the capacity-available set; the assigned point is preferredPointID
+// when it is still in that set, otherwise the first candidate (verifier-ready tier
+// first, then nearest).
+//
+// 为什么要 preferredPointID：C 端「附近回收点」页让用户先选点再投放，订单落点
+// 已由用户决定（SubmitOrder 复核过它此刻还收得动）。如果派单记录仍按排序首选写，
+// 就会出现「订单 recovery_point_id=A、dispatch 记录=B」，前端拿
+// dispatch.assigned_point_id 一比就弹「已改派到 B」——而用户就站在 A 门口。
+// 派单记录与订单必须说同一件事。
+func (s *dispatchService) Assign(orderID, userID, preferredPointID uint64, lat, lng, weight float64, material string) (*model.DispatchTask, error) {
 	all, err := s.recommendAll(lat, lng, weight, material)
 	if err != nil {
 		return nil, err
@@ -234,8 +269,17 @@ func (s *dispatchService) Assign(orderID, userID uint64, lat, lng, weight float6
 	if len(all) == 0 {
 		return nil, errcode.ErrNoAvailableRecoveryPoint
 	}
+	assigned := all[0]
+	if preferredPointID != 0 {
+		for i := range all {
+			if all[i].PointID == preferredPointID {
+				assigned = all[i]
+				break
+			}
+		}
+	}
 	baselineKm := maxDistanceKm(all)
-	assignedKm := all[0].DistanceM / 1000.0
+	assignedKm := assigned.DistanceM / 1000.0
 	saved := s.ComputeSavedCarbon(baselineKm, assignedKm, weight, material)
 
 	snap, _ := json.Marshal(topN(all, defaultTopN))
@@ -245,8 +289,8 @@ func (s *dispatchService) Assign(orderID, userID uint64, lat, lng, weight float6
 		UserID:            userID,
 		OriginLat:         lat,
 		OriginLng:         lng,
-		AssignedPointID:   all[0].PointID,
-		AssignedDistanceM: all[0].DistanceM,
+		AssignedPointID:   assigned.PointID,
+		AssignedDistanceM: assigned.DistanceM,
 		CandidateJSON:     string(snap),
 		SavedCarbonKg:     saved,
 		Status:            model.DispatchStatusAssigned,

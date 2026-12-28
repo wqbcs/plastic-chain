@@ -19,7 +19,7 @@ func (m *mockDispatchService) Recommend(lat, lng, weight float64, material strin
 	return []service.CandidatePoint{}, nil
 }
 
-func (m *mockDispatchService) Assign(orderID, userID uint64, lat, lng, weight float64, material string) (*model.DispatchTask, error) {
+func (m *mockDispatchService) Assign(orderID, userID, preferredPointID uint64, lat, lng, weight float64, material string) (*model.DispatchTask, error) {
 	return &model.DispatchTask{}, nil
 }
 
@@ -45,6 +45,11 @@ func (m *mockDispatchService) Board(date string) ([]service.PointLoad, error) {
 
 func (m *mockDispatchService) ListTasks(page, pageSize int, status string) ([]model.DispatchTask, int64, error) {
 	return []model.DispatchTask{}, 0, nil
+}
+
+// IsCandidate 默认按「这个点可以收」回答，handler 测试关注的是信封与状态码。
+func (m *mockDispatchService) IsCandidate(pointID uint64, lat, lng, weight float64, material string) (bool, error) {
+	return pointID != 0, nil
 }
 
 type mockCertService struct{}
@@ -156,6 +161,10 @@ func (m *mockDispatchServiceWithError) ListTasks(page, pageSize int, status stri
 		return nil, 0, m.listTasksErr
 	}
 	return m.mockDispatchService.ListTasks(page, pageSize, status)
+}
+
+func (m *mockDispatchServiceWithError) IsCandidate(pointID uint64, lat, lng, weight float64, material string) (bool, error) {
+	return m.mockDispatchService.IsCandidate(pointID, lat, lng, weight, material)
 }
 
 func (m *mockDispatchServiceWithError) Reassign(taskID, newPointID, operatorID uint64, note string) (*model.DispatchTask, error) {

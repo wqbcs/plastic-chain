@@ -147,7 +147,7 @@ export default {
       verification_code: 'Verification Code',
       dispatch_note: 'Location unavailable, so no automatic dispatch this time. Please use the verification code to drop off at the nearest collection point.',
       dropoff_preset: 'Drop-off point: {name}',
-      dropoff_preset_note: 'Dispatch will use this point after you submit',
+      dropoff_preset_note: 'Kept as your drop-off point if it can take it; otherwise auto-reassigned to the nearest open point',
       dropoff_nearest: 'Nearest: {name}',
       dropoff_nearest_note: 'Dispatch follows your location after you submit',
       dropoff_reassigned: 'That point cannot accept items right now — reassigned to {name}',

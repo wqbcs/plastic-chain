@@ -148,7 +148,7 @@ export default {
       verification_code: '認証コード',
       dispatch_note: '位置情報を取得できなかったため、今回は自動割り当てを行いませんでした。認証コードを使って最寄りの回収拠点に投入してください。',
       dropoff_preset: '投入拠点：{name}',
-      dropoff_preset_note: '送信後はこの拠点を基準に割り当てます',
+      dropoff_preset_note: '受入可能ならこの拠点で受付。停止中・満容量なら最寄りの受入可能拠点へ自動変更します',
       dropoff_nearest: '最寄り：{name}',
       dropoff_nearest_note: '送信後は位置情報を基準に割り当てます',
       dropoff_reassigned: 'この拠点は現在受け入れできません。{name} に変更しました',

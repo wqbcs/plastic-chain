@@ -169,7 +169,7 @@ func TestDispatchAssignUsesVerifierReadyHead(t *testing.T) {
 	var far model.RecoveryPoint
 	require.NoError(t, db.Where("name = ?", "远点B").First(&far).Error)
 
-	task, err := svc.Assign(1, 2, 31.0, 121.0, 5.0, "PET")
+	task, err := svc.Assign(1, 2, 0, 31.0, 121.0, 5.0, "PET")
 	require.NoError(t, err)
 	require.Equal(t, cands[0].PointID, task.AssignedPointID)
 	require.Equal(t, far.ID, task.AssignedPointID)
@@ -224,7 +224,7 @@ func TestDispatchAssignWritesTask(t *testing.T) {
 	db := newDispatchDB(t)
 	seedDispatchPoints(t, db)
 	svc := buildDispatchSvc(t, db)
-	task, err := svc.Assign(1, 2, 31.0, 121.0, 5.0, "PET")
+	task, err := svc.Assign(1, 2, 0, 31.0, 121.0, 5.0, "PET")
 	require.NoError(t, err)
 	require.NotNil(t, task)
 	require.Equal(t, model.DispatchStatusAssigned, task.Status)
@@ -239,7 +239,7 @@ func TestDispatchAssignNoCapacityReturnsError(t *testing.T) {
 	seedDispatchPoints(t, db)
 	db.Model(&model.RecoveryPoint{}).Where("1=1").Update("current_stock_kg", 100.0)
 	svc := buildDispatchSvc(t, db)
-	_, err := svc.Assign(1, 2, 31.0, 121.0, 5.0, "PET")
+	_, err := svc.Assign(1, 2, 0, 31.0, 121.0, 5.0, "PET")
 	require.Error(t, err)
 }
 
@@ -272,7 +272,7 @@ func TestDispatchGetByOrderReturnsTask(t *testing.T) {
 	db := newDispatchDB(t)
 	seedDispatchPoints(t, db)
 	svc := buildDispatchSvc(t, db)
-	task, err := svc.Assign(42, 1, 31.0, 121.0, 5.0, "PET")
+	task, err := svc.Assign(42, 1, 0, 31.0, 121.0, 5.0, "PET")
 	require.NoError(t, err)
 	lookup, err := svc.GetByOrder(42)
 	require.NoError(t, err)

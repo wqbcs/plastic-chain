@@ -70,6 +70,10 @@ func (h *RecyclingHandler) SubmitOrder(c *gin.Context) {
 		EstWeightKg  float64 `json:"est_weight_kg" binding:"required,gt=0"`
 		OriginLat    float64 `json:"origin_lat"`
 		OriginLng    float64 `json:"origin_lng"`
+		// RecoveryPointID 是「用户在附近回收点页已经选定的点位」。可选：不带时
+		// 仍按 origin 派单；带时服务端复核它此刻是否还收得动，通过就照办——
+		// 否则用户在 A 点门口交料、单子却被排到 B 点，A 点队列里看不到这单。
+		RecoveryPointID uint64 `json:"recovery_point_id"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "invalid request body")
@@ -77,10 +81,11 @@ func (h *RecyclingHandler) SubmitOrder(c *gin.Context) {
 	}
 
 	order, err := h.recyclingService.SubmitOrder(userID.(uint64), model.RecyclingOrderCreateRequest{
-		MaterialType: req.MaterialType,
-		WeightKg:     req.EstWeightKg,
-		OriginLat:    req.OriginLat,
-		OriginLng:    req.OriginLng,
+		MaterialType:    req.MaterialType,
+		WeightKg:        req.EstWeightKg,
+		OriginLat:       req.OriginLat,
+		OriginLng:       req.OriginLng,
+		RecoveryPointID: req.RecoveryPointID,
 	})
 	if err != nil {
 		// 无可用回收点：明确业务错误 4013（前端展示「附近暂无可接收点」）。

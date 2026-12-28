@@ -238,11 +238,39 @@ func (s *recyclingService) SubmitOrder(userID uint64, req model.RecyclingOrderCr
 		UpdatedAt:     time.Now(),
 	}
 
-	// ===== R12 FE-4 智能派单（仅当提供了 origin 且 dispatchSvc 已接线）=====
-	// 当 origin 非零时同步推荐最近「容量可用」回收点并写入订单；若容量可用集
-	// 为空则原子拒绝（不建订单，返回 ErrNoAvailableRecoveryPoint）。origin 为零
-	// （如无定位）时回退既有手动 recovery_point_id 路径，不写派单。
-	if s.dispatchSvc != nil && (req.OriginLat != 0 || req.OriginLng != 0) {
+	// ===== 落点：用户已选点位优先，其次派单，最后才是「无定位时的手工点位」=====
+	//
+	// 为什么把「用户声明」放在派单之前：C 端「附近回收点」页让用户在地图上选中
+	// 一个点，再点 [去投放] 带着那个点进来。如果这里仍按 origin 坐标重新 Recommend，
+	// 用户可能被分配到另一个点（容量/核验员排序可以压过距离），于是他走到 A 点门口
+	// 交料、单子却挂在 B 点，A 点的核验员在队列里根本看不到这单——料收了、码核不动，
+	// 两小时后自动关闭，积分归零。
+	//
+	// 但「声明优先」不能变成「声明无条件生效」：点位可能在用户挑完之后被停用、被
+	// 别人塞满当日容量、或干脆不收这种材质。所以先用 IsCandidate 在服务端复核一次
+	// 候选资格（复用派单同一份判定），复核通过才落单；不通过就退回正常派单，
+	// 拿到仍然可用的最近点，而不是让用户在点位门口吃一个 500。
+	declaredID := req.RecoveryPointID
+	hasOrigin := req.OriginLat != 0 || req.OriginLng != 0
+	declaredHonored := false
+	if declaredID != 0 && s.dispatchSvc != nil {
+		ok, ierr := s.dispatchSvc.IsCandidate(declaredID, req.OriginLat, req.OriginLng, float64(req.WeightKg), req.MaterialType)
+		switch {
+		case ierr != nil:
+			// 复核本身失败（仓储抖动）不阻断下单：降级到正常派单，并在日志里留痕，
+			// 否则一次数据库超时就能让整个投放入口瘫掉。
+			log.Printf("[recycling] declared point check failed point=%d err=%v", declaredID, ierr)
+		case ok:
+			declaredHonored = true
+		default:
+			log.Printf("[recycling] declared point not receivable now, fallback to dispatch point=%d user=%d material=%s weight=%.2f",
+				declaredID, userID, req.MaterialType, req.WeightKg)
+		}
+	}
+	if declaredHonored {
+		order.RecoveryPointID = declaredID
+		order.PointAttribution = model.AttributionDeclared
+	} else if s.dispatchSvc != nil && hasOrigin {
 		candidates, derr := s.dispatchSvc.Recommend(req.OriginLat, req.OriginLng, float64(req.WeightKg), req.MaterialType)
 		if derr != nil {
 			return nil, fmt.Errorf("dispatch recommend failed: %w", derr)
@@ -288,8 +316,10 @@ func (s *recyclingService) SubmitOrder(userID uint64, req model.RecyclingOrderCr
 
 	// 订单落库后，同一次请求内写派单记录（best-effort：订单已带 RecoveryPointID，
 	// 派单写失败仅记日志，不回滚订单）。
-	if s.dispatchSvc != nil && order.RecoveryPointID != 0 && (req.OriginLat != 0 || req.OriginLng != 0) {
-		if _, derr := s.dispatchSvc.Assign(order.ID, userID, req.OriginLat, req.OriginLng, float64(req.WeightKg), req.MaterialType); derr != nil {
+	if s.dispatchSvc != nil && order.RecoveryPointID != 0 && hasOrigin {
+		// preferred 传订单最终落点：用户选定的点位被尊重时，派单记录也必须记同一个
+		// 点，否则 C 端拿 assigned_point_id 一比就误报「已改派」。
+		if _, derr := s.dispatchSvc.Assign(order.ID, userID, order.RecoveryPointID, req.OriginLat, req.OriginLng, float64(req.WeightKg), req.MaterialType); derr != nil {
 			log.Printf("[recycling] dispatch Assign failed order=%d user=%d err=%v", order.ID, userID, derr)
 		}
 	}

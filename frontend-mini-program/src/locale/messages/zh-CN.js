@@ -151,7 +151,7 @@ export default {
       verification_code: '核验码',
       dispatch_note: '未获取定位，本次未自动派单；请凭核验码到就近回收点投放。',
       dropoff_preset: '投放点：{name}',
-      dropoff_preset_note: '提交后按该点位就近派单',
+      dropoff_preset_note: '提交后优先落在这个点位；它若已停收或满仓，会自动改派最近可收的点',
       dropoff_nearest: '你附近最近：{name}',
       dropoff_nearest_note: '提交后按定位派单',
       dropoff_reassigned: '你带来的点位当前不可接收，已改派到 {name}',
