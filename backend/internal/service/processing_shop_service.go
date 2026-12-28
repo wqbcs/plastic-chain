@@ -10,13 +10,15 @@ import (
 	"time"
 
 	"github.com/plastic-chain/backend/internal/dto"
+	"github.com/plastic-chain/backend/internal/period"
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/repository"
 	"github.com/plastic-chain/backend/pkg/errcode"
 )
 
-// utc8 is the canonical server timezone (docs §6.5: time uniformly UTC+8).
-var utc8 = time.FixedZone("UTC+8", 8*3600)
+// 时间一律按业务时区（东八区）落库/展示：docs §6.5。常量收在 period 包里，
+// 这里不再自己 FixedZone 一份，避免两处偏移量各改各的。
+
 
 // ===== R12 第三波 FE-2 加工坊协作端 =====
 //
@@ -263,7 +265,7 @@ func (s *processingShopService) appendSourceRecord(batch *model.ProductionBatch,
 		"status":      batch.Status,
 		"stage":       stage,
 		"operator_id": operatorID,
-		"ts":          time.Now().In(utc8).Format(time.RFC3339),
+		"ts":          time.Now().In(period.BusinessZone).Format(time.RFC3339),
 	}
 	if remark != "" {
 		stageData["remark"] = remark
@@ -283,7 +285,7 @@ func (s *processingShopService) appendSourceRecord(batch *model.ProductionBatch,
 // ===== 编号 / 随机数生成（UTC+8） =====
 
 func generateBatchNo() string {
-	return fmt.Sprintf("PB-%s-%s", time.Now().In(utc8).Format("20060102"), randDigits(6))
+	return fmt.Sprintf("PB-%s-%s", time.Now().In(period.BusinessZone).Format("20060102"), randDigits(6))
 }
 
 func randDigits(n int) string {

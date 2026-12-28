@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/plastic-chain/backend/internal/model"
+	"github.com/plastic-chain/backend/internal/period"
 	"github.com/plastic-chain/backend/internal/repository"
 	"github.com/plastic-chain/backend/pkg/certseal"
 	"github.com/plastic-chain/backend/pkg/errcode"
@@ -22,7 +23,7 @@ import (
 //     → Certified=true 时幂等 Upsert 一条 subject_type=PRODUCER 的 CertRecord（防篡改）。
 //   - 撤销（Certified=false）保留 CertType/CertNo 历史值 + 写 REVOKE 审计 + 保留 CertRecord。
 //   - PayloadHash 用 sha256(canonical)，canonical 字段顺序严格按 §7.2（json.Marshal 保序）。
-//   - 时间统一 UTC+8（复用本包 utc8 常量）；零新增依赖。
+//   - 时间统一 UTC+8（复用本包 period.BusinessZone 常量）；零新增依赖。
 
 // ProducerView is the read view of a producer's certification, consumed by the
 // C-end trace page (product-info-card / video card / detail page). It is built
@@ -276,7 +277,7 @@ func (s *organizationCertService) upsertProducerCert(org *model.Organization, pa
 	if err != nil {
 		return err
 	}
-	now := time.Now().In(utc8)
+	now := time.Now().In(period.BusinessZone)
 	if existing == nil {
 		rec := &model.CertRecord{
 			CertNo:      "PC-" + strconv.FormatUint(org.ID, 10) + "-" + randDigits(6),
@@ -440,7 +441,7 @@ func (s *organizationCertService) buildProducerView(org *model.Organization) *Pr
 		IsExpired:      org.IsExpired(),
 	}
 	if org.CertExpiresAt != nil {
-		s := org.CertExpiresAt.In(utc8).Format(time.RFC3339)
+		s := org.CertExpiresAt.In(period.BusinessZone).Format(time.RFC3339)
 		pv.CertExpiresAt = &s
 	}
 	if rec, err := s.certRepo.LatestBySubject(model.CertSubjectProducer, org.ID); err == nil && rec != nil {
@@ -476,7 +477,7 @@ func (s *organizationCertService) auditSummary(orgID uint64) []AuditSummaryItem 
 		items = append(items, AuditSummaryItem{
 			Action:     l.Action,
 			OperatorID: l.OperatorID,
-			CreatedAt:  l.CreatedAt.In(utc8).Format(time.RFC3339),
+			CreatedAt:  l.CreatedAt.In(period.BusinessZone).Format(time.RFC3339),
 		})
 	}
 	return items
@@ -517,7 +518,7 @@ func formatDateUTC8(t *time.Time) string {
 	if t == nil {
 		return ""
 	}
-	return t.In(utc8).Format(time.RFC3339)
+	return t.In(period.BusinessZone).Format(time.RFC3339)
 }
 
 // marshalOrgCertSnapshot serializes an org's certification fields to the audit

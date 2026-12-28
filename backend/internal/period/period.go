@@ -14,6 +14,43 @@ import (
 	"time"
 )
 
+// BusinessZone 是业务日历时区：东八区，无夏令时。
+//
+// 为什么要有这个变量：同一份 +8 曾经在 handler 与三个 service 里各自
+// FixedZone 了一遍。字面量一致不代表口径一致 —— 只要有一个人在某一处
+// 写成 +9 或改用手写 offset，两个页面就会各说各话，而且数字只差一小时，
+// 谁都看不出来。业务时区只有这一份。
+var BusinessZone = time.FixedZone("UTC+8", 8*3600)
+
+// Day returns the half-open window [start, end) of the business-calendar day
+// containing t, and the same two instants expressed in t's own location for
+// direct comparison with values stored in that location.
+//
+// 「今天」由业务时区决定，不由宿主机的 TZ 决定：服务跑在 UTC 容器上时，
+// 北京时间 00:00-08:00 的投递若按 UTC 切日就会落到「昨天」。
+func Day(t time.Time) (start, end time.Time) {
+	biz := t.In(BusinessZone)
+	start = time.Date(biz.Year(), biz.Month(), biz.Day(), 0, 0, 0, 0, BusinessZone)
+	end = start.AddDate(0, 0, 1)
+	return start, end
+}
+
+// Week returns the half-open window [start, end) of the business-calendar week
+// (Monday 00:00 to next Monday 00:00) containing t.
+func Week(t time.Time) (start, end time.Time) {
+	dayStart, _ := Day(t)
+	weekdayFromMonday := (int(dayStart.Weekday()) + 6) % 7
+	start = dayStart.AddDate(0, 0, -weekdayFromMonday)
+	end = start.AddDate(0, 0, 7)
+	return start, end
+}
+
+// DateLabel renders the business-calendar day of t as "2006-01-02".
+// 连续投放/每日任务这类「按自然日计一次」的玩法，日界必须与 Day 同源。
+func DateLabel(t time.Time) string {
+	return t.In(BusinessZone).Format("2006-01-02")
+}
+
 // Month returns the half-open window [start, end) of the calendar month
 // containing now, in now's own location, plus a "2006-01" style label.
 //

@@ -15,6 +15,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/plastic-chain/backend/internal/domain/points"
+	"github.com/plastic-chain/backend/internal/period"
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/repository"
 	"github.com/plastic-chain/backend/internal/service"
@@ -530,11 +531,11 @@ func paginate[T any](items []T, page, pageSize int) []T {
 // 时间窗口固定使用东八区：用户看到的"今天/本周"是本地日历语义，容器默认 UTC
 // 会让每天 00:00-08:00 的投递落到"昨天"。
 func (h *MallHandler) GetRecentFeed(c *gin.Context) {
-	loc := time.FixedZone("CST", 8*3600)
-	now := time.Now().In(loc)
-	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
-	weekdayFromMonday := (int(now.Weekday()) + 6) % 7
-	weekStart := dayStart.AddDate(0, 0, -weekdayFromMonday)
+	now := time.Now()
+	// 「今天/本周」的日界统一由 period 包给出（业务时区东八区），不在这里手搓：
+	// 后台看板、任务中心要用的是同一个「今天」，各写一份迟早差一小时。
+	dayStart, _ := period.Day(now)
+	weekStart, _ := period.Week(now)
 	// 库内时间由各写入点用「服务器本地时区」落库（time.Now()），因此比较阈值
 	// 必须换算回服务器本地时区再下发。直接拿 +08 的字符串去比会因时区后缀
 	// 不同而出现「同一时刻却比不过」的假空结果。

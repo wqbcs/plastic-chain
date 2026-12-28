@@ -7,6 +7,7 @@ import (
 
 	"github.com/plastic-chain/backend/internal/domain/dpp"
 	"github.com/plastic-chain/backend/internal/model"
+	"github.com/plastic-chain/backend/internal/period"
 	"github.com/plastic-chain/backend/internal/repository"
 )
 
@@ -316,7 +317,7 @@ func buildTimeline(records []model.SourceRecord) []SourceTimelineItem {
 		item := SourceTimelineItem{
 			Stage:     r.Stage,
 			Kind:      lifecycleKind(r.Stage),
-			Timestamp: r.CreatedAt.In(utc8).Format(time.RFC3339),
+			Timestamp: r.CreatedAt.In(period.BusinessZone).Format(time.RFC3339),
 		}
 		var data map[string]interface{}
 		if err := json.Unmarshal([]byte(r.StageData), &data); err == nil {

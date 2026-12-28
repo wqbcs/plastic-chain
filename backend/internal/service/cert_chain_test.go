@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/plastic-chain/backend/internal/model"
+	"github.com/plastic-chain/backend/internal/period"
 	"github.com/plastic-chain/backend/pkg/certseal"
 )
 
@@ -170,7 +171,7 @@ func TestSealCatchesAttackerWhoRecomputesTheHash(t *testing.T) {
 	victim := certs[0]
 	forgedCarbon := 999.9
 	forgedHash := computeCertPayloadHash(
-		victim.SubjectType, victim.SubjectID, forgedCarbon, victim.IssuedAt.In(utc8))
+		victim.SubjectType, victim.SubjectID, forgedCarbon, victim.IssuedAt.In(period.BusinessZone))
 
 	require.NoError(t, db.Model(&model.CertRecord{}).Where("id = ?", victim.ID).
 		Updates(map[string]any{"carbon_kg": forgedCarbon, "payload_hash": forgedHash}).Error)
@@ -270,7 +271,7 @@ func TestLegacyUnsealedCertsCoexistWithChain(t *testing.T) {
 			SubjectType: model.CertSubjectUser,
 			SubjectID:   1,
 			CarbonKg:    float64(i),
-			IssuedAt:    time.Now().In(utc8),
+			IssuedAt:    time.Now().In(period.BusinessZone),
 			PayloadHash: "legacy-hash",
 			SealAlgo:    certseal.AlgoNone,
 		}

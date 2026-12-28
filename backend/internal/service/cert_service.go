@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/plastic-chain/backend/internal/model"
+	"github.com/plastic-chain/backend/internal/period"
 	"github.com/plastic-chain/backend/internal/repository"
 	"github.com/plastic-chain/backend/pkg/certseal"
 	"github.com/plastic-chain/backend/pkg/errcode"
@@ -230,7 +231,7 @@ func (s *certService) IssueCert(userID uint64, req IssueCertReq) (*model.CertRec
 		subjectName = team.Name
 	}
 
-	issuedAt := time.Now().In(utc8)
+	issuedAt := time.Now().In(period.BusinessZone)
 	certNo, err := s.generateUniqueCertNo()
 	if err != nil {
 		return nil, err
@@ -260,7 +261,7 @@ func (s *certService) IssueCert(userID uint64, req IssueCertReq) (*model.CertRec
 // allows SubjectID = 0 (the whole platform), reusing the same cert_no generator
 // and UTC+8 payload hash so verification stays consistent with FE-5.
 func (s *certService) IssueTeamCarbon(carbonKg float64, operatorID uint64) (*model.CertRecord, error) {
-	issuedAt := time.Now().In(utc8)
+	issuedAt := time.Now().In(period.BusinessZone)
 	certNo, err := s.generateUniqueCertNo()
 	if err != nil {
 		return nil, err
@@ -286,7 +287,7 @@ func (s *certService) IssueTeamCarbon(carbonKg float64, operatorID uint64) (*mod
 
 // GetPublicView returns the read-only carbon-wellbeing aggregate for a user or team.
 func (s *certService) GetPublicView(userID, teamID uint64) (*CarbonPublicView, error) {
-	now := time.Now().In(utc8)
+	now := time.Now().In(period.BusinessZone)
 
 	if teamID != 0 {
 		agg, err := s.teamRepo.AggregateForTeams([]uint64{teamID}, "all", "carbon", time.Time{}, time.Time{})
@@ -333,7 +334,7 @@ func (s *certService) GetPublicView(userID, teamID uint64) (*CarbonPublicView, e
 	}
 	var lastActivityAt *string
 	if acct.LastActivityAt != nil {
-		s := acct.LastActivityAt.In(utc8).Format(time.RFC3339)
+		s := acct.LastActivityAt.In(period.BusinessZone).Format(time.RFC3339)
 		lastActivityAt = &s
 	}
 	return &CarbonPublicView{
@@ -554,7 +555,7 @@ func (s *certService) VerifyCert(certNo string) (*CertVerifyResult, error) {
 		SubjectType:  record.SubjectType,
 		SubjectName:  subjectName,
 		CarbonKg:     record.CarbonKg,
-		IssuedAt:     record.IssuedAt.In(utc8).Format(time.RFC3339),
+		IssuedAt:     record.IssuedAt.In(period.BusinessZone).Format(time.RFC3339),
 		VerifyURL:    "/api/v1/open/cert/verify/" + certNo,
 		PayloadHash:  record.PayloadHash,
 		Verified:     verified,
@@ -596,7 +597,7 @@ func (s *certService) VerifyChain() (*ChainVerifyResult, error) {
 		ContentsMatch: true,
 		SealsChecked:  s.sealer.Enabled(),
 		SealsValid:    s.sealer.Enabled(),
-		CheckedAt:     time.Now().In(utc8).Format(time.RFC3339),
+		CheckedAt:     time.Now().In(period.BusinessZone).Format(time.RFC3339),
 	}
 
 	prevSeal := certseal.GenesisSeal
@@ -688,7 +689,7 @@ func (s *certService) Checkpoint() (*ChainCheckpoint, error) {
 		Algo:      s.sealer.Algo(),
 		Sealed:    sealed,
 		Unsealed:  unsealed,
-		Generated: time.Now().In(utc8).Format(time.RFC3339),
+		Generated: time.Now().In(period.BusinessZone).Format(time.RFC3339),
 	}
 	if tip == nil {
 		cp.Note = "链上暂无证书，无可公示的链头。"
@@ -696,7 +697,7 @@ func (s *certService) Checkpoint() (*ChainCheckpoint, error) {
 	}
 	cp.HeadSeq = *tip.ChainSeq
 	cp.HeadSeal = tip.IntegritySeal
-	cp.IssuedAt = tip.IssuedAt.In(utc8).Format(time.RFC3339)
+	cp.IssuedAt = tip.IssuedAt.In(period.BusinessZone).Format(time.RFC3339)
 	cp.Note = "请把 head_seq + head_seal 公示到平台之外（答辩材料、公开帖、带时间戳的截图）。" +
 		"锚点一旦离开平台，此后任何对历史的改写都会与它对不上——这正是它的价值所在。"
 	return cp, nil
@@ -737,7 +738,7 @@ func (s *certService) MerkleRoot() (*MerkleRootResult, error) {
 		Algo:      s.sealer.Algo(),
 		Root:      tree.Root,
 		Sealed:    int64(tree.LeafCount()),
-		Generated: time.Now().In(utc8).Format(time.RFC3339),
+		Generated: time.Now().In(period.BusinessZone).Format(time.RFC3339),
 	}
 	if tree.Root == "" {
 		result.Note = "链上暂无证书，无可公示的 Merkle 根。"
@@ -751,7 +752,7 @@ func (s *certService) MerkleRoot() (*MerkleRootResult, error) {
 
 func (s *certService) generateUniqueCertNo() (string, error) {
 	for attempt := 0; attempt < 5; attempt++ {
-		no := fmt.Sprintf("CERT-%s-%s", time.Now().In(utc8).Format("20060102"), randDigits(6))
+		no := fmt.Sprintf("CERT-%s-%s", time.Now().In(period.BusinessZone).Format("20060102"), randDigits(6))
 		_, err := s.certRepo.GetByCertNo(no)
 		if errors.Is(err, errcode.ErrCertNotFound) {
 			return no, nil
@@ -784,8 +785,8 @@ type certCanonical struct {
 // 谁也不知道该信哪个。
 func contentMatchesHash(r *model.CertRecord) bool {
 	for _, t := range []time.Time{
-		r.IssuedAt.In(utc8),
-		r.IssuedAt.In(utc8).Truncate(time.Second),
+		r.IssuedAt.In(period.BusinessZone),
+		r.IssuedAt.In(period.BusinessZone).Truncate(time.Second),
 		r.IssuedAt.UTC(),
 		r.IssuedAt.UTC().Truncate(time.Second),
 	} {

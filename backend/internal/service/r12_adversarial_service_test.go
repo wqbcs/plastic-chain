@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/plastic-chain/backend/internal/model"
+	"github.com/plastic-chain/backend/internal/period"
 	"github.com/plastic-chain/backend/internal/repository"
 )
 
@@ -46,7 +47,7 @@ func TestBatchCanTransitionAdversarial(t *testing.T) {
 // its inputs (deterministic sha256) so tamper-evidence can be verified later.
 func TestIssueCertHashDeterministic(t *testing.T) {
 	// Build a time anchored in UTC+8 to match the service's canonical zone.
-	t0 := time.Date(2025, 1, 1, 12, 0, 5, 0, utc8)
+	t0 := time.Date(2025, 1, 1, 12, 0, 5, 0, period.BusinessZone)
 	h1 := computeCertPayloadHash(model.CertSubjectUser, 1, 12.5, t0)
 	h2 := computeCertPayloadHash(model.CertSubjectUser, 1, 12.5, t0)
 	require.Equal(t, h1, h2, "hash must be deterministic for identical inputs")

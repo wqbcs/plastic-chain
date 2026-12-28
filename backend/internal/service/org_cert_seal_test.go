@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/plastic-chain/backend/internal/model"
+	"github.com/plastic-chain/backend/internal/period"
 	"github.com/plastic-chain/backend/internal/repository"
 	"github.com/plastic-chain/backend/pkg/certseal"
 )
@@ -32,8 +33,8 @@ func boolPtr(b bool) *bool { return &b }
 
 func certifyOrg(t *testing.T, svc OrganizationCertService, orgID uint64) {
 	t.Helper()
-	issued := time.Now().Add(-time.Hour).In(utc8)
-	expires := time.Now().Add(24 * 365 * time.Hour).In(utc8)
+	issued := time.Now().Add(-time.Hour).In(period.BusinessZone)
+	expires := time.Now().Add(24 * 365 * time.Hour).In(period.BusinessZone)
 	require.NoError(t, svc.UpdateCert(orgID, 1, OrgCertUpdateFields{
 		Certified:     boolPtr(true),
 		CertType:      "PROCESSING_LICENSE",
@@ -174,7 +175,7 @@ func TestLegacyUnsealedProducerCertCoexistsWithChain(t *testing.T) {
 		PayloadHash: "deadbeef",
 		VerifyUrl:   "/x",
 		IssuedBy:    0,
-		IssuedAt:    time.Now().In(utc8),
+		IssuedAt:    time.Now().In(period.BusinessZone),
 		// ProducerChainSeq 留 nil，SealAlgo 默认 NONE
 	}))
 

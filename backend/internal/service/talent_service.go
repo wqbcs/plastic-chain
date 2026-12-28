@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/plastic-chain/backend/internal/model"
+	"github.com/plastic-chain/backend/internal/period"
 	"github.com/plastic-chain/backend/internal/repository"
 )
 
@@ -227,9 +228,9 @@ func (s *TalentService) BuildReport(start, end time.Time) (*TalentReport, error)
 	footprints := buildFootprints(adminRows, recycleRows)
 
 	report := &TalentReport{
-		Start:       start.In(utc8).Format("2006-01-02"),
-		End:         end.In(utc8).Format("2006-01-02"),
-		GeneratedAt: time.Now().In(utc8).Format("2006-01-02 15:04:05"),
+		Start:       start.In(period.BusinessZone).Format("2006-01-02"),
+		End:         end.In(period.BusinessZone).Format("2006-01-02"),
+		GeneratedAt: time.Now().In(period.BusinessZone).Format("2006-01-02 15:04:05"),
 		Notes:       talentNotes(),
 		Caveats:     talentCaveats(),
 	}
@@ -273,7 +274,7 @@ func buildFootprints(
 			fp = &footprint{activeDays: make(map[string]struct{})}
 			out[id] = fp
 		}
-		local := at.In(utc8)
+		local := at.In(period.BusinessZone)
 		fp.activeDays[local.Format("2006-01-02")] = struct{}{}
 		if fp.first.IsZero() || local.Before(fp.first) {
 			fp.first = local

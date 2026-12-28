@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/plastic-chain/backend/internal/domain/points"
+	"github.com/plastic-chain/backend/internal/period"
 	"github.com/plastic-chain/backend/internal/repository"
 	"github.com/plastic-chain/backend/internal/service/gamification"
 	"github.com/plastic-chain/backend/internal/ws"
@@ -166,9 +167,10 @@ func badgeLevelOf(kg float64) string {
 	}
 }
 
-// serverDateStr returns the UTC+8 natural-day string "2006-01-02".
+// serverDateStr returns the business-calendar day string "2006-01-02".
+// 日界与前端的「今天」必须同源，因此复用 period.DateLabel，不再就地拼 +8。
 func serverDateStr(t time.Time) string {
-	return t.In(time.FixedZone("UTC+8", 8*3600)).Format("2006-01-02")
+	return period.DateLabel(t)
 }
 
 // ===== OnRecycleVerified =====
