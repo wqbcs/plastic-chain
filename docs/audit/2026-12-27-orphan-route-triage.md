@@ -40,7 +40,7 @@
 | ERP 供应链集成 | 11 | 待接 | 不该 | 没有真实 ERP 对接方时，页面做出来也没人配；等首个合作方落地再接 |
 | 赛事申报材料 | 8 | 待接 | 不该 | 路演稿、证据包、覆盖矩阵、对账表都是一次性导出，按需 GET 拿文件即可，做后台页面没有复用价值 |
 | 开放平台对外 API | 12 | 对外 | 永远不该 | 供第三方 / 碳普惠平台 / 外部核验方调用 |
-| C 端未接 | 5 | 待接 | 部分该 | 碳方法论说明页已于 2026-12-27 接上（ADR-034）；碳分享落地页属内容补全，优先级高；星球进度、任务进度续报、SaaS key 校验属游戏化延展，跟排期 |
+| C 端未接 | 4 | 待接 | 部分该 | 碳方法论说明页与碳分享落地页已于 2026-12-27 接上（ADR-034 / ADR-035）；星球进度、任务进度续报、SaaS key 校验属游戏化延展，跟排期 |
 | 运维 / 安全 | 2 | 对外 | 永远不该 | `/metrics` 由监控系统抓取；`/api/v1/csp-report` 由浏览器按 report-uri 协议投递 |
 
 ## 复现命令
@@ -177,25 +177,26 @@ python scripts/audit_contract.py --strict
 | `GET` | `/api/v1/admin/competition/reconciliation` |
 | `GET` | `/api/v1/admin/competition/talent-report` |
 
-### C 端未接（待接 UI，5 条）
+### C 端未接（待接 UI，4 条）
 
 | 方法 | 路由 |
 | --- | --- |
 | `GET` | `/api/v1/planets/next` |
 | `GET` | `/api/v1/planets/progress` |
 | `POST` | `/api/v1/saas/validate-key` |
-| `GET` | `/api/v1/share/carbon/:p` |
 | `GET,POST` | `/api/v1/tasks/:p/progress` |
 
 已接（2026-12-27）：`GET /api/v1/carbon/methodology` → C 端 `/carbon-method` 页经
 免密钥镜像 `GET /api/v1/open/carbon/methodology` 读取（见 ADR-034）。密钥组原路由保留，
 供第三方集成使用。
 
+已接（2026-12-27）：`GET /api/v1/share/carbon/:p` → C 端 `/share/carbon/:token` 只读落地页，
+签发口为 `POST /api/v1/carbon-accounts/me/share-token`（见 ADR-035）。
 
 
 ## 下一步排序（按「主链价值 / 成本」排）
 
-1. ~~**碳方法论页**~~（2026-12-27 已接）→ 剩余 **碳分享落地页**（`GET /api/v1/share/carbon/:p`，配合 ShareToken 语义做成扫到分享卡即可查看对方碳账本的只读页）。
+1. ~~**碳方法论页**~~、~~**碳分享落地页**~~（2026-12-27 均已接）→ 下一目标转向 SaaS 售卖决策与星球/任务进度续报的留存前提。
 2. **SaaS 是否对外售卖的产品决策**——决定 24 条是接 UI 还是长期挂在 `ui_pending` 里；决策前不动。
 3. **星球进度与任务进度续报（3 条）**——游戏化延展，需先确认留存目标，否则又是「做了没人用」。
 4. **产业协同按域逐个接（31 条）**——等首个 B 端客户，一次只接一个域，接一个删一条规则。

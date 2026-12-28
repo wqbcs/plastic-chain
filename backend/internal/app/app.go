@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/pprof"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -466,6 +467,17 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 			c.GET("/carbon-accounts/me", recyclingHandler.GetCarbonAccount)
 			// F5 个人影响面板（可分享 / 可审计 / 抗漂绿）
 			c.GET("/carbon-accounts/me/impact", recyclingHandler.PersonalImpact)
+			// S-04 碳分享：用户自助签发只读分享链接（扫码即可看到同一数字）。
+			// 按用户限流 5 次/分钟：签发是低频动作，但被刷会写满 share_tokens 表。
+			shareMintLimiter := middleware.RateLimit(5.0/60.0, 2, func(c *gin.Context) string {
+				if uid, ok := c.Get("user_id"); ok {
+					if v, ok := uid.(uint64); ok && v > 0 {
+						return "share-mint:" + strconv.FormatUint(v, 10)
+					}
+				}
+				return "share-mint:" + c.ClientIP()
+			})
+			c.POST("/carbon-accounts/me/share-token", shareMintLimiter, shareTokenHandler.MintSelf)
 			c.POST("/return-orders", recyclingHandler.SubmitReturn)
 			c.POST("/source/:code/share-poster", sourceHandler.GeneratePoster)
 
@@ -791,8 +803,12 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 		// S-04: Consumer carbon endpoint with share token auth (JWT-based).
 		// Allows third parties (e.g. consumers scanning QR codes) to access
 		// a user's carbon data without exposing the integrator's API key.
+		// 按 IP 限流：32 字节随机令牌本身不可枚举，但公开端点仍要挡住无脑刷。
+		shareLimiter := middleware.RateLimit(30.0/60.0, 10, func(c *gin.Context) string {
+			return "share-read:" + c.ClientIP()
+		})
 		share := v1.Group("/share")
-		share.Use(middleware.ShareTokenAuth(shareTokenSvc))
+		share.Use(shareLimiter, middleware.ShareTokenAuth(shareTokenSvc))
 		{
 			// GET /share/carbon/:token — access user's carbon data via share token.
 			share.GET("/carbon/:token", shareTokenHandler.UserCarbon)

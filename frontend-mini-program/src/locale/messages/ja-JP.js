@@ -1246,6 +1246,27 @@ signature_unknown_kid_hint: '署名はありますが対応する公開鍵が鍵
       load_failed: 'インパクトデータ読み込み失敗',
     },
 
+    // 共有カーボン着地ページ（S-04）
+    sharedCarbon: {
+      title: 'カーボン共有',
+      headline: '累計削減量',
+      unit: 'kg CO₂e',
+      valid_until: 'このリンクの有効期限：{date}',
+      scope_yes: 'このリンクは累計削減量の閲覧のみを許可します。データは共有者が自ら公開しています。',
+      scope_no: '身元・電話番号・回収明細は含まず、交換や取引にも使えません。',
+      note: '共有者はいつでもリンクを無効化できます。期限を過ぎると自動的に失効します。',
+      cta: '私もプラスチックを回収する',
+      mint_btn: '検証できるリンクを作成',
+      mint_hint: '友人がリンクを開くとこの数字が表示されます。有効期限：{date}',
+      mint_fail: 'リンクの作成に失敗しました。後でもう一度お試しください',
+      copy_btn: 'リンクをコピー',
+      open_btn: '開く',
+      copied: 'リンクをコピーしました',
+      copy_fail: 'コピーできませんでした。長押しでコピーしてください',
+      invalid_title: 'このリンクは無効です',
+      invalid_body: '期限切れか、共有者によって無効化された可能性があります。再作成を依頼してください。',
+      invalid_cta: '自分のカーボンデータを見る',
+    },
     // 炭素算定方法（CO-5 消費者向け公開）
     carbonMethod: {
       title: '削減量の算出方法',
@@ -1444,6 +1465,7 @@ signature_unknown_kid_hint: '署名はありますが対応する公開鍵が鍵
       certificates: 'マイ証明書',
       map_nearby: '近くの回収拠点',
     carbon_method: '削減量の算出方法',
+    shared_carbon: 'カーボン共有',
       league: '学際リーグ',
       dashboard: 'リアルタイムダッシュボード',
       login: 'ログイン',

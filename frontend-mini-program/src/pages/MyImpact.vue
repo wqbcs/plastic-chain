@@ -86,6 +86,7 @@
                 ref="posterRef"
               />
               <van-button
+                v-if="canExportPoster"
                 size="small"
                 type="primary"
                 block
@@ -95,6 +96,36 @@
               >
                 {{ t('myImpact.share_btn') }}
               </van-button>
+
+              <!-- 分享卡只是一张图，朋友无法验证；这里给一条能被验证的只读链接 -->
+              <view class="share-verify">
+                <van-button
+                  v-if="!shareLink"
+                  size="small"
+                  plain
+                  type="primary"
+                  block
+                  round
+                  :loading="linkBusy"
+                  @click="onMintLink"
+                >
+                  {{ t('sharedCarbon.mint_btn') }}
+                </van-button>
+                <view v-else class="share-verify__box">
+                  <div class="share-verify__url">{{ shareUrl }}</div>
+                  <div class="share-verify__hint">
+                    {{ t('sharedCarbon.mint_hint', { date: humanDate(shareLink.expires_at) }) }}
+                  </div>
+                  <div class="share-verify__acts">
+                    <van-button size="mini" type="primary" round @click="onCopyLink">
+                      {{ t('sharedCarbon.copy_btn') }}
+                    </van-button>
+                    <van-button size="mini" plain round @click="onOpenLink">
+                      {{ t('sharedCarbon.open_btn') }}
+                    </van-button>
+                  </div>
+                </view>
+              </view>
             </view>
           </view>
         </template>
@@ -125,6 +156,8 @@ import SharePoster from '@/components/SharePoster/SharePoster.vue'
 import { getCache, setCache } from '@/utils/cache'
 import { captureError } from '@/utils/errorBoundary'
 import { tierLabelKey } from '@/utils/badgeRules'
+import { copyText } from '@/utils/clipboard'
+import { mintShareLink } from '@/api/carbon'
 import { useI18nStore } from '@/locale/i18n'
 
 const router = useRouter()
@@ -135,6 +168,15 @@ const impact = ref(getCache('myImpact.last', null))
 const loading = ref(true)
 const error = ref(null)
 const nickname = ref('')
+// 可验证分享链接：分享卡是图，链接才是别人能核对的东西
+const linkBusy = ref(false)
+const shareLink = ref(null)
+const shareUrl = computed(() => {
+  if (!shareLink.value) return ''
+  const path = shareLink.value.share_path || ''
+  const origin = typeof window !== 'undefined' && window.location ? window.location.origin : ''
+  return origin && path ? `${origin}${path}` : path
+})
 const posterRef = ref(null)
 const posterBusy = ref(false)
 
@@ -214,8 +256,43 @@ async function load() {
   }
 }
 
-async function onGeneratePoster() {
-  // F7：调用 SharePoster 的 toDataURL 导出钩子（jsdom 下安全 no-op）。
+/** 只显示到分钟：分享链接的有效期精度不需要秒。 */
+function humanDate(iso) {
+  const d = new Date(iso)
+  if (isNaN(d.getTime())) return ''
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+async function onMintLink() {
+  if (linkBusy.value) return
+  linkBusy.value = true
+  try {
+    const link = await mintShareLink()
+    shareLink.value = link
+  } catch (e) {
+    captureError(e, { page: 'MyImpact', phase: 'mint-link' })
+    showToast(t('sharedCarbon.mint_fail'))
+  } finally {
+    linkBusy.value = false
+  }
+}
+
+async function onCopyLink() {
+  const ok = await copyText(shareUrl.value)
+  showToast(ok ? t('sharedCarbon.copied') : t('sharedCarbon.copy_fail'))
+}
+
+function onOpenLink() {
+  if (!shareLink.value) return
+  router.push(shareLink.value.share_path)
+}
+
+// 只有小程序运行时才能把 canvas 导出成图；H5 里 toDataURL 必然返回空，
+// 留一个点了没反应的按钮比没有按钮更差，所以 H5 直接用可读海报预览代替。
+const canExportPoster = typeof uni !== 'undefined' && !!uni.createSelectorQuery
+
+async function onGeneratePoster() {  // F7：调用 SharePoster 的 toDataURL 导出钩子（jsdom 下安全 no-op）。
   // 小程序运行时由 host page 接 canvas type=2d 导出；此处失败静默降级，
   // 不阻断分享流（分享卡数据本身已可渲染）。
   posterBusy.value = true
@@ -360,6 +437,33 @@ onMounted(load)
 .method-link__text {
   font-size: 13px;
   color: var(--su-text-2);
+}
+
+/* ===== 可验证分享链接 ===== */
+.share-verify {
+  margin-top: 12px;
+}
+.share-verify__box {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(30, 77, 58, 0.05);
+}
+.share-verify__url {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--su-primary);
+  word-break: break-all;
+}
+.share-verify__hint {
+  margin-top: 6px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--su-text-3);
+}
+.share-verify__acts {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
 }
 
 /* ===== 分享卡 ===== */

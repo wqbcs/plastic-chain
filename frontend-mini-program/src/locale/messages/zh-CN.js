@@ -1134,6 +1134,27 @@ signature_unknown_kid_hint: '签名在，但对应公钥不在公钥集里，先
       load_failed: '影响数据加载失败',
     },
 
+    // 碳分享落地页（S-04）：别人拿链接就能核对同一个数字
+    sharedCarbon: {
+      title: '碳分享',
+      headline: '他/她已累计减碳',
+      unit: 'kg CO₂e',
+      valid_until: '这条链接有效至 {date}',
+      scope_yes: '这条链接只授权读取累计减碳量，数据由分享者主动公开。',
+      scope_no: '不含身份、手机号与回收明细，也不能用于兑换或交易。',
+      note: '分享者可以随时在后台撤回链接；到期后链接自动失效。',
+      cta: '我也去回收塑料',
+      mint_btn: '生成可验证链接',
+      mint_hint: '朋友打开链接看到的就是这个数字，有效至 {date}',
+      mint_fail: '链接生成失败，请稍后重试',
+      copy_btn: '复制链接',
+      open_btn: '打开看看',
+      copied: '链接已复制',
+      copy_fail: '复制失败，请长按复制',
+      invalid_title: '链接已失效',
+      invalid_body: '它可能已过期，或被分享者撤回。可以让对方重新生成一条。',
+      invalid_cta: '去看我的碳数据',
+    },
     // 碳核算口径（CO-5 对消费者公开）
     carbonMethod: {
       title: '碳减排怎么算的',
@@ -1464,6 +1485,7 @@ signature_unknown_kid_hint: '签名在，但对应公钥不在公钥集里，先
       certificates: '我的证书',
       map_nearby: '附近回收点',
     carbon_method: '碳减排怎么算的',
+    shared_carbon: '碳分享',
       league: '跨校联赛',
       dashboard: '实时看板',
       login: '登录',

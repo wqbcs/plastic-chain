@@ -1246,6 +1246,27 @@ signature_unknown_kid_hint: '서명은 있으나 해당 공개 키가 키 집합
       load_failed: '임팩트 데이터 로드 실패',
     },
 
+    // 탄소 공유 랜딩 페이지 (S-04)
+    sharedCarbon: {
+      title: '탄소 공유',
+      headline: '누적 감축량',
+      unit: 'kg CO₂e',
+      valid_until: '이 링크는 {date}까지 유효합니다',
+      scope_yes: '이 링크는 누적 감축량 읽기만 허용하며, 데이터는 공유자가 직접 공개한 것입니다.',
+      scope_no: '신원·전화번호·회수 내역은 포함되지 않으며 교환이나 거래에 쓸 수 없습니다.',
+      note: '공유자는 언제든지 링크를 철회할 수 있고, 기한이 지나면 자동으로 만료됩니다.',
+      cta: '나도 플라스틱 회수하기',
+      mint_btn: '검증 가능한 링크 만들기',
+      mint_hint: '친구가 링크를 열면 이 숫자가 그대로 보입니다. 유효 기한 {date}',
+      mint_fail: '링크 생성에 실패했습니다. 잠시 후 다시 시도해 주세요',
+      copy_btn: '링크 복사',
+      open_btn: '열기',
+      copied: '링크를 복사했습니다',
+      copy_fail: '복사하지 못했습니다. 길게 눌러 복사해 주세요',
+      invalid_title: '이 링크는 더 이상 유효하지 않습니다',
+      invalid_body: '만료되었거나 공유자가 철회했을 수 있습니다. 새로 만들어 달라고 요청하세요.',
+      invalid_cta: '내 탄소 데이터 보기',
+    },
     // 탄소 산정 방식 (CO-5 소비자 공개)
     carbonMethod: {
       title: '감축량 산정 방식',
@@ -1444,6 +1465,7 @@ signature_unknown_kid_hint: '서명은 있으나 해당 공개 키가 키 집합
       certificates: '내 인증서',
       map_nearby: '주변 수거 장소',
     carbon_method: '감축량 산정 방식',
+    shared_carbon: '탄소 공유',
       league: '학교 간 리그',
       dashboard: '실시간 대시보드',
       login: '로그인',

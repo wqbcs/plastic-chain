@@ -50,19 +50,29 @@ func (s *ShareTokenService) Generate(userID uint64, scope string, ttlSeconds int
 }
 
 // Verify checks whether a share token is valid and returns the associated user ID.
+// Verify 校验令牌并返回其所属用户 ID。
 // Returns (userID, true, nil) on success, (0, false, err) on failure.
 func (s *ShareTokenService) Verify(tokenStr string) (uint64, error) {
-	t, err := s.repo.FindByToken(tokenStr)
+	t, err := s.Lookup(tokenStr)
 	if err != nil {
-		return 0, fmt.Errorf("share token: verify: %w", err)
+		return 0, err
 	}
-
-	if !t.IsActive() {
-		return 0, fmt.Errorf("share token: expired or consumed")
-	}
-
 	// Parse user ID from scope if present.
 	return t.UserID, nil
+}
+
+// Lookup 返回令牌记录本身（含 TTL/Scope/CreatedAt），供需要「这条链接什么时候
+// 失效」的端点使用 —— 只回 userID 的话，落地页只能对访问者说「有效」，说不出
+// 有效期到哪天。
+func (s *ShareTokenService) Lookup(tokenStr string) (*model.ShareToken, error) {
+	t, err := s.repo.FindByToken(tokenStr)
+	if err != nil {
+		return nil, fmt.Errorf("share token: verify: %w", err)
+	}
+	if !t.IsActive() {
+		return nil, fmt.Errorf("share token: expired or consumed")
+	}
+	return t, nil
 }
 
 // Consume marks the token as used after a successful access.

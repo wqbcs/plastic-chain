@@ -51,8 +51,10 @@ func TestShareTokenHandler_Create(t *testing.T) {
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Set("user_id", uint64(7))
+	// admin 代签必须显式给 user_id：本路由在 AdminAuth 组下，context 里没有 user_id
+	// （原实现靠 mustUserID，必然 401——见 ADR-035）。
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/admin/share-tokens",
-		strings.NewReader(`{"scope":"carbon","ttl_seconds":3600}`))
+		strings.NewReader(`{"user_id":7,"scope":"carbon:read","ttl_seconds":3600}`))
 	c.Request.Header.Set("Content-Type", "application/json")
 	h.Create(c)
 	assert.Equal(t, http.StatusOK, w.Code)

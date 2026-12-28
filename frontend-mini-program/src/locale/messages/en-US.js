@@ -1230,6 +1230,27 @@ signature_unknown_kid_hint: 'The signature exists but its public key is missing 
       load_failed: 'Impact data failed to load',
     },
 
+    // Shared carbon landing page (S-04)
+    sharedCarbon: {
+      title: 'Shared carbon',
+      headline: 'They have reduced',
+      unit: 'kg CO₂e',
+      valid_until: 'This link is valid until {date}',
+      scope_yes: 'This link only grants read access to their cumulative carbon reduction, published by them.',
+      scope_no: 'It contains no identity, phone number or recycling details, and cannot be redeemed or traded.',
+      note: 'The sharer can revoke it at any time; the link expires automatically after the date above.',
+      cta: 'Recycle plastic too',
+      mint_btn: 'Create a verifiable link',
+      mint_hint: 'Your friend will see exactly this number; valid until {date}',
+      mint_fail: 'Could not create the link, please retry',
+      copy_btn: 'Copy link',
+      open_btn: 'Open',
+      copied: 'Link copied',
+      copy_fail: 'Copy failed — long press to copy',
+      invalid_title: 'This link is no longer valid',
+      invalid_body: 'It may have expired or been revoked. Ask the sharer to create a new one.',
+      invalid_cta: 'See my carbon data',
+    },
     // Carbon accounting methodology (CO-5, public disclosure)
     carbonMethod: {
       title: 'How we count it',
@@ -1428,6 +1449,7 @@ signature_unknown_kid_hint: 'The signature exists but its public key is missing 
       certificates: 'My Certificates',
       map_nearby: 'Nearby Recycling Points',
     carbon_method: 'How we count it',
+    shared_carbon: 'Shared carbon',
       league: 'Inter-School League',
       dashboard: 'Live Dashboard',
       login: 'Log In',

@@ -45,6 +45,8 @@ const requestEnvelope = requestWithRetry as unknown as EnvelopeRetryRequest
 export async function getCarbonMethodology(): Promise<CarbonMethodology> {
   const env = await requestEnvelope<CarbonMethodology>({
     url: '/open/carbon/methodology',
+    // 免密钥消费者组：同样走匿名通道，避免无会话时被 401 分支带去登录页
+    anonymous: true,
   })
   const data = env.data || ({} as CarbonMethodology)
   return {
@@ -56,4 +58,46 @@ export async function getCarbonMethodology(): Promise<CarbonMethodology> {
       (c) => c && Number(c.recycle_reduction_factor) > 0
     ),
   }
+}
+
+// ---------------------------------------------------------------------------
+// 碳分享（S-04）：把「我减碳 3.4 kg」变成一条可被朋友验证的只读链接
+// ---------------------------------------------------------------------------
+
+/** 分享链接的签发结果（backend handler.mintPayload）。 */
+export interface ShareLink {
+  token: string
+  scope: string
+  ttl_seconds: number
+  expires_at: string
+  /** 相对路径 /share/carbon/<token>；前端用 location.origin 拼成完整链接。 */
+  share_path: string
+}
+
+/** 公开分享视图：拿链接的人能看到什么，就只有什么。 */
+export interface SharedCarbonView {
+  carbon_kg: number
+  scope: string
+  expires_at: string
+  share_path: string
+}
+
+/** 用户自助签发分享链接。ttlSeconds 留空走默认 7 天，服务端会夹在 [1h, 7d]。 */
+export async function mintShareLink(ttlSeconds?: number): Promise<ShareLink> {
+  const env = await requestEnvelope<ShareLink>({
+    url: '/carbon-accounts/me/share-token',
+    method: 'POST',
+    data: ttlSeconds ? { ttl_seconds: ttlSeconds } : {},
+  })
+  return env.data
+}
+
+/** 读取分享链接里的碳数据。令牌无效/过期时后端返回 401/404，由页面转成明确提示。 */
+export async function getSharedCarbon(token: string): Promise<SharedCarbonView> {
+  const env = await requestEnvelope<SharedCarbonView>({
+    url: `/share/carbon/${encodeURIComponent(token)}`,
+    // 匿名通道：拿链接的人不是本平台用户，401 不能触发刷新与跳登录
+    anonymous: true,
+  })
+  return env.data
 }

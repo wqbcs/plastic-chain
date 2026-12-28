@@ -663,6 +663,46 @@ func TestShareTokenAuthValidToken(t *testing.T) {
 	}
 }
 
+// URL 里的令牌就是凭证：分享出去的链接在浏览器里打开时不会带 Authorization 头，
+// 只认 header 的中间件会让「扫码查看」永远 401。这条用例锁住新语义。
+func TestShareTokenAuthAcceptsTokenFromPath(t *testing.T) {
+	svc, r := setupShareTokenEngine(t)
+	var capturedUID any
+	r.GET("/share/carbon/:token", func(c *gin.Context) {
+		capturedUID, _ = c.Get("share_user_id")
+		c.JSON(http.StatusOK, gin.H{"carbon_kg": 12.5})
+	})
+
+	tokenObj, err := svc.Generate(456, "carbon:read", 3600)
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/share/carbon/"+tokenObj.Token, nil)
+	// 故意不带 Authorization：模拟扫码人的浏览器
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", w.Code, w.Body.String())
+	}
+	if capturedUID != uint64(456) {
+		t.Errorf("share_user_id = %v, want 456", capturedUID)
+	}
+}
+
+// 路径里的令牌无效时必须 401，且不能因为「有路径参数」就跳过校验。
+func TestShareTokenAuthRejectsInvalidPathToken(t *testing.T) {
+	_, r := setupShareTokenEngine(t)
+	r.GET("/share/carbon/:token", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"carbon_kg": 12.5})
+	})
+	req := httptest.NewRequest(http.MethodGet, "/share/carbon/deadbeef", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401", w.Code)
+	}
+}
+
 func TestShareTokenAuthInvalidToken(t *testing.T) {
 	svc, r := setupShareTokenEngine(t)
 	_ = svc

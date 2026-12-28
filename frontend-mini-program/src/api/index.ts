@@ -54,6 +54,15 @@ export interface RequestOptions {
    * 一个令牌都没有，线上表现为「核销永远 401」，接口级 e2e 却完全看不到。
    */
   preserveAuthorization?: boolean
+  /**
+   * 匿名公开请求：既不带 C 端令牌，401 也不触发刷新与跳登录。
+   *
+   * 为什么必须有这条通道：分享链接（/share/carbon/:token）与公开护照这类端点，
+   * 访问者本来就不是本平台用户。若走默认通道，令牌失效时后端回 401，
+   * 前端会去 refresh、失败后 clearTokens + redirectToLogin —— 一个拿着别人分享
+   * 链接的路人被莫名踢到登录页，而正确语义是「这条链接失效了」。
+   */
+  anonymous?: boolean
 }
 
 /** 携带 HTTP 响应信息的错误（传输层抛出）。 */
@@ -439,15 +448,17 @@ async function request<T = unknown>(options: RequestOptions): Promise<Envelope<T
     // 必须显式带上：这里是**重建**选项对象，漏掉的字段会静默丢失，
     // 而丢失 preserveAuthorization 就等于 M 端请求又被 C 端令牌覆盖/删除。
     preserveAuthorization: options.preserveAuthorization,
+    anonymous: options.anonymous,
   }
-  setAuthHeader(opts)
+  if (!opts.anonymous) setAuthHeader(opts)
 
   try {
     return await transport<T>(opts)
   } catch (error) {
     // M 端 401 是「核验员会话过期」，不是 C 端令牌问题：
     // 走 C 端 refresh 只会再失败一次，还会误跳 C 端登录页。
-    if (is401(error) && !opts._retry && !opts.preserveAuthorization) {
+    // 匿名请求同理：它没有会话可刷新，401 就是「这次访问被拒」，原样抛给调用方判语义。
+    if (is401(error) && !opts._retry && !opts.preserveAuthorization && !opts.anonymous) {
       const token = await handleUnauthorized(opts)
       opts._retry = true
       setAuthHeader(opts, token)

@@ -45,6 +45,7 @@ const UserProfileView = () => import('@/pages/UserProfile/UserProfile.vue')
 const DPPScanView = () => import('@/pages/DPPScan.vue')
 const MyImpactView = () => import('@/pages/MyImpact.vue')
 const CarbonMethodView = () => import('@/pages/CarbonMethod.vue')
+const SharedCarbonView = () => import('@/pages/SharedCarbon.vue')
 const TaskCenterView = () => import('@/pages/TaskCenter/TaskCenter.vue')
 
 const routes = [
@@ -153,6 +154,14 @@ const routes = [
     name: 'carbon-method',
     component: CarbonMethodView,
     meta: { titleKey: 'route.carbon_method', subpackage: 'impact' },
+  },
+  {
+    // S-04 碳分享落地页：令牌在路径里就是凭证，任何人拿到链接都能读。
+    // 这里绝不能加 requiresAuth —— 扫码的人不是本平台用户。
+    path: '/share/carbon/:token',
+    name: 'shared-carbon',
+    component: SharedCarbonView,
+    meta: { titleKey: 'route.shared_carbon', subpackage: 'impact' },
   },
   {
     path: '/league',
