@@ -1,8 +1,24 @@
 <template>
   <PageContainer title="加工坊协作" :subtitle="`共 ${total} 家加工坊`">
     <template #actions>
-      <el-button type="primary" @click="openCreate">分配批次</el-button>
+      <el-button type="primary" :disabled="!!blockedReason" @click="openCreate">分配批次</el-button>
     </template>
+
+    <!--
+      前置条件不满足（账号没绑加工坊）时的说明条。
+      原来遇到 403 会落进表格错态，写着「不是这里没有记录，而是这次请求失败了。
+      先确认服务在运行，再重试」——服务好好的，重试也永远不会成功，
+      真正的原因（这个账号没绑加工坊）只在一闪而过的 toast 里。
+    -->
+    <el-alert
+      v-if="blockedReason"
+      class="ps-alert"
+      type="warning"
+      :closable="false"
+      show-icon
+      title="当前账号还不能使用加工坊协作"
+      :description="blockedReason"
+    />
 
     <!-- 过滤 -->
     <div class="ps-filter">
@@ -47,7 +63,13 @@
         </template>
       </el-table-column>
       <template #empty>
-        <TableEmpty :loading="loading" :error="loadError" empty-text="暂无批次" @retry="loadBatches" />
+        <TableEmpty
+          :loading="loading"
+          :error="loadError"
+          :retryable="!blockedReason"
+          :empty-text="blockedReason ? '尚未绑定加工坊' : '暂无批次'"
+          @retry="loadBatches"
+        />
       </template>
     </el-table>
 
@@ -171,6 +193,9 @@ const filterStatus = ref('')
 const loading = ref(false)
 // 这次加载失败还是真没数据，由表格空体区分呈现（见 components/TableEmpty.vue）
 const loadError = ref(false)
+// 前置条件不满足（403 operator not bound to a processing shop）：不是故障，
+// 是「这个账号还没绑加工坊」。为空串表示前置条件正常。
+const blockedReason = ref('')
 const submitting = ref(false)
 
 const createVisible = ref(false)
@@ -202,8 +227,21 @@ async function loadBatches() {
     const data = res || {}
     batches.value = data.items || []
     total.value = (data.pagination && data.pagination.total) || 0
+    blockedReason.value = ''
   } catch (e) {
-    loadError.value = true
+    const status = e && e.response ? e.response.status : 0
+    const raw = (e && e.response && e.response.data && e.response.data.message) || ''
+    // 403 + 后端明确说「账号未绑定加工坊」：这是前置条件，不是服务故障。
+    // 若当成普通失败，运营会照着「先确认服务在运行」去查一个根本没坏的服务。
+    if (status === 403 && /operator not bound to a processing shop/i.test(String(raw))) {
+      blockedReason.value =
+        '这个账号还没有绑定任何加工坊，所以拿不到批次列表。请用已绑定加工坊的账号登录，或先在「组织管理」里完成绑定。'
+      batches.value = []
+      total.value = 0
+      loadError.value = false
+    } else {
+      loadError.value = true
+    }
     /* 拦截器已统一提示 */
   } finally {
     loading.value = false
@@ -294,6 +332,9 @@ onMounted(() => {
 .ps-filter {
   display: flex;
   gap: 8px;
+  margin-bottom: 12px;
+}
+.ps-alert {
   margin-bottom: 12px;
 }
 .ps-pager {

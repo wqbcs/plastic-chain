@@ -25,7 +25,11 @@
     <el-table :data="rows" v-loading="loading" stripe border class="table">
       <el-table-column prop="id" label="订单ID" width="90" />
       <el-table-column prop="user_id" label="用户ID" width="90" />
-      <el-table-column prop="recovery_point_id" label="回收点" width="90" />
+      <el-table-column label="回收点" width="110">
+        <template #default="{ row }">
+          <span :class="{ 'cell-sentinel': !row.recovery_point_id }">{{ pointText(row) }}</span>
+        </template>
+      </el-table-column>
       <el-table-column label="重量(kg)" width="100">
         <template #default="{ row }">{{ fmtKg(row.weight_kg) }}</template>
       </el-table-column>
@@ -71,7 +75,7 @@
       <el-descriptions v-if="current" :column="1" border size="small">
         <el-descriptions-item label="订单ID">{{ current.id }}</el-descriptions-item>
         <el-descriptions-item label="用户ID">{{ current.user_id }}</el-descriptions-item>
-        <el-descriptions-item label="回收点">{{ current.recovery_point_id }}</el-descriptions-item>
+        <el-descriptions-item label="回收点">{{ current ? pointText(current) : '-' }}</el-descriptions-item>
         <el-descriptions-item label="重量(kg)">{{ current.weight_kg }}</el-descriptions-item>
         <el-descriptions-item label="状态">
           <el-tag :type="tagTypeOf(current.status)" size="small">
@@ -92,6 +96,7 @@ import PageContainer from '@/components/PageContainer.vue'
 import TableEmpty from '@/components/TableEmpty.vue'
 import * as adminApi from '@/api/admin'
 import { fmtDateTime, fmtKg } from '@/utils/format'
+import { recoveryPointText } from '@/utils/sentinel'
 import {
   RECYCLING_STATUS_TABS,
   recyclingStatusLabel,
@@ -144,6 +149,10 @@ function onDetail(row) {
   detailVisible.value = true
 }
 
+// 回收点列：`recovery_point_id = 0` 是「投递时没选点位」的哨兵值。
+// 转换规则在 utils/sentinel.ts（带测试），这里只转调。
+const pointText = recoveryPointText
+
 onMounted(load)
 </script>
 
@@ -163,6 +172,11 @@ onMounted(load)
 }
 .notes--empty {
   color: var(--el-text-color-placeholder);
+}
+/* 「未绑定点位」不是错误值，是这批单子的真实状态：弱化颜色，但别让它和
+   正常点位名混成一个颜色，否则运营一眼看不出哪些单还挂在半路。 */
+.cell-sentinel {
+  color: var(--el-color-warning);
 }
 .pager {
   margin-top: 16px;

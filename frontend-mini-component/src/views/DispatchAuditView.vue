@@ -24,8 +24,15 @@
           <el-tag :type="statusTagType(row.status)">{{ statusLabel(row.status) }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="operator_id" label="操作员" width="90" />
-      <el-table-column prop="note" label="改派备注" min-width="160" show-overflow-tooltip />
+      <el-table-column label="操作员" width="110">
+        <template #default="{ row }">{{ operatorText(row) }}</template>
+      </el-table-column>
+      <el-table-column label="改派备注" min-width="160" show-overflow-tooltip>
+        <template #default="{ row }">
+          <span v-if="row.note">{{ row.note }}</span>
+          <span v-else class="muted">—</span>
+        </template>
+      </el-table-column>
       <el-table-column label="时间" min-width="170">
         <template #default="{ row }">{{ fmtDateTime(row.created_at) }}</template>
       </el-table-column>
@@ -53,6 +60,7 @@ import PageContainer from '@/components/PageContainer.vue'
 import TableEmpty from '@/components/TableEmpty.vue'
 import { listDispatchTasks } from '@/api/dispatch'
 import { fmtDateTime } from '@/utils/format'
+import { dispatchOperatorText } from '@/utils/sentinel'
 
 const statusOptions = [
   { label: '已指派', value: 'ASSIGNED' },
@@ -65,6 +73,10 @@ function statusLabel(s) {
 function statusTagType(s) {
   return { ASSIGNED: 'success', MANUAL_OVERRIDE: 'warning' }[s] || 'info'
 }
+
+// 操作员列：`operator_id = 0` 是「系统自动指派」（dispatch_tasks operator_id
+// not null default 0），人工改派才写管理员 id。转换规则在 utils/sentinel.ts。
+const operatorText = dispatchOperatorText
 
 const tasks = ref([])
 const total = ref(0)
@@ -110,5 +122,10 @@ onMounted(load)
   margin-top: 12px;
   justify-content: flex-end;
   display: flex;
+}
+/* 空备注的占位：不能留成一片空白，否则「人工改派但没写理由」和
+   「系统自动指派、本来就没有备注」看起来一模一样。 */
+.muted {
+  color: var(--el-text-color-placeholder);
 }
 </style>
