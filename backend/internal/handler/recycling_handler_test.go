@@ -19,24 +19,24 @@ import (
 )
 
 type mockRecyclingService struct {
-	recognizeFunc        func(userID uint64, imageBase64 string) (string, float64, error)
-	submitOrderFunc      func(userID uint64, req model.RecyclingOrderCreateRequest) (*model.RecyclingOrder, error)
-	getDispatchFunc      func(orderID uint64) (*model.DispatchTask, []service.CandidatePoint, error)
-	listOrdersFunc       func(userID uint64, page, pageSize int) ([]*model.RecyclingOrder, int64, error)
-	getCarbonAccountFunc func(userID uint64) (*model.CarbonAccount, error)
-	submitReturnFunc     func(userID uint64, orderID uint64) error
-	verifyOrderFunc      func(code string, verifierID uint64) (*service.VerifyResult, error)
-	rejectOrderFunc      func(code, reason string) error
-	renewVerifyCodeFunc  func(userID, orderID uint64) (*model.RecyclingOrder, error)
-	incrementStockFunc   func(pointID uint64, weightKg float64) error
-	reportIssueFunc      func(pointID, adminID uint64, desc string) error
-	countPendingFunc     func() (int64, error)
-	listByStatusFunc     func(status string, page, pageSize int) ([]model.RecyclingOrder, int64, error)
+	recognizeFunc             func(userID uint64, imageBase64 string) (string, float64, error)
+	submitOrderFunc           func(userID uint64, req model.RecyclingOrderCreateRequest) (*model.RecyclingOrder, error)
+	getDispatchFunc           func(orderID uint64) (*model.DispatchTask, []service.CandidatePoint, error)
+	listOrdersFunc            func(userID uint64, page, pageSize int) ([]*model.RecyclingOrder, int64, error)
+	getCarbonAccountFunc      func(userID uint64) (*model.CarbonAccount, error)
+	submitReturnFunc          func(userID uint64, orderID uint64) error
+	verifyOrderFunc           func(code string, verifierID uint64, pointID uint64) (*service.VerifyResult, error)
+	rejectOrderFunc           func(code, reason string) error
+	renewVerifyCodeFunc       func(userID, orderID uint64) (*model.RecyclingOrder, error)
+	incrementStockFunc        func(pointID uint64, weightKg float64) error
+	reportIssueFunc           func(pointID, adminID uint64, desc string) error
+	countPendingFunc          func() (int64, error)
+	listByStatusFunc          func(status string, page, pageSize int) ([]model.RecyclingOrder, int64, error)
 	listPendingForManagerFunc func(managerUserID uint64, page, pageSize int) ([]model.RecyclingOrder, int64, uint64, error)
-	previewOrderFunc     func(materialType string, inputKg float64) (float64, float64, float64, string, string, string, string, []string)
-	getOrderByCodeFunc   func(code string) (*model.RecyclingOrder, error)
-	buildInstantFeedbackFunc func(status engagement.FeedbackStatus, order *model.RecyclingOrder, verifiedPoints int) (*engagement.InstantFeedback, error)
-	getPersonalImpactFunc    func() (*engagement.PersonalImpactView, error)
+	previewOrderFunc          func(materialType string, inputKg float64) (float64, float64, float64, string, string, string, string, []string)
+	getOrderByCodeFunc        func(code string) (*model.RecyclingOrder, error)
+	buildInstantFeedbackFunc  func(status engagement.FeedbackStatus, order *model.RecyclingOrder, verifiedPoints int) (*engagement.InstantFeedback, error)
+	getPersonalImpactFunc     func() (*engagement.PersonalImpactView, error)
 }
 
 func (m *mockRecyclingService) Recognize(userID uint64, imageBase64 string) (string, float64, error) {
@@ -81,9 +81,9 @@ func (m *mockRecyclingService) SubmitReturn(userID uint64, orderID uint64) error
 	return nil
 }
 
-func (m *mockRecyclingService) VerifyOrder(code string, verifierID uint64) (*service.VerifyResult, error) {
+func (m *mockRecyclingService) VerifyOrder(code string, verifierID uint64, pointID uint64) (*service.VerifyResult, error) {
 	if m.verifyOrderFunc != nil {
-		return m.verifyOrderFunc(code, verifierID)
+		return m.verifyOrderFunc(code, verifierID, pointID)
 	}
 	return &service.VerifyResult{Order: &model.RecyclingOrder{Status: "VERIFIED"}, PointsAwarded: 10}, nil
 }
@@ -436,7 +436,7 @@ func TestRecyclingHandler_VerifyDelivery_BadRequest(t *testing.T) {
 func TestRecyclingHandler_VerifyDelivery_CodeInvalid(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	svc := NewRecyclingHandler(&mockRecyclingService{
-		verifyOrderFunc: func(code string, verifierID uint64) (*service.VerifyResult, error) {
+		verifyOrderFunc: func(code string, verifierID uint64, pointID uint64) (*service.VerifyResult, error) {
 			return nil, errcode.ErrVerifyCodeInvalid
 		},
 	})
@@ -454,7 +454,7 @@ func TestRecyclingHandler_VerifyDelivery_CodeInvalid(t *testing.T) {
 func TestRecyclingHandler_VerifyDelivery_AlreadyVerified(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	svc := NewRecyclingHandler(&mockRecyclingService{
-		verifyOrderFunc: func(code string, verifierID uint64) (*service.VerifyResult, error) {
+		verifyOrderFunc: func(code string, verifierID uint64, pointID uint64) (*service.VerifyResult, error) {
 			return nil, errcode.ErrOrderAlreadyVerified
 		},
 	})
@@ -699,7 +699,7 @@ func TestRecyclingHandler_HandleVerifyError_Expired(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	// Force the error path by mocking VerifyOrder to return expired error
 	mockSvc := &mockRecyclingService{
-		verifyOrderFunc: func(code string, verifierID uint64) (*service.VerifyResult, error) {
+		verifyOrderFunc: func(code string, verifierID uint64, pointID uint64) (*service.VerifyResult, error) {
 			return nil, errcode.ErrVerifyCodeExpired
 		},
 	}
@@ -769,9 +769,9 @@ func TestRecyclingHandler_SubmitOrder_InstantFeedback(t *testing.T) {
 func TestRecyclingHandler_VerifyDelivery_InstantFeedback(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	mockSvc := &mockRecyclingService{
-		verifyOrderFunc: func(code string, verifierID uint64) (*service.VerifyResult, error) {
+		verifyOrderFunc: func(code string, verifierID uint64, pointID uint64) (*service.VerifyResult, error) {
 			return &service.VerifyResult{
-				Order: &model.RecyclingOrder{ID: 42, Status: "VERIFIED", PendingPoints: 10, CarbonScore: 0.8},
+				Order:         &model.RecyclingOrder{ID: 42, Status: "VERIFIED", PendingPoints: 10, CarbonScore: 0.8},
 				PointsAwarded: 12,
 			}, nil
 		},

@@ -28,10 +28,10 @@ import (
 )
 
 const (
-	demoSeedMark     = "demo-seed"
-	demoOpenID       = "demo_seed_user"
-	demoPointName    = "[演示] 校园东门回收点（demo-seed）"
-	demoPointAddr    = "甘肃省兰州市七里河区兰工坪路 287 号东门（示范点位）"
+	demoSeedMark  = "demo-seed"
+	demoOpenID    = "demo_seed_user"
+	demoPointName = "[演示] 校园东门回收点（demo-seed）"
+	demoPointAddr = "甘肃省兰州市七里河区兰工坪路 287 号东门（示范点位）"
 	// 演示点位贴在兰工坪校区东门东侧约 230 米：早期种子把它放在 4 公里外的城关，
 	// C 端地图 fitBounds 会被这一个点拉到全城，三个真实点位挤成一小团点不中。
 	demoPointLat     = 36.0551
@@ -131,7 +131,7 @@ func main() {
 		return
 	}
 
-	point, err := ensureDemoPoint(repository.NewRecoveryPointRepository(db))
+	point, err := ensureDemoPoint(db, repository.NewRecoveryPointRepository(db))
 	if err != nil {
 		log.Fatalf("建演示回收点失败：%v", err)
 	}
@@ -251,14 +251,14 @@ func demoItemImage(slug string) string {
 // 兑换」是这个产品的核心闭环 —— 空商城等于闭环断在最后一环，看图看不出
 // 任何东西（既看不出卡片的排版对不对，也看不出积分门槛是否合理）。
 type demoItem struct {
-	name     string
-	desc     string
-	material string
-	points   int
-	stock    int
-	supply   string
-	sort     int
-	category string
+	name       string
+	desc       string
+	material   string
+	points     int
+	stock      int
+	supply     string
+	sort       int
+	category   string
 	categoryL2 string
 }
 
@@ -266,6 +266,7 @@ type demoItem struct {
 //   - 一个 50 分的低价款：访客只看几次回收就能兑换，闭环才验证得动；
 //   - 一个库存 3 的紧张款：看得见「仅剩」状态；
 //   - 一个 VIRTUAL 虚拟款：不要求自提点，验证「虚拟商品免选点」分支。
+//
 // demoPeer 一位「演示同学」：榜单要在排除巡检/测试残留之后仍然有人可比。
 //
 // 为什么必须造这一组人：
@@ -519,32 +520,73 @@ func round2(v float64) float64 {
 	return float64(int(v*100+0.5)) / 100
 }
 
-func ensureDemoPoint(repo *repository.RecoveryPointRepository) (*model.RecoveryPoint, error) {
-	// 幂等：先按名字在既有点位里找，找到就复用，不重复造「演示回收点 2 号」。
-	points, err := repo.ListActive()
-	if err == nil {
-		for i := range points {
-			if points[i].Name == demoPointName {
-				// 早期种子坐标在 4 公里外的城关区、地址写着「仅本地开发库可见」，
-				// 而 C 端卡片与地图都直接展示这两项。漂移就订正回校园东门，
-				// 让「附近回收点」的视野集中在真实点位周围，也避免把内部说明
-				// 当成地址发给用户看。
-				if points[i].Lat != demoPointLat || points[i].Lng != demoPointLng || points[i].Address != demoPointAddr {
-					if err := repo.UpdateFields(points[i].ID, map[string]interface{}{
-						"lat":     demoPointLat,
-						"lng":     demoPointLng,
-						"address": demoPointAddr,
-					}); err != nil {
-						return nil, err
-					}
-					points[i].Lat = demoPointLat
-					points[i].Lng = demoPointLng
-					points[i].Address = demoPointAddr
-				}
-				return &points[i], nil
-			}
-		}
+// ensureDemoPoint 建（或复用）演示点位，并把同名重复的点收敛成一条。
+//
+// 查找必须走**不筛数据源**的查询。早先这里调 repo.ListActive()，而 ListActive
+// 内部带 realSourceCond（只返回 REAL 数据源的点位，见 recovery_point_repository.go），
+// 于是每次 seed 都「找不到」演示点位、再建一条新的 —— 凌晨连跑三次 seeddemo，
+// 库里就多出三条同名同址、同样绑在演示核验员名下的演示点位。
+//
+// 那不只是脏数据。一个核验员名下挂多个点位后，核销时的归属裁决
+// (recycling_service.resolveAttribution) 会因「管多个点就不许猜」退回订单原有归属；
+// 未归属单（recovery_point_id = 0）核销完仍是 0，AdjustStockKg 被整段跳过 ——
+// 真实收到的料在系统里不存在，而派单容量过滤器读的正是这个库存，点位越显空
+// 就越继续被派单。订单 129/130 的 verify_effects 里只有 POINTS / CARBON、
+// 没有 STOCK 行，就是这条链留下来的痕迹。
+//
+// 所以收敛不是打扫卫生：它让「一码归一点」这个前提重新成立。保留 id 最小的一条，
+// 其余同名演示点位只在没有任何订单/派单引用时删除；有引用的留着并打日志，
+// 因为删掉被引用的点位会把那些订单变成新的 0 归属，比脏数据更难查。
+func ensureDemoPoint(db *gorm.DB, repo *repository.RecoveryPointRepository) (*model.RecoveryPoint, error) {
+	var sameName []model.RecoveryPoint
+	if err := db.Where("name = ?", demoPointName).Order("id ASC").Find(&sameName).Error; err != nil {
+		return nil, err
 	}
+
+	var keep *model.RecoveryPoint
+	for i := range sameName {
+		p := &sameName[i]
+		if keep == nil {
+			keep = p
+			continue
+		}
+		var orderRefs, dispatchRefs int64
+		if err := db.Model(&model.RecyclingOrder{}).Where("recovery_point_id = ?", p.ID).Count(&orderRefs).Error; err != nil {
+			return nil, err
+		}
+		if err := db.Model(&model.DispatchTask{}).Where("assigned_point_id = ?", p.ID).Count(&dispatchRefs).Error; err != nil {
+			return nil, err
+		}
+		if orderRefs > 0 || dispatchRefs > 0 {
+			log.Printf("[seeddemo] duplicate demo point kept (still referenced) id=%d orders=%d dispatch=%d", p.ID, orderRefs, dispatchRefs)
+			continue
+		}
+		if err := db.Delete(&model.RecoveryPoint{}, p.ID).Error; err != nil {
+			return nil, err
+		}
+		log.Printf("[seeddemo] duplicate demo point removed id=%d", p.ID)
+	}
+
+	if keep != nil {
+		// 早期种子坐标在 4 公里外的城关区、地址写着「仅本地开发库可见」，
+		// 而 C 端卡片与地图都直接展示这两项。漂移就订正回校园东门，
+		// 让「附近回收点」的视野集中在真实点位周围，也避免把内部说明
+		// 当成地址发给用户看。
+		if keep.Lat != demoPointLat || keep.Lng != demoPointLng || keep.Address != demoPointAddr {
+			if err := repo.UpdateFields(keep.ID, map[string]interface{}{
+				"lat":     demoPointLat,
+				"lng":     demoPointLng,
+				"address": demoPointAddr,
+			}); err != nil {
+				return nil, err
+			}
+			keep.Lat = demoPointLat
+			keep.Lng = demoPointLng
+			keep.Address = demoPointAddr
+		}
+		return keep, nil
+	}
+
 	p := model.RecoveryPoint{
 		Name:             demoPointName,
 		Address:          demoPointAddr,
@@ -641,6 +683,7 @@ func ensureDemoVerifier(db *gorm.DB, users *repository.UserRepository, points *r
 type cleanCounts struct {
 	orders, users, points, items, teams int64
 }
+
 func cleanDemo(db *gorm.DB) (cleanCounts, error) {
 	var c cleanCounts
 	res := db.Where("notes = ?", demoSeedMark).Delete(&model.RecyclingOrder{})

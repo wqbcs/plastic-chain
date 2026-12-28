@@ -201,10 +201,14 @@ func (h *RecyclingHandler) SubmitReturn(c *gin.Context) {
 
 // VerifyDelivery handles M-end delivery verification (FE-1 state machine).
 //
-//	POST /api/v1/m/verify-delivery  { "verification_code": "..." }
+//	POST /api/v1/m/verify-delivery  { "verification_code": "...", "point_id": 4 }
+//
+// point_id 可选：管一个点的核验员不用传，后端按绑定推断。管多个点的核验员
+// 必须传，否则未归属单核销后库存无处可记（见 service.VerifyOrder 的注释）。
 func (h *RecyclingHandler) VerifyDelivery(c *gin.Context) {
 	var req struct {
 		VerificationCode string `json:"verification_code" binding:"required"`
+		PointID          uint64 `json:"point_id"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "missing verification code")
@@ -213,7 +217,7 @@ func (h *RecyclingHandler) VerifyDelivery(c *gin.Context) {
 	verifierID, _ := c.Get("m_admin_id")
 	vid, _ := verifierID.(uint64)
 
-	result, err := h.recyclingService.VerifyOrder(req.VerificationCode, vid)
+	result, err := h.recyclingService.VerifyOrder(req.VerificationCode, vid, req.PointID)
 	if err != nil {
 		h.handleVerifyError(c, err)
 		return
@@ -221,10 +225,15 @@ func (h *RecyclingHandler) VerifyDelivery(c *gin.Context) {
 	// F2 / P1-4 second beat: the verified, calibrated ack. points_awarded is
 	// the actual credit; the delta from the optimistic estimate is disclosed
 	// (anti-greenwashing) so "promised N, delivered M" is explicit.
+	//
+	// stock_counted 一并返回：核验成功但料没记进任何点位库存时，M 端必须
+	// 说出来，否则「核验成功」等于替一次静默丢账背书。
 	verifyBody := gin.H{
-		"status":   result.Order.Status,
-		"points":   result.PointsAwarded,
-		"order_id": result.Order.ID,
+		"status":              result.Order.Status,
+		"points":              result.PointsAwarded,
+		"order_id":            result.Order.ID,
+		"stock_counted":       result.StockCounted,
+		"attributed_point_id": result.AttributedPointID,
 	}
 	if fb, ferr := h.recyclingService.BuildInstantFeedback(engagement.StatusVerified, result.Order, result.PointsAwarded); ferr == nil {
 		verifyBody["instant_feedback"] = fb
@@ -302,24 +311,24 @@ func (h *RecyclingHandler) RejectOrder(c *gin.Context) {
 // 公共屏上。核销只需要「尾号对照」——用户报 6 位，回收员看后 3 位是否吻合。
 // 同一页出现同尾号时置 ambiguous，前端提示「请让用户报完整码」。
 type pendingOrderView struct {
-	ID             uint64    `json:"id"`
-	MaterialType   string    `json:"material_type"`
-	WeightKg       float64   `json:"weight_kg"`
-	PendingPoints  int       `json:"pending_points"`
-	Status         string    `json:"status"`
-	VerifyCodeTail string    `json:"verify_code_tail"`
-	TailAmbiguous  bool      `json:"tail_ambiguous"`
+	ID             uint64  `json:"id"`
+	MaterialType   string  `json:"material_type"`
+	WeightKg       float64 `json:"weight_kg"`
+	PendingPoints  int     `json:"pending_points"`
+	Status         string  `json:"status"`
+	VerifyCodeTail string  `json:"verify_code_tail"`
+	TailAmbiguous  bool    `json:"tail_ambiguous"`
 	// Unassigned 表示用户提交时没选点位（recovery_point_id = 0）。这类单此刻只有
 	// 「本点位能结清」的语义，真正的归属要等扫码签收那一刻才确定。前端必须说清楚，
 	// 否则回收员会以为这张单是别人点位的，从而拒收一袋真料。
-	Unassigned bool      `json:"unassigned"`
+	Unassigned bool `json:"unassigned"`
 	// MaterialSource 说明这单的材质是谁认定的：
 	//   "AI"      —— 订单带 ai_confidence，材质经过识别证据；
 	//   "CLAIMED" —— 用户手动选择（识别不可用时的兜底），没有任何自动核对。
 	// 现场据此决定要不要加验：把「用户说这是 PET」当成「系统认定 PET」，
 	// 是核验环节最容易放过去的一类误判。
-	MaterialSource string `json:"material_source"`
-	ExpiresAt  time.Time `json:"verify_code_expires_at"`
+	MaterialSource string    `json:"material_source"`
+	ExpiresAt      time.Time `json:"verify_code_expires_at"`
 	Expired        bool      `json:"expired"`
 	CreatedAt      time.Time `json:"created_at"`
 }
@@ -378,7 +387,7 @@ func (h *RecyclingHandler) GetPendingOrders(c *gin.Context) {
 			Expired:        o.VerifyCodeExpiresAt.Before(now),
 			CreatedAt:      o.CreatedAt,
 			// 0 = 用户提交时没选点位，这张单还没归属任何人。
-			Unassigned: o.RecoveryPointID == 0,
+			Unassigned:     o.RecoveryPointID == 0,
 			MaterialSource: materialSourceOf(o.AIConfidence),
 		})
 	}
@@ -445,6 +454,9 @@ func (h *RecyclingHandler) handleVerifyError(c *gin.Context, err error) {
 		writeErrcode(c, errcode.OrderAlreadyVerified)
 	case errors.Is(err, errcode.ErrVerifyCodeExpired):
 		writeErrcode(c, errcode.VerifyCodeExpired)
+	case errors.Is(err, errcode.ErrForbiddenAccess):
+		// 核销时指明了不是自己管的点位：换个账号也不会变，但换一个点位就对了。
+		writeErrcode(c, errcode.ForbiddenAccess)
 	default:
 		response.InternalError(c, "verify failed")
 	}

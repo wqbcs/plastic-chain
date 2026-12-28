@@ -40,7 +40,15 @@ type RecyclingService interface {
 	// VerifyOrder performs the real FE-1 verification state machine: marks the
 	// order VERIFIED, credits points, adjusts recovery-point stock, notifies the
 	// user and invalidates the (non-frozen) leaderboard cache.
-	VerifyOrder(code string, verifierID uint64) (*VerifyResult, error)
+	//
+	// pointID is the 点位 the operator says the load physically landed on.
+	// 0 means "infer from my binding" (the classic single-point operator);
+	// a non-zero value must be one the operator actually manages, and it wins
+	// over the client-declared point because the operator is standing next to
+	// the plastic. An operator who manages several points cannot be inferred —
+	// without this argument his unattributed orders verify with stock silently
+	// uncounted — so the M end asks him and passes the answer here.
+	VerifyOrder(code string, verifierID uint64, pointID uint64) (*VerifyResult, error)
 	// RejectOrder flips an order to REJECTED with an operator reason.
 	RejectOrder(code, reason string) error
 	// RenewVerifyCode re-issues a fresh verification code for the caller's own
@@ -102,6 +110,16 @@ func ExpireStalePendingOrders(repo *repository.RecyclingOrderRepository, notifie
 type VerifyResult struct {
 	Order         *model.RecyclingOrder `json:"order"`
 	PointsAwarded int                   `json:"points_awarded"`
+	// StockCounted says whether the verified weight was actually added to a
+	// recovery point's stock. It is false exactly when the order ends up with
+	// no point at all (operator manages none, or several and picked none, and
+	// the order itself was never attributed). The M end must say this out loud:
+	// "核验成功" without this disclosure reads as "everything landed in the
+	// system", while the plastic is in fact invisible to dispatch capacity and
+	// to reconciliation.
+	StockCounted bool `json:"stock_counted"`
+	// AttributedPointID is the point the order ended up bound to (0 = none).
+	AttributedPointID uint64 `json:"attributed_point_id"`
 }
 
 type recyclingService struct {
@@ -654,16 +672,36 @@ func (s *recyclingService) ListPendingForManager(managerUserID uint64, page, pag
 // 用排序顺序把它消掉，是给谎言一个整齐的外形。
 //
 // 返回空 attribution 表示"本次不改动归属"（沿用订单已有的值，可能是 0）。
-func (s *recyclingService) resolveAttribution(order *model.RecyclingOrder, verifierID uint64) (uint64, string) {
+//
+// requestedPointID 非 0 表示核验员在 M 端亲手点了「这袋料进了哪个点」。他对
+// 自己管的点位有第一手事实，优先于任何推断；但他只能点自己管的点位，
+// 点别人的点位一律 ErrForbidden —— 否则一个核验员就能往任意点位灌库存。
+func (s *recyclingService) resolveAttribution(order *model.RecyclingOrder, verifierID, requestedPointID uint64) (uint64, string, error) {
 	if s.recoveryRepo == nil {
-		return order.RecoveryPointID, ""
+		return order.RecoveryPointID, "", nil
 	}
 	points, err := s.recoveryRepo.ListByManagerUserID(verifierID)
 	if err != nil {
 		// 查询失败不能沉默地退回声称值：那会让一次数据库抖动看起来像是
 		// "这单本来就该按客户端说的算"。记日志，保持原状，交给 S7 对账兜底。
 		log.Printf("[recycling] resolve attribution failed order=%d verifier=%d err=%v", order.ID, verifierID, err)
-		return order.RecoveryPointID, ""
+		return order.RecoveryPointID, "", nil
+	}
+
+	if requestedPointID != 0 {
+		for i := range points {
+			if points[i].ID == requestedPointID {
+				if order.RecoveryPointID != 0 && order.RecoveryPointID != requestedPointID {
+					// 与客户端声称不一致但在自己点位里：仍以现场为准，同时把分歧记下来。
+					log.Printf("[recycling] attribution chosen by verifier order=%d declared=%d actual=%d",
+						order.ID, order.RecoveryPointID, requestedPointID)
+				}
+				return requestedPointID, model.AttributionVerifier, nil
+			}
+		}
+		log.Printf("[recycling] verifier %d tried to attribute order=%d to point=%d it does not manage",
+			verifierID, order.ID, requestedPointID)
+		return 0, "", errcode.ErrForbiddenAccess
 	}
 
 	if len(points) == 1 {
@@ -675,7 +713,7 @@ func (s *recyclingService) resolveAttribution(order *model.RecyclingOrder, verif
 			log.Printf("[recycling] attribution overridden by verifier order=%d declared=%d actual=%d",
 				order.ID, order.RecoveryPointID, p.ID)
 		}
-		return p.ID, model.AttributionVerifier
+		return p.ID, model.AttributionVerifier, nil
 	}
 
 	if len(points) > 1 {
@@ -686,7 +724,7 @@ func (s *recyclingService) resolveAttribution(order *model.RecyclingOrder, verif
 	// 核销人不绑定点位（例如运营/管理员代核销），或绑定了多个：
 	// 退回订单已有的归属。已有归属在下单时已通过存在性校验，是可信的；
 	// 若本来就是 0，就如实保持未归属，由 S7 作为具名调节项报出来。
-	return order.RecoveryPointID, ""
+	return order.RecoveryPointID, "", nil
 }
 
 // VerifyOrder runs the FE-1 verification state machine (§4.3):
@@ -697,7 +735,7 @@ func (s *recyclingService) resolveAttribution(order *model.RecyclingOrder, verif
 //  5. credit points (AddEarn) + adjust recovery-point stock (+weightKg)
 //  6. credit the all-time carbon account + notify the user (verify_pass)
 //  7. invalidate the (non-frozen) leaderboard cache
-func (s *recyclingService) VerifyOrder(code string, verifierID uint64) (*VerifyResult, error) {
+func (s *recyclingService) VerifyOrder(code string, verifierID uint64, requestedPointID uint64) (*VerifyResult, error) {
 	order, err := s.recyclingRepo.FindByVerifyCode(code)
 	if err != nil {
 		if errors.Is(err, errcode.ErrNotFound) {
@@ -725,7 +763,10 @@ func (s *recyclingService) VerifyOrder(code string, verifierID uint64) (*VerifyR
 	// 未归属时是 0 → FindByID(0) 报 ErrNotFound → 调用方只打日志 → 库存静默不加。
 	// 而派单按 CurrentStockKg + weight > CapacityPerDayKg 筛容量，库存少记会让
 	// 点位显得更空，派单持续往这儿送，最终现场爆仓。少记的不是一个报表数字。
-	pointID, attribution := s.resolveAttribution(order, verifierID)
+	pointID, attribution, err := s.resolveAttribution(order, verifierID, requestedPointID)
+	if err != nil {
+		return nil, err
+	}
 
 	updates := map[string]interface{}{
 		"verified_by":         verifierID,
@@ -876,6 +917,7 @@ func (s *recyclingService) VerifyOrder(code string, verifierID uint64) (*VerifyR
 	// harmless no-op; it is not. Stock feeds the dispatch capacity filter
 	// (dispatch_service.go: CurrentStockKg + weight > CapacityPerDayKg), so an
 	// under-counted point reads as emptier than it is and keeps being routed to.
+	stockCounted := false
 	if order.RecoveryPointID != 0 && s.recoveryRepo != nil {
 		if s.verifyEffectRepo != nil {
 			if err := s.verifyEffectRepo.CreateOrIgnoreUpsert(&model.VerifyEffect{
@@ -893,8 +935,11 @@ func (s *recyclingService) VerifyOrder(code string, verifierID uint64) (*VerifyR
 				_ = s.verifyEffectRepo.MarkFailed(order.ID, model.VerifyEffectStock, err.Error())
 			}
 			log.Printf("[recycling] AdjustStockKg failed order=%d point=%d err=%v", order.ID, order.RecoveryPointID, err)
-		} else if s.verifyEffectRepo != nil {
-			_ = s.verifyEffectRepo.MarkSuccess(order.ID, model.VerifyEffectStock)
+		} else {
+			stockCounted = true
+			if s.verifyEffectRepo != nil {
+				_ = s.verifyEffectRepo.MarkSuccess(order.ID, model.VerifyEffectStock)
+			}
 		}
 	} else if order.RecoveryPointID != 0 {
 		// recoveryRepo 未接线却有归属点位。此前这里是无条件调用，
@@ -992,7 +1037,12 @@ func (s *recyclingService) VerifyOrder(code string, verifierID uint64) (*VerifyR
 		}
 	}
 
-	return &VerifyResult{Order: order, PointsAwarded: points}, nil
+	return &VerifyResult{
+		Order:             order,
+		PointsAwarded:     points,
+		StockCounted:      stockCounted,
+		AttributedPointID: order.RecoveryPointID,
+	}, nil
 }
 
 // credentialWitnesses assembles the independent proof-of-action witnesses for a

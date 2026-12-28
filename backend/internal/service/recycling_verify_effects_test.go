@@ -42,7 +42,7 @@ func TestVerifyEffectsLedger(t *testing.T) {
 	require.NotEmpty(t, order.VerifyCode)
 
 	// Verify the order — this should create effect records
-	result, err := svc.VerifyOrder(order.VerifyCode, user.ID)
+	result, err := svc.VerifyOrder(order.VerifyCode, user.ID, 0)
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	require.Equal(t, "VERIFIED", result.Order.Status)
@@ -98,12 +98,12 @@ func TestVerifyEffectsIdempotentReplay(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	result1, err := svc.VerifyOrder(order.VerifyCode, user.ID)
+	result1, err := svc.VerifyOrder(order.VerifyCode, user.ID, 0)
 	require.NoError(t, err)
 	require.Equal(t, "VERIFIED", result1.Order.Status)
 
 	// Try to verify again — should fail (order already verified)
-	_, err = svc.VerifyOrder(order.VerifyCode, user.ID)
+	_, err = svc.VerifyOrder(order.VerifyCode, user.ID, 0)
 	require.Error(t, err)
 
 	// Effects should still be SUCCESS (no double credit)
@@ -147,7 +147,7 @@ func TestVerifyEffectsFailureRecording(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	result, err := svc.VerifyOrder(order.VerifyCode, user.ID)
+	result, err := svc.VerifyOrder(order.VerifyCode, user.ID, 0)
 	require.NoError(t, err)
 	require.Equal(t, "VERIFIED", result.Order.Status)
 }

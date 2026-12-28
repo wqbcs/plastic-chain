@@ -1274,6 +1274,7 @@ signature_unknown_kid_hint: '签名在，但对应公钥不在公钥集里，先
       verify_failed: '核验失败',
       verify_success: '核验成功',
       order_verified: '订单 #{order_id} 已通过，积分 +{points} 已到账',
+      order_verified_stock_lost: '订单 #{order_id} 已通过，积分 +{points} 已到账；但这单没有归属回收点，本次重量没有计入任何库存 —— 请让运营补记到实际点位。',
       verify_invalid: '核验失败：无效或已使用',
       err_expired: '核销码已过期：请用户在「投递记录」里点「重新生成核销码」',
       err_already: '这笔订单已经核销过了，不要重复记账',

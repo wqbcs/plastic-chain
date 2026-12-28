@@ -146,7 +146,13 @@ async function onConfirmOk() {
     store.setResult(res)
     resultShow.value = false
     feedbackTitle.value = t('verifyScan.verify_success')
-    feedbackText.value = t('verifyScan.order_verified', { order_id: res.order_id, points: res.points || 0 })
+    // 积分到账 ≠ 料进了库。这单若从头到尾没有归属点位（用户没选点、而本账号
+    // 管着多个点），服务端不会替我们猜一个点，那一袋重量就落在系统之外。
+    // 此时仍核销成功（积分/碳不能连带失败），但必须当场说出来。
+    feedbackText.value =
+      res.stock_counted === false
+        ? t('verifyScan.order_verified_stock_lost', { order_id: res.order_id, points: res.points || 0 })
+        : t('verifyScan.order_verified', { order_id: res.order_id, points: res.points || 0 })
     feedbackShow.value = true
   } catch (e) {
     // 「核销失败」这三个字对回收员没有信息量：码过期、已经核销过、码不存在、

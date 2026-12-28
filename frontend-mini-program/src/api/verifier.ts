@@ -44,6 +44,15 @@ export interface VerifyResult {
   /** 本次核验发放的积分。 */
   points: number
   order_id: number
+  /**
+   * 本次重量是否真的加进了某个点位的库存。
+   * false 只出现在「这单从头到尾没有归属点位」时：用户下单没选点，而核销人
+   * 又管着好几个点（服务端不许替他猜），料收下了、积分到账了，但库存里没有
+   * 这一袋。M 端必须把这句话说出来，否则「核验成功」就是在替一次静默丢账背书。
+   */
+  stock_counted?: boolean
+  /** 这单最终归属的点位 id，0 表示仍未归属。 */
+  attributed_point_id?: number
 }
 
 /** 拒绝订单结果（backend RecyclingHandler.RejectOrder）。 */
@@ -102,14 +111,20 @@ export async function mLogin(phone: string, password: string): Promise<MLoginRes
   return res.data
 }
 
-/** 扫码核验回收订单（verification_code） */
-export async function verifyDelivery(code: string): Promise<VerifyResult> {
+/**
+ * 扫码核验回收订单（verification_code）。
+ *
+ * pointId 只在「这个账号管着多个点位、而且这单没有归属」时才有意义：那种情况下
+ * 服务端拿不出一袋料落在哪个点的结论，会如实留空并让库存空转。核销人当时就站在
+ * 料旁边，他知道答案，所以由 M 端把点位交上来（后端会校验它确实属于本人）。
+ */
+export async function verifyDelivery(code: string, pointId?: number): Promise<VerifyResult> {
   const res = await api.request<VerifyResult>({
     url: '/m/verify-delivery',
     method: 'POST',
     header: mAuthHeader(),
     preserveAuthorization: true,
-    data: { verification_code: code },
+    data: pointId ? { verification_code: code, point_id: pointId } : { verification_code: code },
   })
   return res.data
 }

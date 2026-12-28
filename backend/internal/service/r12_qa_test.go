@@ -96,7 +96,7 @@ func TestQAVerifyStateMachine(t *testing.T) {
 	require.NoError(t, db.Create(order).Error)
 
 	// success
-	res, err := svc.VerifyOrder("VALID123", 9)
+	res, err := svc.VerifyOrder("VALID123", 9, 0)
 	require.NoError(t, err)
 	require.Equal(t, "VERIFIED", res.Order.Status)
 	require.GreaterOrEqual(t, res.PointsAwarded, 10)
@@ -110,11 +110,11 @@ func TestQAVerifyStateMachine(t *testing.T) {
 	require.Equal(t, int64(1), ncnt)
 
 	// already-verified (re-verify same code)
-	_, err = svc.VerifyOrder("VALID123", 9)
+	_, err = svc.VerifyOrder("VALID123", 9, 0)
 	require.ErrorIs(t, err, errcode.ErrOrderAlreadyVerified)
 
 	// invalid code
-	_, err = svc.VerifyOrder("NOPE", 9)
+	_, err = svc.VerifyOrder("NOPE", 9, 0)
 	require.ErrorIs(t, err, errcode.ErrVerifyCodeInvalid)
 
 	// expired code
@@ -127,7 +127,7 @@ func TestQAVerifyStateMachine(t *testing.T) {
 		VerifyCodeExpiresAt: time.Now().Add(-time.Hour),
 	}
 	require.NoError(t, db.Create(expOrder).Error)
-	_, err = svc.VerifyOrder("EXPIRED1", 9)
+	_, err = svc.VerifyOrder("EXPIRED1", 9, 0)
 	require.ErrorIs(t, err, errcode.ErrVerifyCodeExpired)
 }
 

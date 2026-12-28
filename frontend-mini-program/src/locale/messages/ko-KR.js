@@ -1389,6 +1389,7 @@ signature_unknown_kid_hint: '서명은 있으나 해당 공개 키가 키 집합
       verify_failed: '검증에 실패했습니다',
       verify_success: '검증 성공',
       order_verified: '주문 #{order_id} 승인 완료, +{points} 포인트 지급',
+      order_verified_stock_lost: '주문 #{order_id}이(가) 승인되어 +{points} 포인트가 적립되었습니다. 다만 이 주문에는 회수 거점이 연결되어 있지 않아 이번 중량은 어떤 거점 재고에도 반영되지 않았습니다. 실제 거점으로 기록되도록 운영 담당자에게 알려 주세요.',
       verify_invalid: '검증 실패: 유효하지 않거나 이미 사용됨',
       err_expired: '코드가 만료되었습니다. 사용자가 「투입 기록」에서 재발급하도록 안내하세요',
       err_already: '이미 검증된 주문입니다. 중복 처리하지 마세요',

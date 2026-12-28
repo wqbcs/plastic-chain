@@ -148,7 +148,7 @@ func TestVerifierOverridesClientDeclaredPoint(t *testing.T) {
 		t.Fatalf("submit should mark DECLARED, got %q", order.PointAttribution)
 	}
 
-	if _, err := f.svc.VerifyOrder(order.VerifyCode, verifier.ID); err != nil {
+	if _, err := f.svc.VerifyOrder(order.VerifyCode, verifier.ID, 0); err != nil {
 		t.Fatalf("VerifyOrder: %v", err)
 	}
 
@@ -185,7 +185,7 @@ func TestRefusesToGuessWhenVerifierManagesMultiplePoints(t *testing.T) {
 	second := f.mustPoint(t, "管辖点2", verifier.ID) // 更大的 ID
 
 	order := f.mustSubmit(t, owner.ID, declared.ID, 2.0)
-	if _, err := f.svc.VerifyOrder(order.VerifyCode, verifier.ID); err != nil {
+	if _, err := f.svc.VerifyOrder(order.VerifyCode, verifier.ID, 0); err != nil {
 		t.Fatalf("VerifyOrder: %v", err)
 	}
 
@@ -225,7 +225,7 @@ func TestVerifierWithNoManagedPointLeavesOrderHonestlyUnattributed(t *testing.T)
 		t.Fatalf("no declared point should leave provenance empty, got %q", order.PointAttribution)
 	}
 
-	if _, err := f.svc.VerifyOrder(order.VerifyCode, admin.ID); err != nil {
+	if _, err := f.svc.VerifyOrder(order.VerifyCode, admin.ID, 0); err != nil {
 		t.Fatalf("VerifyOrder must still succeed (verification is the money path): %v", err)
 	}
 
@@ -251,7 +251,7 @@ func TestAttributionAndStatusLandInTheSameWrite(t *testing.T) {
 	point := f.mustPoint(t, "原子点", verifier.ID)
 
 	order := f.mustSubmit(t, owner.ID, 0, 1.5)
-	if _, err := f.svc.VerifyOrder(order.VerifyCode, verifier.ID); err != nil {
+	if _, err := f.svc.VerifyOrder(order.VerifyCode, verifier.ID, 0); err != nil {
 		t.Fatalf("VerifyOrder: %v", err)
 	}
 
@@ -370,7 +370,7 @@ func TestVerifyDoesNotPanicWhenRecoveryRepoUnwired(t *testing.T) {
 		t.Fatalf("unwired submit should still carry the declared point, got %d", order.RecoveryPointID)
 	}
 
-	res, err := f.svc.VerifyOrder(order.VerifyCode, verifier.ID)
+	res, err := f.svc.VerifyOrder(order.VerifyCode, verifier.ID, 0)
 	if err != nil {
 		t.Fatalf("verification must survive a missing recovery repo: %v", err)
 	}
@@ -482,10 +482,10 @@ func TestAttributionDoesNotBleedBetweenVerifiers(t *testing.T) {
 	o1 := f.mustSubmit(t, owner.ID, 0, 1.0)
 	o2 := f.mustSubmit(t, owner.ID, 0, 2.0)
 
-	if _, err := f.svc.VerifyOrder(o1.VerifyCode, v1.ID); err != nil {
+	if _, err := f.svc.VerifyOrder(o1.VerifyCode, v1.ID, 0); err != nil {
 		t.Fatalf("verify o1: %v", err)
 	}
-	if _, err := f.svc.VerifyOrder(o2.VerifyCode, v2.ID); err != nil {
+	if _, err := f.svc.VerifyOrder(o2.VerifyCode, v2.ID, 0); err != nil {
 		t.Fatalf("verify o2: %v", err)
 	}
 

@@ -1373,6 +1373,7 @@ signature_unknown_kid_hint: 'The signature exists but its public key is missing 
       verify_failed: 'Verification failed',
       verify_success: 'Verification Successful',
       order_verified: 'Order #{order_id} approved, +{points} points credited',
+      order_verified_stock_lost: 'Order #{order_id} verified, +{points} points credited — but this order carried no recovery point, so the weight was NOT added to any stock. Ask operations to record it against the real point.',
       verify_invalid: 'Verification failed: invalid or already used',
       err_expired: 'Code expired — ask the user to tap “Get a fresh code” in their deliveries',
       err_already: 'This order is already verified — do not double count it',
