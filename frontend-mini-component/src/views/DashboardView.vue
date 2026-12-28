@@ -51,7 +51,7 @@
     </el-card>
 
     <el-row :gutter="16">
-      <el-col v-for="card in cards" :key="card.label" :xs="12" :sm="8" :md="4">
+      <el-col v-for="card in cards" :key="card.label" :xs="12" :sm="6" :md="6" :xl="3">
         <el-card class="stat-card" shadow="hover">
           <div class="stat-value">{{ card.value }}</div>
           <div class="stat-label">{{ card.label }}</div>
