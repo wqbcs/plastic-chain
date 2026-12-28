@@ -126,6 +126,35 @@ export async function rejectOrder(code: string, reason: string): Promise<RejectR
   return res.data
 }
 
+/** 本账号值班点位的现场状态（backend VerifierPointHandler.GetMyPoint）。 */
+export interface MyPointInfo {
+  id: number
+  name: string
+  status: string
+  current_stock_kg: number
+  capacity_per_day_kg: number
+  last_cleared_at?: string | null
+  cleared_days_ago?: number | null
+}
+
+/**
+ * 读自己值班点位的库存 / 容量 / 上次清运。
+ *
+ * 走 /m/point 而不是 C 端 GET /recovery-points：后者只返回 REAL 数据源的点位，
+ * 演示点会被过滤掉，而演示环境里核验员绑的恰好是演示点 —— 页面就会永远显示
+ * 「库存数据暂不可用」。这条接口按令牌里的账号查它自己绑的点。
+ */
+export async function getMyPoint(pointId?: number): Promise<MyPointInfo> {
+  const res = await api.request<{ point: MyPointInfo }>({
+    url: '/m/point',
+    method: 'GET',
+    header: mAuthHeader(),
+    preserveAuthorization: true,
+    params: pointId ? { point_id: pointId } : undefined,
+  })
+  return res.data.point
+}
+
 /** 登记库存（回收点 + 重量） */
 export async function registerStock(
   recoveryPointId: number,

@@ -84,18 +84,22 @@
         </view>
       </view>
 
+      <!-- 四张卡 2×2 排满；图标必须都是图标字体里真实存在的线框名。
+           之前第三张写的是 list-o —— Vant 没有这个图标，字体找不到对应字形，
+           表现是不报错、不画方块、直接空白，卡片顶部塌下去一块，只有肉眼才能发现。 -->
       <section class="action-grid">
-        <div class="action-card primary" @click="goScan">          <van-icon name="scan" size="34" />
+        <div class="action-card primary" @click="goScan">
+          <van-icon name="scan" size="34" />
           <div class="action-name">{{ t('verifierHome.action_scan') }}</div>
           <div class="action-desc">{{ t('verifierHome.action_scan_desc') }}</div>
         </div>
         <div class="action-card" @click="goStock">
-          <van-icon name="records" size="34" />
+          <van-icon name="add-o" size="34" />
           <div class="action-name">{{ t('verifierHome.action_stock') }}</div>
           <div class="action-desc">{{ t('verifierHome.action_stock_desc') }}</div>
         </div>
         <div class="action-card" @click="goPending">
-          <van-icon name="list-o" size="34" />
+          <van-icon name="orders-o" size="34" />
           <div class="action-name">{{ t('verifierHome.action_pending') }}</div>
           <div class="action-desc">{{ t('verifierHome.action_pending_desc') }}</div>
         </div>
@@ -648,8 +652,11 @@ function openTrace() {
   color: var(--su-text-2);
 }
 
-.action-grid {  display: grid;
-  grid-template-columns: repeat(3, 1fr);
+.action-grid {
+  display: grid;
+  /* 四张卡排成 2×2：三列时第四张会掉到第二行左边、右侧空两格，
+     副标题在 110px 宽里折成两行，看着像没排完。两列每格约 170px，一行放得下。 */
+  grid-template-columns: repeat(2, 1fr);
   gap: 16px;
   padding: 24px 16px 0;
 }
@@ -660,6 +667,9 @@ function openTrace() {
   text-align: center;
   box-shadow: var(--su-shadow);
   cursor: pointer;
+  /* 图标颜色统一由卡片给：不写就会继承正文色，四张卡一个死黑、一个空白、
+     一个橙色，看上去像拼凑出来的。默认中灰，主行动用主色，警示用强调色。 */
+  color: var(--su-text-2);
 }
 .action-card.primary {
   color: var(--su-primary);

@@ -280,6 +280,7 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 	mallHandler := handler.NewMallHandler(db, itemRepo, orderRepo, userRepo, pointsRepo, recoveryRepo, locationService)
 	adminHandler := handler.NewAdminHandler(recyclingRepo, itemRepo, orderRepo, recoveryRepo, sysConfigRepo, dashboardService)
 	verifierAdminHandler := handler.NewVerifierAdminHandler(recoveryRepo, userRepo)
+	verifierPointHandler := handler.NewVerifierPointHandler(recoveryRepo)
 	teamHandler := handler.NewTeamHandler(teamService)
 
 	// B-01: SaaS 订阅计费模块（三级合作模型 + 阶梯定价 + 计量审计）。
@@ -884,6 +885,10 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 				mAuth.POST("/reject", recyclingHandler.RejectOrder)
 				mAuth.POST("/stock", recyclingHandler.RegisterStock)
 				mAuth.POST("/report-issue", recyclingHandler.ReportIssue)
+				// 「我值班的这个点现在什么情况」：库存 / 日容量 / 上次清运。
+				// 走 M 组而不是 C 端 GET /recovery-points —— 后者只返回 REAL 数据源的点位，
+				// 演示点会被过滤掉，而演示环境里核验员绑的恰好是演示点。
+				mAuth.GET("/point", verifierPointHandler.GetMyPoint)
 			}
 		}
 	}
