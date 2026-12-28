@@ -56,6 +56,7 @@ import { showToast } from 'vant'
 import { getLeague } from '@/api/league'
 import { userFacingError } from '@/utils/apiFailure'
 import { useI18nStore } from '@/locale/i18n'
+import { toFixed } from '@/utils/number'
 
 const router = useRouter()
 const { t } = useI18nStore()
@@ -94,12 +95,6 @@ function rowLabel(e) {
 
 function tierClass(tier) {
   return 'tier-' + (tier || 'D')
-}
-
-function toFixed(v, n = 0) {
-  const num = Number(v)
-  if (Number.isNaN(num)) return '0'
-  return num.toFixed(n)
 }
 
 async function load() {

@@ -32,9 +32,9 @@
             </view>
             <van-row gutter="15" class="stats-row">
               <van-col span="6"><span class="stat-label">{{ t('trace.cycles') }}</span>{{ traceResult.product.cycles_completed }}</van-col>
-              <van-col span="6"><span class="stat-label">{{ t('trace.weight') }}</span>{{ traceResult.product.weight_kg }} kg</van-col>
+              <van-col span="6"><span class="stat-label">{{ t('trace.weight') }}</span>{{ fmtKg(traceResult.product.weight_kg) }} kg</van-col>
               <van-col span="6"><span class="stat-label">{{ t('trace.material') }}</span>{{ traceResult.product.material_type }}</van-col>
-              <van-col span="6"><span class="stat-label is-primary">{{ t('trace.carbon_reduction') }}</span>{{ traceResult.product.carbon_reduction_kg }}kg CO₂</van-col>
+              <van-col span="6"><span class="stat-label is-primary">{{ t('trace.carbon_reduction') }}</span>{{ fmtKg(traceResult.product.carbon_reduction_kg) }}kg CO₂</van-col>
             </van-row>
           </view>
 
@@ -220,6 +220,7 @@ import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import SharePoster from '@/components/SharePoster/SharePoster.vue'
 import { getCache, setCache } from '@/utils/cache'
+import { fmtKg } from '@/utils/number'
 import { captureError } from '@/utils/errorBoundary'
 import { resolveLinkTarget } from '@/utils/linkTarget'
 import { classifyScanInput } from '@/utils/dppProbe'

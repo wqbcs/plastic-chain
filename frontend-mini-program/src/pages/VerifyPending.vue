@@ -23,7 +23,7 @@
       <view v-for="o in validOrders" :key="o.id" class="p-card">
         <view class="p-row">
           <text class="p-material">{{ materialLabel(o.material_type) }}</text>
-          <text class="p-weight">{{ o.weight_kg }} kg</text>
+          <text class="p-weight">{{ fmtKg(o.weight_kg) }} kg</text>
         </view>
         <view class="p-row p-row-code">
           <text class="p-tail">{{ t('verifyPending.tail', { tail: o.verify_code_tail }) }}</text>
@@ -53,7 +53,7 @@
         <view v-for="o in showExpired ? expiredOrders : []" :key="o.id" class="p-card is-expired">
           <view class="p-row">
             <text class="p-material">{{ materialLabel(o.material_type) }}</text>
-            <text class="p-weight">{{ o.weight_kg }} kg</text>
+            <text class="p-weight">{{ fmtKg(o.weight_kg) }} kg</text>
           </view>
           <view class="p-row p-row-code">
             <text class="p-tail">{{ t('verifyPending.tail', { tail: o.verify_code_tail }) }}</text>
@@ -88,6 +88,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { listPendingOrders } from '@/api/verifier'
+import { fmtKg } from '@/utils/number'
 import { useI18nStore } from '@/locale/i18n'
 import { useVerifierStore } from '@/store/verifier'
 

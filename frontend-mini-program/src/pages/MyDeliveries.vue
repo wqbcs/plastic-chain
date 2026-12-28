@@ -85,7 +85,7 @@
 
               <view v-if="meta(o.status).state === 'verified'" class="card-foot">
                 <text class="foot-label">{{ t('deliveries.awarded') }}</text>
-                <text class="foot-points">+{{ toFixed(o.influence_points, 0) }}</text>
+                <text class="foot-points">{{ fmtSigned(o.influence_points) }}</text>
                 <text class="foot-label">{{ t('deliveries.points_unit') }}</text>
               </view>
 
@@ -127,6 +127,7 @@ import api from '@/api'
 import { useI18nStore } from '@/locale/i18n'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
+import { toFixed, fmtSigned } from '@/utils/number'
 import {
   applyRenewedCode,
   deliveryStatusMeta,
@@ -199,12 +200,6 @@ async function renewCode(order) {
   } finally {
     renewingId.value = 0
   }
-}
-
-function toFixed(num, digits = 2) {
-  const n = Number(num)
-  if (!Number.isFinite(n)) return (0).toFixed(digits)
-  return n.toFixed(digits)
 }
 
 function formatDateTime(iso) {

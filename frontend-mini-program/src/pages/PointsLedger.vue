@@ -89,6 +89,7 @@ import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import api from '@/api'
 import { useI18nStore } from '@/locale/i18n'
+import { toFixed } from '@/utils/number'
 
 const router = useRouter()
 const { t } = useI18nStore()
@@ -282,13 +283,6 @@ function formatTime(timestamp) {
   const hours = date.getHours().toString().padStart(2, '0')
   const minutes = date.getMinutes().toString().padStart(2, '0')
   return `${hours}:${minutes}`
-}
-
-// 格式化小数
-function toFixed(num, digits = 2) {
-  const n = Number(num)
-  if (Number.isNaN(n)) return '0'
-  return n.toFixed(digits)
 }
 
 // 点击流水项

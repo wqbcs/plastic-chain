@@ -76,6 +76,7 @@ import { showToast } from 'vant'
 import { useGamificationStore } from '@/store/gamification'
 import { useI18nStore } from '@/locale/i18n'
 import { tierLabelKey } from '@/utils/badgeRules'
+import { toFixed } from '@/utils/number'
 
 const router = useRouter()
 const gamificationStore = useGamificationStore()
@@ -119,12 +120,6 @@ async function load() {
 async function onRefresh() {
   await gamificationStore.loadCenter(true)
   showToast(t('gamification.refresh_success'))
-}
-
-function toFixed(v, n = 0) {
-  const num = Number(v)
-  if (Number.isNaN(num)) return '0'
-  return num.toFixed(n)
 }
 
 onMounted(load)

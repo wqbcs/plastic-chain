@@ -229,7 +229,7 @@
         <div class="metric">
           <div class="m-icon"><van-icon name="gold-coin-o" /></div>
           <div class="m-val amber">
-            {{ previewData ? '+' + toFixed(previewData.estimated_points, 0) : '—' }}<span class="unit">{{ t('ai_capture.unit_points') }}</span>
+            {{ previewData ? fmtSigned(previewData.estimated_points) : '—' }}<span class="unit">{{ t('ai_capture.unit_points') }}</span>
           </div>
           <div class="m-lab">{{ t('ai_capture.estimated_points') }}</div>
         </div>
@@ -265,7 +265,7 @@
         <div class="preview-card-title">{{ t('ai_capture.preview_details') }}</div>
         <div class="preview-row">
           <span class="preview-label">{{ t('ai_capture.estimated_points') }}</span>
-          <span class="preview-value preview-points">+{{ toFixed(previewData.estimated_points, 0) }}</span>
+          <span class="preview-value preview-points">{{ fmtSigned(previewData.estimated_points) }}</span>
         </div>
         <div class="preview-row">
           <span class="preview-label">{{ t('ai_capture.estimated_carbon') }}</span>
@@ -273,7 +273,7 @@
         </div>
         <div class="preview-row">
           <span class="preview-label">{{ t('ai_capture.formula') }}</span>
-          <span class="preview-formula">{{ previewData.estimated_weight_kg }}kg × {{ previewData.factor_value }} {{ previewData.factor_unit }} = {{ toFixed(previewData.estimated_carbon_kg, 2) }}kg CO₂e</span>
+          <span class="preview-formula">{{ fmtKg(previewData.estimated_weight_kg) }}kg × {{ toFixed(previewData.factor_value, 2) }} {{ previewData.factor_unit }} = {{ toFixed(previewData.estimated_carbon_kg, 2) }}kg CO₂e</span>
         </div>
         <div v-if="previewData.factor_version" class="preview-row">
           <span class="preview-label">{{ t('ai_capture.factor_version') }}</span>
@@ -393,6 +393,7 @@ import {
   formatRemainingKg,
 } from '@/utils/dispatch'
 import { clearanceOf, materialsLabel } from '@/utils/mapMarker'
+import { toFixed, fmtKg, fmtSigned } from '@/utils/number'
 
 const router = useRouter()
 const route = useRoute()
@@ -534,12 +535,6 @@ function matchPreset() {
 const confidencePercent = computed(() =>
   result.value ? toFixed(Number(result.value.confidence) * 100, 0) : '0'
 )
-
-// 格式化小数
-function toFixed(num, digits = 2) {
-  const n = Number(num)
-  return Number.isFinite(n) ? n.toFixed(digits) : '0'
-}
 
 // 获取置信度文本
 function getConfidenceText(confidence) {
