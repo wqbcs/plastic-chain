@@ -505,6 +505,7 @@ export default {
       expand: '展开',
       collapse: '收起',
       material_unknown: '塑料',
+      source_claimed: '用户自报',
     },
 
     // 星球解锁
@@ -1245,6 +1246,7 @@ signature_unknown_kid_hint: '签名在，但对应公钥不在公钥集里，先
       order_no: '订单 #{id}',
       estimated_points: '预估积分 +{points}',
       confirm_tip: '确认即核验通过并到账；取消则拒绝该订单。',
+      preview_unknown: '核销前不会预先展示明细：通过后按实际材质与重量结算积分，拒绝需选择失败原因。',
       scan_cancelled: '扫码取消',
       scan_unsupported: '当前环境不支持扫码，请手动输入',
       enter_code: '请输入核验码',

@@ -22,7 +22,16 @@
 
       <view v-for="o in validOrders" :key="o.id" class="p-card">
         <view class="p-row">
-          <text class="p-material">{{ materialLabel(o.material_type, t, t('verifyPending.material_unknown')) }}</text>
+          <!-- 材质与「自报」标记绑成一个左组：p-row 是 space-between，
+               三个裸子元素会把徽标甩到正中间，位置看着像另一列数据。 -->
+          <view class="p-mat-group">
+            <text class="p-material">{{ materialLabel(o.material_type, t, t('verifyPending.material_unknown')) }}</text>
+            <!-- 用户手动选的材质没有任何自动核对，现场要为此多看一眼这袋料；
+                 识别成功（AI）是常态，不额外打标避免噪音。 -->
+            <text v-if="o.material_source === 'CLAIMED'" class="p-claimed">
+              {{ t('verifyPending.source_claimed') }}
+            </text>
+          </view>
           <text class="p-weight">{{ fmtKg(o.weight_kg) }} kg</text>
         </view>
         <view class="p-row p-row-code">
@@ -285,10 +294,27 @@ onUnmounted(() => {
 .p-row-foot {
   margin-top: 8px;
 }
+.p-mat-group {
+  display: flex;
+  align-items: baseline;
+}
 .p-material {
   font-size: 15px;
   font-weight: 600;
   color: var(--su-text-1);
+}
+/* 自报材质标记：横向挤在材质与重量之间，用暖色小徽标，和「已过期」的灰不同，
+   目的是提醒而不是报警，所以不上红。 */
+.p-claimed {
+  flex: none;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 9px;
+  font-size: 11px;
+  line-height: 16px;
+  color: #b45309;
+  background: #fffbeb;
+  border: 0.5px solid #fcd34d;
 }
 .p-weight {
   font-size: 15px;

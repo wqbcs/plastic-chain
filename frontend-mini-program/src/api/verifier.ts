@@ -78,6 +78,8 @@ export interface PendingOrder {
   verify_code_expires_at: string
   /** 码已过期：现场需要请用户去 C 端「投递记录」重新生成。 */
   expired: boolean
+  /** 材质是谁认定的："AI" 带识别证据，"CLAIMED" 是用户手动选择（无自动核对）。 */
+  material_source?: 'AI' | 'CLAIMED'
   created_at: string
 }
 

@@ -499,6 +499,7 @@ export default {
       expand: '開く',
       collapse: '閉じる',
       material_unknown: 'プラスチック',
+      source_claimed: '自己申告',
     },
 
     // 惑星解除
@@ -1359,6 +1360,7 @@ signature_unknown_kid_hint: '署名はありますが対応する公開鍵が鍵
       order_no: '注文 #{id}',
       estimated_points: '予想ポイント +{points}',
       confirm_tip: '確認すると検証が承認されポイントが付与されます。キャンセルするとこの注文を拒否します。',
+      preview_unknown: '核销前は明細を事前表示しません。承認後、実際の材質と重量でポイントが確定します。',
       scan_cancelled: 'スキャンをキャンセルしました',
       scan_unsupported: 'この環境ではスキャンに対応していません。コードを手動で入力してください',
       enter_code: '検証コードを入力してください',

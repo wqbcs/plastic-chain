@@ -490,6 +490,7 @@ export default {
       expand: 'Show',
       collapse: 'Hide',
       material_unknown: 'Plastic',
+      source_claimed: 'self-reported',
     },
 
     planet: {
@@ -1343,6 +1344,7 @@ signature_unknown_kid_hint: 'The signature exists but its public key is missing 
       order_no: 'Order #{id}',
       estimated_points: 'Estimated points +{points}',
       confirm_tip: 'Confirm to approve this order and credit points; cancel to reject it.',
+      preview_unknown: 'Detail is not previewed before verification: points settle from the actual material and weight once approved.',
       scan_cancelled: 'Scan cancelled',
       scan_unsupported: 'Scanning is not supported in this environment. Please enter the code manually.',
       enter_code: 'Please enter the verification code',

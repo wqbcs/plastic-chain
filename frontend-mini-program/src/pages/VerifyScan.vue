@@ -32,11 +32,11 @@
       @cancel="onConfirmReject"
     >
       <view class="result-body">
-        <div v-if="pendingResult">
-          <div>{{ t('verifyScan.order_no', { id: pendingResult.order_id }) }}</div>
-          <div class="result-points">{{ t('verifyScan.estimated_points', { points: pendingResult.points || 0 }) }}</div>
-          <div class="result-tip">{{ t('verifyScan.confirm_tip') }}</div>
-        </div>
+        <!-- 这里原来显示「订单 #- / 预估积分 +0」：两个都是占位符。
+             核销前没有任何接口能按码预知明细，拿「-」和 0 上屏只会让核验员
+             以为系统坏了或这单没积分。现在如实说清楚：明细要核销后才知道。 -->
+        <div class="result-tip">{{ t('verifyScan.confirm_tip') }}</div>
+        <div class="result-tip">{{ t('verifyScan.preview_unknown') }}</div>
       </view>
     </van-dialog>
 
@@ -81,7 +81,6 @@ const feedbackTitle = ref('')
 const feedbackText = ref('')
 const resultTitle = ref(t('verifyScan.confirm_title'))
 const pendingCode = ref('')
-const pendingResult = ref(null)
 const rejectSheetShow = ref(false)
 
 /**
@@ -133,18 +132,12 @@ async function onManualVerify() {
   await doVerify(code)
 }
 
-/** 预核验（拿预估积分，弹确认框） */
+/** 预核验（弹确认框） */
 async function doVerify(code) {
   pendingCode.value = code
-  try {
-    // 先尝试验证：后端 VerifyOrder 直接落库并返回 points；
-    // 这里用一次 verify 作为「预核验」会直接生效，故改为调用前先弹确认。
-    pendingResult.value = { order_id: '-', points: null }
-    resultTitle.value = t('verifyScan.confirm_verify')
-    resultShow.value = true
-  } catch (e) {
-    showToast(t('verifyScan.verify_failed'))
-  }
+  // 后端 VerifyOrder 一调即落库，所以确认必须在调用之前，不能先「试」一次。
+  resultTitle.value = t('verifyScan.confirm_verify')
+  resultShow.value = true
 }
 
 async function onConfirmOk() {

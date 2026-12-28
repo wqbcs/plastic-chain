@@ -499,6 +499,7 @@ export default {
       expand: '펼치기',
       collapse: '접기',
       material_unknown: '플라스틱',
+      source_claimed: '본인 신고',
     },
 
     // 행성 잠금 해제
@@ -1359,6 +1360,7 @@ signature_unknown_kid_hint: '서명은 있으나 해당 공개 키가 키 집합
       order_no: '주문 #{id}',
       estimated_points: '예상 포인트 +{points}',
       confirm_tip: '확인하면 검증이 승인되고 포인트가 지급됩니다. 취소하면 이 주문을 거절합니다.',
+      preview_unknown: '검증 전에는 내역을 미리 보여주지 않습니다. 승인 후 실제 재질과 무게로 포인트가 정산됩니다.',
       scan_cancelled: '스캔 취소됨',
       scan_unsupported: '현재 환경에서는 스캔을 지원하지 않습니다. 코드를 직접 입력해 주세요',
       enter_code: '검증 코드를 입력해 주세요',

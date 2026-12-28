@@ -313,9 +313,25 @@ type pendingOrderView struct {
 	// 「本点位能结清」的语义，真正的归属要等扫码签收那一刻才确定。前端必须说清楚，
 	// 否则回收员会以为这张单是别人点位的，从而拒收一袋真料。
 	Unassigned bool      `json:"unassigned"`
+	// MaterialSource 说明这单的材质是谁认定的：
+	//   "AI"      —— 订单带 ai_confidence，材质经过识别证据；
+	//   "CLAIMED" —— 用户手动选择（识别不可用时的兜底），没有任何自动核对。
+	// 现场据此决定要不要加验：把「用户说这是 PET」当成「系统认定 PET」，
+	// 是核验环节最容易放过去的一类误判。
+	MaterialSource string `json:"material_source"`
 	ExpiresAt  time.Time `json:"verify_code_expires_at"`
 	Expired        bool      `json:"expired"`
 	CreatedAt      time.Time `json:"created_at"`
+}
+
+// materialSourceOf labels who asserted the material type on an order. It exists
+// so the on-site recycler can tell "the system recognised PET" apart from
+// "the user tapped PET" — the second one deserves a closer look at the bag.
+func materialSourceOf(aiConfidence *float64) string {
+	if aiConfidence != nil {
+		return "AI"
+	}
+	return "CLAIMED"
 }
 
 // GetPendingOrders returns the caller's point queue of PENDING_VERIFY orders.
@@ -363,6 +379,7 @@ func (h *RecyclingHandler) GetPendingOrders(c *gin.Context) {
 			CreatedAt:      o.CreatedAt,
 			// 0 = 用户提交时没选点位，这张单还没归属任何人。
 			Unassigned: o.RecoveryPointID == 0,
+			MaterialSource: materialSourceOf(o.AIConfidence),
 		})
 	}
 	for i := range views {
