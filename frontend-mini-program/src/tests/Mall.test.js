@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { redeemGate, pickupGate, requiresPickupPoint, primaryMaterial, pickupPointIdFor, gridColumnsFor, isSampleItem } from '../utils/mall'
+import { redeemGate, pickupGate, requiresPickupPoint, primaryMaterial, pickupPointIdFor, gridColumnsFor, isSampleItem, categoryText } from '../utils/mall'
 
 describe('redeemGate - 进入详情前的门槛', () => {
   it('未登录一律先要登录：哪怕商品 0 分可兑', () => {
@@ -122,5 +122,27 @@ describe('isSampleItem - 示例商品判定', () => {
     expect(isSampleItem(null)).toBe(false)
     expect(isSampleItem(undefined)).toBe(false)
     expect(isSampleItem({})).toBe(false)
+  })
+})
+
+
+describe('categoryText - 商品详情的品类文案', () => {
+  it('优先二级类目中文名（后端 AfterFind 派生）', () => {
+    // 曾经这里显示的是 category_l2 || category，用户看到的是 ART / KEYCHAIN 这种内部码。
+    expect(categoryText({ category: 'ART', category_l2: 'KEYCHAIN', category_label: '文创周边', category_l2_label: '钥匙扣' })).toBe('钥匙扣')
+  })
+
+  it('没有二级类目时用一级类目中文名', () => {
+    expect(categoryText({ category: 'OFFICE', category_l2: '', category_label: '办公用品', category_l2_label: '' })).toBe('办公用品')
+  })
+
+  it('label 缺失（老接口/旧缓存结构）回落原始码，不编造品类名', () => {
+    expect(categoryText({ category: 'HOME', category_l2: 'KITCHEN' })).toBe('KITCHEN')
+    expect(categoryText({ category: 'HOME', category_l2: '' })).toBe('HOME')
+  })
+
+  it('两者都空时返回空串，不显示 undefined', () => {
+    expect(categoryText({})).toBe('')
+    expect(categoryText(null)).toBe('')
   })
 })

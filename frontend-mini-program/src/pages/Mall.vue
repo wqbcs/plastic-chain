@@ -91,7 +91,11 @@
           class="sample-notice"
         />
         <van-cell-group inset>
-          <van-cell :title="detailProduct.name" :value="detailProduct.category_l2 || detailProduct.category" :label="t('mall.category_label')" />
+          <van-cell
+            :title="detailProduct.name"
+            :value="categoryText(detailProduct)"
+            :label="t('mall.category_label')"
+          />
           <van-cell :title="t('mall.required_points')" :value="detailProduct.required_points" />
           <van-cell :title="t('mall.stock')" :value="detailProduct.stock_quantity" />
           <van-cell
@@ -164,7 +168,7 @@ import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { useResource } from '@/composables/useResource'
 import { getCache, setCache } from '@/utils/cache'
-import { primaryMaterial, redeemGate, pickupPointIdFor, gridColumnsFor, isSampleItem } from '@/utils/mall'
+import { primaryMaterial, redeemGate, pickupPointIdFor, gridColumnsFor, isSampleItem, categoryText } from '@/utils/mall'
 import { captureError } from '@/utils/errorBoundary'
 import { useI18nStore } from '@/locale/i18n'
 

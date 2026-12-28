@@ -71,3 +71,23 @@ export function primaryMaterial(product) {
 export function isSampleItem(item) {
   return !!(item && item.data_source === 'DEMO')
 }
+/**
+ * categoryText — 商品详情的「品类」一栏该显示什么。
+ *
+ * 原先是 `detailProduct.category_l2 || detailProduct.category`，直接把库里的
+ * ART / KEYCHAIN 这类原始码印给用户——用户读的是代码，不是品类。
+ *
+ * 现在优先用后端 AfterFind 派生的中文名（category_l2_label / category_label，
+ * 词表在 backend/internal/model/exchange_category.go）。两个 label 都缺时
+ * （老接口、缓存里的旧结构）才回落原始码：宁可露出码，也不编一个假的品类名。
+ */
+export function categoryText(product) {
+  const p = product || {}
+  const l2 = String(p.category_l2_label || '').trim()
+  if (l2) return l2
+  const l1 = String(p.category_label || '').trim()
+  if (l1) return l1
+  const rawL2 = String(p.category_l2 || '').trim()
+  if (rawL2) return rawL2
+  return String(p.category || '').trim()
+}

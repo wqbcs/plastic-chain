@@ -347,6 +347,10 @@ type ExchangeItem struct {
 	SortOrder      int       `gorm:"column:sort_order;type:int;default:0" json:"sort_order"`
 	Category       string    `gorm:"column:category;type:varchar(16);default:'OFFICE'" json:"category"`
 	CategoryL2     string    `gorm:"column:category_l2;type:varchar(32);default:''" json:"category_l2"` // 二级类目（CO-2 文创扩展）
+	// CategoryLabel / CategoryL2Label 是给界面用的中文名，由 AfterFind 按
+	// exchange_category.go 的词表填充。不落库（gorm:"-"）：码是真相，名是展示。
+	CategoryLabel   string `gorm:"-" json:"category_label"`
+	CategoryL2Label string `gorm:"-" json:"category_l2_label"`
 	// DataSource 记录这件商品是不是造数（REAL/DEMO/TEST，空值按 REAL）。
 	// 商品名是运营文案，不能拿来当来源标记 —— 名字里写「[演示]」只是当下凑巧诚实，
 	// 运营改一次名字，演示商品就变成"真实在售"。C 端据此打「示例」角标。
@@ -386,10 +390,14 @@ func DeriveStockStatus(stockQuantity int) string {
 	}
 }
 
-// AfterFind 在每次查询后派生 StockStatus，保证所有读路径（C 端列表/详情、
-// admin 列表）都返回同一个口径；写入路径由 handler 显式赋值。
+// AfterFind 在每次查询后派生 StockStatus 与分类中文名，保证所有读路径（C 端列表/
+// 详情、admin 列表）都返回同一个口径；写入路径由 handler 显式赋值。
 func (i *ExchangeItem) AfterFind(tx *gorm.DB) error {
 	i.StockStatus = DeriveStockStatus(i.StockQuantity)
+	// 分类码 → 中文名同在此处派生：后端从来没有分类词表，前端只能把
+	// ART / KEYCHAIN 这类原始码直接上屏。词表见 exchange_category.go。
+	i.CategoryLabel = CategoryLabelOf(i.Category)
+	i.CategoryL2Label = CategoryL2LabelOf(i.CategoryL2)
 	return nil
 }
 

@@ -43,10 +43,10 @@
       <el-table-column prop="id" label="ID" width="80" />
       <el-table-column prop="name" label="名称" />
       <el-table-column label="分类" width="110">
-        <template #default="{ row }">{{ categoryLabel(row.category) }}</template>
+        <template #default="{ row }">{{ row.category_label || categoryLabel(row.category) }}</template>
       </el-table-column>
       <el-table-column label="二级类目" width="120">
-        <template #default="{ row }">{{ categoryL2Label(row.category_l2) }}</template>
+        <template #default="{ row }">{{ row.category_l2_label || categoryL2Label(row.category_l2) }}</template>
       </el-table-column>
       <el-table-column prop="required_points" label="所需积分" width="110" />
       <el-table-column prop="stock_quantity" label="库存" width="90" />
@@ -206,7 +206,9 @@ function onCascaderChange(val) {
 
 const emptyForm = () => ({
   name: '',
-  category: 'other',
+  // 新建商品不给默认品类：默认填 OFFICE 会让运营以为分类已经选好，
+  // 结果上线一个品类错误的商品。留空强制走一遍级联选择。
+  category: '',
   category_l2: '',
   material: '',
   required_points: 0,
@@ -265,7 +267,7 @@ function openEdit(row) {
   editingId.value = row.id
   Object.assign(form, {
     name: row.name,
-    category: row.category || 'other',
+    category: row.category || '',
     category_l2: row.category_l2 || '',
     material: row.material || '',
     required_points: row.required_points,
