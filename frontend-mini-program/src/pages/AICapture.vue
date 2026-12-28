@@ -17,6 +17,16 @@
       <span class="error-text">{{ errorMessage }}</span>
     </div>
 
+    <!-- AI 走不通时的兜底：用户自己选材质照样能投，不用白跑一趟 -->
+    <div v-if="errorMessage && !result && !submitted" class="manual-fallback" @click="enterManualMode">
+      <van-icon name="label-o" />
+      <div class="mf-body">
+        <div class="mf-title">{{ t('ai_capture.manual_pick') }}</div>
+        <div class="mf-sub">{{ t('ai_capture.manual_hint') }}</div>
+      </div>
+      <van-icon name="arrow" class="mf-arrow" />
+    </div>
+
     <!-- 取景入口：扫描框 + 两张操作卡 -->
     <div v-if="!imagePreview && !result" class="scan-stage">
       <div class="scan-card">
@@ -235,8 +245,11 @@
         </div>
         <div class="metric">
           <div class="m-icon"><van-icon name="shield-o" /></div>
-          <div class="m-val"><span class="num">{{ confidencePercent }}%</span></div>
-          <div class="m-lab">{{ t('ai_capture.confidence') }}</div>
+          <div class="m-val">
+            <span v-if="confidencePercent" class="num">{{ confidencePercent }}%</span>
+            <span v-else class="num">—</span>
+          </div>
+          <div class="m-lab">{{ manualMode ? t('ai_capture.confidence_manual') : t('ai_capture.confidence') }}</div>
         </div>
       </div>
 
@@ -357,8 +370,11 @@
       </div>
     </div>
 
-    <!-- Low Confidence Warning -->
-    <div v-if="result && !submitted && result.confidence < LOW_CONFIDENCE_THRESHOLD" class="warning-area">
+    <!-- Low Confidence Warning：手动选择的结果没有置信度可言，不该被当成「模型没看懂」 -->
+    <div
+      v-if="result && !submitted && !manualMode && result.confidence < LOW_CONFIDENCE_THRESHOLD"
+      class="warning-area"
+    >
       <div class="warning-head">
         <van-icon name="warning-o" color="var(--su-accent)" />
         <div>
@@ -366,8 +382,8 @@
           <div class="warning-sub">{{ t('ai_capture.recommend_retake') }} · {{ getConfidenceText(result.confidence) }}</div>
         </div>
       </div>
-      <div class="btn-outline warning-btn" @click="retryWithManual">
-        {{ t('ai_capture.retake_with_assist') }}
+      <div class="btn-outline warning-btn" @click="enterManualMode">
+        {{ t('ai_capture.switch_manual') }}
       </div>
     </div>
 
@@ -375,6 +391,19 @@
       <van-icon name="label-o" />
       <span>{{ t('ai_capture.disclaimer') }}</span>
     </div>
+
+    <!-- 手动选材质：只给确定材质，选完走与识别结果相同的下游。
+         用 :show + @update:show 而非 v-model:show —— 组件在单测环境里未注册时
+         v-model 参数会直接编译报错（plain element），显式写法两端都稳。 -->
+    <van-action-sheet
+      :show="showMaterialSheet"
+      :actions="materialActions"
+      :title="t('ai_capture.material_sheet_title')"
+      :cancel-text="t('common.cancel')"
+      close-on-click-action
+      @update:show="showMaterialSheet = $event"
+      @select="onPickMaterial"
+    />
   </div>
 </template>
 
@@ -395,6 +424,7 @@ import {
 import { clearanceOf, materialsLabel } from '@/utils/mapMarker'
 import { toFixed, fmtKg, fmtSigned } from '@/utils/number'
 import { materialLabel } from '@/utils/material'
+import { manualMaterialActions, isManualResult, confidencePercentOf } from '@/utils/capture'
 
 const router = useRouter()
 const route = useRoute()
@@ -417,6 +447,8 @@ const previewData = ref(null)
 const previewLoading = ref(false)
 const weightInput = ref('')
 const weightError = ref('')
+/** 手动选材质弹层：AI 不可用或用户不认同时的兜底入口。 */
+const showMaterialSheet = ref(false)
 
 // R12 FE-4：提交结果态的派单展示状态
 const candidates = ref([])
@@ -533,9 +565,17 @@ function matchPreset() {
   return nearbyPoints.value.find((p) => Number(p && p.id) === Number(id)) || null
 }
 
-const confidencePercent = computed(() =>
-  result.value ? toFixed(Number(result.value.confidence) * 100, 0) : '0'
-)
+/**
+ * 置信度只对真实识别结果有意义。手动选材质时没有置信度，显示「—」而不是 0%：
+ * 0% 的语义是「AI 认为这不像塑料」，和「AI 没参与」完全是两件事。
+ */
+const confidencePercent = computed(() => confidencePercentOf(result.value && result.value.confidence))
+
+/** 当前结果来自手动选择（无置信度）。 */
+const manualMode = computed(() => isManualResult(result.value))
+
+/** 手动选材质的候选（PET 塑料瓶 / HDPE 塑料桶 …），文案走 feed.material 词条。 */
+const materialActions = computed(() => manualMaterialActions(t))
 
 // 获取置信度文本
 function getConfidenceText(confidence) {
@@ -827,10 +867,33 @@ function goHome() {
   router.push('/home')
 }
 
-// 带人工模式重新拍摄
-function retryWithManual() {
-  handleRetake()
-  showToast(t('ai_capture.manual_mode_enabled'))
+/**
+ * 打开「手动选材质」弹层。
+ *
+ * 原来这里是 `retryWithManual()`：清空结果 + 弹一句「已开启人工模式」。
+ * 但实际上并不存在人工模式 — 用户被清回拍照起点，再拍一次仍然走 AI，
+ * 文案承诺了一条产品并没有的路。现在它真的开一扇门：不强求模型判断材质，
+ * 用户自己选，核验员到店复核重量与材质。
+ */
+function enterManualMode() {
+  errorMessage.value = ''
+  showMaterialSheet.value = true
+}
+
+/**
+ * 选定材质后走与识别结果完全相同的下游（重量 → 预估 → 提交）。
+ * confidence 置 null 表示「不是 AI 给的」，页面据此显示「手动选择」，
+ * 不伪造一个置信度让用户以为是模型认出来的。
+ */
+function onPickMaterial(action) {
+  if (!action || !action.code) return
+  result.value = { material_type: action.code, confidence: null }
+  showMaterialSheet.value = false
+  imagePreview.value = imagePreview.value || null
+  weightInput.value = ''
+  weightError.value = ''
+  errorMessage.value = ''
+  previewData.value = null
 }
 </script>
 
@@ -855,6 +918,23 @@ function retryWithManual() {
   color: var(--su-danger);
 }
 .error-text { flex: 1; font-size: 13px; line-height: 1.5; }
+
+/* AI 不可用时的兜底入口：比错误提示低一档，但要看得出是可点的下一步 */
+.manual-fallback {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: -6px 0 14px;
+  padding: 12px 14px;
+  background: var(--su-surface, #fff);
+  border: 1px solid var(--su-line, #e6e2d8);
+  border-radius: 14px;
+  color: var(--su-primary);
+}
+.mf-body { flex: 1; min-width: 0; }
+.mf-title { font-size: 14px; font-weight: 600; }
+.mf-sub { font-size: 12px; line-height: 1.45; color: var(--su-text-3); margin-top: 2px; }
+.mf-arrow { color: var(--su-text-3); }
 
 /* ---------- 扫描卡片 ---------- */
 .scan-card {
