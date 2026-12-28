@@ -53,18 +53,12 @@ import { showToast } from 'vant'
 import { useNotificationStore } from '@/store/notification'
 import { markNotificationRead, markAllNotificationsRead } from '@/api/notification'
 import { useI18nStore } from '@/locale/i18n'
+import { eventLabelKey, eventTagType } from '@/utils/notificationLabel'
 
 const router = useRouter()
 const store = useNotificationStore()
 const { t } = useI18nStore()
 const refreshing = ref(false)
-
-// 与服务端 NotificationEventCatalog 对齐：真实会投递的用户事件只有这 3 类
-const EVENT_LABELS = {
-  verify_pass: 'notify.event_verify_pass',
-  streak_unlock: 'notify.event_streak_unlock',
-  planet_unlock: 'notify.event_planet_unlock',
-}
 
 onMounted(() => {
   store.loadList().catch(() => showToast(t('notify.load_failed')))
@@ -112,13 +106,13 @@ function goSettings() {
   router.push('/notification-settings')
 }
 
+// 文案键与配色都在纯函数里（utils/notificationLabel），未知码一律回落「通知」，
+// 不再把 RECYCLING_ORDER_EXPIRED 这类内部事件码原样丢给用户。
 function eventLabel(type) {
-  return EVENT_LABELS[type] ? t(EVENT_LABELS[type]) : (type || t('notify.generic'))
+  return t(eventLabelKey(type))
 }
 function tagType(type) {
-  if (type === 'streak_unlock') return 'warning'
-  if (type === 'verify_pass') return 'success'
-  return 'primary'
+  return eventTagType(type)
 }
 function formatBody(item) {
   return item.body || ''

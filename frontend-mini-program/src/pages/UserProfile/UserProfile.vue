@@ -73,7 +73,9 @@
           <view class="section-title">{{ $t('profile.stats') }}</view>
           <view class="stats-grid">
             <view class="stat-item">
-              <view class="stat-value">{{ stats.total_recycled }}</view>
+              <!-- 标签是「累计投放(次)」，就必须放次数。这里原先是 stats.total_recycled，
+                   那是**总重量 kg**，于是页面出现「2.5 次」这种小数次数（实拍抓到）。 -->
+              <view class="stat-value">{{ stats.recycled_count }}</view>
               <view class="stat-label">{{ $t('profile.total_recycled') }}</view>
             </view>
             <view class="stat-item">
