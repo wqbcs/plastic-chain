@@ -55,7 +55,7 @@ python scripts/audit_contract.py --strict   # 前后端契约审计（硬门禁�
 - 前端：vitest（C 端带覆盖率阈值：statements/lines 80%、branches 55%、functions 65%）+ `vite build` + vue-tsc（报告态）
 - 契约：`scripts/audit_contract.py --strict`（前后端路由集合差，**硬门禁**，白名单须带 reason/owner/expires）。孤儿路由走三分法：对外/系统端点、待接 UI（按域聚合）、未归类——**未归类即判负**（退出码 5），新端点必须表态是对外还是欠一个 UI，见 `docs/audit/2026-12-27-orphan-route-triage.md`
 - 前端体积：`scripts/check_first_screen_budget.mjs`（C 端首屏同步资源 ≤560KB / gzip ≤200KB，见 ADR-031；后台 ≤1050KB / gzip ≤340KB）+ `scripts/check_admin_bundle.mjs`（后台不许回退成整包：源码里禁 `import 'echarts'`，单 chunk / dist 总量设线）
-- 前端组件：`scripts/check_vant_tags.mjs`（C 端模板里的 van-* 必须是 Vant 真实存在的组件，且已在 `plugins/vant.js` 按需注册）+ `scripts/check_vant_props.mjs`（van-* 上的属性名必须是该组件的 prop：写错时 Vue 不报错、属性被静默忽略、组件退回默认值，2026-12-27 商城「永远 4 列」就是 `:column-count` 应为 `:column-num`）+ `scripts/check_ep_tags.mjs`（后台模板里的 el-* 必须是 Element Plus 真实存在的组件）
+- 前端组件：`scripts/check_vant_tags.mjs`（C 端模板里的 van-* 必须是 Vant 真实存在的组件，且已在 `plugins/vant.js` 按需注册）+ `scripts/check_vant_props.mjs`（van-* 上的属性名必须是该组件的 prop：写错时 Vue 不报错、属性被静默忽略、组件退回默认值，2026-12-27 商城「永远 4 列」就是 `:column-count` 应为 `:column-num`）+ `scripts/check_ep_tags.mjs`（后台模板里的 el-* 必须是 Element Plus 真实存在的组件）+ `scripts/check_element_props.mjs`（el-* 上的属性名必须是 EP 真实 prop；写错同样静默失效）
 - 图标：`scripts/check_ep_icons.mjs`（后台图标名必须**存在 + 已注册 + 有人用**。未知图标名不会报错，只会让那块 UI 变成空白——大屏封榜横幅的 `<Snowflake />` 就这么空了一整个版本）
 - 词条：`scripts/check_i18n_keys.mjs`（键集与代码引用对齐，缺键只减不增）+ `scripts/check_i18n_structure.mjs`（同一文件内不得出现重复模块/重复键——重复键会被后者静默覆盖，前端只会渲染裸键名）
 - 路由可达性：`scripts/check_route_reachability.mjs`（每条路由必须有入口，或进白名单并写清为什么允许「只可直达」）
