@@ -20,10 +20,11 @@ import (
 // ---------- mock types ----------
 
 type mockRecyclingOrderRepo struct {
-	orders      []model.RecyclingOrder
-	pendingCount int64
-	listByStatusErr error
-	countPendingErr error
+	orders           []model.RecyclingOrder
+	pendingCount     int64
+	listByStatusErr  error
+	countPendingErr  error
+	countByStatusErr error
 }
 
 func (m *mockRecyclingOrderRepo) ListByStatus(status string, page, pageSize int) ([]model.RecyclingOrder, int64, error) {
@@ -52,13 +53,26 @@ func (m *mockRecyclingOrderRepo) CountPending() (int64, error) {
 	return m.pendingCount, m.countPendingErr
 }
 
+// CountByStatus 由 orders 里实际存在的状态算出来，而不是单独塞一份 map：
+// 这样「漏斗各段之和不等于总单数」这种不一致在测试里自己就会暴露。
+func (m *mockRecyclingOrderRepo) CountByStatus() (map[string]int64, error) {
+	if m.countByStatusErr != nil {
+		return nil, m.countByStatusErr
+	}
+	out := make(map[string]int64)
+	for _, o := range m.orders {
+		out[o.Status]++
+	}
+	return out, nil
+}
+
 type mockExchangeItemRepo struct {
-	items       map[uint64]*model.ExchangeItem
-	nextID      uint64
-	filterErr   error
-	createErr   error
-	updateErr   error
-	deleteErr   error
+	items     map[uint64]*model.ExchangeItem
+	nextID    uint64
+	filterErr error
+	createErr error
+	updateErr error
+	deleteErr error
 }
 
 func newMockExchangeItemRepo() *mockExchangeItemRepo {
@@ -155,7 +169,7 @@ func (m *mockExchangeItemRepo) CountAll() (int64, error) {
 }
 
 type mockExchangeOrderRepo struct {
-	orders []model.ExchangeOrder
+	orders  []model.ExchangeOrder
 	listErr error
 }
 

@@ -75,6 +75,9 @@ func TestAdminGetDashboard(t *testing.T) {
 	data := body["data"].(map[string]any)
 	require.Contains(t, data, "total_users")
 	require.Contains(t, data, "total_recycled_kg")
+	// 核验漏斗：字段必须在，否则前端只能退回那张没有信息量的「运营概览」柱图。
+	// 这里允许 null（取数失败）与 map（取数成功）两种形态，前端据此区分「没取到」与「全为 0」。
+	require.Contains(t, data, "order_status_counts")
 }
 
 func TestAdminListRecoveryPoints(t *testing.T) {

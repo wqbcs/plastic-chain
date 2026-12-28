@@ -31,6 +31,9 @@ export function emptySummary() {
     points_circulated: 0,
     recovery_points: [],
     recent_orders: [],
+    // 回收订单的状态分布（核验漏斗）。null 表示「这项没取到」，{} 表示「一单都没有」——
+    // 两者在看板上必须长得不一样，跟 month_series 的 0 有两种含义是同一个道理。
+    order_status_counts: null,
   }
 }
 
@@ -66,6 +69,10 @@ export const useDashboardStore = defineStore('dashboard', {
           points_circulated: d.points_circulated || 0,
           recovery_points: d.recovery_points || [],
           recent_orders: d.recent_orders || [],
+          // 后端取数失败时给 null，这里必须原样保留 null（不能 `|| {}` 抹成空对象，
+          // 那会把「没取到」伪装成「一单都没有」）
+          order_status_counts:
+            d.order_status_counts && typeof d.order_status_counts === 'object' ? d.order_status_counts : null,
         }
       } catch (e) {
         // 容错：接口失败时回到空摘要，不让异常冒泡中断页面，

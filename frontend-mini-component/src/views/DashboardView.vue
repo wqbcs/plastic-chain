@@ -66,9 +66,56 @@
         </el-card>
       </el-col>
       <el-col :md="12">
-        <el-card shadow="never">
-          <template #header>运营概览</template>
-          <div :ref="barChart.el" class="chart"></div>
+        <el-card shadow="never" class="funnel-card">
+          <template #header>
+            <div class="series-card__head">
+              <span>核验漏斗</span>
+              <span class="series-card__hint">只有「已通过」计入碳账本</span>
+            </div>
+          </template>
+
+          <!-- 没取到就明说，不画四个 0：四个 0 的漏斗看起来像「平台刚上线」 -->
+          <div v-if="!funnel" class="funnel-empty">
+            <span>订单状态分布没有取到</span>
+            <el-button size="small" :loading="loading" @click="reload">重试</el-button>
+          </div>
+
+          <div v-else-if="funnel.total === 0" class="funnel-empty">
+            <span>库里还没有回收订单</span>
+          </div>
+
+          <div v-else class="funnel">
+            <div class="funnel__top">
+              <div class="funnel__rate">
+                <span class="funnel__rate-num">{{ funnel.passRate }}%</span>
+                <span class="funnel__rate-label">核验通过率</span>
+              </div>
+              <div class="funnel__meta">
+                <div>提交 {{ funnel.total }} 单，入账 {{ totalCredited }} 单</div>
+                <!-- 把「漏掉的量」说成一句人话：运营看的是「还有多少塑料没变成碳」 -->
+                <div v-if="funnel.leaked > 0" class="funnel__meta-warn">
+                  {{ funnel.leaked }} 单未入账（待核验 / 超时 / 驳回）
+                </div>
+              </div>
+            </div>
+
+            <div
+              v-for="row in funnel.rows"
+              :key="row.status"
+              class="funnel__row"
+            >
+              <span class="funnel__label" :class="{ 'is-warn': !row.credited }">{{ row.label }}</span>
+              <span class="funnel__track">
+                <span
+                  class="funnel__bar"
+                  :class="{ 'is-warn': !row.credited }"
+                  :style="{ width: barWidth(row) }"
+                ></span>
+              </span>
+              <span class="funnel__count">{{ row.count }}</span>
+              <span class="funnel__pct">{{ row.pct }}%</span>
+            </div>
+          </div>
         </el-card>
       </el-col>
     </el-row>
@@ -103,6 +150,7 @@ import { fmtDateTime, fmtKg } from '@/utils/format'
 import { buildStatCards } from '@/utils/dashboardCards'
 import { recyclingStatusLabel, recyclingStatusTag } from '@/utils/orderStatus'
 import { buildSeriesStartNote, splitSeriesAtStart } from '@/utils/seriesStartNote'
+import { buildVerifyFunnel } from '@/utils/verifyFunnel'
 import TableEmpty from '@/components/TableEmpty.vue'
 
 // 状态文案走 utils/orderStatus 的单一口径：此前这里自带一张 { PENDING, COMPLETED } 表，
@@ -219,25 +267,22 @@ const rankChart = useECharts(() => ({
   ],
 }))
 
-const barChart = useECharts(() => ({
-  animation: false,
-  tooltip: { trigger: 'axis' },
-  xAxis: { type: 'category', data: ['用户', '商品', '回收点', '订单', '待处理'] },
-  yAxis: { type: 'value' },
-  series: [
-    {
-      type: 'bar',
-      data: [
-        summary.value.user_total,
-        summary.value.item_total,
-        summary.value.recovery_total,
-        summary.value.order_total,
-        summary.value.pending_orders,
-      ],
-      itemStyle: { color: '#1f4d33' },
-    },
-  ],
-}))
+// 核验漏斗（替代原来那张「运营概览」柱图）。
+// 原图把用户数、商品数、订单数画在同一条 y 轴上，除第一根外全贴着零线，
+// 信息量为零还占半个卡位；换成「提交 → 入账」的闸门结构后，
+// 运营能一眼看到有多少塑料被挡在碳账本之外。
+const funnel = computed(() => buildVerifyFunnel(summary.value.order_status_counts))
+
+const totalCredited = computed(() => {
+  const row = funnel.value?.rows.find((r) => r.credited)
+  return row ? row.count : 0
+})
+
+// 占比条宽度直接用百分比：分母就是提交总量，所以四条加起来正好铺满。
+// 最小值给 2%：一单占不到 2% 时给 0 宽度的条会让人以为那一行坏了。
+function barWidth(row) {
+  return `${Math.max(row.pct > 0 ? 2 : 0, row.pct)}%`
+}
 
 onMounted(() => {
   store.load()
@@ -328,6 +373,96 @@ onMounted(() => {
 }
 .chart {
   height: 280px;
+}
+/* 漏斗：与左边的排名图等高（.chart 280px），否则并排两张卡会一高一矮显得没对齐 */
+.funnel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 280px;
+  justify-content: center;
+}
+.funnel__top {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed var(--su-border, #e4e7ed);
+}
+.funnel__rate {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.funnel__rate-num {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--su-primary);
+  font-variant-numeric: tabular-nums;
+}
+.funnel__rate-label {
+  color: var(--su-text-3);
+  font-size: 12px;
+}
+.funnel__meta {
+  color: var(--su-text-3);
+  font-size: 12px;
+  line-height: 1.7;
+}
+/* 未入账那行用暖色提醒：它是这一屏唯一「需要人去追」的量 */
+.funnel__meta-warn {
+  color: #b8860b;
+}
+.funnel__row {
+  display: grid;
+  /* 第一列按「已关闭（超时）」这条最长标签量出来的固定宽度：
+     太窄会把它折成两行，行高被撑开，四行就挤在一块看不清 */
+  grid-template-columns: 112px 1fr 40px 52px;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.funnel__label {
+  color: var(--su-text-2, #4b5563);
+  white-space: nowrap;
+}
+.funnel__label.is-warn {
+  color: var(--su-text-3);
+}
+.funnel__track {
+  height: 10px;
+  border-radius: 5px;
+  background: #eef1ee;
+  overflow: hidden;
+}
+.funnel__bar {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: var(--su-primary);
+}
+.funnel__bar.is-warn {
+  background: #c4cfc6;
+}
+.funnel__count {
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.funnel__pct {
+  text-align: right;
+  color: var(--su-text-3);
+  font-variant-numeric: tabular-nums;
+}
+.funnel-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 280px;
+  color: var(--su-text-3);
+  font-size: 13px;
 }
 .recent-card {
   margin-top: 4px;

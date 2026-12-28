@@ -79,6 +79,35 @@ func (r *RecyclingOrderRepository) CountPending() (int64, error) {
 	return count, r.db.Model(&model.RecyclingOrder{}).Where("status = ?", "PENDING_VERIFY").Count(&count).Error
 }
 
+// CountByStatus 按状态分组统计订单数，给看板的「核验漏斗」用。
+//
+// 为什么要单独一个方法：看板原来那排「运营概览」把用户数(61)、商品数(9)、
+// 订单数(1) 画在同一条 y 轴上，除第一根柱子外全贴着零线，图本身没有信息量。
+// 而真正决定这个平台产出的是「提交上来的塑料有多少最终进了碳账本」——
+// 这个数只能按订单状态分布算出来。
+//
+// 只返回库里出现过的状态；调用方需要把缺的状态补 0（前端按已知枚举补齐），
+// 这样「一条都没驳回」和「没查到这个状态」不会被混成同一件事。
+func (r *RecyclingOrderRepository) CountByStatus() (map[string]int64, error) {
+	type row struct {
+		Status string
+		Cnt    int64
+	}
+	var rows []row
+	err := r.db.Model(&model.RecyclingOrder{}).
+		Select("status, COUNT(*) AS cnt").
+		Group("status").
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]int64, len(rows))
+	for _, x := range rows {
+		out[x.Status] = x.Cnt
+	}
+	return out, nil
+}
+
 // RejectOrder flips an order to REJECTED and records the operator reason in
 // notes (FE-1 reject path). Returns ErrNotFound when the code is unknown.
 func (r *RecyclingOrderRepository) RejectOrder(code, reason string) error {

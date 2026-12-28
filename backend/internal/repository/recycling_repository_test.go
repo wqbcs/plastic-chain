@@ -98,6 +98,41 @@ func TestRecyclingOrder_FindByVerifyCode_NotFound(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestRecyclingOrder_CountByStatus(t *testing.T) {
+	db := setupRecyclingDB(t)
+	repo := NewRecyclingOrderRepository(db)
+	// 现实分布：几单核验通过、几单超时关闭、一单驳回、一单还在队列里
+	repo.Create(&model.RecyclingOrder{UserId: 1, MaterialType: "PET", WeightKg: 1.0})
+	repo.Create(&model.RecyclingOrder{UserId: 2, MaterialType: "PET", WeightKg: 1.0})
+	repo.Create(&model.RecyclingOrder{UserId: 3, MaterialType: "PET", WeightKg: 1.0})
+	repo.UpdateStatus(1, "VERIFIED", nil)
+	repo.UpdateStatus(2, "VERIFIED", nil)
+	repo.UpdateStatus(3, "EXPIRED", nil)
+	repo.Create(&model.RecyclingOrder{UserId: 4, MaterialType: "HDPE", WeightKg: 2.0})
+	repo.UpdateStatus(4, "REJECTED", nil)
+
+	counts, err := repo.CountByStatus()
+	require.NoError(t, err)
+	require.Equal(t, int64(2), counts["VERIFIED"])
+	require.Equal(t, int64(1), counts["EXPIRED"])
+	require.Equal(t, int64(1), counts["REJECTED"])
+	// 库里没有出现过的状态不返回（调用方按已知枚举补 0），
+	// 这样「一条都没驳回」与「没查到这个状态」不会被混成同一件事
+	_, hasPending := counts["PENDING_VERIFY"]
+	require.False(t, hasPending)
+}
+
+func TestRecyclingOrder_CountByStatus_Empty(t *testing.T) {
+	db := setupRecyclingDB(t)
+	repo := NewRecyclingOrderRepository(db)
+
+	counts, err := repo.CountByStatus()
+	require.NoError(t, err)
+	require.Empty(t, counts)
+	// 必须是可用（非 nil）的空 map：前端拿到 null 会解读成「接口没取到」
+	require.NotNil(t, counts)
+}
+
 func TestRecyclingOrder_CountPending(t *testing.T) {
 	db := setupRecyclingDB(t)
 	repo := NewRecyclingOrderRepository(db)

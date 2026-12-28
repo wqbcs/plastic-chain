@@ -19,6 +19,9 @@ import (
 // RecyclingOrderRepo defines the subset of RecyclingOrderRepository used by AdminHandler.
 type RecyclingOrderRepo interface {
 	CountPending() (int64, error)
+	// CountByStatus 给看板的核验漏斗用：按状态分组数订单，回答「提交的塑料有多少
+	// 真的进了碳账本、多少被超时/驳回漏掉」。
+	CountByStatus() (map[string]int64, error)
 	ListByStatus(status string, page, pageSize int) ([]model.RecyclingOrder, int64, error)
 }
 
@@ -101,6 +104,9 @@ func (h *AdminHandler) GetDashboard(c *gin.Context) {
 	recentOrders, _, _ := h.orderRepo.ListByStatus("VERIFIED", 1, 5)
 	itemTotal, _ := h.exchangeItemRepo.CountAll()
 	orderTotal, _ := h.exchangeOrderRepo.CountAll()
+	// 核验漏斗：提交了多少、通过多少、超时/驳回漏掉多少。
+	// 取失败时给 nil 而不是空 map，前端据此知道「这项没取到」而不是「全为 0」。
+	statusCounts, _ := h.orderRepo.CountByStatus()
 
 	response.Success(c, gin.H{
 		"pending_orders":    pendingCount,
@@ -120,6 +126,9 @@ func (h *AdminHandler) GetDashboard(c *gin.Context) {
 		"recovery_points":      snapshot.RecoveryPoints,
 		"item_total":           itemTotal,
 		"order_total":          orderTotal,
+		// 键是 recycling_orders 的原始状态码（PENDING_VERIFY/VERIFIED/REJECTED/EXPIRED），
+		// 中文文案由前端 utils/orderStatus 统一映射 —— 同一套枚举不在两端各写一遍。
+		"order_status_counts": statusCounts,
 	})
 }
 
