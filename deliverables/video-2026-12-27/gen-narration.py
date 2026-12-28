@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """按分镜批量合成旁白配音（edge-tts 神经男声）。"""
-import os, subprocess, json
+import os, subprocess, json, time
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(BASE, "assets")
@@ -10,18 +10,18 @@ VOICE = "zh-CN-YunxiNeural"
 RATE = "-5%"
 
 SHOTS = {
-    "S1": "塑链，循环再生数字孪生系统。它把每一件再生塑料的来源、材质、碳足迹和流转记录，沉淀为可追溯、可验真的数字产品护照。",
-    "S2": "用户可以通过 AI 识别完成投递回收，回收行为同步计入个人碳账户与积分。",
-    "S3": "地图模块接入高德地图，基于当前位置展示附近回收点，并按距离排序。",
-    "S4": "支持按 PET、HDPE、PP 等材质筛选回收点。",
-    "S5": "地图上叠加服务圈图层；切换到运营视角，用千舆实测的等时圈数据呈现覆盖洞察，识别尚未覆盖的区域。",
-    "S6": "溯源链路完整记录再生材料从回收、分拣到再加工的流转过程。",
-    "S7": "消费者扫码即可查看数字产品护照：产品名称、材质、碳足迹与流转记录，印章与内容双重验真。",
-    "S8": "证书中心集中管理再生材料的碳减排与认证凭证。",
-    "S9": "运营后台提供看板、用户、回收点、兑换订单与调度看板等管理能力。",
-    "S10": "回收点管理维护网点位置、服务半径与可收材质。",
-    "S11": "在篡改演示态，同一批次的碳足迹被改动后，验真结果转为异常，直观呈现链路的防篡改能力。",
-    "S12": "塑链，用可追溯、可验真的数据，连接回收与再生的每一环。",
+    "S1": "大家好，这里是塑链，一个面向循环再生塑料的数字孪生与溯源系统。它把每一件再生塑料的来源、材质、碳足迹和流转记录，沉淀成可追溯、可验真的数字产品护照。",
+    "S2": "用户用 AI 识别就能完成投递回收，每一次回收行为，都会同步计入个人碳账户和积分。",
+    "S3": "地图模块接入了高德地图，基于当前位置展示附近的回收点，并且按距离从近到远排序。",
+    "S4": "回收点还支持按材质筛选，PET、HDPE、PP 这些常见品类，都能一键筛出来。",
+    "S5": "地图上叠加了服务圈图层。切到运营视角，用千舆实测的十五分钟步行等时圈数据做覆盖洞察，就能找出还没覆盖到的区域。",
+    "S6": "溯源时间轴完整记录再生材料的流转：从回收、分拣，到再加工，每一步都有据可查。",
+    "S7": "消费者扫一下码，就能查看数字产品护照：产品名称、材质、碳足迹、流转记录一目了然，印章加上内容完整性，双重验真。",
+    "S8": "在证书中心，再生材料的碳减排和认证凭证可以集中管理。",
+    "S9": "运营后台提供看板、用户、回收点、兑换订单和调度看板等管理能力，日常运营都在这里。",
+    "S10": "回收点管理可以维护网点位置、服务半径，还有可回收的材质类型。",
+    "S11": "在篡改演示态下，同一批次的碳足迹一旦被改动，验真结果立刻转为异常——链路的防篡改能力，看得见。",
+    "S12": "塑链，用可追溯、可验真的数据，连接回收与再生的每一环。谢谢观看。",
 }
 
 def probe_duration(path):
@@ -34,10 +34,20 @@ def probe_duration(path):
 durations = {}
 for sid, text in SHOTS.items():
     out = os.path.join(ASSETS, f"narration-{sid}.mp3")
-    subprocess.run(
-        ["edge-tts", "--voice", VOICE, "--rate="+RATE,
-         "--text", text, "--write-media", out],
-        check=True)
+    last = None
+    for attempt in range(3):
+        try:
+            subprocess.run(
+                ["edge-tts", "--voice", VOICE, "--rate="+RATE,
+                 "--text", text, "--write-media", out],
+                check=True, capture_output=True, text=True)
+            last = None
+            break
+        except subprocess.CalledProcessError as e:
+            last = e
+            time.sleep(2 + attempt * 2)
+    if last is not None:
+        raise last
     durations[sid] = round(probe_duration(out), 2)
     print(sid, durations[sid], "s", os.path.getsize(out), "bytes")
 
