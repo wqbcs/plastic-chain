@@ -34,6 +34,7 @@ func setupTestDB(t *testing.T) *gorm.DB {
 		&model.Team{}, &model.TeamMember{},
 		&model.VerifyEffect{},      // S12 P0-B 核销效果账本
 		&model.CarbonEquivalence{}, // F5 个人影响面板等价物参考表
+		&model.ChallengeClaim{},    // 挑战奖励发放事实表（00012）
 	); err != nil {
 		t.Fatalf("failed to migrate: %v", err)
 	}

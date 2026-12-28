@@ -117,3 +117,4 @@ backend/coverage
 # --- 调试用种子管理员程序（本地临时播种脚本，不入基线）---
 backend/cmd/seedadmin/
 
+dist-perf/

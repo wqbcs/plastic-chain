@@ -22,6 +22,7 @@ export const SOURCE_LABEL_KEYS = {
   TASK_REWARD: 'points_ledger.filter_task_reward',
   PLANET_UNLOCK: 'points_ledger.filter_planet_unlock',
   INVITE_REWARD: 'points_ledger.filter_invite_reward',
+  CHALLENGE_REWARD: 'points_ledger.filter_challenge_reward',
   EXCHANGE: 'points_ledger.filter_exchange',
   ADMIN_ADJUST: 'points_ledger.filter_admin_adjust',
 }
@@ -36,6 +37,8 @@ export const SOURCE_ICONS = {
   TASK_REWARD: 'medal-o',
   PLANET_UNLOCK: 'star-o',
   INVITE_REWARD: 'friends-o',
+  // 挑战奖励：奖杯比奖牌更贴「完成一项挑战」
+  CHALLENGE_REWARD: 'award-o',
   EXCHANGE: 'gift-o',
   ADMIN_ADJUST: 'setting-o',
 }

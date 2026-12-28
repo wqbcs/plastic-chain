@@ -103,6 +103,7 @@ const typeOptions = computed(() => [
   { label: t('points_ledger.filter_task_reward'), value: 'TASK_REWARD' },
   { label: t('points_ledger.filter_planet_unlock'), value: 'PLANET_UNLOCK' },
   { label: t('points_ledger.filter_invite_reward'), value: 'INVITE_REWARD' },
+  { label: t('points_ledger.filter_challenge_reward'), value: 'CHALLENGE_REWARD' },
   { label: t('points_ledger.filter_exchange'), value: 'EXCHANGE' },
   { label: t('points_ledger.filter_admin_adjust'), value: 'ADMIN_ADJUST' },
   { label: t('points_ledger.filter_registration_bonus'), value: 'REGISTRATION_BONUS' },

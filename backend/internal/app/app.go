@@ -140,7 +140,7 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 	notificationService := service.NewNotificationService(notificationRepo, repository.NewNotificationPreferenceRepository(db), realtimeHub)
 	carbonService := service.NewCarbonService(carbonRepo)
 
-	challengeService := service.NewChallengeService(challengeRepo, pointsRepo, carbonRepo)
+	challengeService := service.NewChallengeService(challengeRepo, pointsRepo, carbonRepo, repository.NewChallengeClaimRepository(db), db)
 	badgeService := service.NewBadgeService(recyclingRepo, userRepo, leaderboardService, inviteService)
 	socialHandler := handler.NewSocialHandler(leaderboardService, challengeService, badgeService)
 	inviteHandler := handler.NewInviteHandler(inviteService)

@@ -45,11 +45,23 @@ func (r *PointsTransactionRepository) CreateTx(db *gorm.DB, tx *model.PointsTran
 // created_at falls within [start, end]. Used to measure progress inside a
 // challenge window.
 func (r *PointsTransactionRepository) SumForUserInWindow(userID uint64, start, end time.Time) (int, error) {
+	return r.SumForUserInWindowExcluding(userID, start, end, nil)
+}
+
+// SumForUserInWindowExcluding 是同一口径的「跳过指定来源」版本。
+//
+// 存在的理由只有一个但很硬：挑战奖励本身也是一条 EARN 流水，如果它被算进
+// 同一个挑战的进度，奖励就会自己抬高自己（实测：5 分奖励把「累计 1 分」
+// 的进度从 90 顶到 95）。对「累计 500 分」这类挑战，发一奖就等于白送进度，
+// 用户最终的分数和排名与页面说法对不上，属于自我反馈出来的假数据。
+func (r *PointsTransactionRepository) SumForUserInWindowExcluding(userID uint64, start, end time.Time, excludedSources []string) (int, error) {
+	q := r.db.Model(&model.PointsTransaction{}).
+		Where("user_id = ? AND created_at >= ? AND created_at <= ?", userID, start, end)
+	if len(excludedSources) > 0 {
+		q = q.Where("source_type NOT IN ?", excludedSources)
+	}
 	var sum int
-	err := r.db.Model(&model.PointsTransaction{}).
-		Where("user_id = ? AND created_at >= ? AND created_at <= ?", userID, start, end).
-		Select("COALESCE(SUM(amount), 0)").
-		Scan(&sum).Error
+	err := q.Select("COALESCE(SUM(amount), 0)").Scan(&sum).Error
 	if err != nil {
 		return 0, err
 	}

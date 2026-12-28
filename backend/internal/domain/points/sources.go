@@ -14,6 +14,7 @@ const (
 	SourceTaskReward        = "TASK_REWARD"
 	SourcePlanetUnlock      = "PLANET_UNLOCK"
 	SourceInviteReward      = "INVITE_REWARD"
+	SourceChallengeReward   = "CHALLENGE_REWARD"
 	SourceExchange          = "EXCHANGE"
 	SourceAdminAdjust       = "ADMIN_ADJUST"
 )
@@ -28,6 +29,7 @@ func Sources() []string {
 		SourceTaskReward,
 		SourcePlanetUnlock,
 		SourceInviteReward,
+		SourceChallengeReward,
 		SourceExchange,
 		SourceAdminAdjust,
 	}

@@ -48,7 +48,7 @@ describe('sourceTypeLabel', () => {
     expect(sourceTypeLabel('EXCHANGE', noRefund, 50)).toBe('兑换支出')
   })
 
-  it('键表覆盖后端 domain/points.Sources() 全部 9 个值', () => {
+  it('键表覆盖后端 domain/points.Sources() 全部 10 个值', () => {
     // 少一个就会出现「某类积分全显示英文码」
     const backendSources = [
       'REGISTRATION_BONUS',
@@ -58,6 +58,7 @@ describe('sourceTypeLabel', () => {
       'TASK_REWARD',
       'PLANET_UNLOCK',
       'INVITE_REWARD',
+      'CHALLENGE_REWARD',
       'EXCHANGE',
       'ADMIN_ADJUST',
     ]

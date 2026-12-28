@@ -17,7 +17,7 @@
             <view class="challenge-info">
               <text class="challenge-title">{{ recommendation.challenge.title }}</text>
               <text class="challenge-desc">{{ recommendation.challenge.description }}</text>
-              <view class="challenge-reward">
+              <view v-if="hasReward(recommendation.challenge)" class="challenge-reward">
                 <van-icon name="gold-coin-o" color="var(--su-accent)" />
                 <text>{{ rewardText(recommendation.challenge) }}</text>
               </view>
@@ -28,11 +28,24 @@
                 <text class="challenge-progress-text">
                   {{ progressText(recommendation.challenge) }}
                 </text>
+                <!-- 奖励到底发没发，必须在卡片上说得出来：
+                     此前页面一直印「奖励 200 积分」，后端却没有任何发奖路径，
+                     做完挑战积分也不会到账。现在达标即发，已完成的行直接标「已到账」。 -->
+                <view v-if="awardedOf(recommendation.challenge.id)" class="challenge-awarded">
+                  <van-icon name="checked" color="var(--su-primary)" size="12" />
+                  <text>{{ t('challenge.reward_paid') }}</text>
+                </view>
               </view>
             </view>
             <view class="challenge-action">
-              <van-button size="small" type="primary" round @click="goAct">
-                {{ t('challenge.go_act') }}
+              <van-button
+                size="small"
+                type="primary"
+                round
+                :disabled="completedOf(recommendation.challenge.id)"
+                @click="goAct"
+              >
+                {{ completedOf(recommendation.challenge.id) ? t('challenge.done_btn') : t('challenge.go_act') }}
               </van-button>
             </view>
           </view>
@@ -46,7 +59,7 @@
           <view class="challenge-info">
             <text class="challenge-title">{{ c.title }}</text>
             <text class="challenge-desc">{{ c.description }}</text>
-            <view class="challenge-reward">
+            <view v-if="hasReward(c)" class="challenge-reward">
               <van-icon name="gold-coin-o" color="var(--su-accent)" />
               <text>{{ rewardText(c) }}</text>
             </view>
@@ -57,11 +70,22 @@
               <text class="challenge-progress-text">
                 {{ progressText(c) }}
               </text>
+              <view v-if="awardedOf(c.id)" class="challenge-awarded">
+                <van-icon name="checked" color="var(--su-primary)" size="12" />
+                <text>{{ t('challenge.reward_paid') }}</text>
+              </view>
             </view>
           </view>
           <view class="challenge-action">
-            <van-button size="small" type="primary" plain round @click="goAct">
-              {{ t('challenge.go_act') }}
+            <van-button
+              size="small"
+              type="primary"
+              plain
+              round
+              :disabled="completedOf(c.id)"
+              @click="goAct"
+            >
+              {{ completedOf(c.id) ? t('challenge.done_btn') : t('challenge.go_act') }}
             </van-button>
           </view>
         </view>
@@ -136,14 +160,31 @@ const listChallenges = computed(() => {
 /**
  * 拉取某条挑战的进度。silent=true 时失败不弹 toast —— 进页面批量预拉时
  * 个别行失败很正常，弹一串 toast 反而像页面坏了。
+ *
+ * just_awarded 表示这一趟查询刚刚完成了奖励发放：钱到账是必须告诉用户的事，
+ * 但不能每行各弹一次，所以先累加到 pendingAwardPoints，等批量预拉结束再弹一句。
  */
+let pendingAwardPoints = 0
+
 async function loadProgress(id, { silent = false } = {}) {
   try {
     const data = await api.getChallengeProgress(id)
-    if (data && data.progress) progresses[id] = data.progress
+    if (data && data.progress) {
+      progresses[id] = data.progress
+      if (data.progress.just_awarded) {
+        pendingAwardPoints += Number(data.progress.challenge?.reward_points || 0)
+      }
+    }
   } catch (err) {
     if (!silent) showToast(t('challenge.progress_load_failed'))
   }
+}
+
+function flushAwardToast() {
+  if (pendingAwardPoints <= 0) return
+  const points = pendingAwardPoints
+  pendingAwardPoints = 0
+  showToast(t('challenge.reward_toast', { points }))
 }
 
 async function load() {
@@ -160,7 +201,9 @@ async function load() {
     center.value = centerData || null
     // 进页面就把进度拉回来：挑战只有几条，让用户先点「查看我的进度」
     // 才看得到「0 / 500」是没必要的一步动作，也容易让人误以为进度就是 0。
+    // 这一趟同时会触发后端的懒结算：达标但没发过的挑战在这一轮里到账。
     void Promise.all(challenges.value.map((c) => loadProgress(c.id, { silent: true })))
+      .then(flushAwardToast)
   } catch (err) {
     error.value = err
     showToast(t('challenge.load_failed'))
@@ -173,14 +216,25 @@ function progressOf(id) {
   return progresses[id] || { current: 0, target: 0, percent: 0, completed: false }
 }
 
-/** 进度值展示：后端给的是原始浮点（4.59），这里统一收敛成一位小数并去掉尾随 0，
- * 与看板/投递记录的 kg 展示口径一致（4.6、80），避免同一数字在不同页显示不同精度。 */
-function amountOf(id) {
-  return fmtTrim(progressOf(id).current, 1)
-}
-
 function percentOf(id) {
   return Math.max(0, Math.min(100, progressOf(id).percent || 0))
+}
+
+/** 该挑战的奖励是否已经到账（后端 awarded 是事实，不是本地推算）。 */
+function awardedOf(id) {
+  return !!progressOf(id).awarded
+}
+
+/** 挑战是否已达标。达标后「去回收」不该再把人往回收页赶：
+ *  claim 唯一，再回收一次也不会多拿一分，按钮点了只是白跑一趟。 */
+function completedOf(id) {
+  return !!progressOf(id).completed
+}
+
+/** 奖励为 0 的挑战（纯荣誉/占位）不该印「奖励 0 积分」——那句话等于没说，
+ *  还暗示有个 0 分奖励待领。没有奖励就把整行藏掉，而不是印一个 0。 */
+function hasReward(challenge) {
+  return Number(challenge && challenge.reward_points || 0) > 0
 }
 
 /**
@@ -197,7 +251,16 @@ const METRIC_UNITS = {
 /** 进度行：「进度 90 / 500 积分」，推荐卡与列表卡同一口径。 */
 function progressText(challenge) {
   const unit = unitOf(challenge.metric)
-  return `${t('challenge.progress')} ${amountOf(challenge.id)} / ${challenge.target}${unit ? ` ${unit}` : ''}`
+  const unitStr = unit ? ` ${unit}` : ''
+  const target = Number(challenge.target || 0)
+  const p = progressOf(challenge.id)
+  // 超额时必须封顶：真实数据里 800 / 500 会印成「进度 800 / 500 积分」，
+  // 看着像目标写错了。达标就直说「已达成」，比一串对不上的数字诚实。
+  const current = Math.min(Number(p.current || 0), target)
+  if (p.completed) {
+    return `${t('challenge.reached')} ${fmtTrim(current, 1)} / ${target}${unitStr}`
+  }
+  return `${t('challenge.progress')} ${fmtTrim(current, 1)} / ${target}${unitStr}`
 }
 
 /**
@@ -341,6 +404,17 @@ onMounted(load)
   color: var(--su-text-2);
   display: block;
   margin-top: 2px;
+}
+/* 「奖励已到账」：绿勾 + 小字，比再印一遍「奖励 200 积分」有用 ——
+   用户真正想知道的是这 200 分有没有进账，而不是承诺了多少。 */
+.challenge-awarded {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--su-primary);
+  font-weight: 600;
 }
 .challenge-action {
   flex-shrink: 0;

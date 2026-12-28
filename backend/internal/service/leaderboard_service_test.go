@@ -148,7 +148,7 @@ func TestChallengeProgress(t *testing.T) {
 	seedPointsAt(t, pointsRepo, user.ID, 40, now.Add(-10*time.Minute))
 	seedPointsAt(t, pointsRepo, user.ID, 999, now.Add(-48*time.Hour))
 
-	svc := NewChallengeService(challengeRepo, pointsRepo, carbonRepo)
+	svc := NewChallengeService(challengeRepo, pointsRepo, carbonRepo, repository.NewChallengeClaimRepository(db), db)
 	progress, err := svc.GetProgress(user.ID, ch.ID)
 	if err != nil {
 		t.Fatalf("GetProgress: %v", err)
@@ -196,7 +196,7 @@ func TestChallengeProgressCompleted(t *testing.T) {
 	}
 	seedPointsAt(t, pointsRepo, user.ID, 150, now.Add(-10*time.Minute))
 
-	svc := NewChallengeService(challengeRepo, pointsRepo, carbonRepo)
+	svc := NewChallengeService(challengeRepo, pointsRepo, carbonRepo, repository.NewChallengeClaimRepository(db), db)
 	progress, err := svc.GetProgress(user.ID, ch.ID)
 	if err != nil {
 		t.Fatalf("GetProgress: %v", err)

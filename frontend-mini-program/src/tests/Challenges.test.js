@@ -25,8 +25,15 @@ const apiMock = vi.hoisted(() => ({
 // 按钮点了要真跳转：spy 提到模块作用域，才能断言「跳去哪儿」，
 // 否则每次 useRouter() 都返回新对象，点了什么也验不出来。
 const pushSpy = vi.hoisted(() => vi.fn())
+// 到账提示要能数次数：真实 showToast 会挂到 DOM 上但数不出调用，
+// 换成 spy 后可以断言「两条挑战同时首次达标，只弹一句」。
+const toastSpy = vi.hoisted(() => vi.fn())
 
 vi.mock('@/api', () => ({ default: apiMock }))
+vi.mock('vant', async (importOriginal) => {
+  const actual = await importOriginal()
+  return { ...actual, showToast: toastSpy }
+})
 vi.mock('@/api/gamification', () => ({
   getCenter: vi.fn().mockResolvedValue({
     user_id: 1,
@@ -172,6 +179,105 @@ describe('Challenges.vue - 推荐卡与列表', () => {
     expect(pushSpy).toHaveBeenNthCalledWith(2, '/ai')
     // 点按钮不应再有「重拉进度」这种看不见效果的动作
     expect(apiMock.getChallengeProgress.mock.calls.length).toBe(callsBefore)
+    wrapper.unmount()
+  })
+
+  it('奖励真发过就标「奖励已到账」，没发过不标', async () => {
+    apiMock.getChallengeProgress.mockImplementation((id) =>
+      Promise.resolve({
+        1: { progress: { current: 50, target: 50, percent: 100, completed: true, awarded: true } },
+        2: { progress: { current: 80, target: 500, percent: 16, completed: false, awarded: false } }
+      }[id])
+    )
+    const wrapper = mount(Challenges, { global: { stubs: { SkeletonLoader: { template: '<div><slot /></div>' } } } })
+    await flushPromises()
+
+    // 只能有一条：达标那条。未达标那条即便文案写了「奖励 100 积分」也不能说已到账。
+    expect(wrapper.findAll('.challenge-awarded').length).toBe(1)
+    expect(wrapper.text()).toContain('奖励已到账')
+    wrapper.unmount()
+  })
+
+  it('just_awarded 时弹一次到账提示，不按挑战条数各弹一次', async () => {
+    apiMock.getChallengeProgress.mockImplementation((id) =>
+      Promise.resolve({
+        1: {
+          progress: {
+            current: 50, target: 50, percent: 100, completed: true, awarded: true, just_awarded: true,
+            challenge: { id: 1, reward_points: 200 }
+          }
+        },
+        2: {
+          progress: {
+            current: 1500, target: 500, percent: 100, completed: true, awarded: true, just_awarded: true,
+            challenge: { id: 2, reward_points: 100 }
+          }
+        }
+      }[id])
+    )
+    const wrapper = mount(Challenges, { global: { stubs: { SkeletonLoader: { template: '<div><slot /></div>' } } } })
+    await flushPromises()
+
+    // 两条同时首次达标 —— 合并成一句「+300 积分」，而不是两条 toast 叠在一起
+    expect(toastSpy).toHaveBeenCalledTimes(1)
+    expect(toastSpy.mock.calls[0][0]).toContain('300')
+    wrapper.unmount()
+  })
+
+  it('超额进度封顶，且达标行说「已达成」而不是 800 / 500', async () => {
+    apiMock.getChallengeProgress.mockImplementation((id) =>
+      Promise.resolve({
+        1: { progress: { current: 120, target: 50, percent: 100, completed: true, awarded: true } },
+        2: { progress: { current: 800, target: 500, percent: 100, completed: true, awarded: true } }
+      }[id])
+    )
+    const wrapper = mount(Challenges, { global: { stubs: { SkeletonLoader: { template: '<div><slot /></div>' } } } })
+    await flushPromises()
+
+    const text = wrapper.text()
+    // 封顶后是 50 / 50、500 / 500；原始值 120 / 800 不该出现在进度行里
+    expect(text).toContain('已达成 50 / 50 kg CO₂e')
+    expect(text).toContain('已达成 500 / 500 积分')
+    expect(text).not.toContain('800 / 500')
+    expect(text).not.toContain('120 / 50')
+    wrapper.unmount()
+  })
+
+  it('奖励为 0 的挑战不印「奖励 0 积分」', async () => {
+    apiMock.getChallenges.mockResolvedValue({
+      challenges: [
+        { id: 3, title: '荣誉挑战', description: '仅为荣誉', metric: 'points', target: 50, reward_points: 0 }
+      ]
+    })
+    apiMock.getChallengeProgress.mockResolvedValue({
+      progress: { current: 10, target: 50, percent: 20, completed: false }
+    })
+    const wrapper = mount(Challenges, { global: { stubs: { SkeletonLoader: { template: '<div><slot /></div>' } } } })
+    await flushPromises()
+
+    // 一个 0 分奖励既没信息量，又暗示有奖励待领；整行藏掉
+    expect(wrapper.text()).not.toContain('奖励 0 积分')
+    expect(wrapper.findAll('.challenge-reward').length).toBe(0)
+    wrapper.unmount()
+  })
+
+  it('达标后按钮改成「已完成」并禁用，不把人再赶去回收页', async () => {
+    apiMock.getChallengeProgress.mockImplementation((id) =>
+      Promise.resolve({
+        1: { progress: { current: 50, target: 50, percent: 100, completed: true, awarded: true } },
+        2: { progress: { current: 800, target: 500, percent: 100, completed: true, awarded: true } }
+      }[id])
+    )
+    const wrapper = mount(Challenges, { global: { stubs: { SkeletonLoader: { template: '<div><slot /></div>' } } } })
+    await flushPromises()
+
+    const buttons = wrapper.findAll('van-button')
+    expect(buttons.length).toBe(2)
+    for (const b of buttons) {
+      expect(b.text()).toBe('已完成')
+      // claim 唯一：再回收也不会多发一分，按钮必须显式不可点
+      expect(b.attributes('disabled')).toBeDefined()
+    }
     wrapper.unmount()
   })
 })

@@ -150,6 +150,10 @@ export interface ChallengeProgressResult {
     target: number
     percent: number
     completed: boolean
+    /** 奖励是否已到账（后端按 challenge_claims 给出的事实，非前端推算）。 */
+    awarded?: boolean
+    /** 本次查询刚完成发放：用于只弹一次到账提示。 */
+    just_awarded?: boolean
   }
 }
 
