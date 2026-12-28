@@ -18,6 +18,11 @@ export function deliveryStatusMeta(status) {
   if (s === 'REJECTED') {
     return { state: 'rejected', labelKey: 'deliveries.status_rejected', tone: 'bad', tagType: 'danger' }
   }
+  // EXPIRED：核销码过期太久、系统已自动关单。它不是「未通过」（没人判它错），
+  // 也不该继续算「待核验」（已经放弃了），所以单独一档：已关闭。
+  if (s === 'EXPIRED') {
+    return { state: 'expired', labelKey: 'deliveries.status_expired', tone: 'muted', tagType: 'default' }
+  }
   // 未知状态不猜：不给它编一个中文，保留原始值让用户/我们都能看出后端多了个状态。
   // tagType 置空串而不是 'default'：Vant Tag 只认 primary/success/warning/danger，
   // 传未知值不会报错，只会悄悄丢掉样式——又是一次「写错了也看不出来」的静默失效。
@@ -52,6 +57,7 @@ export function isVerifyCodeExpired(expiresAt, nowMs = Date.now()) {
   let verifiedCount = 0
   let verifiedKg = 0
   let rejectedCount = 0
+  let expiredCount = 0
   let pendingPoints = 0
   for (const o of list) {
     const s = deliveryStatusMeta(o && o.status).state
@@ -64,6 +70,10 @@ export function isVerifyCodeExpired(expiresAt, nowMs = Date.now()) {
       if (Number.isFinite(kg)) verifiedKg += kg
     } else if (s === 'rejected') {
       rejectedCount += 1
+    } else if (s === 'expired') {
+      // 已关闭的单既不是待核验也不是未通过：算进 pending 会让「还有几单在等」
+      // 永久虚高，把用户往回收点白跑一趟。
+      expiredCount += 1
     }
   }
   return {
@@ -71,6 +81,7 @@ export function isVerifyCodeExpired(expiresAt, nowMs = Date.now()) {
     pendingCount,
     verifiedCount,
     rejectedCount,
+    expiredCount,
     verifiedKg: Math.round(verifiedKg * 100) / 100,
     pendingPoints: Math.round(pendingPoints),
   }

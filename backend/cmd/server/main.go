@@ -35,6 +35,11 @@ func main() {
 
 	r := app.BuildApp(db)
 
+	// 超时未核销的订单需要一个「结局」：否则它们永远挂在 PENDING_VERIFY，
+	// 让待核验数字虚高、把派单与碳核算压在错误基数上。
+	stopSweep := app.StartOrderExpirySweep(db)
+	defer stopSweep()
+
 	addr := fmt.Sprintf(":%s", cfg.Server.Port)
 	log.Printf("Server starting on %s", addr)
 	if err := r.Run(addr); err != nil {

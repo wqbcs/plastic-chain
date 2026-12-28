@@ -70,6 +70,34 @@ type RecyclingService interface {
 	GetPersonalImpact(userID uint64) (*engagement.PersonalImpactView, error)
 }
 
+// ExpireStalePendingOrders closes PENDING_VERIFY orders whose verification code
+// expired before cutoff, and tells each owner why.
+//
+// 为什么需要它：10 分钟的核销窗 + 用户走开后不再回来 = 订单永久悬在
+// PENDING_VERIFY。这些单会让「待核验」这个数字永远虚高，把派单、库存与碳核算
+// 压在错误的基数上；对用户则是「我交了一袋料，既没积分也没结论」。
+// 关闭它不是惩罚，而是给它一个诚实的结局：料没被记成回收，但账清了。
+//
+// 作为包级函数接收依赖（而不是挂到接口上）：定时清理只在进程启动时装配一次，
+// 不该为了它给 RecyclingService 再加一个方法、逼所有测试 mock 跟着改。
+func ExpireStalePendingOrders(repo *repository.RecyclingOrderRepository, notifier NotificationService, cutoff time.Time) (int, error) {
+	closed, err := repo.ExpirePendingOlderThan(cutoff)
+	if len(closed) > 0 && notifier != nil {
+		for i := range closed {
+			o := &closed[i]
+			_ = notifier.Notify(
+				o.UserId,
+				"RECYCLING_ORDER_EXPIRED",
+				"有一单投递超时未核销",
+				"这单核销码已过期且长时间未核销，系统已关闭。料还在的话，去就近回收点重新投递即可。",
+				"recycling_order",
+				o.ID,
+			)
+		}
+	}
+	return len(closed), err
+}
+
 // VerifyResult is the outcome of a successful verification (FE-1).
 type VerifyResult struct {
 	Order         *model.RecyclingOrder `json:"order"`
@@ -77,18 +105,18 @@ type VerifyResult struct {
 }
 
 type recyclingService struct {
-	recyclingRepo   *repository.RecyclingOrderRepository
-	userRepo        *repository.UserRepository
-	carbonRepo      *repository.CarbonRepository
-	recoveryRepo    *repository.RecoveryPointRepository
-	pointsRepo      *repository.PointsTransactionRepository
+	recyclingRepo    *repository.RecyclingOrderRepository
+	userRepo         *repository.UserRepository
+	carbonRepo       *repository.CarbonRepository
+	recoveryRepo     *repository.RecoveryPointRepository
+	pointsRepo       *repository.PointsTransactionRepository
 	verifyEffectRepo *repository.VerifyEffectRepository
-	credentialRepo  *repository.CredentialEventRepository
-	notificationSvc NotificationService
-	teamService     TeamService
-	inviteService   InviteService
-	gamificationSvc GamificationService
-	aiClient        *client.Client
+	credentialRepo   *repository.CredentialEventRepository
+	notificationSvc  NotificationService
+	teamService      TeamService
+	inviteService    InviteService
+	gamificationSvc  GamificationService
+	aiClient         *client.Client
 	// dispatchSvc drives the R12 FE-4 nearest-available dispatch. It is the last
 	// constructor argument so existing test call sites keep compiling (they pass
 	// nil). When nil, SubmitOrder falls back to the legacy manual-point path.
@@ -199,15 +227,15 @@ func (s *recyclingService) SubmitOrder(userID uint64, req model.RecyclingOrderCr
 		Status:              "PENDING_VERIFY",
 		CarbonScore:         carbonScore,
 		InfluencePoints:     calcInfluencePoints(req.WeightKg, carbonScore),
-	// F2 / P1-4: the optimistic points the C-end shows during PENDING_VERIFY
-	// is persisted so a client that reloads mid-wait still sees the same
-	// estimate (never a blank spinner). The value mirrors the InfluencePoints
-	// estimate (weight + carbon score) — the same basis VerifyOrder will
-	// credit against — and is calibrated to the actual credit when VerifyOrder
-	// lands (the anti-greenwashing delta, disclosed not hidden).
-	PendingPoints:       int(math.Round(calcInfluencePoints(req.WeightKg, carbonScore))),
-	CreatedAt:           time.Now(),
-	UpdatedAt:           time.Now(),
+		// F2 / P1-4: the optimistic points the C-end shows during PENDING_VERIFY
+		// is persisted so a client that reloads mid-wait still sees the same
+		// estimate (never a blank spinner). The value mirrors the InfluencePoints
+		// estimate (weight + carbon score) — the same basis VerifyOrder will
+		// credit against — and is calibrated to the actual credit when VerifyOrder
+		// lands (the anti-greenwashing delta, disclosed not hidden).
+		PendingPoints: int(math.Round(calcInfluencePoints(req.WeightKg, carbonScore))),
+		CreatedAt:     time.Now(),
+		UpdatedAt:     time.Now(),
 	}
 
 	// ===== R12 FE-4 智能派单（仅当提供了 origin 且 dispatchSvc 已接线）=====
@@ -698,11 +726,11 @@ func (s *recyclingService) VerifyOrder(code string, verifierID uint64) (*VerifyR
 		// 1) Order status → VERIFIED (atomic with attribution).
 		now := time.Now()
 		statusChanges := map[string]interface{}{
-			"status":                  "VERIFIED",
-			"verified_by":             verifierID,
-			"verified_at":             &now,
-			"carbon_reduction_kg":     order.CarbonScore,
-			"updated_at":              now,
+			"status":              "VERIFIED",
+			"verified_by":         verifierID,
+			"verified_at":         &now,
+			"carbon_reduction_kg": order.CarbonScore,
+			"updated_at":          now,
 		}
 		if attribution != "" {
 			statusChanges["recovery_point_id"] = pointID
@@ -817,11 +845,11 @@ func (s *recyclingService) VerifyOrder(code string, verifierID uint64) (*VerifyR
 	if order.RecoveryPointID != 0 && s.recoveryRepo != nil {
 		if s.verifyEffectRepo != nil {
 			if err := s.verifyEffectRepo.CreateOrIgnoreUpsert(&model.VerifyEffect{
-				OrderID:   order.ID,
-				UserID:    order.UserId,
+				OrderID:    order.ID,
+				UserID:     order.UserId,
 				EffectType: model.VerifyEffectStock,
-				AmountKg:  order.WeightKg,
-				Status:    model.VerifyEffectPending,
+				AmountKg:   order.WeightKg,
+				Status:     model.VerifyEffectPending,
 			}); err != nil {
 				log.Printf("[recycling] verifyEffect create stock failed order=%d err=%v", order.ID, err)
 			}
@@ -853,11 +881,11 @@ func (s *recyclingService) VerifyOrder(code string, verifierID uint64) (*VerifyR
 	// only updates the effect ledger (mark SUCCESS since the tx committed).
 	if s.verifyEffectRepo != nil {
 		if err := s.verifyEffectRepo.CreateOrIgnoreUpsert(&model.VerifyEffect{
-			OrderID:   order.ID,
-			UserID:    order.UserId,
+			OrderID:    order.ID,
+			UserID:     order.UserId,
 			EffectType: model.VerifyEffectCarbon,
-			AmountKg:  order.CarbonScore,
-			Status:    model.VerifyEffectPending,
+			AmountKg:   order.CarbonScore,
+			Status:     model.VerifyEffectPending,
 		}); err != nil {
 			log.Printf("[recycling] verifyEffect create carbon failed order=%d err=%v", order.ID, err)
 		} else {

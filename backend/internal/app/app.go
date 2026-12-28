@@ -927,8 +927,7 @@ func registerObservability(
 	}()
 }
 
-// refreshRateKey 以 refresh token 中的 user_id 作为限流 key(按用户而非按 IP)，
-// 解决校园 NAT 共享出口下整栋楼互相挤占配额导致掉线的问题(AUTHZ-6)。
+// refreshRateKey 以 refresh token 中的 user_id 作为限流 key(按用户而非按 IP)，// 解决校园 NAT 共享出口下整栋楼互相挤占配额导致掉线的问题(AUTHZ-6)。
 // 任何解析失败(缺失 refresh_token / 伪造 / 过期)都回落到 ClientIP，
 // 确保限流永不被"故意传坏 token"绕过。
 //
@@ -993,4 +992,59 @@ func rejectAnonymousRefresh() gin.HandlerFunc {
 			"data":    nil,
 		})
 	}
+}
+
+// ===== 超时未核销自动关单（后台循环） =====
+//
+// 参数刻意写死成常量而不是塞进 config：这两个数（宽限期、扫描周期）是「多久算
+// 放弃」的业务口径，调它等于改业务承诺，应该走一次明确的代码变更，而不是某个
+// 环境变量在线上被悄悄改成 1 分钟。
+const (
+	orderExpiryGrace    = 2 * time.Hour
+	orderExpiryInterval = 10 * time.Minute
+	orderExpiryFirstRun = 30 * time.Second
+)
+
+// StartOrderExpirySweep 启动超时关单循环，返回停止函数。
+//
+// 放在 app 包而不是 BuildApp 里：BuildApp 会被大量测试对着 sqlite 反复调用，
+// 在那里顺手起一个后台 goroutine 会让每个测试都多一个在后台写库的东西。
+// 只有 cmd/server 才该显式启动它。
+func StartOrderExpirySweep(db *gorm.DB) (stop func()) {
+	repo := repository.NewRecyclingOrderRepository(db)
+	notifier := service.NewNotificationService(
+		repository.NewNotificationRepository(db),
+		repository.NewNotificationPreferenceRepository(db),
+		nil, // 无实时推送：这是后台清理，用户下次打开就能看到站内信
+	)
+	done := make(chan struct{})
+	sweep := func() {
+		n, err := service.ExpireStalePendingOrders(repo, notifier, time.Now().Add(-orderExpiryGrace))
+		if err != nil {
+			log.Printf("[order-expiry] sweep failed: %v", err)
+			return
+		}
+		if n > 0 {
+			log.Printf("[order-expiry] closed %d stale PENDING_VERIFY order(s)", n)
+		}
+	}
+	go func() {
+		select {
+		case <-time.After(orderExpiryFirstRun):
+			sweep()
+		case <-done:
+			return
+		}
+		ticker := time.NewTicker(orderExpiryInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-ticker.C:
+				sweep()
+			}
+		}
+	}()
+	return func() { close(done) }
 }

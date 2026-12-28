@@ -108,6 +108,42 @@ func (r *RecyclingOrderRepository) ListPendingByPoint(pointID uint64, page, page
 	return orders, total, err
 }
 
+// ExpirePendingOlderThan closes PENDING_VERIFY orders whose verification code
+// expired before cutoff, and returns exactly the rows it actually closed.
+//
+// 为什么必须逐条带状态守卫地更新：一条订单可能在「查出它已过期」和「把它置为
+// 过期」之间被回收员扫码核销成功。批量 UPDATE ... WHERE id IN (...) 会把这种
+// 已核验的订单也一起改写，等于把用户的积分吞掉。逐条 `AND status = PENDING_VERIFY`
+// 更新、只把 RowsAffected=1 的行算作「已关闭」，才能保证这件事不可能发生。
+func (r *RecyclingOrderRepository) ExpirePendingOlderThan(cutoff time.Time) ([]model.RecyclingOrder, error) {
+	var candidates []model.RecyclingOrder
+	if err := r.db.
+		Where("status = ? AND verify_code_expires_at < ?", "PENDING_VERIFY", cutoff).
+		Find(&candidates).Error; err != nil {
+		return nil, err
+	}
+	if len(candidates) == 0 {
+		return nil, nil
+	}
+	closed := make([]model.RecyclingOrder, 0, len(candidates))
+	for i := range candidates {
+		o := &candidates[i]
+		res := r.db.Model(&model.RecyclingOrder{}).
+			Where("id = ? AND status = ?", o.ID, "PENDING_VERIFY").
+			Updates(map[string]interface{}{
+				"status": "EXPIRED",
+				"notes":  "超时未核销，系统自动关闭",
+			})
+		if res.Error != nil {
+			return closed, res.Error
+		}
+		if res.RowsAffected == 1 {
+			closed = append(closed, *o)
+		}
+	}
+	return closed, nil
+}
+
 // ListByStatus retrieves orders filtered by status
 func (r *RecyclingOrderRepository) ListByStatus(status string, page, pageSize int) ([]model.RecyclingOrder, int64, error) {
 	var orders []model.RecyclingOrder

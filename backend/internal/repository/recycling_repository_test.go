@@ -391,3 +391,52 @@ func TestRecyclingOrder_SumVerifiedInWindow(t *testing.T) {
 	require.NoError(t, err)
 	require.InDelta(t, 0.0, empty, 0.001)
 }
+
+// ===== 超时未核销自动关单 =====
+
+func TestRecyclingOrder_ExpirePendingOlderThan(t *testing.T) {
+	db := setupRecyclingDB(t)
+	repo := NewRecyclingOrderRepository(db)
+	now := time.Now()
+
+	// 1) 码过期很久 → 该被关
+	stale := &model.RecyclingOrder{UserId: 1, MaterialType: "PET", WeightKg: 1, VerifyCode: "111111", VerifyCodeExpiresAt: now.Add(-3 * time.Hour), PendingPoints: 10}
+	// 2) 刚过期 10 分钟 → 还在宽限期，不动（用户可能正在走过来）
+	fresh := &model.RecyclingOrder{UserId: 2, MaterialType: "PET", WeightKg: 1, VerifyCode: "222222", VerifyCodeExpiresAt: now.Add(-10 * time.Minute), PendingPoints: 10}
+	// 3) 已核验 → 无论多旧都不许碰
+	verified := &model.RecyclingOrder{UserId: 3, MaterialType: "PET", WeightKg: 1, VerifyCode: "333333", VerifyCodeExpiresAt: now.Add(-5 * time.Hour), PendingPoints: 10}
+	for _, o := range []*model.RecyclingOrder{stale, fresh, verified} {
+		require.NoError(t, repo.Create(o))
+	}
+	require.NoError(t, db.Model(&model.RecyclingOrder{}).Where("id = ?", verified.ID).
+		Updates(map[string]interface{}{"status": "VERIFIED"}).Error)
+
+	closed, err := repo.ExpirePendingOlderThan(now.Add(-2 * time.Hour))
+	require.NoError(t, err)
+	require.Len(t, closed, 1)
+	require.Equal(t, stale.ID, closed[0].ID)
+	require.Equal(t, uint64(1), closed[0].UserId, "关单要带回 user_id，否则没法通知本人")
+
+	var got model.RecyclingOrder
+	require.NoError(t, db.First(&got, stale.ID).Error)
+	require.Equal(t, "EXPIRED", got.Status)
+	require.Contains(t, got.Notes, "超时未核销")
+
+	var stillFresh model.RecyclingOrder
+	require.NoError(t, db.First(&stillFresh, fresh.ID).Error)
+	require.Equal(t, "PENDING_VERIFY", stillFresh.Status, "宽限期内的单不能被关")
+
+	var stillVerified model.RecyclingOrder
+	require.NoError(t, db.First(&stillVerified, verified.ID).Error)
+	require.Equal(t, "VERIFIED", stillVerified.Status, "已核验的单永远是已核验")
+}
+
+func TestRecyclingOrder_ExpirePendingOlderThan_NothingDue(t *testing.T) {
+	db := setupRecyclingDB(t)
+	repo := NewRecyclingOrderRepository(db)
+	require.NoError(t, repo.Create(&model.RecyclingOrder{UserId: 1, MaterialType: "PET", WeightKg: 1, VerifyCode: "555111", VerifyCodeExpiresAt: time.Now().Add(5 * time.Minute)}))
+
+	closed, err := repo.ExpirePendingOlderThan(time.Now().Add(-2 * time.Hour))
+	require.NoError(t, err)
+	require.Empty(t, closed)
+}

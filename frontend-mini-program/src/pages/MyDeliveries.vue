@@ -98,6 +98,14 @@
                   <text class="nearby-arrow">›</text>
                 </view>
               </view>
+
+              <view v-if="meta(o.status).state === 'expired'" class="card-foot">
+                <text class="foot-label">{{ t('deliveries.expired_hint') }}</text>
+                <view class="pending-nearby" @click.stop="goNearby">
+                  <text>{{ t('deliveries.expired_next') }}</text>
+                  <text class="nearby-arrow">›</text>
+                </view>
+              </view>
             </view>
 
             <view v-if="items.length && !finished" class="load-more" @click="load(false)">

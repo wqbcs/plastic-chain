@@ -18,6 +18,14 @@ describe('deliveryStatusMeta', () => {
     expect(deliveryStatusMeta('REJECTED')).toMatchObject({ state: 'rejected', tagType: 'danger' })
   })
 
+  it('EXPIRED（超时自动关单）是独立一档：既不是待核验也不是未通过', () => {
+    const m = deliveryStatusMeta('EXPIRED')
+    expect(m.state).toBe('expired')
+    expect(m.labelKey).toBe('deliveries.status_expired')
+    expect(m.tagType).toBe('default')
+    expect(m.raw).toBeUndefined()
+  })
+
   it('大小写与空值不破坏判定', () => {
     expect(deliveryStatusMeta('verified').state).toBe('verified')
     expect(deliveryStatusMeta(null).state).toBe('unknown')
@@ -72,6 +80,15 @@ describe('summarizeDeliveries', () => {
     ])
     expect(s).toMatchObject({ total: 4, pendingCount: 2, verifiedCount: 1, rejectedCount: 1, pendingPoints: 35 })
     expect(s.verifiedKg).toBe(2)
+  })
+
+  it('已关闭的单不计入待核验，否则「还有几单在等」永久虚高', () => {
+    const s = summarizeDeliveries([
+      { status: 'PENDING_VERIFY', weight_kg: 1, pending_points: 10 },
+      { status: 'EXPIRED', weight_kg: 2, pending_points: 20 },
+    ])
+    expect(s).toMatchObject({ total: 2, pendingCount: 1, expiredCount: 1, pendingPoints: 10 })
+    expect(s.verifiedKg).toBe(0)
   })
 
   it('重量按两位小数收敛，避免 0.1+0.2 这类浮点尾巴显示成 0.30000000000000004', () => {
