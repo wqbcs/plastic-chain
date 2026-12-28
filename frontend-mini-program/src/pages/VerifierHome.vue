@@ -84,6 +84,11 @@
           <div class="action-name">{{ t('verifierHome.action_stock') }}</div>
           <div class="action-desc">{{ t('verifierHome.action_stock_desc') }}</div>
         </div>
+        <div class="action-card" @click="goPending">
+          <van-icon name="list-o" size="34" />
+          <div class="action-name">{{ t('verifierHome.action_pending') }}</div>
+          <div class="action-desc">{{ t('verifierHome.action_pending_desc') }}</div>
+        </div>
         <div class="action-card warn" @click="goReport">
           <van-icon name="warning-o" size="34" />
           <div class="action-name">{{ t('verifierHome.action_report') }}</div>
@@ -207,6 +212,9 @@ async function onLogin() {
 
 function goScan() {
   router.push('/verify-scan')
+}
+function goPending() {
+  router.push('/verify-pending')
 }
 function goStock() {
   router.push('/verify-stock')

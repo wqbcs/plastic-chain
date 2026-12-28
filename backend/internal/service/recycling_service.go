@@ -31,6 +31,11 @@ type RecyclingService interface {
 	SubmitReturn(userID uint64, orderID uint64) error
 	IncrementStockKg(recoveryPointID uint64, weightKg float64) error
 	CountPending() (int64, error)
+	// ListPendingForManager returns the PENDING_VERIFY queue of the recovery point
+	// the manager account is bound to. The point is derived from the token
+	// identity, never from a client-supplied id (otherwise a manager could read
+	// another point's queue).
+	ListPendingForManager(managerUserID uint64, page, pageSize int) (orders []model.RecyclingOrder, total int64, pointID uint64, err error)
 	ListByStatus(status string, page, pageSize int) ([]model.RecyclingOrder, int64, error)
 	// VerifyOrder performs the real FE-1 verification state machine: marks the
 	// order VERIFIED, credits points, adjusts recovery-point stock, notifies the
@@ -531,6 +536,40 @@ func (s *recyclingService) CountPending() (int64, error) {
 // ListByStatus returns orders filtered by status with pagination.
 func (s *recyclingService) ListByStatus(status string, page, pageSize int) ([]model.RecyclingOrder, int64, error) {
 	return s.recyclingRepo.ListByStatus(status, page, pageSize)
+}
+
+// ListPendingForManager returns the pending-verification queue of the point the
+// manager is bound to (FIFO, oldest first — the repository already orders it).
+//
+// 为什么要有这条：现场最常见的死锁是「用户手机没电 / 核销码过期」——
+// 回收员手里明明有实实在在的一袋料，却因为读不到码而无法核销，订单悬在
+// PENDING_VERIFY 不动。队列让回收员能看到本点位在等核销的订单（尾号 + 时间），
+// 能当面核对，并提示用户去 C 端续期。
+//
+// 点位身份只从 token 取，不接受前端传参：否则任何核验员都能读别人点位的队列。
+func (s *recyclingService) ListPendingForManager(managerUserID uint64, page, pageSize int) ([]model.RecyclingOrder, int64, uint64, error) {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 20
+	}
+	if pageSize > 50 {
+		pageSize = 50
+	}
+	point, err := s.recoveryRepo.FindByManagerUserID(managerUserID)
+	if err != nil {
+		if errors.Is(err, errcode.ErrNotFound) {
+			// 账号没绑点位 = 没有可读的队列，明确告知而不是返回空列表让他猜。
+			return nil, 0, 0, errcode.ErrForbiddenAccess
+		}
+		return nil, 0, 0, err
+	}
+	orders, total, err := s.recyclingRepo.ListPendingByPoint(point.ID, page, pageSize)
+	if err != nil {
+		return nil, 0, point.ID, err
+	}
+	return orders, total, point.ID, nil
 }
 
 // resolveAttribution decides which recovery point a verified order belongs to,

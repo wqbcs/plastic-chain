@@ -32,6 +32,7 @@ type mockRecyclingService struct {
 	reportIssueFunc      func(pointID, adminID uint64, desc string) error
 	countPendingFunc     func() (int64, error)
 	listByStatusFunc     func(status string, page, pageSize int) ([]model.RecyclingOrder, int64, error)
+	listPendingForManagerFunc func(managerUserID uint64, page, pageSize int) ([]model.RecyclingOrder, int64, uint64, error)
 	previewOrderFunc     func(materialType string, inputKg float64) (float64, float64, float64, string, string, string, string, []string)
 	getOrderByCodeFunc   func(code string) (*model.RecyclingOrder, error)
 	buildInstantFeedbackFunc func(status engagement.FeedbackStatus, order *model.RecyclingOrder, verifiedPoints int) (*engagement.InstantFeedback, error)
@@ -120,6 +121,13 @@ func (m *mockRecyclingService) CountPending() (int64, error) {
 		return m.countPendingFunc()
 	}
 	return 0, nil
+}
+
+func (m *mockRecyclingService) ListPendingForManager(managerUserID uint64, page, pageSize int) ([]model.RecyclingOrder, int64, uint64, error) {
+	if m.listPendingForManagerFunc != nil {
+		return m.listPendingForManagerFunc(managerUserID, page, pageSize)
+	}
+	return nil, 0, 0, nil
 }
 
 func (m *mockRecyclingService) ListByStatus(status string, page, pageSize int) ([]model.RecyclingOrder, int64, error) {
@@ -797,4 +805,89 @@ func TestRecyclingHandler_VerifyDelivery_InstantFeedback(t *testing.T) {
 	if resp.Data.InstantFeedback.VerifiedPoints != 12 {
 		t.Fatalf("expected verified_points 12, got %d", resp.Data.InstantFeedback.VerifiedPoints)
 	}
+}
+
+// ===== GET /m/pending-orders（点位待核验队列） =====
+
+// 队列只给尾号，不给完整核销码——码是取积分的凭证。
+func TestRecyclingHandler_GetPendingOrders_MasksCodeTail(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	expires := time.Now().Add(5 * time.Minute)
+	svc := NewRecyclingHandler(&mockRecyclingService{
+		listPendingForManagerFunc: func(managerUserID uint64, page, pageSize int) ([]model.RecyclingOrder, int64, uint64, error) {
+			assert.Equal(t, uint64(16), managerUserID)
+			return []model.RecyclingOrder{
+				{ID: 90, MaterialType: "PET", WeightKg: 2.5, PendingPoints: 25, Status: "PENDING_VERIFY", VerifyCode: "471058", VerifyCodeExpiresAt: expires},
+			}, 1, 4, nil
+		},
+	})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/m/pending-orders", nil)
+	c.Set("m_admin_id", uint64(16))
+
+	svc.GetPendingOrders(c)
+
+	assert.Equal(t, http.StatusOK, w.Code)
+	body := w.Body.String()
+	assert.NotContains(t, body, "471058")
+	assert.Contains(t, body, `"verify_code_tail":"058"`)
+	assert.Contains(t, body, `"recovery_point_id":4`)
+	assert.Contains(t, body, `"expired":false`)
+}
+
+// 同一页两个订单尾号撞车时，尾号不能用于识别，页面必须能看出来。
+func TestRecyclingHandler_GetPendingOrders_FlagsAmbiguousTail(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	expires := time.Now().Add(-time.Minute)
+	svc := NewRecyclingHandler(&mockRecyclingService{
+		listPendingForManagerFunc: func(uint64, int, int) ([]model.RecyclingOrder, int64, uint64, error) {
+			return []model.RecyclingOrder{
+				{ID: 90, VerifyCode: "471058", VerifyCodeExpiresAt: expires},
+				{ID: 91, VerifyCode: "990058", VerifyCodeExpiresAt: expires},
+				{ID: 92, VerifyCode: "123777", VerifyCodeExpiresAt: expires},
+			}, 3, 4, nil
+		},
+	})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/m/pending-orders", nil)
+	c.Set("m_admin_id", uint64(16))
+
+	svc.GetPendingOrders(c)
+
+	assert.Equal(t, http.StatusOK, w.Code)
+	var got struct {
+		Data struct {
+			Orders []pendingOrderView `json:"orders"`
+		} `json:"data"`
+	}
+	assert.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
+	assert.Len(t, got.Data.Orders, 3)
+	assert.True(t, got.Data.Orders[0].TailAmbiguous)
+	assert.True(t, got.Data.Orders[1].TailAmbiguous)
+	assert.False(t, got.Data.Orders[2].TailAmbiguous, "唯一尾号不该被标成有歧义")
+	assert.True(t, got.Data.Orders[0].Expired, "过期码要标出来，现场才知道要请用户续期")
+}
+
+// 账号没绑点位 = 没有队列可读，403 而不是空列表。
+func TestRecyclingHandler_GetPendingOrders_UnboundIsForbidden(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{
+		listPendingForManagerFunc: func(uint64, int, int) ([]model.RecyclingOrder, int64, uint64, error) {
+			return nil, 0, 0, errcode.ErrForbiddenAccess
+		},
+	})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/m/pending-orders", nil)
+	c.Set("m_admin_id", uint64(16))
+
+	svc.GetPendingOrders(c)
+
+	assert.Equal(t, http.StatusForbidden, w.Code)
+	assert.Contains(t, w.Body.String(), `"code":2007`)
 }

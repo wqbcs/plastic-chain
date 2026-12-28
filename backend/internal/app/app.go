@@ -849,6 +849,7 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 			mAuth.Use(middleware.MAdminAuth())
 			{
 				mAuth.POST("/verify-delivery", recyclingHandler.VerifyDelivery)
+				mAuth.GET("/pending-orders", recyclingHandler.GetPendingOrders)
 				mAuth.POST("/reject", recyclingHandler.RejectOrder)
 				mAuth.POST("/stock", recyclingHandler.RegisterStock)
 				mAuth.POST("/report-issue", recyclingHandler.ReportIssue)

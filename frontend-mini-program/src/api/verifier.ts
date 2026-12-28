@@ -64,6 +64,32 @@ export interface ReportIssueResult {
   message: string
 }
 
+/** 待核验队列里的一条订单（backend RecyclingHandler.GetPendingOrders）。 */
+export interface PendingOrder {
+  id: number
+  material_type: string
+  weight_kg: number
+  pending_points: number
+  status: string
+  /** 核销码尾号（3 位）。完整码不下发，避免凭证挂在公共屏上。 */
+  verify_code_tail: string
+  /** 同一页出现同尾号时为 true —— 尾号不足以唯一识别这一单。 */
+  tail_ambiguous: boolean
+  verify_code_expires_at: string
+  /** 码已过期：现场需要请用户去 C 端「投递记录」重新生成。 */
+  expired: boolean
+  created_at: string
+}
+
+/** 待核验队列分页结果。 */
+export interface PendingOrderPage {
+  recovery_point_id: number
+  page: number
+  page_size: number
+  total: number
+  orders: PendingOrder[]
+}
+
 /** 核验员登录（M 端，独立于 C 端用户 token） */
 export async function mLogin(phone: string, password: string): Promise<MLoginResult> {
   const res = await api.request<MLoginResult>({
@@ -134,10 +160,28 @@ export async function reportIssue(
   return res.data
 }
 
+/**
+ * 本点位待核验队列。
+ *
+ * 点位身份由服务端从令牌推出，前端不传点位 ID —— 传了就变成「任意核验员
+ * 可读任意点位队列」。分页默认 20 条，服务端上限 50。
+ */
+export async function listPendingOrders(page = 1, pageSize = 20): Promise<PendingOrderPage> {
+  const res = await api.request<PendingOrderPage>({
+    url: '/m/pending-orders',
+    method: 'GET',
+    header: mAuthHeader(),
+    preserveAuthorization: true,
+    params: { page, page_size: pageSize },
+  })
+  return res.data
+}
+
 export default {
   mLogin,
   verifyDelivery,
   rejectOrder,
   registerStock,
   reportIssue,
+  listPendingOrders,
 }

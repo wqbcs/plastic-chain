@@ -35,6 +35,7 @@ const NotificationSettingsView = () => import('@/pages/NotificationSettings.vue'
 const VerifierHomeView = () => import('@/pages/VerifierHome.vue')
 const VerifyScanView = () => import('@/pages/VerifyScan.vue')
 const VerifyStockView = () => import('@/pages/VerifyStock.vue')
+const VerifyPendingView = () => import('@/pages/VerifyPending.vue')
 const VerifyReportView = () => import('@/pages/VerifyReport.vue')
 const PointsLedgerView = () => import('@/pages/PointsLedger.vue')
 // 投递记录：投递之后到核验之间的「真空期」此前没有任何界面能看到，
@@ -195,6 +196,12 @@ const routes = [
     name: 'verify-stock',
     component: VerifyStockView,
     meta: { titleKey: 'route.verify_stock', subpackage: 'verifier', requiresVerifier: true },
+  },
+  {
+    path: '/verify-pending',
+    name: 'verify-pending',
+    component: VerifyPendingView,
+    meta: { titleKey: 'route.verify_pending', subpackage: 'verifier', requiresVerifier: true },
   },
   {
     path: '/verify-report',

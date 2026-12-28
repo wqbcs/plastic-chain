@@ -1,0 +1,330 @@
+<template>
+  <van-nav-bar
+    :title="t('verifyPending.title')"
+    :left-text="t('common.back')"
+    left-arrow
+    safe-area-inset-top
+    @click-left="onBack"
+  />
+  <view class="pending-page">
+    <!-- 点位与总量：回收员最想知道的两件事之一是「我这儿还压着几单」。 -->
+    <view class="p-head">
+      <view class="p-point">{{ pointLabel || t('verifyPending.point_unknown') }}</view>
+      <view class="p-total">{{ t('verifyPending.total', { n: total }) }}</view>
+    </view>
+
+    <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
+      <view v-if="!orders.length && !loading" class="p-empty">
+        <van-icon name="passed" size="34" />
+        <view class="p-empty-title">{{ t('verifyPending.empty_title') }}</view>
+        <view class="p-empty-desc">{{ t('verifyPending.empty_desc') }}</view>
+      </view>
+
+      <view v-for="o in validOrders" :key="o.id" class="p-card">
+        <view class="p-row">
+          <text class="p-material">{{ materialLabel(o.material_type) }}</text>
+          <text class="p-weight">{{ o.weight_kg }} kg</text>
+        </view>
+        <view class="p-row p-row-code">
+          <text class="p-tail">{{ t('verifyPending.tail', { tail: o.verify_code_tail }) }}</text>
+          <text v-if="o.tail_ambiguous" class="p-ambiguous">
+            {{ t('verifyPending.tail_ambiguous') }}
+          </text>
+          <text v-else class="p-created">{{ createdText(o) }}</text>
+        </view>
+        <view class="p-row p-row-foot">
+          <text class="p-remain">{{ remainText(o) }}</text>
+          <text class="p-points">{{ t('verifyPending.points', { n: o.pending_points }) }}</text>
+        </view>
+      </view>
+
+      <!-- 过期单默认收起：码已经失效，用户不在场时看它没有意义，
+           但删掉又会丢掉「这单还没了结」的事实，所以给一个可展开的账。 -->
+      <view v-if="expiredOrders.length" class="p-expired-group">
+        <view class="p-expired-toggle" @click="showExpired = !showExpired">
+          <text>{{ t('verifyPending.expired_group', { n: expiredOrders.length }) }}</text>
+          <text class="p-expired-arrow">{{ showExpired ? t('verifyPending.collapse') : t('verifyPending.expand') }}</text>
+        </view>
+        <view v-for="o in showExpired ? expiredOrders : []" :key="o.id" class="p-card is-expired">
+          <view class="p-row">
+            <text class="p-material">{{ materialLabel(o.material_type) }}</text>
+            <text class="p-weight">{{ o.weight_kg }} kg</text>
+          </view>
+          <view class="p-row p-row-code">
+            <text class="p-tail">{{ t('verifyPending.tail', { tail: o.verify_code_tail }) }}</text>
+            <text class="p-created">{{ createdText(o) }}</text>
+          </view>
+          <view class="p-row p-row-foot">
+            <text class="p-expired">{{ t('verifyPending.expired') }}</text>
+            <text class="p-points">{{ t('verifyPending.points', { n: o.pending_points }) }}</text>
+          </view>
+        </view>
+      </view>
+
+      <van-list
+        v-if="orders.length"
+        v-model:loading="loading"
+        :finished="finished"
+        :finished-text="finishedText"
+        class="p-list-tail"
+        @load="onLoadMore"
+      />
+    </van-pull-refresh>
+
+    <view class="p-hint">{{ t('verifyPending.hint') }}</view>
+    <van-button type="primary" block round class="p-action" @click="goScan">
+      {{ t('verifyPending.go_scan') }}
+    </van-button>
+  </view>
+</template>
+
+<script setup>
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { showToast } from 'vant'
+import { listPendingOrders } from '@/api/verifier'
+import { useI18nStore } from '@/locale/i18n'
+import { useVerifierStore } from '@/store/verifier'
+
+const PAGE_SIZE = 20
+
+const router = useRouter()
+const { t } = useI18nStore()
+const store = useVerifierStore()
+
+const orders = ref([])
+const total = ref(0)
+const page = ref(0)
+const loading = ref(false)
+const finished = ref(false)
+const refreshing = ref(false)
+const now = ref(Date.now())
+const showExpired = ref(false)
+let timer = null
+
+/** 有效码优先：回收员面前的人才是当下要处理的；过期单只用于对账。 */
+const validOrders = computed(() => orders.value.filter((o) => !o.expired))
+const expiredOrders = computed(() => orders.value.filter((o) => o.expired))
+
+const pointLabel = computed(() => {
+  if (store.recoveryPointName) return store.recoveryPointName
+  return store.recoveryPointId ? `#${store.recoveryPointId}` : ''
+})
+
+const finishedText = computed(() => (total.value > 0 ? t('verifyPending.no_more') : ''))
+
+function materialLabel(code) {
+  if (!code) return t('verifyPending.material_unknown')
+  const key = 'feed.material.' + code
+  const label = t(key)
+  return label === key ? code : label
+}
+
+function expiresAt(o) {
+  const ms = Date.parse(o.verify_code_expires_at)
+  return Number.isFinite(ms) ? ms : 0
+}
+
+/** 剩余有效窗口，分钟取整向下；已过期由服务端 expired 标记，不在前端二次判断。 */
+function remainText(o) {
+  const ms = expiresAt(o) - now.value
+  if (!ms || ms <= 0) return t('verifyPending.expiring')
+  const mins = Math.floor(ms / 60000)
+  return mins >= 1
+    ? t('verifyPending.remain_min', { n: mins })
+    : t('verifyPending.remain_sec', { n: Math.max(1, Math.floor(ms / 1000)) })
+}
+
+function createdText(o) {
+  const ms = Date.parse(o.created_at)
+  if (!Number.isFinite(ms)) return ''
+  const mins = Math.max(0, Math.floor((now.value - ms) / 60000))
+  return mins < 1 ? t('verifyPending.just_now') : t('verifyPending.wait_min', { n: mins })
+}
+
+async function fetchPage(next) {
+  const res = await listPendingOrders(next, PAGE_SIZE)
+  total.value = Number(res.total) || 0
+  const rows = Array.isArray(res.orders) ? res.orders : []
+  orders.value = next === 1 ? rows : orders.value.concat(rows)
+  page.value = next
+  finished.value = orders.value.length >= total.value || rows.length < PAGE_SIZE
+}
+
+async function reload() {
+  loading.value = true
+  finished.value = false
+  try {
+    await fetchPage(1)
+  } catch (e) {
+    showToast(t('verifyPending.load_failed'))
+    finished.value = true
+  } finally {
+    loading.value = false
+    refreshing.value = false
+  }
+}
+
+async function onRefresh() {
+  finished.value = false
+  await reload()
+}
+
+async function onLoadMore() {
+  if (finished.value) {
+    loading.value = false
+    return
+  }
+  loading.value = true
+  try {
+    await fetchPage(page.value + 1)
+  } catch (e) {
+    showToast(t('verifyPending.load_failed'))
+    finished.value = true
+  } finally {
+    loading.value = false
+  }
+}
+
+function goScan() {
+  router.push('/verify-scan')
+}
+
+function onBack() {
+  router.back()
+}
+
+onMounted(() => {
+  reload()
+  // 有效期是分钟级窗口，秒级刷新足够；离开页面即停，不白白耗电。
+  timer = setInterval(() => {
+    now.value = Date.now()
+  }, 15000)
+})
+
+onUnmounted(() => {
+  if (timer) clearInterval(timer)
+})
+</script>
+
+<style scoped>
+.pending-page {
+  min-height: 100vh;
+  background: var(--su-ground);
+  padding: 10px 0 24px;
+}
+.p-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 4px 16px 10px;
+}
+.p-point {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--su-text-1);
+}
+.p-total {
+  font-size: 13px;
+  color: var(--su-text-2);
+}
+.p-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 56px 24px;
+  color: var(--su-text-2);
+}
+.p-empty-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--su-text-1);
+}
+.p-empty-desc {
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+}
+.p-card {
+  margin: 0 16px 10px;
+  padding: 12px 14px;
+  border-radius: var(--su-radius-card);
+  background: var(--su-surface, #fff);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.04);
+}
+.p-card.is-expired {
+  border-left: 3px solid var(--su-accent, #d68828);
+}
+.p-expired-group {
+  margin-top: 2px;
+}
+.p-expired-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 16px 10px;
+  padding: 10px 12px;
+  border-radius: var(--su-radius-card);
+  background: var(--su-accent-soft, rgba(214, 136, 40, 0.12));
+  font-size: 13px;
+  color: var(--su-text-2);
+}
+.p-expired-arrow {
+  font-weight: 600;
+  color: var(--su-accent, #d68828);
+}
+.p-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.p-row-code {
+  margin-top: 6px;
+}
+.p-row-foot {
+  margin-top: 8px;
+}
+.p-material {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--su-text-1);
+}
+.p-weight {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--su-primary);
+}
+.p-tail {
+  font-size: 13px;
+  color: var(--su-text-1);
+  letter-spacing: 0.5px;
+}
+.p-ambiguous {
+  font-size: 12px;
+  color: var(--su-accent, #d68828);
+}
+.p-created,
+.p-remain {
+  font-size: 12px;
+  color: var(--su-text-2);
+}
+.p-expired {
+  font-size: 12px;
+  color: var(--su-accent, #d68828);
+}
+.p-points {
+  font-size: 12px;
+  color: var(--su-text-2);
+}
+.p-hint {
+  margin: 8px 16px 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--su-text-3);
+}
+.p-action {
+  margin: 12px 16px 0;
+  width: calc(100% - 32px);
+}
+</style>

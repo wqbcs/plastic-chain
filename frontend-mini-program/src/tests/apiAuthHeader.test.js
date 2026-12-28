@@ -5,7 +5,7 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
 vi.unmock('@/api')
 
 import api from '@/api'
-import { verifyDelivery } from '@/api/verifier'
+import { verifyDelivery, listPendingOrders } from '@/api/verifier'
 import { setCache } from '@/utils/cache'
 import { VERIFIER_SESSION_KEY } from '@/utils/verifierToken'
 
@@ -62,6 +62,26 @@ describe('api.request 的 Authorization 归属', () => {
     })
     expect(sentHeaders().Authorization).toBe('Bearer M-TOKEN')
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('listPendingOrders（点位待核验队列）', () => {
+  it('GET 也带核验员令牌，并只传分页参数（点位由服务端从令牌推出）', async () => {
+    fetchMock.mockImplementation(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ code: 0, data: { orders: [], total: 0, page: 1, page_size: 20 } }),
+    }))
+    setCache(VERIFIER_SESSION_KEY, { token: 'm-cached-token', m_admin_id: 16, role: 'manager' })
+    const page = await listPendingOrders(2, 30)
+    expect(sentHeaders().Authorization).toBe('Bearer m-cached-token')
+    expect(page.total).toBe(0)
+    const url = fetchMock.mock.calls[0][0]
+    expect(url).toContain('/m/pending-orders')
+    expect(url).toContain('page=2')
+    expect(url).toContain('page_size=30')
+    // 不允许前端指定点位：传了就等于让任意核验员读别人点位的队列。
+    expect(url).not.toContain('recovery_point_id')
   })
 })
 

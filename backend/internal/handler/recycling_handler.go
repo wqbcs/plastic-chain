@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -290,6 +291,82 @@ func (h *RecyclingHandler) RejectOrder(c *gin.Context) {
 	response.Success(c, gin.H{"status": "REJECTED"})
 }
 
+// pendingOrderView is what an on-site recycler may see about a waiting order.
+//
+// 刻意不返回完整核销码：码是取积分的凭证，列表里明文滚动展示等于把凭证挂在
+// 公共屏上。核销只需要「尾号对照」——用户报 6 位，回收员看后 3 位是否吻合。
+// 同一页出现同尾号时置 ambiguous，前端提示「请让用户报完整码」。
+type pendingOrderView struct {
+	ID             uint64    `json:"id"`
+	MaterialType   string    `json:"material_type"`
+	WeightKg       float64   `json:"weight_kg"`
+	PendingPoints  int       `json:"pending_points"`
+	Status         string    `json:"status"`
+	VerifyCodeTail string    `json:"verify_code_tail"`
+	TailAmbiguous  bool      `json:"tail_ambiguous"`
+	ExpiresAt      time.Time `json:"verify_code_expires_at"`
+	Expired        bool      `json:"expired"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
+// GetPendingOrders returns the caller's point queue of PENDING_VERIFY orders.
+//
+//	GET /api/v1/m/pending-orders?page=1&page_size=20
+//
+// 为什么需要：用户手机没电、码过期、或同时有两人排队时，回收员在现场看不到
+// 「这个点位到底还有几单没核销」，只能干等用户翻手机。队列把待核销的订单
+// 摊开（材质/重量/尾号/剩余时间），让现场能主动对账而不是被用户的手机绑架。
+func (h *RecyclingHandler) GetPendingOrders(c *gin.Context) {
+	managerID, _ := c.Get("m_admin_id")
+	mid, _ := managerID.(uint64)
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
+
+	orders, total, pointID, err := h.recyclingService.ListPendingForManager(mid, page, pageSize)
+	if err != nil {
+		if errors.Is(err, errcode.ErrForbiddenAccess) {
+			writeErrcode(c, errcode.ForbiddenAccess)
+			return
+		}
+		response.InternalError(c, "list pending orders failed")
+		return
+	}
+
+	views := make([]pendingOrderView, 0, len(orders))
+	tails := make(map[string]int, len(orders))
+	now := time.Now()
+	for i := range orders {
+		o := &orders[i]
+		tail := o.VerifyCode
+		if len(tail) > 3 {
+			tail = tail[len(tail)-3:]
+		}
+		tails[tail]++
+		views = append(views, pendingOrderView{
+			ID:             o.ID,
+			MaterialType:   o.MaterialType,
+			WeightKg:       o.WeightKg,
+			PendingPoints:  o.PendingPoints,
+			Status:         o.Status,
+			VerifyCodeTail: tail,
+			ExpiresAt:      o.VerifyCodeExpiresAt,
+			Expired:        o.VerifyCodeExpiresAt.Before(now),
+			CreatedAt:      o.CreatedAt,
+		})
+	}
+	for i := range views {
+		views[i].TailAmbiguous = tails[views[i].VerifyCodeTail] > 1
+	}
+
+	response.Success(c, gin.H{
+		"recovery_point_id": pointID,
+		"page":              page,
+		"page_size":         pageSize,
+		"total":             total,
+		"orders":            views,
+	})
+}
+
 // RegisterStock handles M-end stock registration (± weight at the point).
 func (h *RecyclingHandler) RegisterStock(c *gin.Context) {
 	var req struct {
@@ -351,6 +428,11 @@ func writeErrcode(c *gin.Context, code int) {
 	httpStatus := http.StatusBadRequest
 	if code == errcode.OrderAlreadyVerified {
 		httpStatus = http.StatusConflict
+	}
+	// 权限不足不是「请求格式错」：403 让客户端能区分「换个账号再试」
+	// 和「这条数据本身有问题」，不必去猜错误码。
+	if code == errcode.ForbiddenAccess {
+		httpStatus = http.StatusForbidden
 	}
 	c.JSON(httpStatus, gin.H{
 		"code":    code,

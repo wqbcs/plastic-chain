@@ -39,7 +39,7 @@ const PUBLIC_PATHS = ['/', '/login', '/trace', '/map-nearby', '/notification-set
 // 会被 C 端守卫踢到「塑链登录」页，永远看不到自己的登录框。
 const VERIFIER_ENTRY = ['/verifier']
 // M 端业务页要核验员令牌才进得去（meta.requiresVerifier，见 router/index.js）。
-const VERIFIER_ONLY_PATHS = ['/verify-scan', '/verify-stock', '/verify-report']
+const VERIFIER_ONLY_PATHS = ['/verify-scan', '/verify-stock', '/verify-pending', '/verify-report']
 
 function requiresAuth(path) {
   return router.resolve(path).matched.some((r) => r.meta && r.meta.requiresAuth)
