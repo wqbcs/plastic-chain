@@ -1221,6 +1221,7 @@ signature_unknown_kid_hint: '签名在，但对应公钥不在公钥集里，先
       group_once: '特别任务',
       unit_orders: '次回收',
       unit_carbon: 'kg 减碳',
+      unit_weight: 'kg 塑料',
       unit_invite: '位好友',
       unit_share: '次分享',
       unit_login: '次登录',

@@ -1335,6 +1335,7 @@ signature_unknown_kid_hint: '서명은 있으나 해당 공개 키가 키 집합
       group_once: '특별 작업',
       unit_orders: '회 회수',
       unit_carbon: 'kg CO₂e 감축',
+      unit_weight: 'kg 플라스틱',
       unit_invite: '명 친구',
       unit_share: '회 공유',
       unit_login: '회 로그인',

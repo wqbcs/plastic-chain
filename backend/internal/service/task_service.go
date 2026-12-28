@@ -313,6 +313,19 @@ func (s *taskService) progressFor(
 			}
 			current = carbonKg
 		}
+	case "weight":
+		// 「回收 X kg 塑料」必须按投递重量算。曾经这类任务挂的是 carbon 口径，
+		// 2kg 塑料（PET 因子 3.06）就能点亮「回收 5kg 塑料」——标题承诺重量，
+		// 实际按减碳量结算，用户被自己的减碳因子「超额」了。
+		start := period.start
+		if task.TaskType == "ONCE" {
+			start = time.Unix(0, 0)
+		}
+		kg, err := s.orders.VerifiedWeightKgForUser(userID, start, now)
+		if err != nil {
+			return nil, err
+		}
+		current = kg
 	case "streak":
 		daysBack := int(math.Ceil(task.Target))
 		if daysBack < 7 {

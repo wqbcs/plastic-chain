@@ -99,7 +99,7 @@ func NewTaskCatalog() TaskCatalog {
 			{ID: 1, Title: "首次回收", Description: "完成第一次塑料回收", TaskType: "DAILY", Metric: "orders", Target: 1, RewardPoints: 50, IsActive: true},
 			{ID: 2, Title: "日减碳1kg", Description: "单日减碳达到1公斤", TaskType: "DAILY", Metric: "carbon", Target: 1, RewardPoints: 30, IsActive: true},
 			{ID: 3, Title: "连续投放3天", Description: "连续3天进行塑料回收", TaskType: "DAILY", Metric: "streak", Target: 3, RewardPoints: 100, IsActive: true},
-			{ID: 4, Title: "回收5kg塑料", Description: "单日回收5公斤塑料", TaskType: "DAILY", Metric: "carbon", Target: 5, RewardPoints: 80, IsActive: true},
+			{ID: 4, Title: "回收5kg塑料", Description: "单日回收5公斤塑料", TaskType: "DAILY", Metric: "weight", Target: 5, RewardPoints: 80, IsActive: true},
 			{ID: 5, Title: "分享给好友", Description: "分享你的减碳成果给好友", TaskType: "DAILY", Metric: "share", Target: 1, RewardPoints: 20, IsActive: true},
 
 			// Weekly tasks

@@ -465,6 +465,24 @@ func (r *RecyclingOrderRepository) CountByUserAndStatus(userID uint64, status st
 	return count, err
 }
 
+// VerifiedWeightKgForUser returns the summed weight (kg) of the user's VERIFIED
+// orders created within [start, end].
+//
+// 为什么另起一个方法而不是给 VerifiedOrderStatsForUser 加返回值：碳减排 kg 和
+// 回收重量 kg 是两个不同的量，任务文案说「回收 5kg 塑料」就必须拿重量来比，
+// 拿减碳量去比会把 2kg 塑料当成 5kg 完成（PET 因子 3.06，2kg 就够 6.12kg 减碳）。
+func (r *RecyclingOrderRepository) VerifiedWeightKgForUser(userID uint64, start, end time.Time) (float64, error) {
+	var weightKg float64
+	row := r.db.Model(&model.RecyclingOrder{}).
+		Where("user_id = ? AND status = ? AND created_at >= ? AND created_at <= ?", userID, "VERIFIED", start, end).
+		Select("COALESCE(SUM(weight_kg), 0)").
+		Row()
+	if err := row.Scan(&weightKg); err != nil {
+		return 0, err
+	}
+	return weightKg, nil
+}
+
 // VerifiedOrderStatsForUser returns the count of the user's VERIFIED orders
 // created within [start, end] and the carbon reduction those orders represent.
 // Coalesce keeps an empty window at (0, 0) rather than (0, NULL).

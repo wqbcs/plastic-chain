@@ -1319,6 +1319,7 @@ signature_unknown_kid_hint: 'The signature exists but its public key is missing 
       group_once: 'Special Tasks',
       unit_orders: 'recycles',
       unit_carbon: 'kg CO₂e reduced',
+      unit_weight: 'kg plastic',
       unit_invite: 'friends',
       unit_share: 'shares',
       unit_login: 'logins',

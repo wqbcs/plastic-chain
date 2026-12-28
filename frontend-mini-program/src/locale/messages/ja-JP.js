@@ -1335,6 +1335,7 @@ signature_unknown_kid_hint: '署名はありますが対応する公開鍵が鍵
       group_once: 'スペシャルタスク',
       unit_orders: '回の回収',
       unit_carbon: 'kg CO₂e 削減',
+      unit_weight: 'kg プラスチック',
       unit_invite: '人の友達',
       unit_share: '回の共有',
       unit_login: '回のログイン',

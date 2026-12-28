@@ -478,3 +478,39 @@ func TestTaskPeriodKeys(t *testing.T) {
 	once := taskPeriodOf("ONCE", at)
 	require.Equal(t, "ONCE", once.key)
 }
+
+// 「回收 5kg 塑料」必须按重量结算，不能借碳减排因子「超额」完成。
+//
+// 历史缺陷：任务 4 挂的是 carbon 口径（Target 5），而 PET 因子 3.06 ——
+// 用户当天只投了 2kg 塑料就差 6.12kg 减碳，任务直接点亮，标题写着「回收 5kg」。
+// 这条测试把两个口径钉死：减碳任务看 carbon，重量任务看 weight，互不代算。
+func TestTaskProgress_WeightMetricIsNotCarbonMetric(t *testing.T) {
+	h := newTaskHarness(t)
+	u := h.seedUser(t, "open-weight", 0)
+
+	at := time.Date(2026, 11, 4, 10, 30, 0, 0, time.Local)
+	// 2kg PET，伴随 6.12kg 减碳（3.06 因子）。
+	require.NoError(t, h.db.Create(&model.RecyclingOrder{
+		UserId:              u.ID,
+		MaterialType:        "PET",
+		WeightKg:            2,
+		CarbonReductionKg:   6.12,
+		VerifyCode:          "VC-WEIGHT-1",
+		VerifyCodeExpiresAt: at.Add(time.Hour),
+		Status:              "VERIFIED",
+		CreatedAt:           at,
+		UpdatedAt:           at,
+	}).Error)
+	h.svc.(*taskService).now = func() time.Time { return at }
+
+	items, err := h.svc.ListProgress(u.ID)
+	require.NoError(t, err)
+
+	dailyCarbon := findTask(t, items, 2) // 日减碳1kg
+	require.Equal(t, 6.12, dailyCarbon.Current, "减碳任务按 carbon_reduction_kg 结算")
+	require.True(t, dailyCarbon.Completed)
+
+	dailyWeight := findTask(t, items, 4) // 回收5kg塑料
+	require.Equal(t, 2.0, dailyWeight.Current, "重量任务按 weight_kg 结算，不能被减碳量顶替")
+	require.False(t, dailyWeight.Completed, "2kg 塑料不算完成 5kg 回收")
+}

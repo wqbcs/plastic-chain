@@ -112,6 +112,7 @@ const groups = computed(() => GROUPS.map((g) => ({
 const METRIC_UNITS: Record<string, string> = {
   orders: 'taskCenter.unit_orders',
   carbon: 'taskCenter.unit_carbon',
+  weight: 'taskCenter.unit_weight',
   invite: 'taskCenter.unit_invite',
   share: 'taskCenter.unit_share',
   login: 'taskCenter.unit_login',
@@ -121,8 +122,10 @@ const METRIC_UNITS: Record<string, string> = {
 
 function formatTarget(task: Task): string {
   const unitKey = METRIC_UNITS[task.metric]
-  const unit = unitKey ? t(unitKey) : task.metric
-  return `${task.target} ${unit}`
+  // 没登记单位就只显示数字：以前这里回落成 task.metric 原始码，屏上真的出现过
+  // 「目标：5 weight」——后端加了新口径，前端不发版就会把英文枚举直接印给用户。
+  if (!unitKey) return String(task.target)
+  return `${task.target} ${t(unitKey)}`
 }
 
 function formatNumber(value: number): string {
