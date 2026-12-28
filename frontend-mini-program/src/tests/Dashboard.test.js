@@ -45,6 +45,25 @@ const SNAPSHOT = {
   today_orders: 34,
   total_users: 567,
   points_circulated: 89012,
+  // 图现在画的是后端 snapshot 里的 month_series（近 12 个月北极星），
+  // 不是把累计值连成一条直线：累计值单调递增，折线天然水平，没有信息量。
+  month_label: '2026-12',
+  // 第一个「有已核验记录」的月份：图上 1-6 月的空柱要解释成「还没开始」
+  series_started_month: '2026-07',
+  month_series: [
+    { month: '2026-01', kg: 0 },
+    { month: '2026-02', kg: 0 },
+    { month: '2026-03', kg: 1.5 },
+    { month: '2026-04', kg: 0 },
+    { month: '2026-05', kg: 2.25 },
+    { month: '2026-06', kg: 3 },
+    { month: '2026-07', kg: 4.5 },
+    { month: '2026-08', kg: 6 },
+    { month: '2026-09', kg: 7.5 },
+    { month: '2026-10', kg: 9 },
+    { month: '2026-11', kg: 12 },
+    { month: '2026-12', kg: 24.15 },
+  ],
   recovery_points: [
     { id: 1, name: 'A点', stock_kg: 500 },
     { id: 2, name: 'B点', stock_kg: 300 },
@@ -154,7 +173,9 @@ describe('Dashboard.vue - 实时接入（mock wx 运行时）', () => {
     await flushPromises()
     await wrapper.vm.$nextTick()
     expect(wrapper.text()).toContain('100')
-    expect(wrapper.text()).toContain('实时连接中')
+    // 收到帧就意味着已连接。这里以前断言的是「实时连接中」——
+    // 那正是 bug 本身：数据在刷，状态条还说自己在连。
+    expect(wrapper.text()).toContain('实时已连接')
   })
 
   it('onRetry 关闭旧连接并重新建立 WS', async () => {
@@ -204,9 +225,7 @@ describe('Dashboard.vue - 图表配置自洽', () => {
     delete global.wx
   })
 
-  // 这条守的是「静默不渲染」：图例名和 series.name 对不上时 ECharts 不报错，
-  // 图例位置就是一块空白。早前用 total_recycled/volume_series 混着写，正中此坑。
-  it('图例里的每个名字都能在 series.name 里找到', async () => {
+  it('画的是月度柱状图，用的是 snapshot 里的 month_series', async () => {
     const wrapper = mount(Dashboard, {
       props: { autoConnect: false, snapshot: SNAPSHOT }
     })
@@ -214,15 +233,47 @@ describe('Dashboard.vue - 图表配置自洽', () => {
     await wrapper.vm.$nextTick()
     expect(optionCalls.length).toBeGreaterThan(0)
     const option = optionCalls[optionCalls.length - 1]
-    const seriesNames = (option.series || []).map((ser) => ser.name)
-    expect(option.legend && option.legend.data && option.legend.data.length).toBeGreaterThan(0)
-    option.legend.data.forEach((name) => {
-      expect(seriesNames).toContain(name)
-    })
+    expect(option.series).toHaveLength(1)
+    expect(option.series[0].type).toBe('bar')
+    expect(option.series[0].data).toHaveLength(SNAPSHOT.month_series.length)
+    // x 轴是月份刻度（1月…12月），不是 00:16:22 这类时间戳
+    expect(option.xAxis.data).toContain('1月')
+    expect(option.xAxis.data).toContain('12月')
     wrapper.unmount()
   })
 
-  it('两条线都带单位 kg，且采样降级仍开启', async () => {
+  it('当月那根柱子用实色，其余月份淡色（一眼看出「现在」）', async () => {
+    const wrapper = mount(Dashboard, {
+      props: { autoConnect: false, snapshot: SNAPSHOT }
+    })
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+    const option = optionCalls[optionCalls.length - 1]
+    const bars = option.series[0].data
+    const last = bars[bars.length - 1]
+    const prev = bars[bars.length - 2]
+    // 数据结构是 { value, itemStyle }：当月实色，历史月半透明
+    expect(last.value).toBe(24.15)
+    expect(last.itemStyle.color).not.toBe(prev.itemStyle.color)
+    wrapper.unmount()
+  })
+
+  // 这条守的是「静默不渲染」：图例名和 series.name 对不上时 ECharts 不报错，
+  // 图例位置就是一块空白。单系列现在不画图例，但只要有 legend 就必须自洽。
+  it('若有图例，每个名字都必须能在 series.name 里找到', async () => {
+    const wrapper = mount(Dashboard, {
+      props: { autoConnect: false, snapshot: SNAPSHOT }
+    })
+    await flushPromises()
+    await wrapper.vm.$nextTick()
+    const option = optionCalls[optionCalls.length - 1]
+    const seriesNames = (option.series || []).map((ser) => ser.name)
+    const legendData = (option.legend && option.legend.data) || []
+    legendData.forEach((name) => expect(seriesNames).toContain(name))
+    wrapper.unmount()
+  })
+
+  it('系列名带单位 kg，且关掉动画', async () => {
     const wrapper = mount(Dashboard, {
       props: { autoConnect: false, snapshot: SNAPSHOT }
     })
@@ -231,6 +282,64 @@ describe('Dashboard.vue - 图表配置自洽', () => {
     const option = optionCalls[optionCalls.length - 1]
     expect(option.animation).toBe(false)
     option.series.forEach((ser) => expect(ser.name).toMatch(/\(kg\)$/))
+    wrapper.unmount()
+  })
+})
+
+/* ------------------------------------------------------------------ */
+/* ------------------------------------------------------------------ */
+describe('Dashboard.vue - 空白月份的解释', () => {
+  beforeEach(() => {
+    delete global.wx
+  })
+
+  // 1-6 月是 0，看上去像「那半年没回收」；实际是平台 7 月才开始。
+  // 后端专门下发 series_started_month 就是为这件事，前端不能装作没看见。
+  it('窗口早于平台开始月时，图上给出一句「此前尚未开始」的说明', async () => {
+    const wrapper = mount(Dashboard, { props: { autoConnect: false, snapshot: SNAPSHOT } })
+    await flushPromises()
+    const note = wrapper.find('.chart-note')
+    expect(note.exists()).toBe(true)
+    expect(note.text()).toContain('2026')
+    expect(note.text()).toContain('尚未开始')
+    wrapper.unmount()
+  })
+
+  it('整张图都在运营期内时不啰嗦（没有注解）', async () => {
+    const snap = {
+      ...SNAPSHOT,
+      series_started_month: '2026-01',
+      month_series: SNAPSHOT.month_series
+    }
+    const wrapper = mount(Dashboard, { props: { autoConnect: false, snapshot: snap } })
+    await flushPromises()
+    expect(wrapper.find('.chart-note').exists()).toBe(false)
+    wrapper.unmount()
+  })
+})
+
+describe('Dashboard.vue - 库存条宽度', () => {
+  beforeEach(() => {
+    delete global.wx
+  })
+
+  // 早前 barWidth 对「有值就至少 4%」，于是 0 kg 的点位也画出一条小绿条：
+  // 排行榜上一眼看去像是这里有库存，实际是空的。0 就该是 0。
+  it('库存 0 / 缺失时宽度为 0%，不给「看得见」的最小值', async () => {
+    const snap = {
+      ...SNAPSHOT,
+      recovery_points: [
+        { id: 1, name: 'A', stock_kg: 100 },
+        { id: 2, name: 'B', stock_kg: 0 },
+        { id: 3, name: 'C', stock_kg: null }
+      ]
+    }
+    const wrapper = mount(Dashboard, { props: { autoConnect: false, snapshot: snap } })
+    await flushPromises()
+    const styles = wrapper.findAll('.rank-bar-fill').map((e) => e.attributes('style') || '')
+    expect(styles[0]).toContain('100%')
+    expect(styles[1]).toContain('width: 0%')
+    expect(styles[2]).toContain('width: 0%')
     wrapper.unmount()
   })
 })

@@ -1,6 +1,7 @@
 package ws
 
 import (
+	"log"
 	"strconv"
 	"sync"
 	"time"
@@ -77,6 +78,12 @@ type Hub struct {
 	interval    time.Duration
 	defaultRoom string
 	done        chan struct{}
+
+	// 快照构建失败的留痕状态。只在 Run goroutine 内读写，无需加锁。
+	// failCount 是「自上次打印以来失败了几次」：中间那些被限频吞掉的失败不会白吞，
+	// 下次打印时会把累计次数一起说出来。
+	failCount   int
+	lastFailLog time.Time
 }
 
 // publishReq is a room-targeted payload handed to the Run loop via channel so
@@ -154,7 +161,12 @@ func (h *Hub) Run() {
 		case <-ticker.C:
 			payload, err := h.provider.BuildPayload()
 			if err != nil {
-				// Provider failures must never stop the broadcast loop.
+				// Provider failures must never stop the broadcast loop —— 但也不能
+				// 静默：过去这里只有一句 continue，于是某个聚合报错时，所有客户端
+				// 都表现为「连上了、握手成功、永远收不到帧」（前端就是骨架屏不消失），
+				// 而服务端日志一片安静，排查时只能靠猜。失败必须留痕，且按分钟限频，
+				// 避免 3s 一次的报错把日志刷满。
+				h.logBuildFailure(err)
 				continue
 			}
 			if h.defaultRoom != "" {
@@ -172,6 +184,19 @@ func (h *Hub) Run() {
 			return
 		}
 	}
+}
+
+// logBuildFailure 记录一次快照构建失败，按分钟限频。
+// 只在 Run goroutine 内调用。
+func (h *Hub) logBuildFailure(err error) {
+	h.failCount++
+	now := time.Now()
+	if !h.lastFailLog.IsZero() && now.Sub(h.lastFailLog) < time.Minute {
+		return
+	}
+	log.Printf("[ws] 快照构建失败（自上次打印起 %d 次）：%v", h.failCount, err)
+	h.failCount = 0
+	h.lastFailLog = now
 }
 
 // fanoutAll delivers payload to every connected client.

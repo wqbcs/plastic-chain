@@ -1147,13 +1147,14 @@ signature_unknown_kid_hint: '서명은 있으나 해당 공개 키가 키 집합
     // 대시보드
     dashboard: {
       title: '실시간 운영 대시보드',
-      volume_series: '회수량(kg)',
-      carbon_series: '탄소 감축(kg)',
-      connecting: '연결됨',
+      connected: '실시간 연결됨',
+      month_trend: '월별 재활용 추이',
+      series_hint: '{year}년 {month}월 이전의 빈 달은 플랫폼 운영 이전이며, 회수량 0이 아닙니다.',
+      month_series: '재활용량',
+      unit_kg: 'kg',
       connecting_text: '연결 중...',
       reconnecting: '재연결 중...',
       connection_failed: '연결 실패, 클릭하여 재시도',
-      recycled_trend: '리사이클 / 탄소 감소 트렌드',
       core_metrics: '핵심 지표',
       total_recycled: '누적 리사이클',
       total_carbon: '누적 탄소 감소',

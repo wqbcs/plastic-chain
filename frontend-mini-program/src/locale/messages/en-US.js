@@ -1131,13 +1131,14 @@ signature_unknown_kid_hint: 'The signature exists but its public key is missing 
     // Dashboard
     dashboard: {
       title: 'Real-time Operations Dashboard',
-      volume_series: 'Volume (kg)',
-      carbon_series: 'Carbon reduction (kg)',
-      connecting: 'Connected',
+      connected: 'Connected',
+      month_trend: 'Monthly recycling trend',
+      series_hint: 'Blank months before {year}-{month} predate the platform launch — they are not months with zero recycling.',
+      month_series: 'Recycled',
+      unit_kg: 'kg',
       connecting_text: 'Connecting...',
       reconnecting: 'Reconnecting...',
       connection_failed: 'Connection failed, click to retry',
-      recycled_trend: 'Recycled / Carbon Reduction Trend',
       core_metrics: 'Core Metrics',
       total_recycled: 'Total Recycled',
       total_carbon: 'Total Carbon Reduction',

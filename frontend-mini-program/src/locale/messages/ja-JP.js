@@ -1147,13 +1147,14 @@ signature_unknown_kid_hint: '署名はありますが対応する公開鍵が鍵
     // ダッシュボード
     dashboard: {
       title: 'リアルタイム運用ダッシュボード',
-      volume_series: '回収量(kg)',
-      carbon_series: 'カーボン削減(kg)',
-      connecting: '接続中',
+      connected: 'リアルタイム接続済み',
+      month_trend: '月次回収の推移',
+      series_hint: '{year} 年 {month} 月以前の空白はプラットフォーム開始前であり、回収ゼロではありません。',
+      month_series: '回収量',
+      unit_kg: 'kg',
       connecting_text: '接続中...',
       reconnecting: '再接続中...',
       connection_failed: '接続失敗、クリックして再試行',
-      recycled_trend: 'リサイクル量 / カーボン削減トレンド',
       core_metrics: '主要指標',
       total_recycled: '累計リサイクル',
       total_carbon: '累計カーボン削減',

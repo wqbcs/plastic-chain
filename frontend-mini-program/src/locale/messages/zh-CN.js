@@ -1018,13 +1018,14 @@ signature_unknown_kid_hint: '签名在，但对应公钥不在公钥集里，先
     // 实时看板
     dashboard: {
       title: '实时运营看板',
-      volume_series: '回收量(kg)',
-      carbon_series: '碳减排(kg)',
-      connecting: '实时连接中',
+      connected: '实时已连接',
+      month_trend: '月度回收走势',
+      series_hint: '{year} 年 {month} 月之前的空白月份是平台尚未开始运营，不是零回收。',
+      month_series: '回收量',
+      unit_kg: 'kg',
       connecting_text: '正在连接...',
       reconnecting: '重连中...',
       connection_failed: '连接失败，点击重试',
-      recycled_trend: '回收量 / 碳减排 实时趋势',
       core_metrics: '核心指标',
       total_recycled: '累计回收',
       total_carbon: '累计碳减排',

@@ -15,8 +15,9 @@
 
           <!-- 实时折线：回收量 / 碳减排 -->
           <view class="chart-card">
-            <view class="card-title">{{ t('dashboard.recycled_trend') }}</view>
+            <view class="card-title">{{ t('dashboard.month_trend') }}</view>
             <canvas ref="chartCanvas" type="2d" id="dashboard-chart" class="chart-canvas"></canvas>
+            <view v-if="seriesNote" class="chart-note">{{ seriesNote }}</view>
           </view>
 
           <!-- 核心指标卡 -->
@@ -60,22 +61,20 @@
 /**
  * Dashboard.vue - 塑链实时运营看板（P5 前端）
  * 消费 GET /ws/dashboard 的 DashboardSnapshot 流：
- *   - ECharts（canvas type=2d）实时折线（回收量 + 碳减排）
+ *   - ECharts（canvas type=2d）月度回收走势柱状图（近 12 个月北极星）
  *   - 6 张核心指标卡 + 回收点库存排行
+ * 为什么图不是「实时折线」：累计回收量是单调累计值，3 秒一刷的折线天然近乎水平，
+ * 一个屏幕内只有几个点，读者既看不出趋势也读不出增速 —— 那是把最贵的版面拿来画直线。
+ * 现在图上的东西是后端 snapshot 里的 month_series（最近 12 个自然月的已核验重量），
+ * 它才回答运营真正关心的问题：这个月比上个月是变好还是变差。
  * 性能约束（docs/OPEN_SOURCE_RESEARCH.md §4）：
- *   - animation:false、series sampling:'lttb'、环形缓冲上限 60（内存水位降级）
+ *   - animation:false、只渲染 12 根柱（不再维护 60 点环形缓冲）
  *   - 指数退避重连 + 心跳（见 src/utils/ws.js）
  * 复用 P4 基础设施：ErrorBoundary / SkeletonLoader / useResource / cache / captureError
  */
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 // ECharts 不在这里静态引入（见 initChart 注释）：它只在「小程序 canvas 画图」时才需要。
-import DashboardSocket, {
-  RealtimeSocket,
-  shapeSnapshot,
-  appendToRingBuffer,
-  buildRingBuffer,
-  RING_BUFFER_MAX
-} from '@/utils/ws'
+import DashboardSocket, { RealtimeSocket } from '@/utils/ws'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { useResource } from '@/composables/useResource'
@@ -106,7 +105,6 @@ const useNativeSocket = typeof wx === 'undefined' && typeof WebSocket !== 'undef
 
 // 冷启动：先渲染缓存，再后台刷新（异常降级，不白屏）
 const latest = ref(getCache('dashboard.latest', null))
-const ring = ref(buildRingBuffer([], getCache('dashboard.ring', []), RING_BUFFER_MAX))
 const wsState = ref('connecting')
 let socket = null
 let chart = null
@@ -126,6 +124,24 @@ const resource = useResource('dashboard.stream', openStream, {
 })
 
 const { loading, error, retry: resourceRetry } = resource
+
+/**
+ * 月度图的注解：窗口里存在「平台开始运营之前」的月份时，说明那些空柱不是零回收。
+ *
+ * 后端 snapshot 专门下发了 series_started_month（有记录以来的第一个已核验月份），
+ * 就是给这件事用的；前端此前一直没读。没有它，1-6 月那六根零柱会被读成「那半年没干活」。
+ */
+const seriesNote = computed(() => {
+  const started = latest.value?.series_started_month
+  const months = latest.value?.month_series
+  if (!started || !Array.isArray(months) || !months.length) return ''
+  // 窗口第一个月就已经是开始月：那说明整张图都在运营期内，无需解释
+  if (String(months[0].month) >= String(started)) return ''
+  return t('dashboard.series_hint', {
+    year: String(started).slice(0, 4),
+    month: String(Number(String(started).slice(5, 7)))
+  })
+})
 
 /** 核心指标卡（顺序固定，渲染时取 latest 字段） */
 const stats = computed(() => [
@@ -147,59 +163,73 @@ const ranking = computed(() => {
 function barWidth(stock) {
   const nums = ranking.value.map((r) => Number(r.stock_kg) || 0)
   const max = nums.length ? Math.max(...nums) : 0
-  if (!max) return '0%'
-  return `${Math.max(4, Math.round((Number(stock) / max) * 100))}%`
+  const v = Number(stock) || 0
+  if (!max || v <= 0) return '0%'
+  // 4% 是「非零就看得见」的下限：0.1kg 也画一条线会误导成「这里有库存」，
+  // 但 1kg 对 500kg 的比例只有 0.2%，不给下限就彻底看不见。
+  return `${Math.max(4, Math.round((v / max) * 100))}%`
 }
 
-function formatTime(ts) {
-  if (!ts) return '--:--:--'
-  const d = new Date(ts)
-  const p = (x) => String(x).padStart(2, '0')
-  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+/** x 轴标签：12 个月里只取月份数字，年份交给 tooltip，省横向宽度 */
+function monthTick(month) {
+  const mm = String(month || '').slice(5, 7)
+  return mm ? `${Number(mm)}月` : ''
 }
 
-/** ECharts 配置：关闭动画 + lttb 降采样 + 双面积折线 */
+/**
+ * ECharts 配置：月度回收走势（单系列柱状，当月高亮）。
+ *
+ * 三处刻意的选择：
+ *   1) 不设 legend —— 只有一根柱子，图例只是把标题复述一遍，还占掉 30px 高度；
+ *   2) 当月柱用主色、其余月用淡色，读者第一眼就落在「现在」；
+ *   3) 关动画 + 不显示 symbol：这块图在投屏上会被反复重绘，动画反而干扰读数。
+ */
 function buildOption() {
-  const times = ring.value.map((p) => formatTime(p.ts))
-  const recycled = ring.value.map((p) => p.recycled)
-  const carbon = ring.value.map((p) => p.carbon)
-  // 图例名必须和 series.name 一致，否则图例是「有配置、没内容」的一块空白：
-  // 早前这里用 total_recycled / total_carbon（大卡文案），和 series 的 volume/carbon 对不上，
-  // 于是图上永远看不到图例，而且没有任何报错 —— 属于最典型的静默不渲染。
-  const volName = `${t('dashboard.volume_series')}(kg)`
-  const co2Name = `${t('dashboard.carbon_series')}(kg)`
+  const series = Array.isArray(latest.value?.month_series) ? latest.value.month_series : []
+  const months = series.map((p) => p.month)
+  const ticks = months.map((m) => monthTick(m))
+  const currentMonth = latest.value?.month_label || (months.length ? months[months.length - 1] : '')
+  const unit = t('dashboard.unit_kg')
+  const bars = series.map((p) => ({
+    value: Number(p.kg) || 0,
+    // 当月单独着色：itemStyle 按数据项覆盖，避免再拆一个 series（两个 series 会各自参与堆叠/图例计算）
+    itemStyle: p.month === currentMonth ? { color: '#2f7d5d' } : { color: 'rgba(47,125,93,0.45)' }
+  }))
   return {
     animation: false,
-    grid: { left: 44, right: 16, top: 36, bottom: 24 },
-    tooltip: { trigger: 'axis' },
-    legend: { data: [volName, co2Name], top: 0, textStyle: { fontSize: 10 } },
-    xAxis: { type: 'category', boundaryGap: false, data: times, axisLabel: { fontSize: 10 } },
-    yAxis: { type: 'value', axisLabel: { fontSize: 10 } },
+    grid: { left: 40, right: 12, top: 20, bottom: 22 },
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      // tooltip 里给完整月份 + 单位：x 轴为了省宽度丢了年份，这里补回来
+      formatter: (items) => {
+        const it = Array.isArray(items) ? items[0] : items
+        if (!it) return ''
+        const m = months[it.dataIndex] || ''
+        return `${m}<br/>${fmtKg(it.value)} ${unit}`
+      }
+    },
+    xAxis: {
+      type: 'category',
+      data: ticks,
+      axisLabel: { fontSize: 10, interval: 0 },
+      axisTick: { show: false }
+    },
+    yAxis: {
+      type: 'value',
+      axisLabel: { fontSize: 10 },
+      splitLine: { lineStyle: { type: 'dashed', opacity: 0.5 } }
+    },
     series: [
       {
-        name: volName,
-        type: 'line',
-        smooth: false,
-        showSymbol: false,
-        sampling: 'lttb',
-        areaStyle: { opacity: 0.12 },
-        lineStyle: { width: 2 },
-        data: recycled
-      },
-      {
-        name: co2Name,
-        type: 'line',
-        smooth: false,
-        showSymbol: false,
-        sampling: 'lttb',
-        areaStyle: { opacity: 0.12 },
-        lineStyle: { width: 2 },
-        data: carbon
+        name: `${t('dashboard.month_series')}(${unit})`,
+        type: 'bar',
+        barMaxWidth: 14,
+        data: bars
       }
     ]
   }
 }
-
 function updateChart() {
   if (!chart) {
     // 骨架屏期间 canvas 根本不在 DOM 里（onMounted 时取不到），首帧数据到达后才有 ——
@@ -229,8 +259,15 @@ function updateChart() {
  * 画错至少看得出来是错的。现在两条运行时共用同一份 buildOption 与同一个
  * canvas 元素，只是取尺寸的通道不同（wx node / DOM element）。
  */
+let chartIniting = null
 async function initChart() {
-  if (chart) return // 幂等：快照/patch 会多次触发补建，不能重复 init
+  // 幂等 + 并发去重：onMounted 与 chartCanvas 的 watch 会在同一轮各触发一次，
+  // 而函数体里有一个 await(import echarts)。只判 `if (chart) return` 挡不住并发 ——
+  // 两个调用都在 await 前通过检查，最后在同一个 canvas 上 init 两次，
+  // 控制台报「There is a chart instance already initialized on the dom」，
+  // 而且 chart 变量只剩后一个实例，resize/dispose 都作用不到前一个（真泄漏）。
+  if (chart) return
+  if (chartIniting) return chartIniting
   const isMiniProgram = typeof wx !== 'undefined' && typeof wx.createSelectorQuery === 'function'
   const isBrowser = !isMiniProgram && typeof document !== 'undefined'
   if (!isMiniProgram && !isBrowser) return // 测试环境：wx 与 DOM canvas 都不在
@@ -301,9 +338,7 @@ async function initChart() {
 function applySnapshot(snap) {
   if (!snap) return
   latest.value = snap
-  ring.value = appendToRingBuffer(ring.value, shapeSnapshot(snap), RING_BUFFER_MAX)
   setCache('dashboard.latest', snap)
-  setCache('dashboard.ring', ring.value)
   wsState.value = 'open'
   updateChart()
 }
@@ -367,11 +402,15 @@ watch(
 // canvas 一出现就建图：骨架屏退场与首帧数据常常是同一轮渲染，等下一张快照才建图
 // 就意味着中间有几秒是一块白框（真机上表现为「大屏没有图」）。
 watch(chartCanvas, (el) => {
-  if (el && !chart) initChart()
+  if (el && !chart && !chartIniting) chartIniting = initChart().finally(() => {
+    chartIniting = null
+  })
 })
 
 onMounted(() => {
-  initChart()
+  chartIniting = initChart().finally(() => {
+    chartIniting = null
+  })
   if (props.autoConnect) start()
 })
 
@@ -402,7 +441,9 @@ const stateIcon = computed(() => {
 })
 const stateText = computed(() => {
   if (error.value) return t('dashboard.connection_failed')
-  if (wsState.value === 'open') return t('dashboard.connecting')
+  // 收过帧就是已连接：这里以前返回的是 connecting（「实时连接中」），
+  // 于是页面明明在刷新数字，状态条却一直说正在连接 —— 自己拆自己的台。
+  if (wsState.value === 'open') return t('dashboard.connected')
   if (loading.value && !latest.value) return t('dashboard.connecting_text')
   return t('dashboard.reconnecting')
 })
@@ -455,6 +496,12 @@ const stateClass = computed(() =>
   border-radius: var(--su-radius-card);
   padding: 10px;
   box-shadow: var(--su-shadow);
+}
+.chart-note {
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--su-text-3);
 }
 .chart-canvas {
   width: 100%;

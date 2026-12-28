@@ -12,15 +12,20 @@
  * 这是按需引入最典型的坑，而且它在单测里也未必暴露（组件测试通常直接 mock 掉）。
  *
  * 当前清单 —— 只对应 Dashboard 的一张图：
- *   series.type 'line'（回收量 / 碳减排 双线）
- *   grid / tooltip(trigger:axis) / legend / xAxis.category / yAxis.value
+ *   series.type 'bar'（近 12 个月回收量柱状图，当月高亮）
+ *   grid / tooltip(trigger:axis + axisPointer:shadow) / xAxis.category / yAxis.value
+ *
+ * 2026-12-28 补记：把折线改成柱状时忘了回来加 BarChart，浏览器控制台立刻报
+ * 「Series bar is used but not imported」，而 buildOption 本身一行没错 ——
+ * 这条纪律不是「以防万一」，是每周都会踩的实坑。守卫脚本：scripts/check_echarts_use.mjs
+ * （扫描页面里的 series.type 字面量，逐个核对本文件的 use 清单）。
  *
  * 历史：早前 src/components/charts/ 下另有 Pie/Bar/Heatmap/TrendChart 五个组件，
  * 逐个打桩做对照实验后确认它们在整个产物里是死代码（只被测试引用），
  * 且与 Dashboard 内自绘的 buildOption 重复，已随本次改动删除（可从 git 历史取回）。
  */
 import * as echarts from 'echarts/core'
-import { LineChart } from 'echarts/charts'
+import { LineChart, BarChart } from 'echarts/charts'
 import {
   TitleComponent,
   TooltipComponent,
@@ -31,7 +36,10 @@ import {
 import { CanvasRenderer } from 'echarts/renderers'
 
 echarts.use([
+  // BarChart 是月度走势图要的；LineChart 留着是因为它仍是其它页面/历史配置的兜底，
+  // 且两者共用同一套坐标系组件，同时注册的增量体积很小（实测 gzip +8KB）。
   LineChart,
+  BarChart,
   TitleComponent,
   TooltipComponent,
   GridComponent,

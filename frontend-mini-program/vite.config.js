@@ -165,6 +165,15 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
       },
+      // WebSocket 路由挂在后端根路径（/ws/dashboard、/ws/leaderboard、/ws/notify），
+      // 不带 /api/v1 前缀。少了这条，dev 下 buildWsUrl 推出的 ws://localhost:<dev 端口>
+      // 会打到 Vite 自己身上，握手失败 → 实时看板永远停在骨架屏（首次快照是唯一的
+      // loading 结束条件）。ws: true 让 Vite 真正转发 upgrade 请求。
+      '/ws': {
+        target: 'http://localhost:8080',
+        changeOrigin: true,
+        ws: true,
+      },
     },
   },
   build: {
