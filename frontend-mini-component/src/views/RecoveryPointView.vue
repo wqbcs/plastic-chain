@@ -34,10 +34,20 @@
       <el-table-column prop="opening_hours" label="营业时间" width="120" />
       <!-- 坐标列去掉：这一页要做的事是「把点位配成能核销」，坐标在点位地图页看更合适；
            塞在这里既换行又会被右侧固定操作列压住。 -->
-      <el-table-column label="操作" width="180" fixed="right">
+      <el-table-column label="操作" width="230" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="openBind(row)">
             {{ verifierStatus(row).state === 'missing' ? '配置核验员' : '重置 / 改绑' }}
+          </el-button>
+          <!-- 停用 / 启用：停用后 C 端不再把这个点当可投递目的地，历史订单与库存一律不动，
+               所以「启用」是零成本还原。按钮必须常驻——只在启用态给「停用」的话，
+               停用后按钮消失，点位就永远回不来了。 -->
+          <el-button
+            link
+            :type="row.status === 'ACTIVE' ? 'danger' : 'success'"
+            @click="togglePointStatus(row)"
+          >
+            {{ row.status === 'ACTIVE' ? '停用' : '启用' }}
           </el-button>
         </template>
       </el-table-column>
@@ -118,7 +128,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { Plus, Refresh } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
 import TableEmpty from '@/components/TableEmpty.vue'
 import * as adminApi from '@/api/admin'
@@ -130,10 +140,19 @@ const loadError = ref(false)
 const points = ref([])
 
 const gap = computed(() => verifierGap(points.value))
+const inactiveCount = computed(
+  () => points.value.filter((p) => String(p.status || 'ACTIVE').toUpperCase() !== 'ACTIVE').length,
+)
 const subtitle = computed(() => {
   const g = gap.value
   if (!g.total) return '共 0 个回收点'
-  return `共 ${g.total} 个回收点 · ${g.bound} 个可核销${g.blocked ? ` · ${g.blocked} 个待配置核验员` : ''}`
+  // 列表列全量（含停用），所以「共 N 个」必须把停用数说清楚，
+  // 否则运营看到的数字和 C 端可见点位数永远对不上。
+  const parts = [`共 ${g.total} 个回收点`]
+  if (inactiveCount.value) parts.push(`${inactiveCount.value} 个已停用`)
+  parts.push(`${g.bound} 个可核销`)
+  if (g.blocked) parts.push(`${g.blocked} 个待配置核验员`)
+  return parts.join(' · ')
 })
 
 async function load() {
@@ -199,6 +218,33 @@ async function submitPoint() {
     /* 拦截器已提示 */
   } finally {
     pointSaving.value = false
+  }
+}
+
+// —— 停用 / 启用点位 ——
+// 用 confirm 而不是「点一下就切」：停用会让 C 端立刻看不到这个点位，
+// 用户手上的旧页面刷新后目标点就消失，这是会影响到线下的动作，值得一次确认。
+async function togglePointStatus(row) {
+  const active = row.status === 'ACTIVE'
+  const nextStatus = active ? 'INACTIVE' : 'ACTIVE'
+  const tip = active
+    ? `停用后，C 端「附近回收点」不再显示「${row.name}」，用户也不能再投递到这里。历史订单、库存、核验员绑定都保留，随时可以重新启用。`
+    : `启用后「${row.name}」重新出现在 C 端附近回收点里，可以接收投递了。`
+  try {
+    await ElMessageBox.confirm(tip, active ? '停用回收点' : '启用回收点', {
+      confirmButtonText: active ? '停用' : '启用',
+      cancelButtonText: '取消',
+      type: active ? 'warning' : 'info',
+    })
+  } catch {
+    return
+  }
+  try {
+    await adminApi.updateRecoveryPointStatus(row.id, nextStatus)
+    ElMessage.success(active ? '已停用，C 端不再显示该点位' : '已启用，C 端可见')
+    await load()
+  } catch (e) {
+    /* 拦截器已提示 */
   }
 }
 

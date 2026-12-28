@@ -546,6 +546,8 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 			// 给点位配核验员账号（造账号 + 绑点位 + 一次性交回初始口令）。
 			// 没有它，真实点位永远停在「有点位、没核验员」，M 端核销进不来。
 			admin.POST("/recovery-points/:id/verifier", verifierAdminHandler.BindVerifier)
+			// 停用 / 恢复点位：停用后 C 端不再把它当可投递的目的地，恢复是零成本反向操作。
+			admin.PUT("/recovery-points/:id/status", adminHandler.UpdateRecoveryPointStatus)
 			admin.GET("/exchange-items", adminHandler.ListAdminItems)
 			admin.POST("/exchange-items", adminHandler.CreateItem)
 			admin.PUT("/exchange-items/:id", adminHandler.UpdateItem)

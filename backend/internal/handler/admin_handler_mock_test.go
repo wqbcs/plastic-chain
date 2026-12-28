@@ -183,6 +183,36 @@ func (m *mockRecoveryPointRepo) ListActive() ([]model.RecoveryPoint, error) {
 	return m.points, nil
 }
 
+// AdminList 后台必须能列到停用的点位（否则停用即不可逆，没有恢复入口）。
+func (m *mockRecoveryPointRepo) AdminList(page, pageSize int) ([]model.RecoveryPoint, int64, error) {
+	if m.listErr != nil {
+		return nil, 0, m.listErr
+	}
+	return m.points, int64(len(m.points)), nil
+}
+
+func (m *mockRecoveryPointRepo) FindByID(id uint64) (*model.RecoveryPoint, error) {
+	for i := range m.points {
+		if m.points[i].ID == id {
+			return &m.points[i], nil
+		}
+	}
+	return nil, errcode.ErrNotFound
+}
+
+func (m *mockRecoveryPointRepo) UpdateFields(id uint64, changes map[string]interface{}) error {
+	for i := range m.points {
+		if m.points[i].ID != id {
+			continue
+		}
+		if s, ok := changes["status"].(string); ok {
+			m.points[i].Status = s
+		}
+		return nil
+	}
+	return errcode.ErrNotFound
+}
+
 func (m *mockRecoveryPointRepo) CreatePoint(point *model.RecoveryPoint) error {
 	if m.createErr != nil {
 		return m.createErr
@@ -801,4 +831,77 @@ func TestAdminListRecyclingOrders_ReposError(t *testing.T) {
 	r.ServeHTTP(w, req)
 
 	require.Equal(t, http.StatusInternalServerError, w.Code)
+}
+
+// ===== PUT /admin/recovery-points/:id/status =====
+
+func TestAdminHandler_UpdateRecoveryPointStatus(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo := &mockRecoveryPointRepo{points: []model.RecoveryPoint{{ID: 3, Name: "西站", Status: "ACTIVE"}}}
+	h := handler.NewAdminHandler(nil, nil, nil, repo, nil, nil)
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/admin/recovery-points/3/status", bytes.NewBufferString(`{"status":"inactive"}`))
+	c.Request.Header.Set("Content-Type", "application/json")
+	c.Params = gin.Params{{Key: "id", Value: "3"}}
+
+	h.UpdateRecoveryPointStatus(c)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Equal(t, "INACTIVE", repo.points[0].Status, "小写也要归一成大写枚举")
+	require.Contains(t, w.Body.String(), `"status":"INACTIVE"`)
+}
+
+func TestAdminHandler_UpdateRecoveryPointStatus_RejectsUnknownEnum(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo := &mockRecoveryPointRepo{points: []model.RecoveryPoint{{ID: 3, Status: "ACTIVE"}}}
+	h := handler.NewAdminHandler(nil, nil, nil, repo, nil, nil)
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/admin/recovery-points/3/status", bytes.NewBufferString(`{"status":"DELETED"}`))
+	c.Request.Header.Set("Content-Type", "application/json")
+	c.Params = gin.Params{{Key: "id", Value: "3"}}
+
+	h.UpdateRecoveryPointStatus(c)
+
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	require.Equal(t, "ACTIVE", repo.points[0].Status, "不认识的枚举一个字节都不该写进库")
+}
+
+func TestAdminHandler_UpdateRecoveryPointStatus_NotFound(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo := &mockRecoveryPointRepo{points: []model.RecoveryPoint{{ID: 3, Status: "ACTIVE"}}}
+	h := handler.NewAdminHandler(nil, nil, nil, repo, nil, nil)
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/admin/recovery-points/99/status", bytes.NewBufferString(`{"status":"ACTIVE"}`))
+	c.Request.Header.Set("Content-Type", "application/json")
+	c.Params = gin.Params{{Key: "id", Value: "99"}}
+
+	h.UpdateRecoveryPointStatus(c)
+
+	require.Equal(t, http.StatusNotFound, w.Code)
+}
+
+func TestAdminHandler_ListRecoveryPoints_IncludesInactive(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo := &mockRecoveryPointRepo{points: []model.RecoveryPoint{
+		{ID: 1, Name: "启用中", Status: "ACTIVE"},
+		{ID: 2, Name: "已停用", Status: "INACTIVE"},
+	}}
+	h := handler.NewAdminHandler(nil, nil, nil, repo, nil, nil)
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/admin/recovery-points", nil)
+
+	h.ListRecoveryPoints(c)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	body := w.Body.String()
+	require.Contains(t, body, "已停用", "停用点位必须仍在后台列表里，否则无法恢复")
+	require.Contains(t, body, `"total":2`)
 }

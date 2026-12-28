@@ -181,6 +181,20 @@ describe('CRUD 端点契约', () => {
     await adminApi.getDashboard()
     expect(mockHttp.get).toHaveBeenCalledWith('/admin/dashboard')
   })
+
+  // 停用 / 启用点位：只改 status 一列，恢复是零成本反向操作，
+  // 因此这两个调用必须是同一路径、只差 body 里的枚举值。
+  it('updateRecoveryPointStatus 停用 -> PUT /admin/recovery-points/:id/status {status:INACTIVE}', async () => {
+    await adminApi.updateRecoveryPointStatus(4, 'INACTIVE')
+    expect(mockHttp.put).toHaveBeenCalledWith('/admin/recovery-points/4/status', { status: 'INACTIVE' })
+  })
+
+  it('updateRecoveryPointStatus 启用 -> 同一路径只换枚举，不得拼出别的端点', async () => {
+    await adminApi.updateRecoveryPointStatus(4, 'ACTIVE')
+    expect(mockHttp.put).toHaveBeenCalledWith('/admin/recovery-points/4/status', { status: 'ACTIVE' })
+    expect(mockHttp.post).not.toHaveBeenCalled()
+    expect(mockHttp.delete).not.toHaveBeenCalled()
+  })
 })
 
 // ---- helpers：调用异步 api 并返回 [url, body/opts] ----

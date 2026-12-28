@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/plastic-chain/backend/internal/dto"
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/service"
+	"github.com/plastic-chain/backend/pkg/errcode"
 	"github.com/plastic-chain/backend/pkg/response"
 )
 
@@ -39,6 +41,9 @@ type ExchangeOrderRepo interface {
 // RecoveryPointRepo defines the subset of RecoveryPointRepository used by AdminHandler.
 type RecoveryPointRepo interface {
 	ListActive() ([]model.RecoveryPoint, error)
+	AdminList(page, pageSize int) ([]model.RecoveryPoint, int64, error)
+	FindByID(id uint64) (*model.RecoveryPoint, error)
+	UpdateFields(id uint64, changes map[string]interface{}) error
 	CreatePoint(point *model.RecoveryPoint) error
 }
 
@@ -119,14 +124,60 @@ func (h *AdminHandler) GetDashboard(c *gin.Context) {
 }
 
 // ListRecoveryPoints retrieves all active recovery points for admin
+// ListRecoveryPoints 管理端列出回收点。
+//
+// 这里**必须**列全部状态，而不是只列 ACTIVE：停用的点位一旦从列表里消失，
+// 管理员就再也看不到它，也就没法把它启用回来 —— 一个只有「停用」没有「恢复」的
+// 开关等于不可逆删除。C 端可见性由 /recovery-points/near 的 ACTIVE 过滤负责，
+// 那一条不该由管理端列表兼任。
 func (h *AdminHandler) ListRecoveryPoints(c *gin.Context) {
-	points, err := h.recoveryRepo.ListActive()
+	points, total, err := h.recoveryRepo.AdminList(1, 500)
 	if err != nil {
 		response.InternalError(c, "failed to list recovery points")
 		return
 	}
 
-	response.Success(c, gin.H{"recovery_points": points, "total": len(points)})
+	response.Success(c, gin.H{"recovery_points": points, "total": total})
+}
+
+// UpdateRecoveryPointStatus 停用 / 恢复一个回收点。
+//
+//	PUT /api/v1/admin/recovery-points/:id/status  { "status": "ACTIVE" | "INACTIVE" }
+//
+// 只改 status 一列：停用不删除任何历史订单、不动库存、不解除核验员绑定。
+// 停用的语义是「C 端不再把它当作可投递的目的地」，配额与碳账都不受影响，
+// 因此恢复必须是零成本的反向操作。
+func (h *AdminHandler) UpdateRecoveryPointStatus(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil || id == 0 {
+		response.BadRequest(c, "invalid recovery point id")
+		return
+	}
+	var req struct {
+		Status string `json:"status" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "status is required")
+		return
+	}
+	status := strings.ToUpper(strings.TrimSpace(req.Status))
+	if status != "ACTIVE" && status != "INACTIVE" {
+		response.BadRequest(c, "status 只能是 ACTIVE 或 INACTIVE")
+		return
+	}
+	if _, ferr := h.recoveryRepo.FindByID(id); ferr != nil {
+		if errors.Is(ferr, errcode.ErrNotFound) {
+			response.NotFound(c, "回收点不存在")
+			return
+		}
+		response.InternalError(c, "failed to load recovery point")
+		return
+	}
+	if uerr := h.recoveryRepo.UpdateFields(id, map[string]interface{}{"status": status}); uerr != nil {
+		response.InternalError(c, "failed to update recovery point status")
+		return
+	}
+	response.Success(c, gin.H{"id": id, "status": status})
 }
 
 // CreateRecoveryPoint 管理端补录一个真实回收点。

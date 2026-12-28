@@ -185,6 +185,16 @@ export async function createRecoveryPoint(payload: RecoveryPointPayload): Promis
   return http.post('/admin/recovery-points', payload)
 }
 
+// 停用 / 恢复一个回收点。
+// 只改 status：不删历史订单、不动库存、不解除核验员绑定，所以恢复是零成本反向操作。
+// 后台列表必须仍列到停用点位（后端 ListRecoveryPoints 走 AdminList 列全量），否则停用即不可逆。
+export async function updateRecoveryPointStatus(
+  pointId: number,
+  status: 'ACTIVE' | 'INACTIVE',
+): Promise<{ id: number; status: string }> {
+  return http.put(`/admin/recovery-points/${pointId}/status`, { status })
+}
+
 // 给回收点配核验员账号。
 // 初始口令只在「新建账号」或 resetPassword 时出现在响应里，之后无法再取（库里只有 bcrypt），
 // 所以界面必须把 initial_password 当场显示一次并提示立即交给点位负责人。
