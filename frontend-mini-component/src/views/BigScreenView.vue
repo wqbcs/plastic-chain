@@ -29,10 +29,17 @@
           <el-table-column label="积分/碳(kg)">
             <template #default="{ row }">{{ formatScore(row.score) }}</template>
           </el-table-column>
-          <el-table-column label="段位" width="70">
+          <el-table-column label="来源" width="76">
             <template #default="{ row }">
-              <el-tag v-if="row.tier" :type="tierTag(row.tier)" size="small">{{ row.tier }}</el-tag>
-              <span v-else>—</span>
+              <!--
+                原来这一列叫「段位」，读 row.tier —— 但个人榜条目根本没有 tier
+                字段（只有团队榜有 S/A/B/C/D），整列恒为「—」，等于摆了一列占位。
+                个人榜真正该向观众交代的是「这行是真人还是演示造数」：
+                大屏是要投给评委和路演观众看的，把种子数据混进排行榜而不标注，
+                就是拿演示数据当真实业绩。
+              -->
+              <el-tag v-if="isDemo(row)" type="info" size="small">演示</el-tag>
+              <span v-else class="bs-real">真实</span>
             </template>
           </el-table-column>
         </el-table>
@@ -122,9 +129,13 @@ function renderTeamChart() {
 function tierColor(tier) {
   return { S: '#f7ba2a', A: '#67c23a', B: '#409eff', C: '#909399', D: '#c0c4cc' }[tier] || '#409eff'
 }
-function tierTag(tier) {
-  return { S: 'warning', A: 'success', B: '', C: 'info', D: 'info' }[tier] || ''
+
+// 个人榜条目没有 tier 字段（那是团队榜的 S/A/B/C/D），个人榜只透出 data_source。
+// 大屏是投给评委/路演观众看的，「这行是不是演示造数」必须写在脸上。
+function isDemo(row) {
+  return !!(row && row.data_source === 'DEMO')
 }
+
 function formatScore(v) {
   return Number(v || 0).toFixed(1)
 }
@@ -264,5 +275,9 @@ onBeforeUnmount(() => {
 .bs-personal :deep(.el-table td.el-table__cell) {
   background: rgba(255, 255, 255, 0.04);
   color: #e6f0fa;
+}
+.bs-real {
+  color: var(--su-text-3, #909399);
+  font-size: 12px;
 }
 </style>
