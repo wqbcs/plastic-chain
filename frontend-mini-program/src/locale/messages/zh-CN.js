@@ -958,7 +958,7 @@ signature_unknown_kid_hint: '签名在，但对应公钥不在公钥集里，先
       title: '投递记录',
       pending_count: '待核验',
       verified_count: '已核验',
-      verified_kg: '已核验kg',
+      verified_kg: '已核验 (kg)',
       empty: '还没有投递记录',
       empty_action: '拍一张去投递',
       verify_code: '核销码',

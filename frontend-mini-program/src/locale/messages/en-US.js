@@ -993,7 +993,7 @@ signature_unknown_kid_hint: 'The signature exists but its public key is missing 
       title: 'My Deliveries',
       pending_count: 'Pending',
       verified_count: 'Verified',
-      verified_kg: 'Verified kg',
+      verified_kg: 'Verified (kg)',
       empty: 'No deliveries yet',
       empty_action: 'Take a photo to deliver',
       verify_code: 'Verify code',

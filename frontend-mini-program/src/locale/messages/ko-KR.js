@@ -1009,7 +1009,7 @@ signature_unknown_kid_hint: '서명은 있으나 해당 공개 키가 키 집합
       title: '배출 내역',
       pending_count: '검증 대기',
       verified_count: '검증 완료',
-      verified_kg: '검증 kg',
+      verified_kg: '검증 (kg)',
       empty: '아직 배출 내역이 없습니다',
       empty_action: '촬영해서 배출하기',
       verify_code: '검증 코드',

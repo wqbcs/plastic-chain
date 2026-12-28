@@ -26,7 +26,7 @@
                   <view class="challenge-progress-fill" :style="{ width: percentOf(recommendation.challenge.id) + '%' }"></view>
                 </view>
                 <text class="challenge-progress-text">
-                  {{ t('challenge.progress_hint') }} {{ progressOf(recommendation.challenge.id).current }} / {{ recommendation.challenge.target }}
+                  {{ t('challenge.progress_hint') }} {{ amountOf(recommendation.challenge.id) }} / {{ recommendation.challenge.target }}
                 </text>
               </view>
             </view>
@@ -38,7 +38,8 @@
           </view>
         </view>
 
-        <view v-for="c in challenges" :key="c.id" class="challenge-card">
+        <!-- 推荐卡已把这一条置顶展示，列表再列一次就是同一挑战出现两遍 -->
+        <view v-for="c in listChallenges" :key="c.id" class="challenge-card">
           <view class="challenge-icon">
             <van-icon :name="iconFor(c.metric)" color="var(--su-primary)" />
           </view>
@@ -54,7 +55,7 @@
                 <view class="challenge-progress-fill" :style="{ width: percentOf(c.id) + '%' }"></view>
               </view>
               <text class="challenge-progress-text">
-                {{ t('challenge.progress') }} {{ progressOf(c.id).current }} / {{ c.target }}
+                {{ t('challenge.progress') }} {{ amountOf(c.id) }} / {{ c.target }}
               </text>
             </view>
           </view>
@@ -77,6 +78,7 @@ import { showToast } from 'vant'
 import api from '@/api'
 import { getCenter } from '@/api/gamification'
 import { useI18nStore } from '@/locale/i18n'
+import { fmtTrim } from '@/utils/number'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import {
@@ -101,9 +103,18 @@ const METRIC_ICONS = {
   orders: 'orders-o',
 }
 
-/** 合并 challenge 行与其 user progress，供推荐纯函数判定 completed（未拉取则乐观视为未完成）。 */
+/**
+ * 合并 challenge 行与其 user progress，供推荐纯函数判定 completed。
+ *
+ * 只并入 current / completed，**不并入 target**：progressOf 在进度还没拉回来时
+ * 返回占位 { current: 0, target: 0 }，整体展开会把挑战自身的 target 覆盖成 0，
+ * 推荐卡就渲染成「0 / 0」——一个目标为零的挑战。
+ */
 function enrichedChallenges() {
-  return (challenges.value || []).map((c) => ({ ...c, ...progressOf(c.id) }))
+  return (challenges.value || []).map((c) => {
+    const p = progressOf(c.id)
+    return { ...c, current: p.current, completed: p.completed }
+  })
 }
 
 /** 行为原型 → 推荐挑战：纯函数链（signals → classify → recommend），无副作用。 */
@@ -113,6 +124,27 @@ const recommendation = computed(() => {
   const arc = classifyArchetype(signals)
   return recommendChallenge(arc, enrichedChallenges())
 })
+
+/** 列表里的挑战：排除已被「今日推荐」置顶的那一条。 */
+const listChallenges = computed(() => {
+  const all = challenges.value || []
+  const rec = recommendation.value
+  if (!rec || !rec.challenge) return all
+  return all.filter((c) => c.id !== rec.challenge.id)
+})
+
+/**
+ * 拉取某条挑战的进度。silent=true 时失败不弹 toast —— 进页面批量预拉时
+ * 个别行失败很正常，弹一串 toast 反而像页面坏了。
+ */
+async function loadProgress(id, { silent = false } = {}) {
+  try {
+    const data = await api.getChallengeProgress(id)
+    if (data && data.progress) progresses[id] = data.progress
+  } catch (err) {
+    if (!silent) showToast(t('challenge.progress_load_failed'))
+  }
+}
 
 async function load() {
   loading.value = true
@@ -126,6 +158,9 @@ async function load() {
     ])
     challenges.value = (data && data.challenges) || []
     center.value = centerData || null
+    // 进页面就把进度拉回来：挑战只有几条，让用户先点「查看我的进度」
+    // 才看得到「0 / 500」是没必要的一步动作，也容易让人误以为进度就是 0。
+    void Promise.all(challenges.value.map((c) => loadProgress(c.id, { silent: true })))
   } catch (err) {
     error.value = err
     showToast(t('challenge.load_failed'))
@@ -134,17 +169,14 @@ async function load() {
   }
 }
 
-async function loadProgress(id) {
-  try {
-    const data = await api.getChallengeProgress(id)
-    if (data && data.progress) progresses[id] = data.progress
-  } catch (err) {
-    showToast(t('challenge.progress_load_failed'))
-  }
-}
-
 function progressOf(id) {
   return progresses[id] || { current: 0, target: 0, percent: 0, completed: false }
+}
+
+/** 进度值展示：后端给的是原始浮点（4.59），这里统一收敛成一位小数并去掉尾随 0，
+ * 与看板/投递记录的 kg 展示口径一致（4.6、80），避免同一数字在不同页显示不同精度。 */
+function amountOf(id) {
+  return fmtTrim(progressOf(id).current, 1)
 }
 
 function percentOf(id) {

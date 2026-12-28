@@ -1009,7 +1009,7 @@ signature_unknown_kid_hint: '署名はありますが対応する公開鍵が鍵
       title: '持ち込み履歴',
       pending_count: '検証待ち',
       verified_count: '検証済み',
-      verified_kg: '検証済みkg',
+      verified_kg: '検証済み (kg)',
       empty: '持ち込み履歴はまだありません',
       empty_action: '撮影して持ち込む',
       verify_code: '検証コード',
