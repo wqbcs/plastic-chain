@@ -78,3 +78,35 @@
       （`dashboard_service_test.go: TestDashboardMonthSeriesBucketsByCardinality`）
 - [x] 月份枚举单一实现：月末锚点（3 月 31 日回推不出两个三月）、反序区间、
       `count<=0` 返回 nil（`period_test.go`）
+
+## 六、空月与「尚未开始」：序列里的两种 0
+
+月度序列固定 12 个桶，平台还没跑起来的月份也是 0。折线图上「0」和「还没有业务」
+长得一模一样，运营会把「未开始」读成「零产出」，把断档追错方向。
+
+因此快照多给一个字段：
+
+```
+series_started_month: "2006-01"   // 全表最早一条已核验订单所在的自然月；无数据时为空串
+```
+
+- 口径：`MIN(created_at) WHERE status='VERIFIED'`，与 `month_series` 完全同一张表、
+  同一个 `created_at` 口径，不引入新概念。
+- 实现细节：不用 `SELECT MIN(created_at)`。sqlite（测试库）会把 MIN 的结果当字符串回，
+  扫进 `time.Time` 直接报 `unsupported Scan`；改成「取最早那一行」在两种库上一致，
+  走 `created_at` 索引，代价可忽略（`recycling_repository.go: EarliestVerifiedAt`）。
+- 取它失败不拖垮整帧：该字段只用来加一句注解，取不到就留空串，图上仍是 12 个桶。
+- 前端只在「起点晚于序列第一个月」时显示注解：
+  `折线从 2026-07 起才有已核验记录；此前的 0 表示「尚未开始」，不是零回收。`
+  判定是纯函数 `frontend-mini-component/src/utils/seriesStartNote.js`，边界有单测
+  （没有起点 / 起点等于第一桶 / 起点早于窗口 / 起点不在窗口里 / 空序列）。
+
+验收：
+
+- [x] `POST /api/v1/admin/login` 后 `GET /api/v1/admin/dashboard` 返回 `series_started_month=2026-07`
+      （真实 MySQL，演示数据 6 个月）
+- [x] 无已核验订单时为空串；有更早订单时精确等于那个自然月；更新的订单不改变起点
+      （`dashboard_service_test.go: TestDashboardSnapshotSeriesStartedMonth`）
+- [x] 后台 store 三处 summary（初始 / 成功 / 失败回退）形状一致，新字段不会只加在一处
+      （`__tests__/dashboard.test.js`）
+- [x] 真实 dist + 真实后端 + 无头 Chrome：`.series-card__note` 文本命中，页面无错误条

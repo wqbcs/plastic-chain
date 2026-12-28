@@ -247,3 +247,67 @@ func TestDashboardMonthSeriesBucketsByCardinality(t *testing.T) {
 		}
 	}
 }
+
+// TestDashboardSnapshotSeriesStartedMonth 守的是「空月和未开始别混为一谈」。
+// 月度序列固定 12 个桶，平台没跑起来的那几个月也是 0 —— 图上和「零回收」长得一模一样。
+// 这条断言保证快照会告诉前端「从哪个月起才真的有记录」。
+func TestDashboardSnapshotSeriesStartedMonth(t *testing.T) {
+	db := setupTestDB(t)
+	orderRepo := repository.NewRecyclingOrderRepository(db)
+	recoveryRepo := repository.NewRecoveryPointRepository(db)
+	userRepo := repository.NewUserRepository(db)
+	pointsRepo := repository.NewPointsTransactionRepository(db)
+	svc := NewDashboardService(orderRepo, recoveryRepo, userRepo, pointsRepo)
+
+	// 一条已核验订单都没有：起点必须是空串，前端据此不显示注解（而不是显示「数据始于 0001-01」）
+	empty, err := svc.BuildSnapshot()
+	if err != nil {
+		t.Fatalf("BuildSnapshot (empty): %v", err)
+	}
+	if empty.SeriesStartedMonth != "" {
+		t.Fatalf("series_started_month = %q, want empty when no verified orders", empty.SeriesStartedMonth)
+	}
+
+	// 五个月前的一笔已核验订单：起点应精确等于那个自然月
+	fiveBackAt := time.Now().AddDate(0, -5, 0)
+	old := model.RecyclingOrder{UserId: 1, MaterialType: "PET", WeightKg: 3}
+	if err := orderRepo.Create(&old); err != nil {
+		t.Fatalf("seed old order: %v", err)
+	}
+	if err := db.Model(&model.RecyclingOrder{}).Where("id = ?", old.ID).
+		Update("created_at", fiveBackAt).Error; err != nil {
+		t.Fatalf("backdate old order: %v", err)
+	}
+	if err := orderRepo.UpdateStatus(old.ID, "VERIFIED", nil); err != nil {
+		t.Fatalf("promote old order: %v", err)
+	}
+
+	// 一笔更新的订单不该改变起点：起点看的是最早那条，不是最近那条
+	recent := model.RecyclingOrder{UserId: 1, MaterialType: "PP", WeightKg: 1}
+	if err := orderRepo.Create(&recent); err != nil {
+		t.Fatalf("seed recent order: %v", err)
+	}
+	if err := orderRepo.UpdateStatus(recent.ID, "VERIFIED", nil); err != nil {
+		t.Fatalf("promote recent order: %v", err)
+	}
+
+	snap, err := svc.BuildSnapshot()
+	if err != nil {
+		t.Fatalf("BuildSnapshot: %v", err)
+	}
+	want := fiveBackAt.Format("2006-01")
+	if snap.SeriesStartedMonth != want {
+		t.Fatalf("series_started_month = %q, want %q", snap.SeriesStartedMonth, want)
+	}
+	// 起点必须落在序列里，否则前端拿它去标注会找不到对应刻度
+	found := false
+	for _, p := range snap.MonthSeries {
+		if p.Month == snap.SeriesStartedMonth {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("started month %q 不在 month_series 里", snap.SeriesStartedMonth)
+	}
+}

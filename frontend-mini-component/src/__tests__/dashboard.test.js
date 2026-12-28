@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import * as adminApi from '@/api/admin'
-import { useDashboardStore } from '@/store/dashboard'
+import { useDashboardStore, emptySummary } from '@/store/dashboard'
 
 vi.mock('@/api/admin', () => ({
   getDashboard: vi.fn(),
@@ -96,5 +96,54 @@ describe('useDashboardStore.load()', () => {
     expect(store.summary.total_recycled_kg).toBe(0)
     expect(store.summary.recovery_points).toEqual([])
     expect(store.loading).toBe(false)
+  })
+})
+
+// 起点月份是新增字段，同时它也是「空月 vs 未开始」这件事的唯一依据。
+describe('series_started_month（区分「尚未开始」与「真的零回收」）', () => {
+  it('成功分支要把 series_started_month 原样带进 summary', async () => {
+    m.getDashboard.mockResolvedValue({
+      month_series: [
+        { month: '2026-01', kg: 0 },
+        { month: '2026-02', kg: 0 },
+      ],
+      series_started_month: '2026-02',
+    })
+
+    const store = useDashboardStore()
+    await store.load()
+
+    expect(store.summary.series_started_month).toBe('2026-02')
+  })
+
+  it('接口不给这个字段时降级为空串（前端据此不显示注解）', async () => {
+    m.getDashboard.mockResolvedValue({ month_series: [] })
+
+    const store = useDashboardStore()
+    await store.load()
+
+    expect(store.summary.series_started_month).toBe('')
+  })
+})
+
+// 这条守的是「加字段只改成功分支」这类漂移：三处 summary 必须是同一个形状。
+describe('summary 形状一致性', () => {
+  it('成功分支的 key 集合等于 emptySummary 的 key 集合', async () => {
+    m.getDashboard.mockResolvedValue({ pending_orders: 1 })
+
+    const store = useDashboardStore()
+    await store.load()
+
+    expect(Object.keys(store.summary).sort()).toEqual(Object.keys(emptySummary()).sort())
+  })
+
+  it('失败回退的 key 集合也等于 emptySummary 的 key 集合', async () => {
+    m.getDashboard.mockRejectedValue(new Error('boom'))
+
+    const store = useDashboardStore()
+    await store.load()
+
+    expect(Object.keys(store.summary).sort()).toEqual(Object.keys(emptySummary()).sort())
+    expect(store.error).toBe(true)
   })
 })

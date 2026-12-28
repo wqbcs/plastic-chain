@@ -105,13 +105,16 @@ func (h *AdminHandler) GetDashboard(c *gin.Context) {
 		"month_recycled_kg": snapshot.MonthRecycledKg,
 		"month_label":       snapshot.MonthLabel,
 		"month_series":      snapshot.MonthSeries,
-		"total_carbon_kg":   snapshot.TotalCarbonKg,
-		"active_points":     snapshot.ActivePoints,
-		"today_orders":      snapshot.TodayOrders,
-		"points_circulated": snapshot.PointsCirculated,
-		"recovery_points":   snapshot.RecoveryPoints,
-		"item_total":        itemTotal,
-		"order_total":       orderTotal,
+		// month_series 里的 0 有两种含义：真的零回收，和平台还没开始。
+		// 把起点月份一起给出去，前端才能把这两种情况在图上说清楚。
+		"series_started_month": snapshot.SeriesStartedMonth,
+		"total_carbon_kg":      snapshot.TotalCarbonKg,
+		"active_points":        snapshot.ActivePoints,
+		"today_orders":         snapshot.TodayOrders,
+		"points_circulated":    snapshot.PointsCirculated,
+		"recovery_points":      snapshot.RecoveryPoints,
+		"item_total":           itemTotal,
+		"order_total":          orderTotal,
 	})
 }
 

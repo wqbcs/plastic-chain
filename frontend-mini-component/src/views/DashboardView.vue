@@ -35,7 +35,9 @@
     </el-card>
 
     <!-- 北极星走势：只给「本月一个数」看不出这个月在变好还是变差。
-         空月由后端补 0，折线不会跳过死月份 —— 这是刻意的，跳过等于美化。 -->
+         空月由后端补 0，折线不会跳过死月份 —— 这是刻意的，跳过等于美化。
+         但「0」有两种含义：真的零回收，和平台还没开始。两者必须说清楚，
+         否则运营会把尚未上线的月份读成「断档」。 -->
     <el-card shadow="never" class="series-card">
       <template #header>
         <div class="series-card__head">
@@ -44,6 +46,7 @@
         </div>
       </template>
       <div :ref="northStarChart.el" class="chart"></div>
+      <p v-if="seriesStartNote" class="series-card__note">{{ seriesStartNote }}</p>
     </el-card>
 
     <el-row :gutter="16">
@@ -97,6 +100,7 @@ import { storeToRefs } from 'pinia'
 import { useDashboardStore } from '@/store/dashboard'
 import { useECharts } from '@/composables/useECharts'
 import { fmtDateTime, fmtKg } from '@/utils/format'
+import { buildSeriesStartNote } from '@/utils/seriesStartNote'
 import TableEmpty from '@/components/TableEmpty.vue'
 
 const ORDER_STATUS = { PENDING: '待处理', COMPLETED: '已完成' }
@@ -132,6 +136,14 @@ const cards = computed(() => [
 
 const recentOrders = computed(() => summary.value.recent_orders || [])
 const monthSeries = computed(() => summary.value.month_series || [])
+
+// 序列固定 12 个桶，平台没跑起来的那几个月也是 0。后端给了「最早一条已核验记录的月份」，
+// 这里据此区分「尚未开始」与「真的零回收」——两者在折线上长得一模一样，
+// 不写清楚，运营会把还没上线的月份当成断档去追责。
+// 判定本身在 utils/seriesStartNote.js 里（纯函数，边界有单测）。
+const seriesStartNote = computed(() =>
+  buildSeriesStartNote(summary.value.series_started_month, monthSeries.value)
+)
 
 // 北极星折线：x 轴只显示「月」两位数，减少视觉噪声；y 轴单位 kg 写在 name 上。
 const northStarChart = useECharts(() => ({
@@ -254,6 +266,13 @@ onMounted(() => {
 }
 .series-card .chart {
   height: 220px;
+}
+/* 起点注解：必须能和图例、坐标轴标签区分开，否则会被当成又一个图例项 */
+.series-card__note {
+  margin: 8px 0 0;
+  color: var(--su-text-3);
+  font-size: 12px;
+  line-height: 1.6;
 }
 .stat-card {
   text-align: center;

@@ -199,6 +199,35 @@ func (r *RecyclingOrderRepository) ListVerifiedWeightSince(since time.Time) ([]V
 	return points, err
 }
 
+// EarliestVerifiedAt 返回全表最早一条已核验订单的投递时间；没有任何已核验订单时返回 nil。
+//
+// 为什么需要它：月度序列是固定的 12 个桶，平台还没跑起来的那几个月也是 0。
+// 折线图上「0」和「还没有业务」长得一模一样，运营会把「未开始」读成「零产出」，
+// 进而误判成「这几个月断了」。有了这条时间，前端才能把起点之前的月份标清楚。
+//
+// 为什么不是 SELECT MIN(created_at)：sqlite（测试库）会把 MIN 的结果当字符串回，
+// 扫进 time.Time 直接报 unsupported Scan。取「最早那一行」在两种库上写法一致，
+// 走的是索引上的 created_at，代价可以忽略。
+func (r *RecyclingOrderRepository) EarliestVerifiedAt() (*time.Time, error) {
+	var row struct {
+		CreatedAt time.Time `gorm:"column:created_at"`
+	}
+	tx := r.db.Model(&model.RecyclingOrder{}).
+		Where("status = ?", "VERIFIED").
+		Select("created_at").
+		Order("created_at ASC").
+		Limit(1).
+		Scan(&row)
+	if tx.Error != nil {
+		return nil, tx.Error
+	}
+	if tx.RowsAffected == 0 || row.CreatedAt.IsZero() {
+		return nil, nil
+	}
+	at := row.CreatedAt
+	return &at, nil
+}
+
 // CountToday returns the number of recycling orders created since local midnight.
 func (r *RecyclingOrderRepository) CountToday() (int64, error) {
 	var count int64

@@ -35,8 +35,12 @@ type DashboardSnapshot struct {
 	MonthLabel      string  `json:"month_label"`
 	// MonthSeries 是最近 12 个自然月的北极星走势（升序，含当月）。
 	// 只有当月一个点说明不了趋势；趋势是「这个月在变好还是变差」的唯一证据。
-	MonthSeries    []NorthStarMonthPoint `json:"month_series"`
-	RecoveryPoints []RecoveryPointStat   `json:"recovery_points"`
+	MonthSeries []NorthStarMonthPoint `json:"month_series"`
+	// SeriesStartedMonth 是「有记录以来的第一个已核验月份」（"2006-01"，无数据时为空串）。
+	// 它的用处只有一个：把 MonthSeries 里「平台还没开始」的月份和「真的零回收」区分开。
+	// 两者在图上都是 0，但含义完全不同 —— 前者不该被当成运营失误。
+	SeriesStartedMonth string              `json:"series_started_month"`
+	RecoveryPoints     []RecoveryPointStat `json:"recovery_points"`
 }
 
 // NorthStarMonthPoint 是月度序列上的一个点：某自然月 + 该月循环塑料重量（kg）。
@@ -132,6 +136,14 @@ func (s *DashboardService) BuildSnapshot() (*DashboardSnapshot, error) {
 		return nil, err
 	}
 
+	// 起点月份失败不该拖垮整帧：它只是给折线图加一句「此前是尚未开始」的注解。
+	// 取不到就留空串，前端按「没有这条信息」处理，图上仍然是 12 个桶。
+	startedMonth := ""
+	if earliest, err := s.orderRepo.EarliestVerifiedAt(); err == nil && earliest != nil {
+		_, _, label := period.Month(*earliest)
+		startedMonth = label
+	}
+
 	activePoints, err := s.recoveryRepo.CountActive()
 	if err != nil {
 		return nil, err
@@ -168,17 +180,18 @@ func (s *DashboardService) BuildSnapshot() (*DashboardSnapshot, error) {
 	})
 
 	return &DashboardSnapshot{
-		Type:             "snapshot",
-		Ts:               time.Now().UnixMilli(),
-		TotalRecycledKg:  weightKg,
-		TotalCarbonKg:    carbonKg,
-		ActivePoints:     activePoints,
-		TodayOrders:      todayOrders,
-		TotalUsers:       totalUsers,
-		PointsCirculated: pointsCirculated,
-		MonthRecycledKg:  monthKg,
-		MonthLabel:       monthLabel,
-		MonthSeries:      monthSeries,
-		RecoveryPoints:   ranked,
+		Type:               "snapshot",
+		Ts:                 time.Now().UnixMilli(),
+		TotalRecycledKg:    weightKg,
+		TotalCarbonKg:      carbonKg,
+		ActivePoints:       activePoints,
+		TodayOrders:        todayOrders,
+		TotalUsers:         totalUsers,
+		PointsCirculated:   pointsCirculated,
+		MonthRecycledKg:    monthKg,
+		MonthLabel:         monthLabel,
+		MonthSeries:        monthSeries,
+		SeriesStartedMonth: startedMonth,
+		RecoveryPoints:     ranked,
 	}, nil
 }
