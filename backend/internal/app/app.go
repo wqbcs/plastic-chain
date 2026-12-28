@@ -426,7 +426,9 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 
 		auth := v1.Group("/auth")
 		{
-			auth.POST("/refresh", refreshLimiter, authHandler.RefreshToken)
+			// rejectAnonymousRefresh 先挡「没带任何令牌」的请求：匿名访客每次刷新页面
+			// 都会打一枪 /auth/refresh，不挡就会把 IP 配额耗光、把真实用户挤掉线。
+			auth.POST("/refresh", rejectAnonymousRefresh(), refreshLimiter, authHandler.RefreshToken)
 			auth.POST("/logout", authHandler.Logout)
 			auth.POST("/wechat-login", authLimiter, authHandler.WechatLogin)
 		}
@@ -917,14 +919,35 @@ func registerObservability(
 // 任何解析失败(缺失 refresh_token / 伪造 / 过期)都回落到 ClientIP，
 // 确保限流永不被"故意传坏 token"绕过。
 //
+// P0-4 之后 refresh token 已经搬进 HttpOnly Cookie（`pc_rt`），JS 读不到也发不出，
+// 所以**必须**先看 Cookie：只看请求体的话，真实用户的 Cookie 换发会全部落到
+// `ip:` 这一档，等于把 AUTHZ-6 的按用户限流整条作废（宿舍共用一个出口 = 共用 3 个爆发额度）。
+// 请求体这条路保留给仍按旧协议传 refresh_token 的小程序端。
+//
 // 注意: keyFunc 读取并还原 c.Request.Body，供后续 RefreshToken handler 的
 // ShouldBindJSON 再次解析 —— 不影响正常请求处理。
 func refreshRateKey(c *gin.Context) string {
-	fallback := "ip:" + c.ClientIP()
+	if token := middleware.RefreshTokenFromCookie(c); token != "" {
+		if claims, err := jwt.ParseRefreshToken(token); err == nil {
+			return fmt.Sprintf("uid:%d", claims.UserID)
+		}
+		return "ip:" + c.ClientIP()
+	}
+	if token := refreshTokenFromBody(c); token != "" {
+		if claims, err := jwt.ParseRefreshToken(token); err == nil {
+			return fmt.Sprintf("uid:%d", claims.UserID)
+		}
+	}
+	return "ip:" + c.ClientIP()
+}
 
+// refreshTokenFromBody 读一次请求体里的 refresh_token（有上限），并把 body 还原。
+// 上限取 4KiB：真实 refresh token 约 300 字节，4KiB 给未来加字段留余量，
+// 同时保证匿名请求没法用超大 body 让服务端先分配内存（见 refreshratekey_bodylimit_poc_test.go）。
+func refreshTokenFromBody(c *gin.Context) string {
 	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, 4096))
 	if err != nil {
-		return fallback
+		return ""
 	}
 	// 还原 body，使 handler 能再次读取(ShouldBindJSON 依赖完整 body)。
 	c.Request.Body = io.NopCloser(bytes.NewReader(body))
@@ -932,12 +955,29 @@ func refreshRateKey(c *gin.Context) string {
 	var payload struct {
 		RefreshToken string `json:"refresh_token"`
 	}
-	if err := json.Unmarshal(body, &payload); err != nil || payload.RefreshToken == "" {
-		return fallback
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return ""
 	}
-	claims, err := jwt.ParseRefreshToken(payload.RefreshToken)
-	if err != nil {
-		return fallback
+	return payload.RefreshToken
+}
+
+// rejectAnonymousRefresh 在限流**之前**把「压根没带令牌」的刷新请求挡掉。
+//
+// 为什么必须在限流之前：限流 key 拿不到令牌时只能回落 `ip:`，而匿名访客每次刷新
+// 页面都会打一枪 /auth/refresh（内存里的 access token 一刷新就没了，前端只能试换发）。
+// 一栋楼几个人多开几次页面就能把这个 IP 的 3 个爆发额度耗光，紧接着真实用户的
+// 换发拿到 429 → 被判掉线 → 重新登录。匿名请求本来就 100% 会失败（没有令牌可校验），
+// 提前拒掉既不改语义，也不给限流器记账。
+func rejectAnonymousRefresh() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if middleware.RefreshTokenFromCookie(c) != "" || refreshTokenFromBody(c) != "" {
+			c.Next()
+			return
+		}
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
+			"code":    40101,
+			"message": "未登录或登录已过期，请重新登录",
+			"data":    nil,
+		})
 	}
-	return fmt.Sprintf("uid:%d", claims.UserID)
 }
