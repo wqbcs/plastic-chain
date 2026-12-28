@@ -15,6 +15,19 @@ export function redeemGate({ loggedIn, balance, requiredPoints }) {
   return 'ok'
 }
 
+/**
+ * 积分不够时还差多少分，够则返回 0。
+ *
+ * 为什么要有：商城页把「260 分」和「当前 90 分」并排放在同一张卡里，按钮却和
+ * 兑得起的那几件长得一模一样（实心主色「立即兑换」），点下去只弹一句「积分不足」。
+ * 用户被拒一次才知道差多少。提前把差额印在按钮上，才算把账说清楚。
+ */
+export function pointsShortfall(requiredPoints, balance) {
+  const need = Math.max(0, Math.ceil(Number(requiredPoints) || 0))
+  const have = Math.max(0, Math.floor(Number(balance) || 0))
+  return need > have ? need - have : 0
+}
+
 /** 提交兑换前的门槛：实物必须选自提点，虚拟权益不需要。 */
 export function pickupGate({ requiresPickup, hasPickupPoint }) {
   if (!requiresPickup) return 'ok'

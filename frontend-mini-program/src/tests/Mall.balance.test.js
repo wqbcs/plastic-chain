@@ -12,6 +12,9 @@ import api from '@/api'
 import Mall from '@/pages/Mall.vue'
 
 function mockApi(balance) {
+  // 已登录：页面要用 isLoggedIn 区分「没登录」和「积分不足」，
+  // 未登录时不该把每件商品都说成「差 N 分」。
+  api.isLoggedIn.mockReturnValue(true)
   api.getUserMe.mockResolvedValue({ user: { points_balance: balance } })
   api.listExchangeItems.mockResolvedValue({ items: [] })
   api.getRecoveryPoints.mockResolvedValue({ items: [] })

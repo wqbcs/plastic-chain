@@ -110,6 +110,10 @@ vi.mock('@/api', () => {
       getInviteStats: vi.fn(),
       getCarbonAccount: vi.fn(),
       markOnboarded: vi.fn(),
+      // 工具方法：isLoggedIn 是同步判断（src/api/index.ts），页面用它区分
+      // 「没登录」与「积分不足」。mock 里漏了它，调用会抛 TypeError，
+      // 整个 init() 前半段被跳过 —— 表现成「余额永远是 0」，看着像页面 bug。
+      isLoggedIn: vi.fn(() => false),
       // 底层请求方法（requestWithRetry 依赖）
       request: mockRequest,
     },

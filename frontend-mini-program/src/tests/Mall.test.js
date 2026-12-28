@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { redeemGate, pickupGate, requiresPickupPoint, primaryMaterial, pickupPointIdFor, gridColumnsFor, isSampleItem, categoryText } from '../utils/mall'
+import { redeemGate, pointsShortfall, pickupGate, requiresPickupPoint, primaryMaterial, pickupPointIdFor, gridColumnsFor, isSampleItem, categoryText } from '../utils/mall'
 
 describe('redeemGate - 进入详情前的门槛', () => {
   it('未登录一律先要登录：哪怕商品 0 分可兑', () => {
@@ -28,6 +28,30 @@ describe('redeemGate - 进入详情前的门槛', () => {
   it('balance 缺失按 0 处理，不会 NaN 掉', () => {
     expect(redeemGate({ loggedIn: true, balance: undefined, requiredPoints: 0 })).toBe('ok')
     expect(redeemGate({ loggedIn: true, balance: undefined, requiredPoints: 10 })).toBe('points')
+  })
+})
+
+describe('pointsShortfall - 按钮上的差额', () => {
+  it('兑得起就是 0，按钮保持「立即兑换」', () => {
+    expect(pointsShortfall(80, 90)).toBe(0)
+    expect(pointsShortfall(90, 90)).toBe(0)
+  })
+
+  it('兑不起给出精确差额（90 分看 260 分的收纳盒 → 差 170）', () => {
+    expect(pointsShortfall(260, 90)).toBe(170)
+    expect(pointsShortfall(1200, 0)).toBe(1200)
+  })
+
+  it('脏数据不产生负数或 NaN', () => {
+    expect(pointsShortfall(undefined, 90)).toBe(0)
+    expect(pointsShortfall(100, undefined)).toBe(100)
+    expect(Number.isFinite(pointsShortfall('abc', 'xyz'))).toBe(true)
+  })
+
+  it('小数四舍五入方向对用户保守：需要向上、可用向下', () => {
+    // 需要 100.2 分时按 101 算（不能因为 0.2 就放行），可用 99.9 按 99 算。
+    expect(pointsShortfall(100.2, 100)).toBe(1)
+    expect(pointsShortfall(100, 99.9)).toBe(1)
   })
 })
 

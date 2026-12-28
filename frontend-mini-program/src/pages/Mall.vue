@@ -55,7 +55,23 @@
                 <span class="points-required">{{ product.required_points }} {{ t('mall.points_unit') }}</span>
                 <span :class="['stock-status', product.stock_status]">{{ getStockStatusText(product.stock_status) }}</span>
               </view>
-              <van-button round size="small" block color="var(--su-primary)" class="redeem-btn" @click="showProductDetail(product)">{{ t('mall.redeem_now') }}</van-button>
+              <!-- 积分不够时按钮改成描边「差 170 分」：一眼看出兑得起/兑不起。
+                   仍可点击（进详情看怎么攒分），但不再伪装成「可兑」。 -->
+              <van-button
+                v-if="loggedIn && shortfallOf(product) > 0"
+                round
+                size="small"
+                block
+                plain
+                type="default"
+                class="redeem-btn redeem-btn--short"
+                @click="showProductDetail(product)"
+              >
+                {{ t('mall.need_more', { points: shortfallOf(product) }) }}
+              </van-button>
+              <van-button v-else round size="small" block color="var(--su-primary)" class="redeem-btn" @click="showProductDetail(product)">
+                {{ t('mall.redeem_now') }}
+              </van-button>
             </view>
           </van-grid-item>
         </van-grid>
@@ -168,7 +184,7 @@ import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { useResource } from '@/composables/useResource'
 import { getCache, setCache } from '@/utils/cache'
-import { primaryMaterial, redeemGate, pickupPointIdFor, gridColumnsFor, isSampleItem, categoryText } from '@/utils/mall'
+import { primaryMaterial, redeemGate, pointsShortfall, pickupPointIdFor, gridColumnsFor, isSampleItem, categoryText } from '@/utils/mall'
 import { captureError } from '@/utils/errorBoundary'
 import { useI18nStore } from '@/locale/i18n'
 
@@ -221,10 +237,12 @@ const filteredProducts = computed(() => {
 const hasSampleProducts = computed(() => filteredProducts.value.some(isSampleItem))
 
 async function init() {
+  loggedIn.value = api.isLoggedIn()
   try {
     // GET /users/me 的真实响应是 { user: {...} }，不是扁平用户对象。
     const data = await api.getUserMe()
     userInfo.value = data || {}
+    loggedIn.value = api.isLoggedIn()
     setCache('mall.user', userInfo.value)
   } catch (e) {
     captureError(e, { page: 'Mall', phase: 'user' })
@@ -248,6 +266,18 @@ const userPointsBalance = computed(() => {
   const user = userInfo.value && userInfo.value.user
   return user ? Number(user.points_balance) || 0 : 0
 })
+
+/**
+ * 登录态：只在登录后才把「差 N 分」印在按钮上。
+ * 未登录时缓存里没有 user、积分恒为 0，按余量算会把每一件商品都说成
+ * 「差 260 分」——把「没登录」说成「分不够」，正是 redeemGate 当初要避免的错。
+ */
+const loggedIn = ref(false)
+
+/** 这件商品还差多少分（够则 0），规则见 utils/mall.js 的 pointsShortfall。 */
+function shortfallOf(product) {
+  return pointsShortfall(product.required_points, userPointsBalance.value)
+}
 
 /**
  * 判定规则都在 utils/mall.js（可单测的纯函数），页面只负责把它们翻成提示文案。
@@ -433,6 +463,12 @@ onUnmounted(() => {
   font-size: 12px;
   white-space: nowrap;
   font-weight: 600;
+}
+/* 差额按钮：描边 + 次级字色，和「立即可兑」的实心主色明确区分开 */
+.redeem-btn--short {
+  color: var(--su-text-2);
+  border-color: var(--su-line);
+  font-weight: 500;
 }
 /* 无商品图时的占位：用物料成分配色，不填假图，也不留白块 */
 .product-image-fallback {
