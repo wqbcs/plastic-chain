@@ -55,6 +55,7 @@ import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { useVerifierStore } from '@/store/verifier'
 import { verifyDelivery, rejectOrder } from '@/api/verifier'
+import { verifyFailureKey, isSessionExpired } from '@/utils/verifyErrors'
 import { useI18nStore } from '@/locale/i18n'
 
 const { t } = useI18nStore()
@@ -132,7 +133,15 @@ async function onConfirmOk() {
     feedbackText.value = t('verifyScan.order_verified', { order_id: res.order_id, points: res.points || 0 })
     feedbackShow.value = true
   } catch (e) {
-    showToast(t('verifyScan.verify_invalid'))
+    // 「核销失败」这三个字对回收员没有信息量：码过期、已经核销过、码不存在、
+    // 登录过期是四种完全不同的现场处置。后端已经给了业务码，这里翻译成能照着做的一句话。
+    showToast(t(verifyFailureKey(e)))
+    resultShow.value = false
+    if (isSessionExpired(e)) {
+      // 令牌被撤销/换设备登录：留着只会一直失败，清会话并回登录页重新登录。
+      store.logout()
+      router.replace('/verifier')
+    }
   }
 }
 
@@ -144,7 +153,12 @@ async function onConfirmReject() {
     feedbackText.value = t('verifyScan.rejected_text')
     feedbackShow.value = true
   } catch (e) {
-    showToast(t('verifyScan.reject_failed'))
+    showToast(t(verifyFailureKey(e, 'verifyScan.reject_failed')))
+    resultShow.value = false
+    if (isSessionExpired(e)) {
+      store.logout()
+      router.replace('/verifier')
+    }
   }
 }
 </script>

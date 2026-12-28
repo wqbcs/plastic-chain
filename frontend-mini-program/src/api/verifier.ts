@@ -10,6 +10,21 @@
  * 所有端点返回服务端信封 { code, message, data }，这里统一解包为 data。
  */
 import api from '@/api'
+import { getVerifierToken } from '@/utils/verifierToken'
+
+/**
+ * M 端请求的鉴权头。
+ *
+ * 关键背景：`api.request` 只会自动带 **C 端** 的 access token，
+ * M 端 token 存在 `store/verifier.js` 里，它完全看不见。
+ * 早期这里漏了这一层，真实设备上每一次核销/拒绝/库存/上报都直接 401，
+ * 而用 curl 直打接口的 e2e 却是全绿 —— 一个只有端到端点击才暴露的缺陷。
+ * 因此每个 `/m/*` 请求都必须显式带上核验员令牌。
+ */
+function mAuthHeader(): Record<string, string> {
+  const token = getVerifierToken()
+  return token ? { Authorization: `Bearer ${token}` } : {}
+}
 
 /** M 端登录结果（backend AuthHandler.MLogin）。 */
 export interface MLoginResult {
@@ -60,6 +75,8 @@ export async function verifyDelivery(code: string): Promise<VerifyResult> {
   const res = await api.request<VerifyResult>({
     url: '/m/verify-delivery',
     method: 'POST',
+    header: mAuthHeader(),
+    preserveAuthorization: true,
     data: { verification_code: code },
   })
   return res.data
@@ -70,6 +87,8 @@ export async function rejectOrder(code: string, reason: string): Promise<RejectR
   const res = await api.request<RejectResult>({
     url: '/m/reject',
     method: 'POST',
+    header: mAuthHeader(),
+    preserveAuthorization: true,
     data: { verification_code: code, reason },
   })
   return res.data
@@ -83,6 +102,8 @@ export async function registerStock(
   const res = await api.request<StockResult>({
     url: '/m/stock',
     method: 'POST',
+    header: mAuthHeader(),
+    preserveAuthorization: true,
     data: {
       recovery_point_id: recoveryPointId,
       weight_kg: weightKg,
@@ -99,6 +120,8 @@ export async function reportIssue(
   const res = await api.request<ReportIssueResult>({
     url: '/m/report-issue',
     method: 'POST',
+    header: mAuthHeader(),
+    preserveAuthorization: true,
     data: {
       recovery_point_id: recoveryPointId,
       description,

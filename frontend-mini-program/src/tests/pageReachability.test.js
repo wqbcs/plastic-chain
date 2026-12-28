@@ -58,10 +58,18 @@ describe('页面可达性', () => {
   })
 
   it('router 引用的页面路径必须真实存在', () => {
-    const imported = [...routerSrc.matchAll(/import\(['"]@\/([^'"]+)['"]\)/g)].map((m) => m[1])
+    const imported = [...routerSrc.matchAll(/import\(['"]@\/([^'"]+)['"]\)/g)]
+      .map((m) => m[1])
+      // 只看页面引用：router 里也会懒加载 utils/api 之类（如核验员令牌读取口），
+      // 它们不带 .vue 也不在 pages 下，不该被这条「页面可达性」规则审。
+      .filter((rel) => rel.startsWith('pages/'))
     expect(imported.length).toBeGreaterThan(0)
 
-    const missingFiles = imported.filter((rel) => !existsSync(join(SRC_DIR, rel)))
+    // 允许省略扩展名（utils 里常见），因此逐候选后缀解析。
+    const exists = (rel) =>
+      ['', '.vue', '.js', '.ts'].some((ext) => existsSync(join(SRC_DIR, rel + ext)))
+
+    const missingFiles = imported.filter((rel) => !exists(rel))
     expect(missingFiles, `以下 router 引用的文件不存在：\n${missingFiles.join('\n')}`).toEqual([])
   })
 

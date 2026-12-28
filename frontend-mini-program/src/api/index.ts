@@ -41,8 +41,19 @@ export interface RequestOptions {
   data?: unknown
   params?: QueryParams
   header?: HeaderMap
-  /** 内部字段：标记该请求已因 401 重放过一次。 */
+  /**
+   * 内部字段：标记该请求已因 401 重放过一次。
+   */
   _retry?: boolean
+  /**
+   * 保留调用方自己写进 header 的 Authorization，不让本模块用 C 端令牌覆盖或删除它。
+   *
+   * 为什么必须存在：M 端（核验员）与 C 端是两套登录态，`/m/*` 用的是
+   * 「令牌交换台」里的核验员令牌。而 `request()` 默认会用 C 端 access token
+   * 覆盖 Authorization，未登录时还会**删掉**它 —— 于是 M 端请求发出去时
+   * 一个令牌都没有，线上表现为「核销永远 401」，接口级 e2e 却完全看不到。
+   */
+  preserveAuthorization?: boolean
 }
 
 /** 携带 HTTP 响应信息的错误（传输层抛出）。 */
@@ -310,6 +321,9 @@ function transport<T>(options: RequestOptions): Promise<Envelope<T>> {
 // ==================== 401 单飞刷新 + 请求队列 ====================
 
 function setAuthHeader(opts: RequestOptions, token?: string): void {
+  // M 端请求自带核验员令牌：这里一旦插手，非登录状态下会把它删掉（401），
+  // 登录状态下会拿 C 端 token 盖掉它（身份错乱）。所以整段跳过。
+  if (opts.preserveAuthorization) return
   const t = token || authToken.value
   opts.header = opts.header || {}
   if (t) opts.header['Authorization'] = `Bearer ${t}`
@@ -422,13 +436,18 @@ async function request<T = unknown>(options: RequestOptions): Promise<Envelope<T
     data: options.data,
     params: options.params,
     header: Object.assign({}, options.header),
+    // 必须显式带上：这里是**重建**选项对象，漏掉的字段会静默丢失，
+    // 而丢失 preserveAuthorization 就等于 M 端请求又被 C 端令牌覆盖/删除。
+    preserveAuthorization: options.preserveAuthorization,
   }
   setAuthHeader(opts)
 
   try {
     return await transport<T>(opts)
   } catch (error) {
-    if (is401(error) && !opts._retry) {
+    // M 端 401 是「核验员会话过期」，不是 C 端令牌问题：
+    // 走 C 端 refresh 只会再失败一次，还会误跳 C 端登录页。
+    if (is401(error) && !opts._retry && !opts.preserveAuthorization) {
       const token = await handleUnauthorized(opts)
       opts._retry = true
       setAuthHeader(opts, token)

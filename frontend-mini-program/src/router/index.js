@@ -178,25 +178,29 @@ const routes = [
     path: '/verifier',
     name: 'verifier',
     component: VerifierHomeView,
-    meta: { titleKey: 'route.verifier', subpackage: 'verifier', requiresAuth: true },
+    // 刻意**不加** requiresAuth：这是回收员（M 端）入口，跟 C 端用户登录态无关。
+    // 页面自身按 store.isLoggedIn() 决定显示登录表单还是工作台。
+    // 曾经这里带 requiresAuth，导致未登录 C 端的回收员被踢到 C 端「塑链登录」页，
+    // 永远到不了自己的登录框 —— 一个只在真实点击时才暴露的入口断层。
+    meta: { titleKey: 'route.verifier', subpackage: 'verifier' },
   },
   {
     path: '/verify-scan',
     name: 'verify-scan',
     component: VerifyScanView,
-    meta: { titleKey: 'route.verify_scan', subpackage: 'verifier' },
+    meta: { titleKey: 'route.verify_scan', subpackage: 'verifier', requiresVerifier: true },
   },
   {
     path: '/verify-stock',
     name: 'verify-stock',
     component: VerifyStockView,
-    meta: { titleKey: 'route.verify_stock', subpackage: 'verifier' },
+    meta: { titleKey: 'route.verify_stock', subpackage: 'verifier', requiresVerifier: true },
   },
   {
     path: '/verify-report',
     name: 'verify-report',
     component: VerifyReportView,
-    meta: { titleKey: 'route.verify_report', subpackage: 'verifier' },
+    meta: { titleKey: 'route.verify_report', subpackage: 'verifier', requiresVerifier: true },
   },
   {
     path: '/points-ledger',
@@ -319,7 +323,23 @@ async function isAuthenticated() {
   }
 }
 
+// 核验员（M 端）登录态：同步读取，不依赖 C 端 bootstrap。
+// 令牌只存在 verifier_session 缓存里（见 utils/verifierToken.js）。
+async function isVerifierLoggedIn() {
+  try {
+    const { getVerifierToken } = await import('@/utils/verifierToken')
+    return Boolean(getVerifierToken())
+  } catch (e) {
+    return false
+  }
+}
+
 router.beforeEach(async (to, from, next) => {
+  const requiresVerifier = to.matched.some((r) => r.meta && r.meta.requiresVerifier)
+  if (requiresVerifier && !(await isVerifierLoggedIn())) {
+    next({ path: '/verifier', query: { redirect: to.fullPath } })
+    return
+  }
   const requiresAuth = to.matched.some((r) => r.meta && r.meta.requiresAuth)
   if (requiresAuth && !(await isAuthenticated())) {
     next({ path: '/login', query: { redirect: to.fullPath } })
