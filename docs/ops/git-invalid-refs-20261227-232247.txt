@@ -1,0 +1,82 @@
+# 失效 Git 引用备份（20261227-232247）
+
+背景：git fsck 报 75 个 ref 指向已不存在的对象（历史清理后残留），导致 git commit 时
+atal: failed to run repack / rror: task ''gc'' failed。这些 ref 已无法被 checkout，
+删除属仓库维护。本文件保留删除前的原始清单，便于日后核对。
+
+HEAD 当时为：3b8f71aeaa88f626318f82b4144735154279d595
+error: refs/heads/p0-4-split-token: invalid sha1 pointer 33e165069351b24a5b8de92bbdc5943131a7478e
+error: refs/heads/p0-5-tip: invalid sha1 pointer 6d57f8da0686491c605e0fa4446305c88ea228c1
+error: refs/heads/p0-5-xss: invalid sha1 pointer 6d57f8da0686491c605e0fa4446305c88ea228c1
+error: refs/heads/p0-6-a11y: invalid sha1 pointer b1e6eb1f30cea4c04b605143e7b076afdea761f5
+error: refs/heads/p0-7-ux7: invalid sha1 pointer cfab4ebc834aff71643d202266679dbc8f0fa06d
+error: refs/tags/audit-project-completeness-20260817: invalid sha1 pointer 2264778886eb58b23882dc6aa9a5bb33d88d1a01
+error: refs/tags/p0-4-split-token: invalid sha1 pointer 7befb991b419a760000741f3d89ba3c7f9efa268
+error: refs/tags/p0-5-xss: invalid sha1 pointer 6d57f8da0686491c605e0fa4446305c88ea228c1
+error: refs/tags/p0-6-a11y: invalid sha1 pointer b1e6eb1f30cea4c04b605143e7b076afdea761f5
+error: refs/tags/p0-7-ux7: invalid sha1 pointer cfab4ebc834aff71643d202266679dbc8f0fa06d
+error: refs/tags/r14-batch1: invalid sha1 pointer fb9861917a101e1c76cc6911850181ae2ad48552
+error: refs/tags/r14-batch2: invalid sha1 pointer 9d224fd8fdb0d796b36d20666474c46bda80e25f
+error: refs/tags/r17-dpp-consumer-scan-verify-PRD: invalid sha1 pointer 730669adbd3be90e0532cb2cbe95c4f551cd1276
+error: refs/tags/r18-docs-current: invalid sha1 pointer 5eacbfdbf0c64983b4bc8a37eab9827912b11fd3
+error: refs/tags/r18-dpp-conformance: invalid sha1 pointer f1b6ce76756ce10072d95d361813063997d0c7b3
+error: refs/tags/r18-dpp-observability: invalid sha1 pointer b9ac7324542ccbc3afe510473c91344156e71d44
+error: refs/tags/r18-dpp-public-keyless: invalid sha1 pointer 481c7620d51d4977220e20543eb9197fcd3e822e
+error: refs/tags/r18-dpp-resolver-contract: invalid sha1 pointer 2ba790d2b02b1581275f01c0a4558b1a6232cfbc
+error: refs/tags/r18-dpp-resolver-wire: invalid sha1 pointer 3b12bd217a87c8c1f728b778224581d4917486e5
+error: refs/tags/r18-dpp-val: invalid sha1 pointer 7980087591fdb9c0d14062151f24316cf6d1aead
+error: refs/tags/r18-eidas-metrics-wiring: invalid sha1 pointer 82a2b0d9ffdb4ae8ffa38cb6e48cd09a2cd4ca90
+error: refs/tags/r18-f03-eidas-ltv: invalid sha1 pointer 0e162d452390045280056673504b6b8bbb36d158
+error: refs/tags/r18-frontend-dppscan: invalid sha1 pointer 59e5fa8430e2a8f04831ebe246d829c7364fc654
+error: refs/tags/r18-improvement-plan: invalid sha1 pointer 812b4877f8b3383567b60afd728b7b33c07182e5
+error: refs/tags/r18-p0-master-selfconsistency: invalid sha1 pointer aa1bb460ea5777049db21813bc88a277205ea917
+error: refs/tags/r18-s02-composable-tests: invalid sha1 pointer 7e18533030f020d500b59e2bf7ba861ec1a558d1
+error: refs/tags/s1-application-sheet: invalid sha1 pointer 247f13b48623fa675d74e2e14af959762b698046
+error: refs/tags/s10-certificate-tamper-evidence: invalid sha1 pointer 09f9b7b597e6fbd3c9632666756fcc0984e86207
+error: refs/tags/s11-key-rotation-merkle: invalid sha1 pointer 3b7a48e7b466cced3b9ab5d80bf8712259e16379
+error: refs/tags/s11-org-cert-seal: invalid sha1 pointer 201c25850678bb69741736006e32e5a4b0b1a2ed
+error: refs/tags/s12-verify-effects-idempotent: invalid sha1 pointer 3e70413f673682508c4ad940a7ed330427994614
+error: refs/tags/s13-user-weight-alignment: invalid sha1 pointer 16675f95285e438799bf7077119e8b807757da15
+error: refs/tags/s14-points-balance-atomic: invalid sha1 pointer d3df41231aea627307c6e90cedf3dba8d1567d19
+error: refs/tags/s15-batch-dpp: invalid sha1 pointer ca4d8107ccd3a4d32bda3c63ff8ea512c15ef0a1
+error: refs/tags/s16-gbt24067-compliance: invalid sha1 pointer 2b2154d06795a7f1cfb9f62c8a0c2fcdf3b82fe5
+error: refs/tags/s17-dpp-e2e: invalid sha1 pointer 9c13f8401342fc8fb140e0717f917ffd5a89375d
+error: refs/tags/s18-p0b-verify-order-atomic: invalid sha1 pointer 9093eb531f877420a9e4e3cf68d8bb807d4b7e17
+error: refs/tags/s19-op5-audit-coverage: invalid sha1 pointer 12dfbf9d27436bf74245b43f75cbeb2b742cdee1
+error: refs/tags/s2-coverage-matrix: invalid sha1 pointer ddb5aab44345b071d63200d059fe22b9c002cc1f
+error: refs/tags/s20-en18222-api-align: invalid sha1 pointer c8002c9d94831c516d7c060660239410b24cc9e4
+error: refs/tags/s21-gs1-resolver: invalid sha1 pointer 16a2c88576c6d7346de6f1e2c12d96e06ec2d895
+error: refs/tags/s22-prometheus-metrics: invalid sha1 pointer 6226e71b253f12f3dfd652b258f4f479ba2a7797
+error: refs/tags/s23-eidas-adoption: invalid sha1 pointer 05304c4682d31a1da17fa025f19e0b2a0138f286
+error: refs/tags/s24-opendpp-interop: invalid sha1 pointer 9fd9e98003cffbfd9f62641235ba0967102d6ea6
+error: refs/tags/s25-eidas-jsonld-integration: invalid sha1 pointer 7c8f508e0c9a754a23408ae0e268c9de7e594dde
+error: refs/tags/s25s26-contract-tests: invalid sha1 pointer 37c28ae34fbc696c2f57829193db3c96d208222e
+error: refs/tags/s26-dpp-test-fix: invalid sha1 pointer 809d6e2b778ce920722ea8537fbbd647aa63786c
+error: refs/tags/s27-opendpp-schema-validation: invalid sha1 pointer 02580a7dd6c522a8892d279220bf99fa02e286a3
+error: refs/tags/s27-s03-abuse-detection: invalid sha1 pointer e306cd9236973eb8c666187705102c57a33dba14
+error: refs/tags/s28-d01-qr-generation: invalid sha1 pointer 3a8ab6ea3c69893c2d152270eed4f3749d19b452
+error: refs/tags/s28-perf-benchmarks: invalid sha1 pointer fb34400a70f709f0eaaf4432a5653d21f62721c4
+error: refs/tags/s29-d02-qr-display: invalid sha1 pointer 646597831ef09b59c098c86ed73f4d6a2861213f
+error: refs/tags/s29-dpp-verify-endpoint: invalid sha1 pointer e32ed1fd6a42ba31a3fb5f48b77af962e83b93db
+error: refs/tags/s3-ip-ledger: invalid sha1 pointer f83d4ecd9dd21949534f64251ec340991a086f0a
+error: refs/tags/s30-fix-flaky-concurrent-chain: invalid sha1 pointer 187524e42f03102336529c3ceccb78a8086ca920
+error: refs/tags/s30-qr-contract-test: invalid sha1 pointer c63689536af8ae3f22b53539b1e1d39c57335d4e
+error: refs/tags/s31-f07-i18n: invalid sha1 pointer 8c7a26585d91b8c7b34009042fd707e8fe940f7c
+error: refs/tags/s32-batch-passport-handler-tests: invalid sha1 pointer 3664077832354c65087ba153409e6f3bfc5bd961
+error: refs/tags/s32-c02-three-view-context: invalid sha1 pointer 679656cbcaaea2351048a9eff7e25957cb1543f2
+error: refs/tags/s33-admin-handler-tests: invalid sha1 pointer 04e89e44c5a8d9715d3c198d5e322b7dc63e7e5d
+error: refs/tags/s33-b01-saas-subscription: invalid sha1 pointer 1383364b28fdda8e61cfde479035681e2b568897
+error: refs/tags/s34-share-token-test-fix: invalid sha1 pointer 5d87fa594681485b808d44a01b3fbe17229e3721
+error: refs/tags/s34-subscription-handler-tests: invalid sha1 pointer 12908f7b0156ea52b56a5d927cf257ed1d44f212
+error: refs/tags/s35-handler-tests: invalid sha1 pointer 9377e24a771629c5376c3d0bd5c8010292787b97
+error: refs/tags/s36-b01-s28-combined: invalid sha1 pointer c7ddf7af09fbb07547667d5a00abf0bc69457be2
+error: refs/tags/s37-s02-frontend-composables: invalid sha1 pointer 441a896b63f89dc9d22e8b54f1c02b831eed41ad
+error: refs/tags/s38-sharetoken-handler-tests: invalid sha1 pointer 7bb2838514a9c5e9b0f5bab54a081431e153eb0b
+error: refs/tags/s39-middleware-tests: invalid sha1 pointer 5ca7cf15e3654dca959482fd9603bfc5bd6c673d
+error: refs/tags/s4-evidence-recon: invalid sha1 pointer 04d5aaa2c53d02d82947790bc7315cdb9ab143d7
+error: refs/tags/s40-admin-handler-tests: invalid sha1 pointer c9e95ceb59e42365ad29307bfd273374482d6f54
+error: refs/tags/s5-pitch-sheet: invalid sha1 pointer 71715e193ebaf3da48eab1369b08f858ddf3b91b
+error: refs/tags/s6-talent-report: invalid sha1 pointer 458e228d97957e9a25b08e18a1c3e0a5bebf135c
+error: refs/tags/s7-cross-page-reconciliation: invalid sha1 pointer 05ccf85877bd39aaa2d4adc1dd2d32a456cfade1
+error: refs/tags/s8-attribution-provenance: invalid sha1 pointer 1a5c03ebbaa148e80da190207e0d717fc49b8f4f
+error: refs/tags/s9-atomic-counters: invalid sha1 pointer e3d3dd9b7c6058d92aa89e4ea539d8e76bcdc1ed
