@@ -29,9 +29,43 @@ export interface RecoveryPoint {
   id: number
   name: string
   address: string
-  latitude: number
-  longitude: number
+  // 后端 RecoveryPoint 的 JSON tag 就是 lat/lng（不是 latitude/longitude）。
+  // 类型此前写反了，界面读 row.lat 才能拿到值，类型层面等于在骗人。
+  lat: number
+  lng: number
   status: string
+  // 下面几项由后端 RecoveryPoint 模型直接给出，界面用来判断「这个点位有没有核验员」：
+  // contact_phone 为空 = 没人能登录 M 端核销，闭环在这一格断掉。
+  contact_phone?: string
+  manager_user_id?: number
+  opening_hours?: string
+  capacity_per_day_kg?: number
+  current_stock_kg?: number
+}
+
+/** 新建回收点的请求体（字段名与 backend CreateRecoveryPoint 对齐） */
+export interface RecoveryPointPayload {
+  name: string
+  address: string
+  lat: number
+  lng: number
+  contact_phone?: string
+  opening_hours?: string
+  capacity_per_day_kg?: number
+  status?: 'ACTIVE' | 'INACTIVE'
+}
+
+/** 绑定核验员的结果；initial_password 只在本次响应里出现一次 */
+export interface BindVerifierResult {
+  recovery_point_id: number
+  recovery_point: string
+  manager_user_id: number
+  phone: string
+  role: string
+  created: boolean
+  initial_password?: string
+  initial_password_notice?: string
+  login_hint?: string
 }
 
 /** 供给类型（后端 parseSupplyType 仅放行前两个；SELF_OP 暂禁） */
@@ -144,6 +178,21 @@ export async function adjustUserPoints(userId: number, amount: number, descripti
 // 回收点列表（全量）
 export async function listRecoveryPoints(): Promise<RecoveryPoint[]> {
   return http.get('/admin/recovery-points')
+}
+
+// 新建回收点（后端 AdminHandler.CreateRecoveryPoint 已有，界面此前没有入口）
+export async function createRecoveryPoint(payload: RecoveryPointPayload): Promise<RecoveryPoint> {
+  return http.post('/admin/recovery-points', payload)
+}
+
+// 给回收点配核验员账号。
+// 初始口令只在「新建账号」或 resetPassword 时出现在响应里，之后无法再取（库里只有 bcrypt），
+// 所以界面必须把 initial_password 当场显示一次并提示立即交给点位负责人。
+export async function bindPointVerifier(
+  pointId: number,
+  payload: { phone: string; password?: string; reset_password?: boolean },
+): Promise<BindVerifierResult> {
+  return http.post(`/admin/recovery-points/${pointId}/verifier`, payload)
 }
 
 // 兑换商品列表（服务端分页 + 搜索/分类/二级类目/上架态/排序；R9 T5 + CO-2）

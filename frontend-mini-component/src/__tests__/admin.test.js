@@ -114,17 +114,42 @@ describe('其他 list 端点返回契约（视图消费形态）', () => {
   })
 
   it('listRecoveryPoints 命中 /admin/recovery-points，返回 recovery_points 数组', async () => {
-    const shaped = { recovery_points: [{ id: 1, latitude: 31.2, longitude: 121.5 }] }
+    const shaped = { recovery_points: [{ id: 1, lat: 31.2, lng: 121.5 }] }
     mockHttp.get.mockResolvedValueOnce(shaped)
 
     const data = await adminApi.listRecoveryPoints()
     expect(mockHttp.get).toHaveBeenCalledWith('/admin/recovery-points')
     expect(Array.isArray(data.recovery_points)).toBe(true)
-    expect(data.recovery_points[0].latitude).toBe(31.2)
+    expect(data.recovery_points[0].lat).toBe(31.2)
   })
 
-  it('listConfigs 命中 /admin/configs，返回 configs 数组', async () => {
-    const shaped = { configs: [{ config_key: 'K', config_value: 'V' }] }
+  it('createRecoveryPoint 命中 POST /admin/recovery-points', async () => {
+    mockHttp.post.mockResolvedValueOnce({ id: 9, name: '新点位' })
+
+    const payload = { name: '新点位', address: '某某路 1 号', lat: 36.06, lng: 103.83 }
+    const data = await adminApi.createRecoveryPoint(payload)
+    expect(mockHttp.post).toHaveBeenCalledWith('/admin/recovery-points', payload)
+    expect(data.id).toBe(9)
+  })
+
+  it('bindPointVerifier 命中 /admin/recovery-points/:id/verifier 并原样带回初始口令', async () => {
+    mockHttp.post.mockResolvedValueOnce({
+      recovery_point_id: 4,
+      manager_user_id: 16,
+      phone: '13900000001',
+      role: 'manager',
+      created: true,
+      initial_password: 'Abc123456789',
+    })
+
+    const data = await adminApi.bindPointVerifier(4, { phone: '13900000001' })
+    expect(mockHttp.post).toHaveBeenCalledWith('/admin/recovery-points/4/verifier', { phone: '13900000001' })
+    // 初始口令只在这一次响应里出现，界面必须拿到才能交给点位负责人
+    expect(data.initial_password).toBe('Abc123456789')
+    expect(data.created).toBe(true)
+  })
+
+  it('listConfigs 命中 /admin/configs，返回 configs 数组', async () => {    const shaped = { configs: [{ config_key: 'K', config_value: 'V' }] }
     mockHttp.get.mockResolvedValueOnce(shaped)
 
     const data = await adminApi.listConfigs()
