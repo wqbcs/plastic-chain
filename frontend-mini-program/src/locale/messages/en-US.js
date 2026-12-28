@@ -1230,6 +1230,39 @@ signature_unknown_kid_hint: 'The signature exists but its public key is missing 
       load_failed: 'Impact data failed to load',
     },
 
+    // Carbon accounting methodology (CO-5, public disclosure)
+    carbonMethod: {
+      title: 'How we count it',
+      hero_label: 'METHODOLOGY',
+      entry: 'How we count it',
+      hero_fallback: 'Platform carbon reduction accounting',
+      hero_sub: 'One factor per material, with source, boundary and uncertainty disclosed line by line.',
+      table_title: 'Material factors',
+      table_count: '{n} materials',
+      common_title: 'Common basis',
+      since: 'since {date}',
+      source: 'Source',
+      source_link: 'Original source',
+      boundary: 'Boundary',
+      uncertainty: 'Uncertainty',
+      effective: 'Effective',
+      empty: 'No accounting factors disclosed yet',
+      empty_hint: 'Factors are maintained by operations; nothing is shown until they are configured.',
+      why_title: 'Why a simplified emission-factor method',
+      why_body: 'A full lifecycle assessment (LCA) would trace every gram of plastic through resin production, moulding, transport and re-pelletising — extremely costly and data-hungry. We use a simplified “reduction factor per kilogram × weight” method instead, which stays explainable and recomputable: multiply your recycled weight by the factor of that material and you get the number shown here yourself.',
+      why_boundary: 'The trade-off is precision for consistency: the simplified method ignores differences in upstream resin processes and downstream recycling processes, and that error is written into each row’s “Uncertainty”. So these figures serve personal motivation and trend comparison only — they are not equivalent to tradable carbon assets such as CCER.',
+      material_other: 'Other plastics',
+      material: {
+        PET: 'PET bottles',
+        HDPE: 'HDPE containers',
+        LDPE: 'LDPE film',
+        PP: 'PP boxes',
+        PS: 'PS foam',
+        PVC: 'PVC items',
+        OTHER: 'Other plastics',
+      },
+    },
+
     // Task Center
     taskCenter: {
       title: 'Task Center',
@@ -1394,6 +1427,7 @@ signature_unknown_kid_hint: 'The signature exists but its public key is missing 
       certificate: 'Carbon Reduction Certificate',
       certificates: 'My Certificates',
       map_nearby: 'Nearby Recycling Points',
+    carbon_method: 'How we count it',
       league: 'Inter-School League',
       dashboard: 'Live Dashboard',
       login: 'Log In',

@@ -1246,6 +1246,39 @@ signature_unknown_kid_hint: '서명은 있으나 해당 공개 키가 키 집합
       load_failed: '임팩트 데이터 로드 실패',
     },
 
+    // 탄소 산정 방식 (CO-5 소비자 공개)
+    carbonMethod: {
+      title: '감축량 산정 방식',
+      hero_label: '산정 방식',
+      entry: '감축량 산정 방식',
+      hero_fallback: '플랫폼 탄소 감축 산정',
+      hero_sub: '재질마다 하나의 계수. 출처·경계·불확실성을 항목별로 공개해 검증할 수 있습니다.',
+      table_title: '재질별 산정 계수',
+      table_count: '총 {n}종',
+      common_title: '공통 산정 기준',
+      since: '{date}부터',
+      source: '출처',
+      source_link: '원문',
+      boundary: '산정 경계',
+      uncertainty: '불확실성',
+      effective: '적용 기간',
+      empty: '공개할 산정 계수가 없습니다',
+      empty_hint: '계수는 운영팀이 관리하며, 설정되기 전에는 어떤 숫자도 표시하지 않습니다.',
+      why_title: '왜 단순 배출계수법인가',
+      why_body: '완전한 전과정평가(LCA)는 플라스틱 1g까지 수지 생산·성형·운송·재펠릿 과정을 추적해야 해 비용과 데이터 장벽이 매우 높습니다. 플랫폼은 “단위 중량당 감축계수 × 중량”이라는 단순법을 택해 설명 가능성과 재계산 가능성을 확보했습니다. 회수 중량에 해당 재질의 계수를 곱하면 이 화면의 숫자를 직접 계산할 수 있습니다.',
+      why_boundary: '대가는 정밀도보다 일관성을 택한 것입니다. 단순법은 상류 수지 공정 차이와 하류 재생 공정 차이를 포함하지 않으며, 그 오차는 각 항목의 “불확실성”에 적혀 있습니다. 따라서 이 수치는 개인 동기부여와 추세 비교용이며 CCER 등 거래 가능한 탄소 자산과 동일하지 않습니다.',
+      material_other: '기타 플라스틱',
+      material: {
+        PET: 'PET 페트병',
+        HDPE: 'HDPE 용기',
+        LDPE: 'LDPE 필름',
+        PP: 'PP 용기',
+        PS: 'PS 발포재',
+        PVC: 'PVC 제품',
+        OTHER: '기타 플라스틱',
+      },
+    },
+
     // 작업 센터
     taskCenter: {
       title: '작업 센터',
@@ -1410,6 +1443,7 @@ signature_unknown_kid_hint: '서명은 있으나 해당 공개 키가 키 집합
       certificate: '탄소 감축 인증서',
       certificates: '내 인증서',
       map_nearby: '주변 수거 장소',
+    carbon_method: '감축량 산정 방식',
       league: '학교 간 리그',
       dashboard: '실시간 대시보드',
       login: '로그인',

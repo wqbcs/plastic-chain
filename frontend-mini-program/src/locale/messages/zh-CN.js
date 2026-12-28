@@ -1134,6 +1134,39 @@ signature_unknown_kid_hint: '签名在，但对应公钥不在公钥集里，先
       load_failed: '影响数据加载失败',
     },
 
+    // 碳核算口径（CO-5 对消费者公开）
+    carbonMethod: {
+      title: '碳减排怎么算的',
+      hero_label: '核算方法',
+      entry: '碳减排怎么算的',
+      hero_fallback: '平台碳减排核算',
+      hero_sub: '每种材质一个因子，来源、边界、不确定度逐条公开，可核对。',
+      table_title: '材质核算因子',
+      table_count: '共 {n} 类',
+      common_title: '统一核算口径',
+      since: '自 {date} 起',
+      source: '来源',
+      source_link: '来源原文',
+      boundary: '核算边界',
+      uncertainty: '不确定度',
+      effective: '生效期',
+      empty: '暂时没有可披露的核算因子',
+      empty_hint: '口径数据由平台运营维护，未配置前不展示任何数字。',
+      why_title: '为什么用简化排放因子法',
+      why_body: '完整的生命周期评价（LCA）要对每一克塑料追溯到树脂生产、成型、运输、再生造粒的全过程，成本与数据门槛都极高。平台改用「单位重量减排因子 × 重量」的简化法，换取可解释、可复算：你用回收重量乘上对应材质的因子，就能自己算出这页上的数字。',
+      why_boundary: '代价是精度让位于一致性：简化法不含上游树脂工艺差异与下游再生工艺差异，误差已写进每条的「不确定度」。所以这些数字只用于个人激励与趋势比较，不等同于 CCER 等可交易碳资产。',
+      material_other: '其他塑料',
+      material: {
+        PET: 'PET 塑料瓶',
+        HDPE: 'HDPE 塑料桶',
+        LDPE: 'LDPE 气泡膜',
+        PP: 'PP 塑料盒',
+        PS: 'PS 泡沫',
+        PVC: 'PVC 制品',
+        OTHER: '其他塑料',
+      },
+    },
+
     // 任务中心
     taskCenter: {
       title: '任务中心',
@@ -1430,6 +1463,7 @@ signature_unknown_kid_hint: '签名在，但对应公钥不在公钥集里，先
       certificate: '碳减排证书',
       certificates: '我的证书',
       map_nearby: '附近回收点',
+    carbon_method: '碳减排怎么算的',
       league: '跨校联赛',
       dashboard: '实时看板',
       login: '登录',

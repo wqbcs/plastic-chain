@@ -825,6 +825,11 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 			dppPublic.GET("/.well-known/dpp-keys.json", dppKeysHandler.JWKS)
 			// S-A: GB/T 24067-2024 产品碳足迹公开验证端点（DPP）
 			dppPublic.GET("/cert/chain/dpp/:batch_no", batchPassportHandler.GetDPP)
+			// CO-5 碳核算口径对消费者公开：C 端「碳减排怎么算的」页要读它。
+			// 与 /api/v1/carbon/methodology（API Key 组，面向第三方集成）返回同一份数据，
+			// 差别只在鉴权：消费者手机上没有 X-Api-Key，把口径锁在密钥后面等于不披露。
+			// 内容只含因子、来源、边界、不确定度，无任何用户隐私。
+			dppPublic.GET("/carbon/methodology", carbonHandler.Methodology)
 			// EN 18222:2026 §5.2 ReadDPPByProductId
 			dppPublic.GET("/cert/chain/dpp/product/:product_id", batchPassportHandler.ReadDPPByProductID)
 			// EN 18222:2026 §5.3 SearchDPPs (cursor-based searchability)

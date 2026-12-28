@@ -85,14 +85,32 @@ func TestCarbonMethodologyEndpoint(t *testing.T) {
 
 	coeffs, ok := data["coefficients"].([]interface{})
 	require.True(t, ok)
-	require.Len(t, coeffs, 1)
+	// ADR-034：DB 只配置了 PET，其余 6 种材质由 BUILTIN 披露补齐 ——
+	// 因为此刻碳账本就是按 BUILTIN 因子在算，披露必须跟上。
+	require.Len(t, coeffs, 7, "1 operator row + 6 BUILTIN fallbacks")
 
-	first := coeffs[0].(map[string]interface{})
-	require.Equal(t, "PET", first["material_type"])
+	byMat := make(map[string]map[string]interface{}, len(coeffs))
+	for _, c := range coeffs {
+		row, ok := c.(map[string]interface{})
+		require.True(t, ok)
+		byMat[row["material_type"].(string)] = row
+	}
+
+	first, ok := byMat["PET"]
+	require.True(t, ok, "operator-configured PET must be present")
 	require.Equal(t, "IPCC 2021", first["source_name"])
 	require.Equal(t, "v2.4.1", first["standard_version"])
 	require.Equal(t, "仅计入材料替代减排，不含运输与分拣能耗", first["boundary"])
 	require.Equal(t, "±15%（基于行业平均值估算）", first["uncertainty_note"])
+	// 运营值没有被内置表改写
+	require.Equal(t, 2.35, first["recycle_reduction_factor"])
+
+	// 未配置的材质来自内置表，且带完整披露字段（不能是光裸数字）
+	builtinRow, ok := byMat["PVC"]
+	require.True(t, ok)
+	require.Equal(t, "BUILTIN", builtinRow["source"])
+	require.NotEmpty(t, builtinRow["boundary"])
+	require.NotEmpty(t, builtinRow["uncertainty_note"])
 }
 
 // TestCarbonMethodologyEndpoint_NoKey tests that the endpoint requires API key.

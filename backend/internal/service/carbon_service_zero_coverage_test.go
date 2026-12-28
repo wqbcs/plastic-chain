@@ -42,16 +42,22 @@ func TestCarbonService_ListMethodology(t *testing.T) {
 	}
 	methods, err := svc.ListMethodology()
 	require.NoError(t, err)
-	// Only the 2 active coefficients are returned; the inactive PVC is excluded.
-	require.Len(t, methods, 2)
-	got := make(map[string]bool)
-	for _, m := range methods {
-		require.True(t, m.IsActive, "ListMethodology must return only active coefficients")
-		got[m.MaterialType] = true
+	// CO-5 起：DB 只配置了 PET/HDPE，其余材质按 BUILTIN 补全，否则披露与实际
+	// 计算脱节（getCarbonFactor 回退到 BUILTIN）。总条数 = 7 种材质。
+	require.Len(t, methods, 7)
+	got := make(map[string]*model.CarbonCoefficient, len(methods))
+	for i := range methods {
+		require.True(t, methods[i].IsActive, "ListMethodology must return only active coefficients")
+		got[methods[i].MaterialType] = &methods[i]
 	}
-	require.True(t, got["PET"], "active PET must be present")
-	require.True(t, got["HDPE"], "active HDPE must be present")
-	require.False(t, got["PVC"], "inactive PVC must be excluded")
+	require.Equal(t, float64(3.06), got["PET"].RecycleReductionFactor, "operator-configured PET must win")
+	require.Equal(t, "TIANGONG", got["PET"].Source)
+	require.Equal(t, "v2.0", got["PET"].StandardVersion)
+	require.Equal(t, float64(2.67), got["HDPE"].RecycleReductionFactor)
+	// inactive PVC 行不参与披露，PVC 位置改由 BUILTIN 补齐（不是 CUSTOM）。
+	require.Equal(t, "BUILTIN", got["PVC"].Source, "inactive operator row must not leak into disclosure")
+	require.Equal(t, "BUILTIN", got["PP"].Source)
+	require.NotEmpty(t, got["PP"].Boundary)
 }
 
 func TestCarbonService_Export_Empty(t *testing.T) {
@@ -67,5 +73,13 @@ func TestCarbonService_ListMethodology_Empty(t *testing.T) {
 	svc := newCarbonService(t, db)
 	methods, err := svc.ListMethodology()
 	require.NoError(t, err)
-	require.Len(t, methods, 0)
+	// 空库不等于「无可披露」：此刻计算走的就是 BUILTIN 表，披露必须跟上，
+	// 否则对外 0 条、对内按 3.06 kgCO₂e/kg 记账。
+	require.Len(t, methods, 7, "empty DB must still disclose the 7 BUILTIN factors actually in use")
+	for _, m := range methods {
+		require.Equal(t, "BUILTIN", m.Source)
+		require.Greater(t, m.RecycleReductionFactor, float64(0))
+		require.NotEmpty(t, m.Boundary, "披露必须带边界说明，否则等于免责声明没有对象")
+		require.Equal(t, 2025, m.EffectiveFrom.Year(), "不能返回零值时间，前端会显示 0001-01-01")
+	}
 }

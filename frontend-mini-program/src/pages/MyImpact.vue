@@ -62,6 +62,12 @@
             </van-cell-group>
           </view>
 
+          <!-- 口径入口：用户盯着「减碳 3.4 kg」时最想问的是「怎么算的」 -->
+          <view class="method-link" @click="goMethod">
+            <span class="method-link__text">{{ t('carbonMethod.entry') }}</span>
+            <van-icon name="arrow" size="14" />
+          </view>
+
           <!-- 分享卡（F7：服务端可扫 QR + UPI，客户端合成视觉） -->
           <view class="share-section">
             <view class="share-card" v-if="impact.share_tagline">
@@ -232,6 +238,11 @@ function goBack() {
   else router.back()
 }
 
+// 口径页：不复用 goBack 的判断（那是导航栏语义，这里是前进）
+function goMethod() {
+  router.push('/carbon-method')
+}
+
 onMounted(load)
 </script>
 
@@ -333,6 +344,22 @@ onMounted(load)
   font-size: 11px;
   color: var(--su-text-3);
   margin-top: 2px;
+}
+
+/* ===== 口径入口 ===== */
+.method-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 12px 12px 0;
+  padding: 12px 14px;
+  border-radius: var(--su-radius-card);
+  background: var(--su-surface);
+  box-shadow: var(--su-shadow);
+}
+.method-link__text {
+  font-size: 13px;
+  color: var(--su-text-2);
 }
 
 /* ===== 分享卡 ===== */

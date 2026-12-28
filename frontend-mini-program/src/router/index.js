@@ -44,6 +44,7 @@ const MyDeliveriesView = () => import('@/pages/MyDeliveries.vue')
 const UserProfileView = () => import('@/pages/UserProfile/UserProfile.vue')
 const DPPScanView = () => import('@/pages/DPPScan.vue')
 const MyImpactView = () => import('@/pages/MyImpact.vue')
+const CarbonMethodView = () => import('@/pages/CarbonMethod.vue')
 const TaskCenterView = () => import('@/pages/TaskCenter/TaskCenter.vue')
 
 const routes = [
@@ -144,6 +145,14 @@ const routes = [
     name: 'map-nearby',
     component: MapNearbyView,
     meta: { titleKey: 'route.map_nearby', subpackage: 'map' },
+  },
+  {
+    // CO-5 碳核算口径：公开可读，不要求登录 —— 用户在投递记录里看到「减碳 3.4 kg」
+    // 想核对算法时，不该先被弹一次登录。
+    path: '/carbon-method',
+    name: 'carbon-method',
+    component: CarbonMethodView,
+    meta: { titleKey: 'route.carbon_method', subpackage: 'impact' },
   },
   {
     path: '/league',

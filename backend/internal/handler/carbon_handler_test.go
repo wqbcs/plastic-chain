@@ -230,10 +230,28 @@ func TestCarbonHandler_Methodology(t *testing.T) {
 
 	coeffs, ok := data["coefficients"].([]interface{})
 	require.True(t, ok)
-	require.Len(t, coeffs, 1, "inactive PVC must be excluded from public methodology")
-	first := coeffs[0].(map[string]interface{})
-	assert.Equal(t, "PET", first["material_type"])
-	assert.Equal(t, "仅计入材料替代减排", first["boundary"])
+	// ADR-034：未配置的材质由 BUILTIN 补齐，所以条数是「1 条运营 PET + 6 条内置」。
+	// 原断言意图（inactive PVC 不得进披露）改为直接查 leakage：CUSTOM 那条 1.10 不得出现。
+	require.Len(t, coeffs, 7, "1 active operator row + 6 BUILTIN fallbacks")
+
+	var petRow, pvcRow map[string]interface{}
+	for _, c := range coeffs {
+		row := c.(map[string]interface{})
+		require.NotEqual(t, "CUSTOM", row["source_name"], "inactive PVC must not leak into disclosure")
+		require.NotEqual(t, 1.10, row["recycle_reduction_factor"], "inactive factor value must not leak")
+		switch row["material_type"] {
+		case "PET":
+			petRow = row
+		case "PVC":
+			pvcRow = row
+		}
+	}
+	require.NotNil(t, petRow)
+	require.Equal(t, 2.35, petRow["recycle_reduction_factor"], "active operator value wins")
+	require.Equal(t, "仅计入材料替代减排", petRow["boundary"])
+	// PVC 位置改由内置表补齐（不是被停用的 CUSTOM 行）
+	require.NotNil(t, pvcRow)
+	assert.Equal(t, "BUILTIN", pvcRow["source"])
 }
 
 // TestCarbonHandler_Equivalents computes real equivalences for a given kgCO2e.

@@ -3,6 +3,7 @@ package service
 import (
 	"strings"
 
+	"github.com/plastic-chain/backend/internal/domain/carbon"
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/repository"
 	"github.com/plastic-chain/backend/pkg/errcode"
@@ -93,6 +94,49 @@ func (s *carbonService) Export() ([]model.CarbonCoefficient, error) {
 }
 
 // ListMethodology returns active coefficients with full disclosure fields.
+//
+// CO-5 补全：数据库里没配置的材质，用 BUILTIN 表补一条 —— 因为那些材质此刻
+// 就是按 BUILTIN 因子在算（recyclingService.getCarbonFactor 的回退路径）。
+// 只回 DB 会让披露与计算脱节：对外「0 条口径」，对内按 3.06 kgCO₂e/kg 记账。
+// 已配置的材质以运营为准（可能来自天工/IPCC 导入），不覆盖。
 func (s *carbonService) ListMethodology() ([]model.CarbonCoefficient, error) {
-	return s.repo.ListMethodology()
+	rows, err := s.repo.ListMethodology()
+	if err != nil {
+		return nil, err
+	}
+	return mergeBuiltinDisclosures(rows), nil
+}
+
+// mergeBuiltinDisclosures 补齐未配置材质，并保持「运营行在前、内置行在后」的稳定顺序。
+func mergeBuiltinDisclosures(configured []model.CarbonCoefficient) []model.CarbonCoefficient {
+	seen := make(map[string]bool, len(configured))
+	out := make([]model.CarbonCoefficient, 0, len(configured)+7)
+	for _, c := range configured {
+		out = append(out, c)
+		seen[strings.ToUpper(strings.TrimSpace(c.MaterialType))] = true
+	}
+	// BUILTIN 行的生效起点与 builtin 表上线一致；零值 time 会让前端显示 0001-01-01。
+	effectiveFrom := carbon.BuiltinEffectiveFrom
+	for _, d := range carbon.BuiltinDisclosures() {
+		if seen[d.Material] {
+			continue
+		}
+		out = append(out, model.CarbonCoefficient{
+			MaterialType:            d.Material,
+			RecycleReductionFactor:  d.Factor,
+			TransportEmissionFactor: 0.1,
+			ProcessingEnergyFactor:  0.05,
+			GridElectricityEmission: 0.5835,
+			FactorUnit:              "kgCO₂e/kg",
+			IsActive:                true,
+			EffectiveFrom:           effectiveFrom,
+			Source:                  "BUILTIN",
+			SourceName:              carbon.BuiltinSourceName,
+			StandardVersion:         carbon.BuiltinStandardVersion,
+			SourceURL:               carbon.BuiltinSourceURL,
+			Boundary:                carbon.BuiltinBoundaryNote,
+			UncertaintyNote:         carbon.BuiltinUncertaintyNote,
+		})
+	}
+	return out
 }
