@@ -138,10 +138,17 @@
       <div v-if="exchangeOrder" class="success-content">
         <van-icon name="passed" size="64" color="var(--su-primary)" />
         <div class="success-title">{{ t('mall.redeem_success') }}</div>
-        <van-row gutter="15">
-          <van-col span="12"><span>{{ t('mall.order_no') }}</span><view>{{ exchangeOrder.order_no }}</view></van-col>
-          <van-col span="12"><span>{{ t('mall.pickup_code') }}</span><view style="font-family:monospace;">{{ exchangeOrder.self_pickup_code }}</view></van-col>
-        </van-row>
+        <!-- 订单号 24 个字符，原来和自提码各占半栏：390 宽下订单号被折成两行，
+             自提码反而缩成一小块。现在各占一行——订单号小号等宽（核对用），
+             自提码大号等宽（到店念给店员听的才是它）。 -->
+        <view class="success-field">
+          <span>{{ t('mall.order_no') }}</span>
+          <view class="success-order-no">{{ exchangeOrder.order_no }}</view>
+        </view>
+        <view class="success-field success-code-box">
+          <span>{{ t('mall.pickup_code') }}</span>
+          <view class="success-code">{{ exchangeOrder.self_pickup_code }}</view>
+        </view>
         <van-button block round color="var(--su-primary)" @click="closeSuccess">{{ t('mall.view_details') }}</van-button>
       </div>
     </van-popup>
@@ -317,17 +324,27 @@ async function confirmExchange() {
       pickup_point_id: pickupPointIdFor(detailProduct.value.supply_type, selectedPickupPoint.value)
     })
     showSuccess.value = true
+    // 这一单花掉了积分、也扣了库存：静默刷新一次，否则用户关掉成功弹层后
+    // 页头还显示兑换前的余额（80 分），会以为「东西换到了但分没扣」或「白扣了」。
+    // 不 await：弹层先出现，数字随后补上，不为了一次刷新把成功反馈拖慢。
+    init()
   } catch (e) {
     captureError(e, { page: 'Mall', phase: 'createOrder' })
     showToast(t('payment.redeem_failed'))
   }
 }
 
+/**
+ * 成功弹层唯一的按钮在四种语言里都写作「查看详情」，那就必须真的把用户带到
+ * 兑换单页去看状态与自提码。原实现只关弹层、留在商城列表，点完等于什么都没
+ * 发生——用户刚花掉积分，最想知道「我的东西在哪」，这一步断了闭环。
+ * 清状态照做：目标页重新挂载时会自己拉最新列表，不必在这里 init()。
+ */
 function closeSuccess() {
   showSuccess.value = false
   showDetailDrawer.value = false
   selectedPickupPoint.value = null
-  init()
+  router.push('/exchange-orders')
 }
 
 onMounted(() => {
@@ -481,5 +498,28 @@ onUnmounted(() => {
   text-align: center;
   padding: 20px;
   .success-title { font-size: 20px; font-weight: 700; color: var(--su-primary); margin: 15px 0; }
+}
+.success-field {
+  margin: 6px 0;
+  > span { font-size: 12px; color: var(--su-text-3); }
+}
+.success-order-no {
+  font-family: monospace;
+  font-size: 13px;
+  word-break: break-all;
+  color: var(--su-text-1);
+}
+.success-code-box {
+  margin: 12px 0 16px;
+  padding: 12px 10px;
+  background: var(--su-ground);
+  border-radius: var(--su-radius-card);
+}
+.success-code {
+  font-family: monospace;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: var(--su-primary);
 }
 </style>
