@@ -1005,6 +1005,7 @@ signature_unknown_kid_hint: 'The signature exists but its public key is missing 
       points_unit: 'points',
       rejected_reason: 'Rejected because: ',
       rejected_no_reason: 'no reason recorded',
+      rejected_next: 'Fix that issue, then drop off again at the nearest point',
       material_unknown: 'Plastic',
       load_more: 'Load more',
       no_more: 'No more records',

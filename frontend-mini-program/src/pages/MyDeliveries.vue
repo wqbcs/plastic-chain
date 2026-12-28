@@ -92,6 +92,11 @@
               <view v-if="meta(o.status).state === 'rejected'" class="card-foot">
                 <text class="foot-label is-bad">{{ t('deliveries.rejected_reason') }}</text>
                 <text class="foot-note">{{ o.notes || t('deliveries.rejected_no_reason') }}</text>
+                <!-- 被拒之后最常见的困惑是「那我这袋料怎么办」。不给下一步，用户就只是被拒绝了。 -->
+                <view class="pending-nearby" @click.stop="goNearby">
+                  <text>{{ t('deliveries.rejected_next') }}</text>
+                  <text class="nearby-arrow">›</text>
+                </view>
               </view>
             </view>
 

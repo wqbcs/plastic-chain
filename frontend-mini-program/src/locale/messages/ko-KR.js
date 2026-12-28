@@ -1021,6 +1021,7 @@ signature_unknown_kid_hint: '서명은 있으나 해당 공개 키가 키 집합
       points_unit: '포인트',
       rejected_reason: '미승인 사유: ',
       rejected_no_reason: '사유 미기재',
+      rejected_next: '사유를 고친 뒤 가까운 회수 거점에 다시 투입하세요',
       material_unknown: '플라스틱',
       load_more: '더 불러오기',
       no_more: '더 이상 없습니다',

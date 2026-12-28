@@ -970,6 +970,7 @@ signature_unknown_kid_hint: '签名在，但对应公钥不在公钥集里，先
       points_unit: '积分',
       rejected_reason: '未通过原因：',
       rejected_no_reason: '回收点未填原因',
+      rejected_next: '按原因调整后，去就近回收点重新投递',
       material_unknown: '塑料',
       load_more: '加载更多',
       no_more: '没有更多了',

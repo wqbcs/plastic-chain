@@ -1021,6 +1021,7 @@ signature_unknown_kid_hint: '署名はありますが対応する公開鍵が鍵
       points_unit: 'ポイント',
       rejected_reason: '未承認の理由：',
       rejected_no_reason: '理由の記載なし',
+      rejected_next: '理由を直して、最寄りの回収拠点に再投函できます',
       material_unknown: 'プラスチック',
       load_more: 'さらに読み込む',
       no_more: 'これ以上ありません',
