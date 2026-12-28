@@ -524,14 +524,19 @@ func (h *AdminHandler) ListOrders(c *gin.Context) {
 	views := make([]dto.AdminExchangeOrderView, 0, len(orders))
 	for _, o := range orders {
 		view := dto.AdminExchangeOrderView{
-			ID:          o.ID,
-			OrderNo:     o.OrderNo,
-			UserID:      o.UserID,
-			ItemID:      o.ItemID,
-			Quantity:    o.Quantity,
-			TotalPoints: o.TotalPoints,
-			Status:      o.Status,
-			CreatedAt:   o.CreatedAt,
+			ID:             o.ID,
+			OrderNo:        o.OrderNo,
+			UserID:         o.UserID,
+			ItemID:         o.ItemID,
+			Quantity:       o.Quantity,
+			TotalPoints:    o.TotalPoints,
+			PickupPointID:  o.PickupPointID,
+			Status:         o.Status,
+			SelfPickupCode: o.SelfPickupCode,
+			PickupExpiryAt: o.PickupExpiryAt,
+			CompletedAt:    o.CompletedAt,
+			CreatedAt:      o.CreatedAt,
+			UpdatedAt:      o.UpdatedAt,
 		}
 		if lbl, ok := labels[o.ID]; ok {
 			view.UserNickname = lbl.UserNickname

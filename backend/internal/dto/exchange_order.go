@@ -47,15 +47,24 @@ type ExchangeOrderLabel struct {
 // 原先前端直接渲染 user_id / item_id，运营看到的是「用户 68 / 商品 1」——
 // 外键摊给运营看，还要自己跑去用户页、商品页对 ID。这里把昵称与商品名
 // 一并带上，ID 仍然保留（用于追溯与联查）。
+//
+// 字段必须覆盖 model.ExchangeOrder 的全部 json 键（契约测试 assertDrift 会逐键比对）：
+// 后台列表虽然不展示自提码/过期时间，但客服对单、核销排查都要用到它们，
+// 少一个键就是悄悄把能力从接口上摘掉了。
 type AdminExchangeOrderView struct {
-	ID           uint64    `json:"id"`
-	OrderNo      string    `json:"order_no"`
-	UserID       uint64    `json:"user_id"`
-	UserNickname string    `json:"user_nickname"`
-	ItemID       uint64    `json:"item_id"`
-	ItemName     string    `json:"item_name"`
-	Quantity     int       `json:"quantity"`
-	TotalPoints  int       `json:"total_points"`
-	Status       string    `json:"status"`
-	CreatedAt    time.Time `json:"created_at"`
+	ID             uint64     `json:"id"`
+	OrderNo        string     `json:"order_no"`
+	UserID         uint64     `json:"user_id"`
+	UserNickname   string     `json:"user_nickname"`
+	ItemID         uint64     `json:"item_id"`
+	ItemName       string     `json:"item_name"`
+	Quantity       int        `json:"quantity"`
+	TotalPoints    int        `json:"total_points"`
+	PickupPointID  uint64     `json:"pickup_point_id"`
+	Status         string     `json:"status"`
+	SelfPickupCode string     `json:"self_pickup_code"`
+	PickupExpiryAt *time.Time `json:"pickup_expiry_at"`
+	CompletedAt    *time.Time `json:"completed_at"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
 }
