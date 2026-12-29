@@ -139,3 +139,84 @@ func TestEidasConsistencyRuleLayer(t *testing.T) {
 	rule := &eidasConsistencyRule{}
 	require.Equal(t, "semantic", rule.Layer())
 }
+
+// TestRequiredFieldWrongTypeOrEmpty — mutation: a required field that exists but
+// is not a non-empty string (number / bool / nil / empty string) must fail that
+// field's schema rule, not silently pass. The missing-key case is covered above;
+// these are the type-mismatch branches.
+func TestRequiredFieldWrongTypeOrEmpty(t *testing.T) {
+	c := NewDefaultChecker()
+
+	// exercise each field/type combination independently so the failing rule
+	// stays attributable to that exact field.
+	scenarios := []struct {
+		field string
+		value any
+	}{
+		{"batch_no", 123.0},
+		{"batch_no", true},
+		{"batch_no", nil},
+		{"material_type", ""},
+		{"product_id", false},
+	}
+	for _, sc := range scenarios {
+		doc := validDoc()
+		doc[sc.field] = sc.value
+		failed := c.FailedRules(doc)
+		require.Len(t, failed, 1, "field %q value %v should fail one rule", sc.field, sc.value)
+		require.Equal(t, "schema.required."+sc.field, failed[0].ID)
+		require.False(t, failed[0].Passed)
+	}
+}
+
+// TestNumericFieldNonNumeric — mutation: an optional numeric field that is
+// present but not a number (string / bool) must be rejected by its model rule,
+// not coerced or treated as zero.
+func TestNumericFieldNonNumeric(t *testing.T) {
+	c := NewDefaultChecker()
+
+	doc := validDoc()
+	doc["recycled_content_pct"] = "80" // string instead of number
+	failed := c.FailedRules(doc)
+	require.Len(t, failed, 1)
+	require.Equal(t, "model.recycled_content_range", failed[0].ID)
+
+	doc = validDoc()
+	doc["carbon_footprint_kg"] = true // bool instead of number
+	failed = c.FailedRules(doc)
+	require.Len(t, failed, 1)
+	require.Equal(t, "model.carbon_nonneg", failed[0].ID)
+}
+
+// TestNumericRangeBoundaryInclusive — mutation: the inclusive endpoints 0 and
+// 100 are valid, and a zero carbon footprint must satisfy the non-negative rule.
+// Off-by-one on the boundary would wrongly reject legitimate passports.
+func TestNumericRangeBoundaryInclusive(t *testing.T) {
+	c := NewDefaultChecker()
+
+	for _, boundary := range []float64{0.0, 100.0} {
+		doc := validDoc()
+		doc["recycled_content_pct"] = boundary
+		require.True(t, c.AllPassed(doc), "recycled_content_pct=%v must be in range", boundary)
+	}
+
+	doc := validDoc()
+	doc["carbon_footprint_kg"] = 0.0
+	require.True(t, c.AllPassed(doc), "zero carbon footprint must be non-negative")
+}
+
+// TestEidasPresentButSealHashEmpty — mutation: an eIDAS seal hash present while
+// the underlying HMAC seal_hash is an empty string is internally inconsistent
+// and must fail the eIDAS consistency rule (absent seal is the only accepted
+// fallback).
+func TestEidasPresentButSealHashEmpty(t *testing.T) {
+	c := NewDefaultChecker()
+	doc := validDoc()
+	doc["eidas_seal_hash"] = "eidas-xyz"
+	doc["seal_hash"] = ""
+
+	failed := c.FailedRules(doc)
+	require.Len(t, failed, 1)
+	require.Equal(t, "semantic.eidas_consistency", failed[0].ID)
+	require.Contains(t, failed[0].Message, "seal_hash")
+}
