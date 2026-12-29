@@ -57,6 +57,7 @@ import { computed } from 'vue'
 import { useI18nStore } from '@/locale/i18n'
 import { fmtTrim } from '@/utils/number'
 import { daysLeft, deadlineState, gapToTarget, monthDay } from '@/utils/challengeMeta'
+import { useCountUp } from '@/utils/useCountUp'
 
 /**
  * 挑战卡：推荐卡与列表卡共用一份实现。
@@ -86,7 +87,12 @@ const iconName = computed(() => METRIC_ICONS[props.challenge.metric] || 'medal-o
 const done = computed(() => !!props.progress.completed)
 const awarded = computed(() => !!props.progress.awarded)
 const hasReward = computed(() => Number(props.challenge.reward_points || 0) > 0)
-const percent = computed(() => Math.max(0, Math.min(100, Number(props.progress.percent) || 0)))
+const percent = computed(() => {
+  // 有目标时用「屏上正显示的那个数」重算宽度：滚动过程中条、数字、差额三者同源，
+  // 否则会出现条已走满、文字还是旧值这种自相矛盾的一帧。
+  if (target.value > 0) return Math.max(0, Math.min(100, (currentShown.value / target.value) * 100))
+  return Math.max(0, Math.min(100, Number(props.progress.percent) || 0))
+})
 const target = computed(() => Number(props.challenge.target || 0))
 
 const unitStr = computed(() => {
@@ -96,17 +102,23 @@ const unitStr = computed(() => {
   return val === key ? '' : val
 })
 
-/** 进度行：「进度 90 / 500 积分」；达标后封顶并改口「已达成」。 */
+/** 进度行：「进度 90 / 500 积分」；达标后封顶并改口「已达成」。
+ *  数字走一遍（useCountUp）：值从旧到新时滚 400ms，首次渲染直接终值。
+ *  进度、差额、百分比三处都吃同一个 shown，滚动过程中三者不会各说各的。 */
+const currentRaw = computed(() => Math.min(Number(props.progress.current || 0), target.value))
+const { shown: currentShown } = useCountUp(currentRaw, { duration: 400 })
+
 const progressLine = computed(() => {
-  const current = Math.min(Number(props.progress.current || 0), target.value)
-  const body = `${fmtTrim(current, 1)} / ${target.value}${unitStr.value ? ' ' + unitStr.value : ''}`
+  const body = `${fmtTrim(currentShown.value, 1)} / ${target.value}${unitStr.value ? ' ' + unitStr.value : ''}`
   return done.value ? `${t('challenge.reached')} ${body}` : `${t('challenge.progress')} ${body}`
 })
 
-/** 还差多少：达标就不显示，避免「还差 0」这种废话。 */
+/** 还差多少：达标就不显示，避免「还差 0」这种废话。
+ *  用 currentShown（屏上正显示的那个数）算差额，而不是原始值——
+ *  滚动中间帧若拿原始值算，会出现「进度 3.2 / 50 · 还差 42.4」这种同屏不可复算。 */
 const gapLine = computed(() => {
   if (done.value || !target.value) return ''
-  const gap = gapToTarget(props.progress.current, target.value, fmtTrim)
+  const gap = gapToTarget(currentShown.value, target.value, fmtTrim)
   if (gap <= 0) return ''
   return t('challenge.gap_left', { left: fmtTrim(gap, 1), unit: unitStr.value })
 })
