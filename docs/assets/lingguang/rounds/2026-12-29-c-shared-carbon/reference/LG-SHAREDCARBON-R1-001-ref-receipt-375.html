@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>碳分享</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { color-scheme: light; }
+  html, body { background: #F4EFE3; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    color: #1F2A24;
+    -webkit-font-smoothing: antialiased;
+  }
+  .page {
+    max-width: 375px;
+    margin: 0 auto;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  .nav {
+    display: grid;
+    grid-template-columns: 56px 1fr 56px;
+    align-items: center;
+    height: 48px;
+    padding: 0 16px;
+    background: #FFFDF7;
+    border-bottom: 1px solid rgba(31, 42, 36, 0.08);
+  }
+  .nav-back {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    font-size: 14px;
+    color: #1F2A24;
+  }
+  .nav-title {
+    text-align: center;
+    font-size: 16px;
+    font-weight: 600;
+  }
+  main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding: 12px 16px 8px;
+  }
+  .receipt {
+    background: #FFFDF7;
+    border: 1px solid rgba(31, 42, 36, 0.14);
+    border-radius: 10px;
+    padding: 26px 20px 20px;
+  }
+  .label {
+    font-size: 13px;
+    letter-spacing: 0.12em;
+    color: #5C6B5E;
+  }
+  .figure {
+    margin-top: 12px;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .num {
+    font-size: 46px;
+    line-height: 1;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: #1E4A3C;
+    font-variant-numeric: tabular-nums;
+  }
+  .unit {
+    font-size: 14px;
+    color: #5C6B5E;
+  }
+  .accent {
+    display: block;
+    width: 28px;
+    height: 3px;
+    margin-top: 16px;
+    border-radius: 1px;
+    background: #B98A1F;
+  }
+  .disclosures {
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px dashed rgba(31, 42, 36, 0.22);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .disclosure {
+    display: flex;
+    gap: 8px;
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: #4A554C;
+  }
+  .disclosure svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    margin-top: 3px;
+    color: #5C6B5E;
+  }
+  .note {
+    margin-top: 12px;
+    font-size: 11.5px;
+    line-height: 1.6;
+    color: #7A756A;
+  }
+  .cta-area {
+    margin-top: auto;
+    padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+  }
+  .cta {
+    width: 100%;
+    height: 48px;
+    border: none;
+    border-radius: 10px;
+    background: #1E4A3C;
+    color: #FFFDF7;
+    font-size: 16px;
+    font-weight: 500;
+    font-family: inherit;
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="nav">
+    <span class="nav-back">
+      <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+        <path d="M7.5 2L3.5 6l4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      返回
+    </span>
+    <span class="nav-title">碳分享</span>
+    <span></span>
+  </header>
+  <main>
+    <section class="receipt">
+      <p class="label">他/她已累计减碳</p>
+      <p class="figure">
+        <span class="num">0.0</span>
+        <span class="unit">kg CO₂e</span>
+      </p>
+      <span class="accent"></span>
+      <div class="disclosures">
+        <p class="disclosure">
+          <svg viewBox="0 0 16 16" fill="none">
+            <circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.2"/>
+            <path d="M5.2 8.2l1.9 1.9 3.7-4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>这条链接只授权读取累计减碳量，数据由分享者主动公开。</span>
+        </p>
+        <p class="disclosure">
+          <svg viewBox="0 0 16 16" fill="none">
+            <path d="M8 1.8l4.8 1.8v3.6c0 3-2 5.6-4.8 6.5-2.8-.9-4.8-3.5-4.8-6.5V3.6L8 1.8z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+            <path d="M6.2 8l1.3 1.3 2.3-2.6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>不含身份、手机号与回收明细，也不能用于兑换或交易。</span>
+        </p>
+      </div>
+    </section>
+    <p class="note">分享者可以随时在后台撤回链接；到期后链接自动失效。</p>
+  </main>
+  <footer class="cta-area">
+    <button class="cta">我也去回收塑料</button>
+  </footer>
+</div>
+</body>
+</html>
