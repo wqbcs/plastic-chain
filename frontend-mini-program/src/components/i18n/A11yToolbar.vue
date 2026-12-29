@@ -255,7 +255,11 @@ onBeforeUnmount(() => {
 <style scoped>
 .a11y-toolbar {
   position: fixed;
-  bottom: 80px;
+  /* 页面有固定底栏（如核验员工作台的「扫码核验」通栏按钮）时，由页面把底栏高度
+     写进 --su-bottom-bar-inset，这颗球自动抬上去。实拍量过：不改的话球底离按钮顶
+     只剩 6.5px，点球下缘会戳中主按钮直接拉起扫码。没有底栏的页面这个变量是 0，
+     位置与原来一致。 */
+  bottom: calc(80px + var(--su-bottom-bar-inset, 0px));
   right: 20px;
   /* 必须低于 Vant 弹层（overlay/popup 实测 2001）：这个钮原来写 9999，
      结果在扫码核销的「记录到点位」面板上盖住了第一项，点不到。

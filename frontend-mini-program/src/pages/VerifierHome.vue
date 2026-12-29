@@ -1,17 +1,15 @@
 <template>
   <view class="verifier-page">
-    <!-- 品牌头部 -->
+    <!-- 头部：这是工具页不是品牌页。原来 40px 上留白 + 52px 徽标 + slogan 吃掉近三成
+         首屏，而站在门口的人只需要知道「我是谁、能不能干活」。压成一条细头栏。 -->
     <header class="v-brand">
       <view class="v-brand-logo">
-        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#1F4D33" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#1F4D33" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z" />
           <path d="M9 12l2 2 4-4" />
         </svg>
       </view>
-      <view class="v-brand-text">
-        <div class="v-brand-title">{{ t('verifierHome.title') }}</div>
-        <div class="v-brand-sub">{{ t('verifierHome.tagline') }}</div>
-      </view>
+      <div class="v-brand-title">{{ t('verifierHome.title') }}</div>
     </header>
 
     <!-- 未登录：登录表单 -->
@@ -84,39 +82,71 @@
         </view>
       </view>
 
-      <!-- 四张卡 2×2 排满；图标必须都是图标字体里真实存在的线框名。
-           之前第三张写的是 list-o —— Vant 没有这个图标，字体找不到对应字形，
-           表现是不报错、不画方块、直接空白，卡片顶部塌下去一块，只有肉眼才能发现。 -->
-      <section class="action-grid">
-        <div class="action-card primary" @click="goScan">
-          <van-icon name="scan" size="34" />
-          <div class="action-name">{{ t('verifierHome.action_scan') }}</div>
-          <div class="action-desc">{{ t('verifierHome.action_scan_desc') }}</div>
+      <!-- 入口：由 2×2 等权卡改成「按频率排序的纵向行」。
+           原来四张卡视觉权重完全一致，最高频的扫码核验没有任何优先待遇，
+           而真正要抢眼的队列深度反而藏在二级页里 —— 站在强光下的人得先做一遍
+           视觉搜索再精准点选。行高 ≥84px 是按戴薄手套的触控精度留的。 -->
+      <section class="action-list">
+        <div class="action-row scan" @click="goScan">
+          <van-icon name="scan" size="26" class="action-icon" />
+          <view class="action-text">
+            <div class="action-name">{{ t('verifierHome.action_scan') }}</div>
+            <div class="action-desc">{{ t('verifierHome.action_scan_desc') }}</div>
+          </view>
+          <van-icon name="arrow" size="14" class="action-arrow" />
         </div>
-        <div class="action-card" @click="goStock">
-          <van-icon name="add-o" size="34" />
-          <div class="action-name">{{ t('verifierHome.action_stock') }}</div>
-          <div class="action-desc">{{ t('verifierHome.action_stock_desc') }}</div>
+        <div class="action-row" @click="goStock">
+          <van-icon name="add-o" size="26" class="action-icon" />
+          <view class="action-text">
+            <div class="action-name">{{ t('verifierHome.action_stock') }}</div>
+            <div class="action-desc">{{ t('verifierHome.action_stock_desc') }}</div>
+          </view>
+          <van-icon name="arrow" size="14" class="action-arrow" />
         </div>
-        <div class="action-card" @click="goPending">
-          <van-icon name="orders-o" size="34" />
-          <div class="action-name">{{ t('verifierHome.action_pending') }}</div>
-          <div class="action-desc">{{ t('verifierHome.action_pending_desc') }}</div>
+        <div class="action-row" @click="goPending">
+          <van-icon name="orders-o" size="26" class="action-icon" />
+          <view class="action-text">
+            <div class="action-name">{{ t('verifierHome.action_pending') }}</div>
+            <div class="action-desc">{{ t('verifierHome.action_pending_desc') }}</div>
+          </view>
+          <!-- 队列深度是这一屏唯一会变的数：能不能歇口气，看他一眼就知道，
+               不必点进二级页。0 单时整行弱化，不挂「0」这种噪音。 -->
+          <span v-if="pendingTotal > 0" class="pending-badge">{{ pendingTotal }}</span>
+          <van-icon name="arrow" size="14" class="action-arrow" />
         </div>
-        <div class="action-card warn" @click="goReport">
-          <van-icon name="warning-o" size="34" />
-          <div class="action-name">{{ t('verifierHome.action_report') }}</div>
-          <div class="action-desc">{{ t('verifierHome.action_report_desc') }}</div>
+        <!-- 异常上报是低频动作，原先是全屏唯一暖色（强调橙），在强光下比扫码还醒目。
+             警示色留给「真有异常待处理」的状态，入口本身用中性灰。 -->
+        <div class="action-row" @click="goReport">
+          <van-icon name="warning-o" size="26" class="action-icon" />
+          <view class="action-text">
+            <div class="action-name">{{ t('verifierHome.action_report') }}</div>
+            <div class="action-desc">{{ t('verifierHome.action_report_desc') }}</div>
+          </view>
+          <van-icon name="arrow" size="14" class="action-arrow" />
         </div>
       </section>
+
+      <!-- 主操作固定贴底：单手拎秤时拇指自然活动区就在这里。 -->
+      <div ref="scanBarEl" class="v-scan-bar">
+        <van-button
+          round
+          block
+          color="var(--su-primary)"
+          class="v-scan-btn"
+          icon="scan"
+          @click="goScan"
+        >
+          {{ t('verifierHome.action_scan') }}
+        </van-button>
+      </div>
     </template>
 
-    <!-- 公共核验：不需要账号。
-         下面是给「想看一眼这批料到底真不真」的人准备的 ——
-         审阅者拿到一个批次号就能自己核，不必先有核验员账号，也不必手工拼 API。 -->
+    <!-- 公共核验：不需要账号，也不是核验员的主流程。
+         它是给「想看一眼这批料到底真不真」的外人（评审、监管、收货方）准备的兜底通道，
+         所以放在页尾、标题按小节降级，而不是和扫码抢首屏。 -->
     <view class="v-card v-probe">
-      <div class="v-card-title">{{ t('verifierHome.probe_title') }}</div>
-      <div class="v-card-sub">{{ t('verifierHome.probe_sub') }}</div>
+      <div class="v-probe-title">{{ t('verifierHome.probe_title') }}</div>
+      <div class="v-probe-sub">{{ t('verifierHome.probe_sub') }}</div>
 
       <div class="v-probe-row">
         <div class="v-input v-probe-input">
@@ -130,6 +160,7 @@
         </div>
         <van-button
           round
+          plain
           color="var(--su-primary)"
           class="v-probe-btn"
           :loading="probeState === 'loading'"
@@ -173,12 +204,13 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { useVerifierStore } from '@/store/verifier'
 import { useI18nStore } from '@/locale/i18n'
 import { verifyDPP } from '@/api/dpp'
+import { listPendingOrders } from '@/api/verifier'
 import api from '@/api'
 import {
   normalizeBatch,
@@ -200,6 +232,43 @@ const showPwd = ref(false)
 const roleLabel = computed(() =>
   store.role === 'manager' ? t('verifierHome.role_manager') : store.role || '-'
 )
+
+/** 待核验单数。只取 total，不拉整页列表：这是首屏的一个数字，不是资料列表。 */
+const pendingTotal = ref(0)/**
+ * 拉不到就当 0（不显示徽标），不 blocking、不弹错：队列深度是辅助信息，
+ * 为它把整屏卡住或报错，比不显示更糟。
+ */
+async function loadPendingCount() {
+  if (!store.isLoggedIn()) return
+  try {
+    const page = await listPendingOrders(1, 1)
+    pendingTotal.value = Number(page && page.total) || 0
+  } catch (e) {
+    pendingTotal.value = 0
+  }
+}
+
+/**
+ * 把底栏实际高度告诉全局的无障碍悬浮球。
+ * 那个球是 fixed 在 right/bottom 的全局控件，实拍量过：底部这条扫码通栏一加，
+ * 球底离按钮顶只剩 6.5px，点球下缘会戳中主按钮直接拉起扫码。球本身不改，
+ * 由声明了底栏的页面把高度写进 CSS 变量，球自己抬上去。
+ */
+const scanBarEl = ref(null)
+function reportBottomBarInset() {
+  const el = scanBarEl.value
+  const h = el && el.offsetHeight ? el.offsetHeight : 0
+  const root = document.documentElement
+  if (h > 0) root.style.setProperty('--su-bottom-bar-inset', h + 'px')
+  else root.style.removeProperty('--su-bottom-bar-inset')
+}
+onBeforeUnmount(() => {
+  document.documentElement.style.removeProperty('--su-bottom-bar-inset')
+})
+onMounted(() => {
+  loadPendingCount()
+  reportBottomBarInset()
+})
 
 const lastVerifyText = computed(() => {
   const r = store.lastResult
@@ -369,44 +438,39 @@ function openTrace() {
 .verifier-page {
   min-height: 100vh;
   background: var(--su-ground);
-  padding-bottom: 32px;
+  /* 底部有固定的扫码大按钮（64 + 安全边），内容要留出被遮的高度 */
+  padding-bottom: 108px;
 }
 
-/* 品牌头部 */
+/* 细头栏 */
 .v-brand {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 40px 20px 56px;
-  background: linear-gradient(160deg, var(--su-primary-deep) 0%, var(--su-primary) 60%);
+  gap: 8px;
+  padding: 12px 16px;
+  background: var(--su-primary);
 }
 .v-brand-logo {
   display: inline-flex;
-  width: 52px;
-  height: 52px;
-  border-radius: var(--su-radius-icon);
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
   background: var(--su-surface);
   align-items: center;
   justify-content: center;
-  box-shadow: var(--su-shadow);
   flex: none;
 }
 .v-brand-title {
-  font-size: 21px;
+  font-size: 15px;
   font-weight: 700;
   color: #fff;
-  letter-spacing: 0.03em;
-}
-.v-brand-sub {
-  margin-top: 4px;
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.78);
+  letter-spacing: 0.02em;
 }
 
-/* 登录卡片 */
+/* 登录卡片：与欢迎卡同一套「不上浮」口径，头栏压成细条后不能再盖它 */
 .v-card {
   position: relative;
-  margin: -28px 16px 0;
+  margin: 12px 16px 0;
   background: var(--su-surface);
   border-radius: var(--su-radius-card);
   box-shadow: var(--su-shadow);
@@ -490,6 +554,18 @@ function openTrace() {
 /* 公共核验 */
 .v-probe {
   margin-top: 16px;
+}
+/* 它是页尾的兜底通道，不是与扫码并列的入口：标题按小节规格，不抢首屏 */
+.v-probe-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--su-text-2);
+}
+.v-probe-sub {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--su-text-3);
 }
 .v-probe-row {
   display: flex;
@@ -588,10 +664,11 @@ function openTrace() {
   color: var(--su-primary);
 }
 
-/* 已登录欢迎卡 */
+/* 已登录欢迎卡：不再上浮压头部。
+   原来为了盖住大品牌头图用了 -28px，头栏压成 54px 后这一下会把标题切掉一半。 */
 .v-welcome {
   position: relative;
-  margin: -28px 16px 0;
+  margin: 12px 16px 0;
   background: var(--su-surface);
   border-radius: var(--su-radius-card);
   box-shadow: var(--su-shadow);
@@ -652,40 +729,84 @@ function openTrace() {
   color: var(--su-text-2);
 }
 
-.action-grid {
-  display: grid;
-  /* 四张卡排成 2×2：三列时第四张会掉到第二行左边、右侧空两格，
-     副标题在 110px 宽里折成两行，看着像没排完。两列每格约 170px，一行放得下。 */
-  grid-template-columns: repeat(2, 1fr);
-  gap: 16px;
-  padding: 24px 16px 0;
-}
-.action-card {
+/* 入口列表：按使用频率排序的纵向行。
+   行高 ≥84px、图标 26px、副标题 12px —— 戴薄手套、在强光下看得清也点得中。 */
+.action-list {
+  margin: 12px 16px 0;
   background: var(--su-surface);
   border-radius: var(--su-radius-card);
-  padding: 28px 10px;
-  text-align: center;
   box-shadow: var(--su-shadow);
+  overflow: hidden;
+}
+.action-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 84px;
+  padding: 14px 16px;
   cursor: pointer;
-  /* 图标颜色统一由卡片给：不写就会继承正文色，四张卡一个死黑、一个空白、
-     一个橙色，看上去像拼凑出来的。默认中灰，主行动用主色，警示用强调色。 */
+  /* 图标颜色统一由行给：不写就会继承正文色，看上去像拼凑出来的。
+     默认中灰；扫码行用主色作唯一强调，其余靠文字层级区分。 */
   color: var(--su-text-2);
 }
-.action-card.primary {
+.action-row + .action-row {
+  border-top: 1px solid var(--su-line);
+}
+.action-row.scan {
   color: var(--su-primary);
 }
-.action-card.warn {
-  color: var(--su-accent);
+.action-icon {
+  flex: none;
+}
+.action-text {
+  flex: 1;
+  min-width: 0;
 }
 .action-name {
-  margin-top: 10px;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--su-text-1);
 }
 .action-desc {
-  margin-top: 4px;
-  font-size: 11px;
+  margin-top: 3px;
+  font-size: 12px;
   color: var(--su-text-3);
+}
+.action-arrow {
+  flex: none;
+  color: var(--su-text-3);
+}
+/* 队列深度：非 0 才挂，形状跟行内文字区分离 */
+.pending-badge {
+  flex: none;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--su-primary);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 22px;
+  text-align: center;
+}
+
+/* 固定主操作：拇指区，通栏 64 高 */
+.v-scan-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, rgba(246, 243, 236, 0) 0%, var(--su-ground) 42%);
+  /* 低于 Vant 弹层（2001）、高于页面内容：弹层在它上面时不能被这条压住 */
+  z-index: 900;
+}
+.v-scan-btn {
+  height: 64px;
+  border-radius: 999px;
+  font-size: 17px;
+  font-weight: 700;
+  box-shadow: 0 10px 22px rgba(31, 77, 51, 0.26);
 }
 </style>
