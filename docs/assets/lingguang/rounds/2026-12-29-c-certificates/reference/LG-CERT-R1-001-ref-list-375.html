@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>我的证书 · 参考稿</title>
+<style>
+  :root {
+    --paper: #f2eee2;
+    --paper-lite: #faf7ee;
+    --ink: #22291f;
+    --ink-2: #55584a;
+    --muted: #8f8b79;
+    --green: #1d4a38;
+    --green-soft: #3d6a56;
+    --amber: #b07d2a;
+    --hairline: #ddd6c2;
+    --hairline-soft: #e7e1cf;
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    background-color: var(--paper);
+    color: var(--ink);
+    font-family: "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .serif { font-family: "Songti SC", "Noto Serif CJK SC", serif; }
+
+  /* ---------- 页头 ---------- */
+  .page-head {
+    padding: 44px 24px 8px;
+    max-width: 900px;
+    margin: 0 auto;
+  }
+  .eyebrow {
+    font-size: 12px;
+    letter-spacing: 0.22em;
+    color: var(--muted);
+    margin: 0 0 14px;
+  }
+  .page-head h1 {
+    font-family: "Songti SC", "Noto Serif CJK SC", serif;
+    font-weight: 600;
+    font-size: 34px;
+    line-height: 1.25;
+    margin: 0 0 12px;
+    letter-spacing: 0.02em;
+  }
+  .page-head .lede {
+    font-size: 15px;
+    line-height: 1.75;
+    color: var(--ink-2);
+    margin: 0;
+    max-width: 40em;
+  }
+
+  /* ---------- 手机框 ---------- */
+  .frames {
+    max-width: 900px;
+    margin: 30px auto 0;
+    padding: 0 24px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 36px;
+    align-items: flex-start;
+  }
+  .frame-block { flex: 0 1 375px; min-width: 0; }
+  .frame-caption {
+    font-size: 13px;
+    color: var(--muted);
+    margin: 10px 2px 0;
+    letter-spacing: 0.06em;
+  }
+  .phone {
+    margin: 0;
+    width: 375px;
+    max-width: 100%;
+    background: var(--paper-lite);
+    border: 1px solid var(--hairline);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  /* ---------- 页面内：顶栏 ---------- */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--hairline-soft);
+    background: var(--paper-lite);
+  }
+  .topbar .back {
+    font-size: 13px;
+    color: var(--ink-2);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .topbar .title {
+    font-family: "Songti SC", "Noto Serif CJK SC", serif;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+  }
+  .btn-issue {
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    color: #f6f3e8;
+    background: var(--green);
+    border: none;
+    border-radius: 3px;
+    padding: 7px 12px;
+  }
+
+  /* ---------- 页面内：主锚点 ---------- */
+  .hero {
+    padding: 26px 20px 20px;
+  }
+  .hero-label {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    letter-spacing: 0.28em;
+    color: var(--ink-2);
+    margin: 0 0 10px;
+  }
+  .hero-label svg { flex: 0 0 auto; }
+  .hero-num {
+    font-family: "Songti SC", "Noto Serif CJK SC", serif;
+    font-size: 52px;
+    font-weight: 600;
+    line-height: 1;
+    color: var(--green);
+    letter-spacing: 0.01em;
+  }
+  .hero-num .unit {
+    font-size: 16px;
+    font-weight: 400;
+    color: var(--ink-2);
+    margin-left: 6px;
+    letter-spacing: 0.08em;
+  }
+  .hero-sub {
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--hairline-soft);
+    font-size: 13px;
+    color: var(--muted);
+    display: flex;
+    gap: 18px;
+  }
+  .hero-sub b {
+    font-weight: 600;
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+    margin-left: 4px;
+  }
+
+  /* ---------- 页面内：筛选 ---------- */
+  .tabs {
+    display: flex;
+    gap: 22px;
+    padding: 0 20px;
+    border-bottom: 1px solid var(--hairline-soft);
+  }
+  .tab {
+    font-size: 14px;
+    color: var(--muted);
+    padding: 10px 1px 9px;
+    border-bottom: 2px solid transparent;
+    letter-spacing: 0.04em;
+  }
+  .tab .n {
+    font-size: 11px;
+    color: var(--muted);
+    margin-left: 2px;
+    font-variant-numeric: tabular-nums;
+  }
+  .tab.on {
+    color: var(--ink);
+    font-weight: 600;
+    border-bottom-color: var(--green);
+  }
+  .tab.on .n { color: var(--green); }
+
+  /* ---------- 页面内：证书列表 ---------- */
+  .cert-list { padding: 0 20px; }
+  .cert-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 17px 0;
+    border-bottom: 1px solid var(--hairline-soft);
+  }
+  .cert-row:last-child { border-bottom: none; }
+  .medal { flex: 0 0 auto; display: block; }
+  .cert-main { flex: 1 1 auto; min-width: 0; }
+  .cert-place {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    margin: 0 0 5px;
+  }
+  .cert-meta {
+    font-size: 12px;
+    color: var(--muted);
+    margin: 0;
+    letter-spacing: 0.03em;
+    font-variant-numeric: tabular-nums;
+  }
+  .cert-meta .dot { margin: 0 6px; color: var(--hairline); }
+  .cert-kg {
+    flex: 0 0 auto;
+    text-align: right;
+    font-family: "Songti SC", "Noto Serif CJK SC", serif;
+    font-size: 21px;
+    font-weight: 600;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+  .cert-kg .u {
+    font-family: "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--muted);
+    margin-left: 3px;
+    letter-spacing: 0.05em;
+  }
+
+  /* ---------- 页面内：收尾与空态 ---------- */
+  .page-note {
+    padding: 22px 20px 30px;
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 0.05em;
+    text-align: center;
+  }
+  .empty {
+    padding: 52px 20px 46px;
+    text-align: center;
+  }
+  .empty svg { display: block; margin: 0 auto 16px; }
+  .empty .t {
+    font-size: 15px;
+    font-weight: 600;
+    margin: 0 0 7px;
+    letter-spacing: 0.03em;
+  }
+  .empty .s {
+    font-size: 13px;
+    color: var(--muted);
+    margin: 0 0 20px;
+    line-height: 1.7;
+  }
+  .empty .link {
+    font-size: 13px;
+    color: var(--green);
+    letter-spacing: 0.05em;
+    border-bottom: 1px solid var(--green);
+    padding-bottom: 2px;
+  }
+
+  /* ---------- 注解 ---------- */
+  .notes {
+    max-width: 900px;
+    margin: 52px auto 0;
+    padding: 0 24px 64px;
+  }
+  .notes .eyebrow { margin-bottom: 6px; }
+  .notes h2 {
+    font-family: "Songti SC", "Noto Serif CJK SC", serif;
+    font-size: 24px;
+    font-weight: 600;
+    margin: 0 0 8px;
+    letter-spacing: 0.02em;
+  }
+  .note-item {
+    border-top: 1px solid var(--hairline);
+    padding: 18px 0 20px;
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr);
+    gap: 16px;
+  }
+  .note-item .no {
+    font-family: "Songti SC", "Noto Serif CJK SC", serif;
+    font-size: 15px;
+    color: var(--green);
+    letter-spacing: 0.08em;
+    padding-top: 2px;
+  }
+  .note-item .no em {
+    display: block;
+    font-style: normal;
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 5px;
+    letter-spacing: 0.1em;
+  }
+  .note-item h3 {
+    font-size: 15px;
+    font-weight: 600;
+    margin: 0 0 6px;
+    letter-spacing: 0.02em;
+  }
+  .note-item p {
+    font-size: 14px;
+    line-height: 1.8;
+    color: var(--ink-2);
+    margin: 0;
+  }
+  .note-item p + p { margin-top: 6px; }
+
+  @media (max-width: 480px) {
+    .page-head { padding-top: 34px; }
+    .page-head h1 { font-size: 28px; }
+    .frames { gap: 28px; }
+    .note-item { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .note-item .no em { display: inline; margin-left: 8px; }
+  }
+</style>
+</head>
+<body>
+
+  <header class="page-head">
+    <p class="eyebrow">循环回收平台 · 移动端 H5</p>
+    <h1>「我的证书」参考稿</h1>
+    <p class="lede">纸底墨字深绿体系不变；琥珀金只留在勋章与一处主强调。核心改动：拆掉三张等权统计卡，让「累计减碳」成为唯一锚点，计数降为一行弱文本；列表去卡片化，用细线分行。</p>
+  </header>
+
+  <section class="frames">
+    <!-- ============ 列表态 ============ -->
+    <div class="frame-block">
+      <figure class="phone">
+        <div class="topbar">
+          <span class="back">
+            <svg width="7" height="12" viewBox="0 0 7 12" fill="none" aria-hidden="true"><path d="M6 1L1.5 6L6 11" stroke="#55584a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            返回
+          </span>
+          <span class="title serif">我的证书</span>
+          <button class="btn-issue" type="button">签发证书</button>
+        </div>
+
+        <div class="hero">
+          <p class="hero-label">
+            <svg width="13" height="13" viewBox="0 0 13 13" fill="none" aria-hidden="true"><path d="M6.5 1C4 3.2 2.6 5 2.6 7.2c0 2.3 1.7 4 3.9 4s3.9-1.7 3.9-4C10.4 5 9 3.2 6.5 1Z" stroke="#b07d2a" stroke-width="1.2" stroke-linejoin="round"/><path d="M6.5 11.2V12.4" stroke="#b07d2a" stroke-width="1.2" stroke-linecap="round"/></svg>
+            累计减碳
+          </p>
+          <div class="hero-num serif">128.4<span class="unit">kg</span></div>
+          <div class="hero-sub">
+            <span>持有证书<b>2</b></span>
+            <span>团队证书<b>1</b></span>
+          </div>
+        </div>
+
+        <nav class="tabs">
+          <span class="tab on">全部<span class="n">2</span></span>
+          <span class="tab">个人<span class="n">1</span></span>
+          <span class="tab">团队<span class="n">1</span></span>
+        </nav>
+
+        <div class="cert-list">
+          <div class="cert-row">
+            <svg class="medal" width="34" height="34" viewBox="0 0 34 34" fill="none" aria-hidden="true">
+              <circle cx="17" cy="13" r="7.5" stroke="#1d4a38" stroke-width="1.5"/>
+              <circle cx="17" cy="13" r="3.2" stroke="#b07d2a" stroke-width="1.3"/>
+              <path d="M13.4 19.6L11 27l6-2.6L23 27l-2.4-7.4" stroke="#b07d2a" stroke-width="1.5" stroke-linejoin="round"/>
+            </svg>
+            <div class="cert-main">
+              <p class="cert-place">社区东门回收点</p>
+              <p class="cert-meta">NO.0147<span class="dot">·</span>个人<span class="dot">·</span>11月19日</p>
+            </div>
+            <div class="cert-kg serif">86.2<span class="u">kg</span></div>
+          </div>
+          <div class="cert-row">
+            <svg class="medal" width="34" height="34" viewBox="0 0 34 34" fill="none" aria-hidden="true">
+              <circle cx="17" cy="13" r="7.5" stroke="#1d4a38" stroke-width="1.5"/>
+              <circle cx="17" cy="13" r="3.2" stroke="#b07d2a" stroke-width="1.3"/>
+              <path d="M13.4 19.6L11 27l6-2.6L23 27l-2.4-7.4" stroke="#b07d2a" stroke-width="1.5" stroke-linejoin="round"/>
+            </svg>
+            <div class="cert-main">
+              <p class="cert-place">西门回收点</p>
+              <p class="cert-meta">NO.0152<span class="dot">·</span>团队<span class="dot">·</span>11月27日</p>
+            </div>
+            <div class="cert-kg serif">42.2<span class="u">kg</span></div>
+          </div>
+        </div>
+
+        <p class="page-note">证书由投放点核验后签发</p>
+      </figure>
+      <p class="frame-caption">列表态 · 主锚点 + 细线列表</p>
+    </div>
+
+    <!-- ============ 空态 ============ -->
+    <div class="frame-block">
+      <figure class="phone">
+        <div class="topbar">
+          <span class="back">
+            <svg width="7" height="12" viewBox="0 0 7 12" fill="none" aria-hidden="true"><path d="M6 1L1.5 6L6 11" stroke="#55584a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            返回
+          </span>
+          <span class="title serif">我的证书</span>
+          <button class="btn-issue" type="button">签发证书</button>
+        </div>
+
+        <div class="hero">
+          <p class="hero-label">
+            <svg width="13" height="13" viewBox="0 0 13 13" fill="none" aria-hidden="true"><path d="M6.5 1C4 3.2 2.6 5 2.6 7.2c0 2.3 1.7 4 3.9 4s3.9-1.7 3.9-4C10.4 5 9 3.2 6.5 1Z" stroke="#b07d2a" stroke-width="1.2" stroke-linejoin="round"/><path d="M6.5 11.2V12.4" stroke="#b07d2a" stroke-width="1.2" stroke-linecap="round"/></svg>
+            累计减碳
+          </p>
+          <div class="hero-num serif">86.2<span class="unit">kg</span></div>
+          <div class="hero-sub">
+            <span>持有证书<b>1</b></span>
+            <span>团队证书<b>0</b></span>
+          </div>
+        </div>
+
+        <nav class="tabs">
+          <span class="tab">全部<span class="n">1</span></span>
+          <span class="tab">个人<span class="n">1</span></span>
+          <span class="tab on">团队<span class="n">0</span></span>
+        </nav>
+
+        <div class="empty">
+          <svg width="52" height="52" viewBox="0 0 34 34" fill="none" aria-hidden="true">
+            <circle cx="17" cy="13" r="7.5" stroke="#9aa392" stroke-width="1.3"/>
+            <circle cx="17" cy="13" r="3.2" stroke="#9aa392" stroke-width="1.1"/>
+            <path d="M13.4 19.6L11 27l6-2.6L23 27l-2.4-7.4" stroke="#9aa392" stroke-width="1.3" stroke-linejoin="round"/>
+          </svg>
+          <p class="t">还没有团队证书</p>
+          <p class="s">团队成员在投放点完成回收后，<br>减碳量会自动计入这里</p>
+          <span class="link">去投放点回收</span>
+        </div>
+      </figure>
+      <p class="frame-caption">空态 · 线性勋章轮廓 + 一句话 + 弱引导</p>
+    </div>
+  </section>
+
+  <section class="notes">
+    <p class="eyebrow">DESIGN NOTES</p>
+    <h2 class="serif">五个问题的落点</h2>
+
+    <div class="note-item">
+      <div class="no">壹<em>P1</em></div>
+      <div>
+        <h3>三张统计卡：不是「谁当主卡」，是拆卡</h3>
+        <p>三张卡等宽等权，但「持有证书 2」「团队证书 1」是计数，「累计减碳」是价值叙事，本就不该同形态。参考稿拆掉卡片：减碳总量做唯一大数字锚点，两个计数降为分隔线下一行弱文本。保守档可保留卡片，但只留一张主卡、两张缩成半卡或文字。</p>
+      </div>
+    </div>
+
+    <div class="note-item">
+      <div class="no">贰<em>P1</em></div>
+      <div>
+        <h3>行卡：编号占了标题位</h3>
+        <p>用户认的是投放点，证书编号是核对用的三级信息，现在却排在第一行加粗——本末倒置。参考稿把投放点升为标题，编号与类型、日期合并为一行小字。右侧数值改衬线加 tabular-nums，单位与数值同行，不再掉行；行距收紧，靠细线分行而非卡片包底。</p>
+      </div>
+    </div>
+
+    <div class="note-item">
+      <div class="no">叁<em>P1</em></div>
+      <div>
+        <h3>琥珀：从七处收到两处</h3>
+        <p>勋章琥珀成立（奖励语义），但统计卡数字、行内数值也都是琥珀，全页七处金色，语义已经失控——和 TokTrim 的红色是同一个问题。参考稿收敛到两处：勋章图标、主锚点旁的叶片小标。其余数字全部回墨色与深绿，金色重新变得「值钱」。</p>
+      </div>
+    </div>
+
+    <div class="note-item">
+      <div class="no">肆<em>P2</em></div>
+      <div>
+        <h3>空态与节奏：让页面自然落地</h3>
+        <p>下半页空，是因为卡片列表「结束感」太硬。改细线列表后，用一行居中弱注「证书由投放点核验后签发」收尾，页面就停住了，不需要补内容。空态走轻路线：线性勋章轮廓 + 一句事实 + 一个文字链，不放插画大图，不堆按钮。</p>
+      </div>
+    </div>
+
+    <div class="note-item">
+      <div class="no">伍<em>方向</em></div>
+      <div>
+        <h3>去模板感的方向：往账本和证书靠</h3>
+        <p>这页的题材本身就是「凭证」，最合适的气质是账本式编辑排版：纸底上直接排字，细线当结构，衬线大数字当锚点，没有浮动卡片和投影。参考稿即按此方向；若想更收，可再把顶栏标题也换衬线、加宽字距，整页会更像一纸证书而非后台列表。</p>
+      </div>
+    </div>
+
+    <div class="note-item">
+      <div class="no">附<em>数据</em></div>
+      <div>
+        <h3>一个待核对口径</h3>
+        <p>原图中「累计减碳 192.4kg」恰好等于第一张证书的数值，但两行合计是 311.3kg——如果「累计」只算个人口径需要标清，否则用户会算账。参考稿里主数字与列表数值已按同一口径对齐。</p>
+      </div>
+    </div>
+  </section>
+
+</body>
+</html>
