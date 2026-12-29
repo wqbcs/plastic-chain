@@ -152,7 +152,6 @@ export default {
       dropoff_preset: '투입 거점: {name}',
       dropoff_preset_note: '접수 가능하면 이 거점으로 처리하고, 중지·만용량이면 가장 가까운 접수 가능 거점으로 자동 변경합니다',
       dropoff_nearest: '가장 가까운 곳: {name}',
-      dropoff_nearest_note: '제출 후 위치 기준으로 배정됩니다',
       dropoff_reassigned: '이 거점은 현재 접수할 수 없어 {name}(으)로 변경했습니다',
       back_home: '홈으로 돌아가기',
       recommend_retake: '다시 촬영을 권장합니다',
@@ -186,7 +185,7 @@ export default {
       capture_sub: '조준하면 식별',
 
       capture_action_sub: '재질 자동 인식',
-      scan_hint: '병을 프레임 안에 온전히 넣고 안정적으로 유지하세요',
+      scan_hint: '병을 프레임 안에 온전히 넣어 주세요',
       recyclable_tag: '재활용 가능',
       recognized: '식별 완료',
       result_label: '식별 결과',

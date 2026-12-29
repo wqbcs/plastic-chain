@@ -152,7 +152,6 @@ export default {
       dropoff_preset: '投入拠点：{name}',
       dropoff_preset_note: '受入可能ならこの拠点で受付。停止中・満容量なら最寄りの受入可能拠点へ自動変更します',
       dropoff_nearest: 'あなたに最も近い：{name}',
-      dropoff_nearest_note: '送信後は位置情報を基準に割り当てます',
       dropoff_reassigned: 'この拠点は現在受け入れできません。{name} に変更しました',
       back_home: 'ホームに戻る',
       recommend_retake: '撮り直しをおすすめします',
@@ -186,7 +185,7 @@ export default {
       capture_sub: '狙って識別',
 
       capture_action_sub: '材質を自動判定',
-      scan_hint: 'ボトルをフレームに収めて安定させてください',
+      scan_hint: 'ボトルをフレームに収めてください',
       recyclable_tag: 'リサイクル可',
       recognized: '識別完了',
       result_label: '識別結果',

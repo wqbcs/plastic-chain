@@ -151,7 +151,6 @@ export default {
       dropoff_preset: 'Drop-off point: {name}',
       dropoff_preset_note: 'Kept as your drop-off point if it can take it; otherwise auto-reassigned to the nearest open point',
       dropoff_nearest: 'Closest to you: {name}',
-      dropoff_nearest_note: 'Dispatch follows your location after you submit',
       dropoff_reassigned: 'That point cannot accept items right now — reassigned to {name}',
       back_home: 'Back to Home',
       recommend_retake: 'Please Retake the Photo',
@@ -185,7 +184,7 @@ export default {
       capture_sub: 'Aim to recognize',
 
       capture_action_sub: 'Auto-detect material',
-      scan_hint: 'Fit the bottle fully in the frame and keep steady',
+      scan_hint: 'Fit the bottle fully in the frame',
       recyclable_tag: 'Recyclable',
       recognized: 'Recognized',
       result_label: 'Result',

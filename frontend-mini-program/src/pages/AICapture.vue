@@ -576,7 +576,10 @@ const dropoff = computed(() => {
   const dist = typeof p.distance_m === 'number' ? formatDistanceMeters(p.distance_m) : ''
   return {
     title: t('ai_capture.dropoff_nearest', { name: p.name }),
-    sub: [dist, detailOf(p), t('ai_capture.dropoff_nearest_note')].filter(Boolean).join(' · '),
+    // 第二行只留「东西交到哪」的证据：距离、收什么料、多久清运。
+    // 「提交后按定位派单」说的是提交之后的事，提交成功页的派单卡已经在讲，
+    // 摆在拍照前只是把这行撑长、读不完（外部审美两轮都点到这条）。
+    sub: [dist, detailOf(p)].filter(Boolean).join(' · '),
   }
 })
 

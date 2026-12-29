@@ -155,7 +155,6 @@ export default {
       dropoff_preset: '投放点：{name}',
       dropoff_preset_note: '提交后优先落在这个点位；它若已停收或满仓，会自动改派最近可收的点',
       dropoff_nearest: '离你最近：{name}',
-      dropoff_nearest_note: '提交后按定位派单',
       dropoff_reassigned: '你带来的点位当前不可接收，已改派到 {name}',
       back_home: '返回首页',
       recommend_retake: '建议重新拍摄',
@@ -189,7 +188,7 @@ export default {
       capture_sub: '对准即识别',
 
       capture_action_sub: '自动识别材质',
-      scan_hint: '将瓶身完整放入取景框，保持稳定',
+      scan_hint: '将瓶身完整放入取景框',
       recyclable_tag: '可回收物',
       recognized: '识别完成',
       result_label: '识别结果',
