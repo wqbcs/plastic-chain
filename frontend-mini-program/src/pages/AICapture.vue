@@ -1,13 +1,13 @@
 <template>
-  <div class="page-container">
+  <div class="page-container" :class="{ 'is-receipt': submitted }">
     <van-nav-bar :title="t('ai_capture.title')" :border="false" fixed left-arrow @click-left="goBack" />
 
     <!-- CO-1 / UX-2：投放前先把「去哪投」说清楚。只读提示，不改下单契约（派单仍由后端按最近点决定） -->
     <div v-if="dropoff" class="dropoff-hint">
       <van-icon name="location-o" size="18" color="#1F4D33" />
       <div class="dh-body">
-        <div class="dh-title">{{ dropoff.title }}</div>
-        <div class="dh-sub">{{ dropoff.sub }}</div>
+        <div class="dh-title" v-if="dropoff.title">{{ dropoff.title }}</div>
+        <div class="dh-sub" v-if="dropoff.sub">{{ dropoff.sub }}</div>
       </div>
     </div>
 
@@ -328,32 +328,48 @@
       </div>
     </div>
 
-    <!-- R12 FE-4 智能派单结果：Top-3 候选卡 -->
+    <!-- R12 FE-4 智能派单结果。这一屏是「投放凭条」：交了什么 / 码是多少 / 去哪交。
+         「已指派回收点 + 待分配」这种工单系统的自相矛盾话术已删掉 ——
+         说「已指派」又说「待分配」，用户第一读法是「单子出问题了」。 -->
     <div v-if="submitted" class="dispatch-success">
       <div class="dispatch-head">
         <van-icon name="location-o" />
-        <span>{{ t('ai_capture.dispatch_title') }}</span>
+        <!-- 派单分支的标题要回答「去哪交」，不是报状态。
+             「已指派回收点」是系统状态词，点名只出现在顶部提示条，凭条本身没回答目的地。 -->
+        <span>{{ assignedPointId ? t('ai_capture.dispatch_title_assigned', { name: assignedPointLabel }) : t('ai_capture.receipt_title_pending') }}</span>
       </div>
-      <div class="dispatch-cell">
-        <span class="cell-label">{{ t('ai_capture.dispatch_title') }}</span>
-        <!-- 以前这里印的是裸主键「#1」。用户要拿着手机走去的是某个具体地点，
-             不是数据库里的第 1 行；候选卡里有名字，就从候选里取。取不到（用户没开定位）
-             也至少写成「点位 #1」，让人看得出这是编号而不是别的东西。 -->
-        <span class="cell-value">{{ assignedPointLabel }}</span>
+
+      <!-- 收据的本体：交的是什么、多少、什么时候。缺了这一行，碳数字就没有落点。 -->
+      <div v-if="receiptSummary" class="receipt-line">{{ receiptSummary }}</div>
+
+      <!-- 核验码是这屏唯一要被「出示」的东西，就该是主视觉：大号 + 点一下复制。 -->
+      <div
+        v-if="resultOrder && resultOrder.verification_code"
+        class="code-block"
+        role="button"
+        tabindex="0"
+        @click="copyVerifyCode"
+        @keyup.enter="copyVerifyCode"
+      >
+        <span class="code-label">{{ t('ai_capture.code_label') }}</span>
+        <span class="code-value">{{ resultOrder.verification_code }}</span>
+        <span class="code-copy">{{ t('ai_capture.code_copy') }}</span>
       </div>
-      <div v-if="resultOrder && resultOrder.verification_code" class="dispatch-cell">
-        <span class="cell-label">{{ t('ai_capture.verification_code') }}</span>
-        <span class="cell-value">{{ resultOrder.verification_code }}</span>
+
+      <!-- 预计减碳跟在这屏：数字只有一个出处（后端 instant_feedback），前端不自己乘系数。
+           「预计」两个字必须留着 —— 官方口径是简化因子法，不是完整 LCA。 -->
+      <div v-if="expectedCarbonKg" class="dispatch-cell">
+        <span class="cell-label">{{ t('ai_capture.expected_carbon') }}</span>
+        <span class="cell-value">{{ toFixed(expectedCarbonKg, 2) }} kg CO₂</span>
       </div>
-      <div v-if="resultOrder && resultOrder.dispatch && resultOrder.dispatch.saved_carbon_kg" class="dispatch-cell">
-        <span class="cell-label">{{ t('ai_capture.saved_carbon') }}</span>
-        <span class="cell-value">{{ toFixed(resultOrder.dispatch.saved_carbon_kg, 3) }}kg CO₂</span>
-      </div>
-      <!-- 口径声明跟着数字走：这一屏出现了 saved_carbon，就把声明贴在它下面。
-           入口页不再挂这行小字（那里没有数字，挂着只是漂在半空）。 -->
-      <div v-if="resultOrder && resultOrder.dispatch && resultOrder.dispatch.saved_carbon_kg" class="dispatch-note carbon-note">
+      <div v-if="expectedCarbonKg" class="dispatch-note carbon-note">
         {{ t('ai_capture.disclaimer') }}
       </div>
+
+      <!-- 一个凭条只留一个碳数字。
+           `saved_carbon_kg` 是派单链路的运输净节省（基线距离 − 实际距离）× 重量 × 因子，
+           和上面这条「再生替代的减排量」是两个指标；并排摆在一屏会被读成「哪个算我的」，
+           而且它没带「预计」二字，核验前说成完成时。任务侧数据不在这屏展示。 -->
 
       <div v-if="!assignedPointId" class="dispatch-note">{{ t('ai_capture.dispatch_note') }}</div>
       <div v-if="reassignNotice" class="dispatch-note is-warn">{{ reassignNotice }}</div>
@@ -363,18 +379,35 @@
         {{ t('ai_capture.assigned_no_verifier') }}
       </div>
 
-      <div class="cand-title" v-if="candidates.length">{{ t('ai_capture.nearby_points') }}</div>
-      <div v-for="c in candidates" :key="c.point_id" class="cand-card">
-        <div class="cand-name">{{ c.name }}</div>
-        <div class="cand-meta">
-          <span>{{ formatDistanceMeters(c.distance_m) }}</span>
-          <span class="cand-remain">{{ t('ai_capture.remaining') }} {{ formatRemainingKg(c.remaining_kg) }}</span>
-          <!-- 下单这一刻才是用户真正要决定去哪：如果这个点位没人能核销，
-               必须现在说，而不是等他站在门口才发现积分拿不到。 -->
-          <span v-if="c.verifier_ready === false" class="cand-no-verifier">{{ t('ai_capture.no_verifier') }}</span>
+      <!-- 派单已定死、屏上又没有换点操作时，Top-3 是纯信息噪声：
+           被指派的那个点还会以「候选第一名」身份再出现一次，已定的事再说一遍。
+           将来真做换点，入口应该是警告条里的一个文字链，不是三张常驻展开的卡。 -->
+      <template v-if="!assignedPointId">
+        <div class="cand-title" v-if="candidates.length">{{ t('ai_capture.nearby_points') }}</div>
+        <div v-for="c in candidates" :key="c.point_id" class="cand-card">
+          <div class="cand-name">{{ c.name }}</div>
+          <div class="cand-meta">
+            <span>{{ formatDistanceMeters(c.distance_m) }}</span>
+            <span class="cand-remain">{{ t('ai_capture.remaining') }} {{ formatRemainingKg(c.remaining_kg) }}</span>
+            <!-- 下单这一刻才是用户真正要决定去哪：如果这个点位没人能核销，
+                 必须现在说，而不是等他站在门口才发现积分拿不到。 -->
+            <span v-if="c.verifier_ready === false" class="cand-no-verifier">{{ t('ai_capture.no_verifier') }}</span>
+          </div>
         </div>
-      </div>
+      </template>
 
+      <!-- 下半屏那块空白不该拿流水填，该放「然后呢」：
+           投完之后用户最想知道的就是码交上去还会发生什么、碳什么时候算。 -->
+      <div class="next-steps">
+        <div class="ns-title">{{ t('ai_capture.next_steps_title') }}</div>
+        <div class="ns-line">{{ t('ai_capture.next_steps') }}</div>
+      </div>
+    </div>
+
+    <!-- 两个动作进拇指区，不留在凭条里：空白夹在内容和收尾动作之间读作「呼吸」，
+         跟在最后一个元素后面读作「页面没做完」。挪出去之后，卡以「接下来」结尾，
+         叙事闭合、票根干净，中间那段空自成为结构而不是页尾。 -->
+    <div v-if="submitted" class="success-actions">
       <!-- 下单成功后就地给出去处：此后到核验之间是「真空期」，
            没有入口的话用户只能靠余额猜自己的货走到哪一步了。 -->
       <div class="btn-ghost view-deliveries" @click="goDeliveries">
@@ -561,6 +594,20 @@ function clearanceText(p) {
 
 /** 入口提示条文案：优先「你带来的那个点」，否则「你附近最近的那个点」。 */
 const dropoff = computed(() => {
+  // 派单分支最先判：点位已经写进凭条标题（「去X投放」），这条提示再点名就是重复。
+  // 它该退化成纯后勤信息——距离、收什么料、几天没清运，不再带「离你最近：」的推荐语气。
+  // 关键：描述的对象必须是被指派的那个点，不能拿「最近点」冒充；
+  // 查不到它的物流字段就整条不显示，也不编。
+  if (submitted.value && assignedPointId.value) {
+    const id = Number(assignedPointId.value)
+    const ap = nearbyPoints.value.find((x) => Number(x && x.id) === id)
+    // 从地图「去投放」进来时，用户自己选的那个点就是名字来源
+    const presetHit = presetPoint.value && Number(presetPoint.value.id) === id ? presetPoint.value : null
+    const sub = [distOf(ap), detailOf(ap || (presetHit ? matchPreset() : null))]
+      .filter(Boolean)
+      .join(' · ')
+    return sub ? { title: '', sub } : null
+  }
   if (presetPoint.value) {
     return {
       title: t('ai_capture.dropoff_preset', {
@@ -573,15 +620,27 @@ const dropoff = computed(() => {
   }
   const p = nearestPoint.value
   if (!p) return null
-  const dist = typeof p.distance_m === 'number' ? formatDistanceMeters(p.distance_m) : ''
+  // 提交完成后这条提示从「附近有个点」变成「去这个点」：它是未派单分支的答案，
+  // 和卡里那串核验码连成一条动线（外部审美：同一组件、两种文案、按分支切换）。
+  if (submitted.value && !assignedPointId.value) {
+    return {
+      title: t('ai_capture.dropoff_nearest_action', { name: p.name }),
+      sub: [distOf(p), detailOf(p)].filter(Boolean).join(' · '),
+    }
+  }
   return {
     title: t('ai_capture.dropoff_nearest', { name: p.name }),
     // 第二行只留「东西交到哪」的证据：距离、收什么料、多久清运。
     // 「提交后按定位派单」说的是提交之后的事，提交成功页的派单卡已经在讲，
     // 摆在拍照前只是把这行撑长、读不完（外部审美两轮都点到这条）。
-    sub: [dist, detailOf(p)].filter(Boolean).join(' · '),
+    sub: [distOf(p), detailOf(p)].filter(Boolean).join(' · '),
   }
 })
+
+// 函数声明（会提升）：dropoff 是 computed，首次求值可能早于 const 初始化那一行。
+function distOf(p) {
+  return p && typeof p.distance_m === 'number' ? formatDistanceMeters(p.distance_m) : ''
+}
 
 /** 按 id 把地图带来的预设点对回 nearby 结果，用于取材质/清运这类入口 query 里没有的字段。 */
 function matchPreset() {
@@ -605,8 +664,57 @@ const materialActions = computed(() => manualMaterialActions(t))
 /** 派单结果里那个点位本身（先按 id 去候选快照里找；找不到就是没有名细）。 */
 const assignedPoint = computed(() => findAssignedPoint(candidates.value, assignedPointId.value))
 
-/** 成功页「已指派回收点」的取值：名字优先，退化成「点位 #N」，绝不印裸 #1。 */
-const assignedPointLabel = computed(() => assignedPointLabelOf(candidates.value, assignedPointId.value, t))
+/** 成功页「已指派回收点」的取值：名字优先，退化成「点位 #N」，绝不印裸 #1。
+ *  用户是从地图「去投放」进来的话，点名的权威来源是他选的那个点（presetPoint），
+ *  此时候选快照可能压根没回（没定位就没有 candidates），不能因此把名字弄丢。 */
+const assignedPointLabel = computed(() => {
+  const id = Number(assignedPointId.value) || 0
+  const preset = presetPoint.value
+  if (id && preset && Number(preset.id) === id && preset.name) return preset.name
+  return assignedPointLabelOf(candidates.value, id, t)
+})
+
+/**
+ * 收据本体：交了什么、多少、什么时候。
+ * 数据现成——提交流程里 previewData 已经带着材质与重量（后端 preview 算出来的），
+ * 「刚刚投递」不需要时间戳，因为这行只在刚提交完成这一刻出现。
+ */
+const receiptSummary = computed(() => {
+  const d = previewData.value
+  const material = result.value && result.value.material_type
+  if (!material) return ''
+  const weight = d && typeof d.estimated_weight_kg === 'number' ? d.estimated_weight_kg : null
+  return t('ai_capture.receipt_summary', {
+    material: materialLabel(material, t, material),
+    // 单位跟着数字走：只写「0.50」在收据上没有意义，必须让人一眼看出是 0.50kg。
+    weight: weight === null ? '' : fmtKg(weight) + 'kg',
+  })
+})
+
+/**
+ * 预计减碳：只认后端 instant_feedback 的 carbon_reduction_kg。
+ * 前端绝不自己拿重量乘因子 —— 口径必须只有一个出处，否则预估值会和核验值打架。
+ */
+const expectedCarbonKg = computed(() => {
+  const fb = resultOrder.value && resultOrder.value.instant_feedback
+  const kg = fb && fb.carbon_reduction_kg
+  return typeof kg === 'number' && kg > 0 ? kg : 0
+})
+
+/** 复制核验码：这串数字要到现场给人看，能一键复制就不用让用户手抄六位数。 */
+async function copyVerifyCode() {
+  const code = resultOrder.value && resultOrder.value.verification_code
+  if (!code) return
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(String(code))
+    }
+    showToast(t('ai_capture.code_copied'))
+  } catch (e) {
+    // 剪贴板被拒（非安全上下文 / 无权限）：不当成失败，码已经在屏幕上，用户仍可手抄。
+    showToast(t('ai_capture.code_copy_hint'))
+  }
+}
 
 /** 派到的点位当前没有可登录的核验员：这一单到店后没人能当场核销。 */
 const assignedPointNoVerifier = computed(() => assignedPointHasNoVerifier(candidates.value, assignedPointId.value))
@@ -1317,8 +1425,11 @@ function onPickMaterial(action) {
 }
 
 /* ---------- 派单成功 ---------- */
+/* 底部 72px 是给右下角无障碍球让位：球 fixed 在视口底 24、直径 56，
+   这屏内容比入口页长、滚到底时球会压住「接下来」那一段。
+   让位手段选容器 margin（不改全局控件本身），与入口页 `.scan-stage` 的 padding-bottom 同思路。 */
 .dispatch-success {
-  margin-top: 14px;
+  margin: 14px 0 0;
   background: linear-gradient(180deg, #FFFFFF 0%, #FEFDFB 100%);
   border-radius: var(--su-radius-card);
   padding: 17px 16px 16px;
@@ -1340,6 +1451,49 @@ function onPickMaterial(action) {
 .dispatch-cell:last-of-type { border-bottom: none; }
 .cell-label { font-size: 13px; color: var(--su-text-2); }
 .cell-value { font-size: 14px; font-weight: 600; color: var(--su-text-1); }
+
+/* 收据本体：这一行是「我交了什么」的答案，也是碳数字的落点 */
+.receipt-line {
+  margin: -4px 0 14px;
+  font-size: 13px;
+  color: var(--su-text-2);
+  letter-spacing: 0.2px;
+}
+
+/* 核验码 = 这屏的主角：到现场要被工作人员看，可读性就是可用性。
+   六位数给到 34px 等宽字距，点一下整块都能复制。 */
+.code-block {
+  margin: 2px 0 14px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: linear-gradient(160deg, #F4FAF3 0%, #E9F3E9 100%);
+  border: 1px solid rgba(31, 77, 51, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: pointer;
+}
+.code-label { font-size: 12px; color: var(--su-text-2); letter-spacing: 0.3px; }
+.code-value {
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: 6px;
+  line-height: 1.1;
+  color: var(--su-primary);
+  font-variant-numeric: tabular-nums;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.code-copy { font-size: 11.5px; color: #5F7064; }
+
+/* 「然后呢」三步：填的是下半屏那块空白，回答的是「我的碳什么时候算」 */
+.next-steps {
+  margin: 16px 0 4px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(31, 77, 51, 0.045);
+}
+.ns-title { font-size: 12px; font-weight: 700; color: var(--su-primary); margin-bottom: 6px; }
+.ns-line { font-size: 12px; color: var(--su-text-2); line-height: 1.6; }
 .dispatch-note {
   margin: 12px 0 0;
   padding: 10px 12px;
@@ -1397,6 +1551,20 @@ function onPickMaterial(action) {
   font-size: 11px;
 }
 .cand-home { margin-top: 18px; }
+
+/* 收尾动作进拇指区（锚在视口底部，不随内容浮动）。
+   底部 96px 同时做两件事：避开 Home Indicator 安全区，并与右下角无障碍球
+   （fixed 在视口底 24、直径 56，球顶在 80）保持不重叠——按钮落在球之上。
+   渐变遮罩让滚动内容在按钮上方淡出，而不是被生硬切断。 */
+.success-actions {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  padding: 14px 16px calc(96px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(180deg, rgba(246, 244, 239, 0) 0%, var(--su-ground) 42%);
+  z-index: 3;
+}
+/* 底栏是浮层，凭条态要给内容留出它占的高度，否则最后一段被盖住 */
+.page-container.is-receipt { padding-bottom: 232px; }
 
 /* ---------- 低置信警告 ---------- */
 .warning-area {

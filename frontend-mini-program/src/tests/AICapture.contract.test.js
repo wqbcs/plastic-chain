@@ -190,8 +190,10 @@ describe('AICapture · 去哪投（CO-1 / UX-2）', () => {
     // 用户在地图上选定过点位：id 必须随单提交。只带坐标会被一次纯坐标排序
     // 挪到别的点，人到了 A 点门口、单子挂在 B 点，A 点队列里看不到这单。
     expect(payload.recovery_point_id).toBe(Number(POINT_QUERY.point))
-    // 入口先把「要去哪个点」说清楚，用户不必退出流程去地图页确认
-    expect(wrapper.find('.dropoff-hint').text()).toContain('兰工坪校区东门回收点')
+    // 提交完成后，点名只留一处：进凭条标题（「去X投放」），提示条不再复述。
+    // 这里没有 nearby 明细，提示条就整条不显示，而不是拿别的点冒充。
+    expect(wrapper.find('.dispatch-head').text()).toContain('兰工坪校区东门回收点')
+    expect(wrapper.find('.dropoff-hint').exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -255,7 +257,7 @@ describe('AICapture · 去哪投（CO-1 / UX-2）', () => {
     wrapper.unmount()
   })
 
-  it('既无点位也无定位时不带 origin，如实进入「待分配」', async () => {
+  it('既无点位也无定位时不带 origin，如实进入「凭码投放」那支', async () => {
     useRoute.mockReturnValue({ params: {}, query: {} })
     const wrapper = await mountPage()
     const state = setupState(wrapper)
@@ -264,6 +266,7 @@ describe('AICapture · 去哪投（CO-1 / UX-2）', () => {
 
     api.submitRecyclingOrder.mockResolvedValue({
       order_id: 10,
+      verification_code: '480231',
       dispatch: { assigned_point_id: 0, candidates: [] },
     })
     await state.submitOrder()
@@ -273,7 +276,13 @@ describe('AICapture · 去哪投（CO-1 / UX-2）', () => {
     // jsdom 没有地理定位：宁可不派单，也不能塞 (0,0)
     expect(payload).not.toHaveProperty('origin_lat')
     expect(payload).not.toHaveProperty('origin_lng')
-    expect(wrapper.text()).toContain('待分配')
+    // 「待分配」是系统状态词，不该上屏（外部审美：这屏是投放凭条，不是系统状态单）。
+    // 未派单分支的卡标题必须是行动指令，且回执行要在——没有回执，碳数字就没有落点。
+    expect(wrapper.text()).not.toContain('待分配')
+    expect(wrapper.find('.dispatch-head').text()).toContain('凭核验码投放')
+    expect(wrapper.find('.receipt-line').exists()).toBe(true)
+    expect(wrapper.find('.code-block').text()).toContain('480231')
+    expect(wrapper.find('.next-steps').exists()).toBe(true)
     wrapper.unmount()
   })
 })
