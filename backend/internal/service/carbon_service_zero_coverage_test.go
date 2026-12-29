@@ -5,6 +5,7 @@ import (
 
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/repository"
+	"github.com/plastic-chain/backend/pkg/errcode"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
@@ -94,4 +95,52 @@ func TestNormalizeSource(t *testing.T) {
 	require.Equal(t, "BUILTIN", normalizeSource("WEIRD-SOURCE"))
 	require.Equal(t, "BUILTIN", normalizeSource(""))
 	require.Equal(t, "BUILTIN", normalizeSource("   "))
+}
+
+// Import 空批次是幂等无操作，不算错误。
+func TestCarbonService_Import_Empty(t *testing.T) {
+	db := setupTestDB(t)
+	svc := newCarbonService(t, db)
+
+	count, err := svc.Import(nil)
+	require.NoError(t, err)
+	require.Equal(t, 0, count)
+}
+
+// 缺材质类型的导入行必须在落库前被拒，不能写一条无归属因子进表。
+func TestCarbonService_Import_MissingMaterialType(t *testing.T) {
+	db := setupTestDB(t)
+	svc := newCarbonService(t, db)
+
+	rows := []model.CarbonCoefficient{
+		{MaterialType: "PET", RecycleReductionFactor: 3.06, Source: "TIANGONG"},
+		{MaterialType: "", RecycleReductionFactor: 2.67, Source: "BUILTIN"},
+	}
+	count, err := svc.Import(rows)
+	require.ErrorIs(t, err, errcode.ErrInvalidParam)
+	require.Equal(t, 0, count)
+}
+
+// 合法批次按行落库，来源经 normalizeSource 归一（含大小写/空格清洗）。
+func TestCarbonService_Import_PersistsAndNormalizes(t *testing.T) {
+	db := setupTestDB(t)
+	svc := newCarbonService(t, db)
+
+	rows := []model.CarbonCoefficient{
+		{MaterialType: "PET", RecycleReductionFactor: 3.06, Source: "  ipcc ", FactorUnit: "kgCO2e/kg", StandardVersion: "v1.0"},
+		{MaterialType: "HDPE", RecycleReductionFactor: 2.67, Source: "custom", FactorUnit: "kgCO2e/kg", StandardVersion: "v1.0"},
+	}
+	count, err := svc.Import(rows)
+	require.NoError(t, err)
+	require.Equal(t, 2, count)
+
+	exported, err := svc.Export()
+	require.NoError(t, err)
+	require.Len(t, exported, 2)
+	got := make(map[string]string, len(exported))
+	for _, c := range exported {
+		got[c.MaterialType] = c.Source
+	}
+	require.Equal(t, "IPCC", got["PET"], "导入来源必须按枚举归一")
+	require.Equal(t, "CUSTOM", got["HDPE"])
 }
