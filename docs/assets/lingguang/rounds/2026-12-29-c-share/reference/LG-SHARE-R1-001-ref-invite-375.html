@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>邀请好友页参考稿</title>
+<style>
+  :root {
+    --paper: #F6F1E6;
+    --paper-deep: #EFE8D6;
+    --ink: #22301F;
+    --ink-2: #6E7466;
+    --green: #1E4632;
+    --green-deep: #16382A;
+    --green-tint: #E3E8DB;
+    --gold-on-green: #E9C97E;
+    --hairline: rgba(34, 48, 31, .16);
+    color-scheme: light;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { background-color: #E7E1D2; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    color: var(--ink);
+    background-color: #E7E1D2;
+    padding: 32px 16px 40px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .stage { max-width: 375px; margin: 0 auto; }
+  .phone {
+    background-color: var(--paper);
+    color: var(--ink);
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: 0 1px 0 rgba(34,48,31,.08), 0 18px 40px -24px rgba(34,48,31,.35);
+  }
+
+  /* ── 顶部导航 ── */
+  .nav {
+    display: flex;
+    align-items: center;
+    height: 48px;
+    padding: 0 16px;
+    background-color: var(--paper);
+    position: relative;
+  }
+  .nav .back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 14px;
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .nav .title {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: .04em;
+  }
+
+  /* ── 主视觉：平色深绿带，统计住进来 ── */
+  .hero {
+    background-color: var(--green);
+    color: #F6F1E6;
+    padding: 30px 24px 0;
+  }
+  .hero-glyph { opacity: .85; margin-bottom: 14px; }
+  .hero h1 {
+    font-family: "Songti SC", "STSong", "Noto Serif CJK SC", serif;
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    line-height: 1.3;
+  }
+  .hero .sub {
+    margin-top: 6px;
+    font-size: 13px;
+    color: rgba(246, 241, 230, .66);
+    letter-spacing: .02em;
+  }
+  .code-capsule {
+    margin-top: 18px;
+    display: flex;
+    align-items: center;
+    background-color: var(--paper);
+    border-radius: 999px;
+    padding: 6px 6px 6px 20px;
+  }
+  .code-capsule .code {
+    flex: 1;
+    font-family: "Songti SC", "STSong", "Noto Serif CJK SC", serif;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: .35em;
+    color: var(--ink);
+  }
+  .code-capsule .copy {
+    border: none;
+    background-color: var(--green);
+    color: #F6F1E6;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: .06em;
+    padding: 9px 18px;
+    border-radius: 999px;
+  }
+  .hero-stats {
+    margin-top: 24px;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    border-top: 1px solid rgba(246, 241, 230, .18);
+    padding: 14px 0 18px;
+  }
+  .hero-stats .cell { text-align: center; }
+  .hero-stats .cell + .cell { border-left: 1px solid rgba(246, 241, 230, .18); }
+  .hero-stats b {
+    display: block;
+    font-family: "Songti SC", "STSong", "Noto Serif CJK SC", serif;
+    font-size: 22px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+  }
+  .hero-stats .cell.points b { color: var(--gold-on-green); }
+  .hero-stats span {
+    display: block;
+    margin-top: 3px;
+    font-size: 12px;
+    color: rgba(246, 241, 230, .66);
+    letter-spacing: .04em;
+  }
+
+  /* ── 区块标题 ── */
+  section { padding: 0 20px; }
+  .sec-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 26px 0 4px;
+  }
+  .sec-head h2 {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: .05em;
+  }
+  .sec-head .tick {
+    width: 10px; height: 2px;
+    background-color: var(--green);
+    align-self: center;
+  }
+
+  /* ── 邀请规则：序号替代勾选，排在纸上 ── */
+  .rules ol { list-style: none; }
+  .rules li {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    padding: 13px 2px;
+  }
+  .rules li + li { border-top: 1px solid var(--hairline); }
+  .rules .num {
+    font-family: "Songti SC", "STSong", "Noto Serif CJK SC", serif;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--green);
+    font-variant-numeric: tabular-nums;
+    flex: none;
+  }
+  .rules p { font-size: 14px; color: var(--ink-2); line-height: 1.55; }
+  .rules p strong { color: var(--ink); font-weight: 600; }
+
+  /* ── 分享方式：去卡盒，四列轻排 ── */
+  .share-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    padding: 14px 0 6px;
+  }
+  .share-item { text-align: center; }
+  .share-item .disc {
+    width: 46px; height: 46px;
+    margin: 0 auto;
+    border-radius: 50%;
+    background-color: var(--green-tint);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .share-item span {
+    display: block;
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--ink-2);
+    letter-spacing: .02em;
+  }
+
+  /* ── 空态收尾 ── */
+  .empty {
+    margin-top: 30px;
+    border-top: 1px solid var(--hairline);
+    padding: 30px 20px 36px;
+    text-align: center;
+  }
+  .empty .medal { opacity: .38; }
+  .empty p { margin-top: 12px; font-size: 13px; color: var(--ink-2); letter-spacing: .03em; }
+  .empty a {
+    display: inline-block;
+    margin-top: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--green);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    text-decoration-thickness: 1px;
+  }
+
+  .caption {
+    margin-top: 14px;
+    text-align: center;
+    font-size: 12px;
+    color: #8A8471;
+    letter-spacing: .04em;
+  }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="phone">
+
+      <header class="nav">
+        <a class="back" href="#">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M10 3L5 8l5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          返回
+        </a>
+        <span class="title">分享邀请</span>
+      </header>
+
+      <section class="hero">
+        <div class="hero-glyph">
+          <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
+            <path d="M11 14V3m0 0L7 7m4-4l4 4" stroke="#F6F1E6" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M4 12v5a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 18 17v-5" stroke="#F6F1E6" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <h1>邀请好友，一起减碳</h1>
+        <p class="sub">把回收这件事，介绍给同路人</p>
+
+        <div class="code-capsule">
+          <span class="code">————</span>
+          <button class="copy" type="button">复制邀请码</button>
+        </div>
+
+        <div class="hero-stats">
+          <div class="cell"><b>0</b><span>已邀请</span></div>
+          <div class="cell"><b>0</b><span>已激活</span></div>
+          <div class="cell points"><b>0</b><span>获得积分</span></div>
+        </div>
+      </section>
+
+      <section class="rules">
+        <div class="sec-head"><span class="tick" aria-hidden="true"></span><h2>邀请规则</h2></div>
+        <ol>
+          <li><span class="num">01</span><p><strong>邀请 1 人</strong>，邀请人得 50 积分</p></li>
+          <li><span class="num">02</span><p><strong>每日首拉</strong>，双倍积分</p></li>
+          <li><span class="num">03</span><p><strong>累计邀请 3 人</strong>，解锁邀请达人徽章</p></li>
+          <li><span class="num">04</span><p><strong>邀请团队</strong>，可获得团队证书</p></li>
+        </ol>
+      </section>
+
+      <section class="share">
+        <div class="sec-head"><span class="tick" aria-hidden="true"></span><h2>分享方式</h2></div>
+        <div class="share-row">
+          <div class="share-item">
+            <div class="disc">
+              <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
+                <path d="M11 4c-3.9 0-7 2.6-7 5.8 0 1.9 1.1 3.5 2.8 4.6l-.7 2.3 2.6-1.4c.7.2 1.5.3 2.3.3 3.9 0 7-2.6 7-5.8S14.9 4 11 4z" stroke="#1E4632" stroke-width="1.4" stroke-linejoin="round"/>
+                <circle cx="8.5" cy="9.8" r=".9" fill="#1E4632"/>
+                <circle cx="13.5" cy="9.8" r=".9" fill="#1E4632"/>
+              </svg>
+            </div>
+            <span>微信好友</span>
+          </div>
+          <div class="share-item">
+            <div class="disc">
+              <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" stroke="#1E4632" stroke-width="1.4"/>
+                <circle cx="11" cy="11" r="3" stroke="#1E4632" stroke-width="1.4"/>
+                <path d="M11 4v2.5M18 11h-2.5M11 18v-2.5M4 11h2.5" stroke="#1E4632" stroke-width="1.4" stroke-linecap="round"/>
+              </svg>
+            </div>
+            <span>朋友圈</span>
+          </div>
+          <div class="share-item">
+            <div class="disc">
+              <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
+                <path d="M11 4l1.8 3.7 4.2.6-3 2.9.7 4.1L11 13.4l-3.7 1.9.7-4.1-3-2.9 4.2-.6L11 4z" stroke="#1E4632" stroke-width="1.4" stroke-linejoin="round"/>
+              </svg>
+            </div>
+            <span>QQ空间</span>
+          </div>
+          <div class="share-item">
+            <div class="disc">
+              <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
+                <path d="M11 4v9m0 0l-3.5-3.5M11 13l3.5-3.5" stroke="#1E4632" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M4.5 15.5v1A1.5 1.5 0 0 0 6 18h10a1.5 1.5 0 0 0 1.5-1.5v-1" stroke="#1E4632" stroke-width="1.4" stroke-linecap="round"/>
+              </svg>
+            </div>
+            <span>下载海报</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="empty">
+        <div class="medal">
+          <svg width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+            <circle cx="20" cy="15" r="8" stroke="#22301F" stroke-width="1.4"/>
+            <circle cx="20" cy="15" r="4" stroke="#22301F" stroke-width="1.2"/>
+            <path d="M15.5 21.5L13 32l7-3.5 7 3.5-2.5-10.5" stroke="#22301F" stroke-width="1.4" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <p>还没有邀请记录</p>
+        <a href="#">生成邀请码，发给第一位朋友</a>
+      </section>
+
+    </div>
+    <p class="caption">参考稿 · 平色带收编统计卡 / 序号替代勾选 / 渠道去品牌底色 / 细线替代投影</p>
+  </div>
+</body>
+</html>
