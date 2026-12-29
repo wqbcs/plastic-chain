@@ -26,6 +26,9 @@ BG_RGB = (244, 241, 234)  # 同上的 RGB 三元组，指针擦除浅色页填�
 INTRO_DUR = 3.6
 OUTRO_DUR = 3.6
 
+# 这些帧内容贴顶渲染（纵向不居中 pad）：底部漏斗/卡可见行抬到字幕安全区之上，避免常驻字幕压住卡底文字
+TOP_ALIGN = {"S9"}
+
 # sid, 帧文件(相对 frames), 旁白, 胶囊标题, 旁白字幕, 额外停留 s
 # S4 拆 a/b 两帧做材质联动快切
 SHOTS = [
@@ -281,8 +284,9 @@ for sid, rel, narr, title, cap, extra in SHOTS:
     out = os.path.join(SEG, f"{sid}.mp4")
     seg_files.append(out)
     frames = max(1, int(dur * FPS))
+    vpad = "0" if sid in TOP_ALIGN else "(oh-ih)/2"
     vf = (f"scale={W}:{H}:force_original_aspect_ratio=decrease,"
-          f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:{BG},format=yuv420p,"
+          f"pad={W}:{H}:(ow-iw)/2:{vpad}:{BG},format=yuv420p,"
           f"zoompan=z='min(1.0+0.04*on/{frames-1},1.04)':d=1:s={W}x{H}:fps={FPS},"
           f"fade=t=in:st=0:d=0.25,fade=t=out:st={dur-0.25:.3f}:d=0.25")
     cmd = [FF, "-y", "-loop", "1", "-framerate", str(FPS), "-i", img,
