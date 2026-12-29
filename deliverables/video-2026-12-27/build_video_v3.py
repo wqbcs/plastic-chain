@@ -22,6 +22,7 @@ W, H = 720, 934
 FPS = 30
 TAIL = 0.5
 BG = "0xF4F1EA"            # 页面浅米背景，pad 补边用
+BG_RGB = (244, 241, 234)  # 同上的 RGB 三元组，指针擦除浅色页填充用
 INTRO_DUR = 3.6
 OUTRO_DUR = 3.6
 
@@ -127,11 +128,21 @@ def _is_haze(r, g, b):
     return b - r > 10 and b - g > 3 and 110 < r < 238 and b > 120
 
 
+def _is_gray_haze(r, g, b):
+    # 指针留下的中性灰投影（低饱和、亮度居中），与暖米白/白卡片区分开，采样时排除
+    return (max(r, g, b) - min(r, g, b) < 12) and 170 < (r + g + b) / 3 < 240
+
+
 def _mode_color(pixels, q=16):
     if not pixels:
         return (244, 241, 234)
-    cnt = Counter((tuple((v // q) * q for v in c) for c in pixels))
-    return cnt.most_common(1)[0][0]
+    buckets = {}
+    for c in pixels:
+        key = tuple((v // q) * q for v in c)
+        buckets.setdefault(key, []).append(c)
+    top = max(buckets.values(), key=len)
+    n = len(top)
+    return tuple(round(sum(c[i] for c in top) / n) for i in range(3))
 
 
 def _flood(px_mask, w, h, x, y, seen):
@@ -176,23 +187,31 @@ def erase_pointer(im):
             halo = set(comp)
             hxs = [c[0] for c in halo]; hys = [c[1] for c in halo]
             bx0, bx1, by0, by1 = min(hxs), max(hxs), min(hys), max(hys)
-            strip = []
-            for ry in range(max(0, by0 - 8), by0):
-                for rx in range(bx0, bx1 + 1):
-                    strip.append(px[rx, ry])
-            for ry in range(by1 + 1, min(h, by1 + 9)):
-                for rx in range(bx0, bx1 + 1):
-                    strip.append(px[rx, ry])
-            local_bg = _mode_color(strip)
-            # 深色侧栏沿用局部色；浅色页若局部比全图主色明显偏暗（采到卡片投影/边缘），回退全图主米白
-            lavg = sum(local_bg) / 3; gavg = sum(global_bg) / 3
-            if lavg < 150:
+            gavg = sum(global_bg) / 3
+            # 邻域环带（bbox 外扩 5px 的矩形环）采样，排除指针核心蓝与浅蓝灰晕本身，
+            # 避免把抗锯齿晕/阴影算进背景众数；非蓝像素不足时回退全局/固定背景色。
+            ring, ring_total = [], 0
+            RING = 12
+            for ry in range(max(0, by0 - RING), min(h, by1 + RING + 1)):
+                for rx in range(max(0, bx0 - RING), min(w, bx1 + RING + 1)):
+                    if bx0 <= rx <= bx1 and by0 <= ry <= by1:
+                        continue
+                    r, g, b = px[rx, ry]
+                    ring_total += 1
+                    if _is_core_blue(r, g, b) or _is_haze(r, g, b) or _is_gray_haze(r, g, b):
+                        continue
+                    ring.append((r, g, b))
+            local_bg = _mode_color(ring) if ring else global_bg
+            if gavg < 150:
+                # 深色侧栏：沿用邻域局部色（侧栏有层级阴影，不能用全局色盖平）
                 bg = local_bg
-            elif abs(lavg - gavg) > 12:
-                bg = global_bg
+            elif ring and len(ring) >= ring_total * 0.3:
+                # 浅色页：用邻域非蓝众数（白卡片 / 米白页面各自贴合）
+                bg = local_bg
             else:
-                bg = local_bg
-            dr.rectangle((bx0 - 6, by0 - 6, bx1 + 6, by1 + 6), fill=bg)
+                # 邻域被指针占满、取不到可靠背景时，回退固定米白
+                bg = BG_RGB
+            dr.rectangle((bx0 - 3, by0 - 3, bx1 + 3, by1 + 3), fill=bg)
     return im
 
 # 清理后的帧写到独立临时目录，不覆盖原始截图（后处理可幂等重跑）
