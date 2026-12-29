@@ -227,7 +227,10 @@ for name in os.listdir(FRAMES):
     for fn in os.listdir(d):
         if fn.lower().endswith(".png"):
             im = Image.open(os.path.join(d, fn)).convert("RGB")
-            erase_pointer(im).save(os.path.join(od, fn))
+            erase_pointer(im)
+            if name == "S5":  # 服务圈帧：裁掉底部半露的第二张卡，避免常驻字幕压住卡标题
+                im = im.crop((0, 0, im.width, 730))
+            im.save(os.path.join(od, fn))
 print("pointer erased ->", CLEAN)
 
 # ---- 阶段 1：逐镜渲染（帧 + Ken Burns 缓推 + 旁白）----
