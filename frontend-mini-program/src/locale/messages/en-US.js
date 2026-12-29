@@ -150,7 +150,7 @@ export default {
       dispatch_note: 'Location unavailable, so no automatic dispatch this time. Please use the verification code to drop off at the nearest collection point.',
       dropoff_preset: 'Drop-off point: {name}',
       dropoff_preset_note: 'Kept as your drop-off point if it can take it; otherwise auto-reassigned to the nearest open point',
-      dropoff_nearest: 'Nearest: {name}',
+      dropoff_nearest: 'Closest to you: {name}',
       dropoff_nearest_note: 'Dispatch follows your location after you submit',
       dropoff_reassigned: 'That point cannot accept items right now — reassigned to {name}',
       back_home: 'Back to Home',
@@ -183,7 +183,8 @@ export default {
       weight_required: 'Please enter a weight greater than 0 (kg)',
       manual_mode_enabled: 'Switched to assisted mode. Please capture the object surface as clearly as possible.',
       capture_sub: 'Aim to recognize',
-      album_sub: 'Choose from album',
+
+      capture_action_sub: 'Auto-detect material',
       scan_hint: 'Fit the bottle fully in the frame and keep steady',
       recyclable_tag: 'Recyclable',
       recognized: 'Recognized',

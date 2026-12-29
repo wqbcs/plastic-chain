@@ -184,7 +184,8 @@ export default {
       weight_required: '0보다 큰 중량(kg)을 입력해 주세요',
       manual_mode_enabled: '보조 모드로 전환했습니다. 물체 표면을 최대한 선명하게 촬영해 주세요.',
       capture_sub: '조준하면 식별',
-      album_sub: '앨범에서 선택',
+
+      capture_action_sub: '재질 자동 인식',
       scan_hint: '병을 프레임 안에 온전히 넣고 안정적으로 유지하세요',
       recyclable_tag: '재활용 가능',
       recognized: '식별 완료',

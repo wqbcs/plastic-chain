@@ -163,10 +163,14 @@
             <circle cx="152" cy="86" r="34" stroke="#FFFFFF" stroke-opacity=".07" stroke-width="1.5" />
             <circle cx="152" cy="86" r="52" stroke="#E0A33C" stroke-opacity=".22" stroke-width="1.2" />
           </svg>
-          <div class="icon-block"><van-icon name="photo-o" /></div>
+          <!-- 图标语义要对上动作：`photograph` 是相机（拍照），`photo-o` 是图片（相册）。
+               原来两个装反了 —— 扫图标比读文字快，相机图标会把用户引去点「相册图片」。 -->
+          <div class="icon-block"><van-icon name="photograph" /></div>
           <div class="txt">
             <span class="t">{{ t('ai_capture.capture') }}</span>
-            <span class="s">{{ t('ai_capture.capture_sub') }}</span>
+            <!-- 副标题不再复用 `capture_sub`：那个「对准即识别」已经写在取景卡左上角的胶囊上，
+                 一屏出现两次只是重复。这里换成真信息（谁在做识别）。 -->
+            <span class="s">{{ t('ai_capture.capture_action_sub') }}</span>
           </div>
         </div>
 
@@ -176,10 +180,9 @@
           :after-read="handleUploaderRead"
           class="action secondary uploader-action"
         >
-          <div class="icon-block"><van-icon name="photograph" /></div>
+          <div class="icon-block"><van-icon name="photo-o" /></div>
           <div class="txt">
             <span class="t">{{ t('ai_capture.album') }}</span>
-            <span class="s">{{ t('ai_capture.album_sub') }}</span>
           </div>
         </van-uploader>
       </div>
@@ -346,6 +349,11 @@
         <span class="cell-label">{{ t('ai_capture.saved_carbon') }}</span>
         <span class="cell-value">{{ toFixed(resultOrder.dispatch.saved_carbon_kg, 3) }}kg CO₂</span>
       </div>
+      <!-- 口径声明跟着数字走：这一屏出现了 saved_carbon，就把声明贴在它下面。
+           入口页不再挂这行小字（那里没有数字，挂着只是漂在半空）。 -->
+      <div v-if="resultOrder && resultOrder.dispatch && resultOrder.dispatch.saved_carbon_kg" class="dispatch-note carbon-note">
+        {{ t('ai_capture.disclaimer') }}
+      </div>
 
       <div v-if="!assignedPointId" class="dispatch-note">{{ t('ai_capture.dispatch_note') }}</div>
       <div v-if="reassignNotice" class="dispatch-note is-warn">{{ reassignNotice }}</div>
@@ -395,10 +403,9 @@
       </div>
     </div>
 
-    <div class="footnote">
-      <van-icon name="label-o" />
-      <span>{{ t('ai_capture.disclaimer') }}</span>
-    </div>
+    <!-- 口径声明从这一页撤掉：它是入口页，用户此刻还没看到任何减碳数字。
+         口径要跟着数字走 —— 结果页的 .preview-disclaimer 已经用同一个词条说过一遍，
+         这里再挂一次只是在按钮和空白之间漂一行小字。 -->
 
     <!-- 手动选材质：只给确定材质，选完走与识别结果相同的下游。
          用 :show + @update:show 而非 v-model:show —— 组件在单测环境里未注册时
@@ -927,6 +934,17 @@ function onPickMaterial(action) {
   background: var(--su-ground);
   padding: 46px 16px 24px;
 }
+/* 取景入口整屏铺开，两张操作卡锚到底部：这个动作该落在拇指区，
+   而不是浮在半屏中间、下面留 500px 空白（看着像没排完）。
+   中间那段空白因此变成取景区的自然延伸 —— 是「故意的空」，不是「没做完」。
+   真机上那块位置就是摄像头预览。 */
+.scan-stage {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - 48px - 46px - 24px - 72px);
+  padding-bottom: 52px;
+}
+.scan-stage .actions { margin-top: auto; }
 .camera-input { display: none; }
 
 /* ---------- 错误提示 ---------- */
@@ -1112,6 +1130,10 @@ function onPickMaterial(action) {
 .action.secondary .s { color: var(--su-text-2); }
 .uploader-action { cursor: pointer; }
 .uploader-action :deep(.van-uploader__wrapper) { display: contents; }
+/* Vant 的 slot 外面还套了一层 input-wrapper，只放开 wrapper 的话
+   图标块和文字会落进这层非 flex 容器里纵向堆叠（副标题两行时看不出来，
+   收成单行后立刻露馅）。两层都放开，子项才真正成为 .action 的 flex 子项。 */
+.uploader-action :deep(.van-uploader__input-wrapper) { display: contents; }
 
 /* ---------- 预览 ---------- */
 .preview-frame {
@@ -1387,9 +1409,15 @@ function onPickMaterial(action) {
 .warning-btn { margin-top: 14px; }
 
 /* ---------- 底部说明 ---------- */
-.footnote {
-  margin-top: 18px;
-  display: flex; align-items: center; justify-content: center; gap: 6px;
-  font-size: 10.5px; color: #7E8B81; letter-spacing: 0.5px; font-weight: 500;
+/* 口径声明不是警示，别借用 .dispatch-note 的琥珀块：无底、更小、跟着数字后面走 */
+.carbon-note {
+  margin-top: 8px;
+  padding: 0 2px;
+  background: none;
+  border-radius: 0;
+  font-size: 11px;
+  color: #7E8B81;
+  letter-spacing: 0.3px;
+  line-height: 1.5;
 }
 </style>

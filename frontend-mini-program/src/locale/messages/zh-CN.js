@@ -154,7 +154,7 @@ export default {
       dispatch_note: '未获取定位，本次未自动派单；请凭核验码到就近回收点投放。',
       dropoff_preset: '投放点：{name}',
       dropoff_preset_note: '提交后优先落在这个点位；它若已停收或满仓，会自动改派最近可收的点',
-      dropoff_nearest: '你附近最近：{name}',
+      dropoff_nearest: '离你最近：{name}',
       dropoff_nearest_note: '提交后按定位派单',
       dropoff_reassigned: '你带来的点位当前不可接收，已改派到 {name}',
       back_home: '返回首页',
@@ -187,7 +187,8 @@ export default {
       weight_required: '请填写大于 0 的重量（kg）',
       manual_mode_enabled: '已切换至人工辅助模式，请尽量清晰地拍摄物体表面',
       capture_sub: '对准即识别',
-      album_sub: '从相册选择',
+
+      capture_action_sub: '自动识别材质',
       scan_hint: '将瓶身完整放入取景框，保持稳定',
       recyclable_tag: '可回收物',
       recognized: '识别完成',
