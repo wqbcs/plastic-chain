@@ -58,7 +58,7 @@ export default {
       stats: 'Carbon Stats',
       leader: 'Leaderboard',
       my_points: 'My Points',
-      total_carbon: 'Total Carbon Reduction',
+      total_carbon: 'My total carbon cut',
       partial_failed: 'Some data failed to load (marked --). Pull to refresh or retry',
       my_invite_code: 'My Invite Code',
       default_user: '塑链 User',
@@ -521,16 +521,18 @@ export default {
     },
 
     feed: {
-      title: 'Today',
-      participants: '{count} participants',
-      today_recycled: 'Recycled today',
-      week_carbon: 'Carbon saved this week',
+      title: 'Community activity',
+      scope: 'Site-wide, anonymous; your own records are not included',
+      participants: '{count} people participated',
+      today_recycled: 'Site-wide today',
+      week_carbon: 'Site-wide this week',
       empty: 'No recycling activity yet today — your first drop-off will appear here',
       action_recycle: 'Dropped off {material}',
       action_exchange: 'Redeemed {name}',
       exchange_default: 'reward item',
       material: {
         PET: 'PET bottle',
+        rPET: 'rPET flakes',
         HDPE: 'HDPE jug',
         LDPE: 'LDPE film',
         PP: 'PP box',
@@ -541,6 +543,8 @@ export default {
       minutes_ago: '{n} min ago',
       hours_ago: '{n} hr ago',
       days_ago: '{n} day ago',
+      more: 'Show {n} more',
+      less: 'Collapse',
     },
 
     competitionChart: {

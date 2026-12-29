@@ -2,7 +2,13 @@
   <!-- 今日动态卡片：只呈现 GET /feed/recent 的真实聚合；feed 为 null 时整块不渲染 -->
   <section v-if="stats" class="feed-section">
     <div class="feed-head">
-      <span class="feed-title">{{ t('feed.title') }}</span>
+      <div class="feed-head-text">
+        <span class="feed-title">{{ t('feed.title') }}</span>
+        <!-- 这一块全部是「全站」口径（GET /feed/recent 的全站聚合），
+             上面的积分/累计减碳是「我的」。不把口径写在脸上，用户必然把
+             「本周减碳 56.1」读成自己的（它比我的累计 7.7 还大）。 -->
+        <span class="feed-scope">{{ t('feed.scope') }}</span>
+      </div>
       <span class="feed-participants">{{ t('feed.participants', { count: stats.participants }) }}</span>
     </div>
     <div class="feed-stats">
@@ -20,10 +26,16 @@
       </div>
     </div>
     <div v-if="stats.activities.length" class="feed-list">
-      <div v-for="(a, i) in stats.activities" :key="i" class="feed-item">
+      <div v-for="(a, i) in visibleActivities" :key="i" class="feed-item">
         <span class="feed-dot" aria-hidden="true"></span>
         <span class="feed-action">{{ activityText(a) }}</span>
         <span class="feed-time">{{ relativeAgo(a.acted_at) }}</span>
+      </div>
+      <!-- 默认只露 3 条：多出来的都是同句式重复（8 条里两种材质），
+           全铺开占掉近三分之一屏，却不回答「我下一步做什么」。
+           展开是本地折叠，不额外请求接口。 -->
+      <div v-if="stats.activities.length > 3" class="feed-toggle" @click="showAll = !showAll">
+        {{ showAll ? t('feed.less') : t('feed.more', { n: stats.activities.length - 3 }) }}
       </div>
     </div>
     <div v-else class="feed-empty">{{ t('feed.empty') }}</div>
@@ -43,7 +55,7 @@
  * 后端没给（feed=null）就整块不渲染，聚合为 0 就显示 0 + 如实空态。
  * 动态文案与相对时间由前端按当前语言组装，后端只回结构化事实。
  */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18nStore } from '@/locale/i18n'
 import { materialLabel } from '@/utils/material'
 
@@ -66,6 +78,13 @@ const stats = computed(() => {
       ? props.feed.recent_activities
       : [],
   }
+})
+
+/** 默认 3 条，展开后才铺满接口给的（最多 10 条）。 */
+const showAll = ref(false)
+const visibleActivities = computed(() => {
+  const all = stats.value ? stats.value.activities : []
+  return showAll.value ? all : all.slice(0, 3)
 })
 
 function activityText(a) {
@@ -101,11 +120,24 @@ function relativeAgo(iso) {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
+  gap: 8px;
+}
+.feed-head-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 .feed-title {
   font-size: 15px;
   font-weight: 600;
   color: #212121;
+}
+/* 口径说明：比正文再弱一档，但必须能读清 —— 它是这一块数字的定语 */
+.feed-scope {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: #757575;
 }
 .feed-participants {
   font-size: 12px;
@@ -116,6 +148,15 @@ function relativeAgo(iso) {
   display: flex;
   gap: 12px;
   margin-top: 10px;
+}
+/* 折叠入口：整行可点，字号与时间列同级，不做成按钮（它是阅读动作不是操作） */
+.feed-toggle {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #e0e0e0;
+  font-size: 13px;
+  color: #2e7d32;
+  text-align: center;
 }
 .feed-stat {
   flex: 1;

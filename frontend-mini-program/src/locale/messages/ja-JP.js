@@ -59,7 +59,7 @@ export default {
       stats: 'カーボン削減統計',
       leader: 'リーダーボード',
       my_points: 'マイポイント',
-      total_carbon: '累積カーボン削減',
+      total_carbon: 'マイ累計削減',
       partial_failed: '一部データの読み込みに失敗しました（-- 表示）。プル更新または再試行で回復できます',
       my_invite_code: '私の招待コード',
       default_user: '塑链ユーザー',
@@ -532,16 +532,18 @@ export default {
 
     // 本日の動向
     feed: {
-      title: '本日の動向',
+      title: '全体の動き',
+      scope: '全体・匿名の集計（あなた自身の記録は含みません）',
       participants: '{count} 人が参加',
-      today_recycled: '本日の回収量',
-      week_carbon: '今週の削減量',
+      today_recycled: '全体の今日の回収',
+      week_carbon: '全体の今週の削減',
       empty: '本日はまだ回収動向がありません。初回の投入でここに表示されます',
       action_recycle: '{material} を投入しました',
       action_exchange: '{name} を交換しました',
       exchange_default: 'リワード',
       material: {
         PET: 'PET ボトル',
+        rPET: 'rPET フレーク',
         HDPE: 'HDPE 容器',
         LDPE: 'LDPE フィルム',
         PP: 'PP ケース',
@@ -552,6 +554,8 @@ export default {
       minutes_ago: '{n} 分前',
       hours_ago: '{n} 時間前',
       days_ago: '{n} 日前',
+      more: '残り {n} 件を表示',
+      less: '折りたたむ',
     },
 
     // コンペティション推移グラフ

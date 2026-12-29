@@ -98,4 +98,43 @@ describe('HomeFeed · 今日动态只讲真实数据', () => {
     expect(wrapper.text()).toContain('0 人参与')
     expect(wrapper.find('.feed-empty').exists()).toBe(true)
   })
+
+  it('口径写在脸上：全站数字与「我的」数字不混排', () => {
+    const wrapper = render({
+      today_total_recycled_kg: 0,
+      this_week_carbon_reduction_kg: 56.1,
+      total_participants: 17,
+      recent_activities: [],
+    })
+
+    // 这一块全是全站口径：标题与两个数字都得带「全站」，并有一句说明不含本人记录
+    expect(wrapper.find('.feed-scope').text()).toContain('全站')
+    expect(wrapper.text()).toContain('全站今日回收')
+    expect(wrapper.text()).toContain('全站本周减碳')
+    const labels = wrapper.findAll('.feed-stat-label').map((n) => n.text())
+    expect(labels.every((s) => s.includes('全站'))).toBe(true)
+  })
+
+  it('动态默认折叠成 3 条，展开才铺满，不用二次请求', async () => {
+    const at = new Date(Date.now() - 5 * 60000).toISOString()
+    const activities = Array.from({ length: 8 }, () => ({
+      kind: 'recycle',
+      material_type: 'PET',
+      anonymous: true,
+      acted_at: at,
+    }))
+    const wrapper = render({
+      today_total_recycled_kg: 3.2,
+      this_week_carbon_reduction_kg: 1.1,
+      total_participants: 4,
+      recent_activities: activities,
+    })
+
+    expect(wrapper.findAll('.feed-item').length).toBe(3)
+    expect(wrapper.find('.feed-toggle').text()).toContain('5')
+
+    await wrapper.find('.feed-toggle').trigger('click')
+    expect(wrapper.findAll('.feed-item').length).toBe(8)
+    expect(wrapper.find('.feed-toggle').text()).toBe('收起')
+  })
 })

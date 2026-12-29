@@ -62,7 +62,7 @@ export default {
       stats: '碳减排统计',
       leader: '排行榜',
       my_points: '我的积分',
-      total_carbon: '累计碳减排',
+      total_carbon: '我的累计减碳',
       partial_failed: '部分数据加载失败，已用 -- 标记，下拉或重试可恢复',
       my_invite_code: '我的邀请码',
       default_user: '塑链用户',
@@ -538,16 +538,18 @@ export default {
 
     // 今日动态
     feed: {
-      title: '今日动态',
-      participants: '{count} 人参与',
-      today_recycled: '今日已回收',
-      week_carbon: '本周减碳',
+      title: '全站动态',
+      scope: '全站匿名汇总，不含你本人的记录',
+      participants: '{count} 人参与过',
+      today_recycled: '全站今日回收',
+      week_carbon: '全站本周减碳',
       empty: '今天还没有回收动态，完成第一次投递就能出现在这里',
       action_recycle: '投放了{material}',
       action_exchange: '兑换了{name}',
       exchange_default: '积分好物',
       material: {
         PET: 'PET 塑料瓶',
+        rPET: 'rPET 再生瓶片',
         HDPE: 'HDPE 塑料桶',
         LDPE: 'LDPE 气泡膜',
         PP: 'PP 塑料盒',
@@ -558,6 +560,8 @@ export default {
       minutes_ago: '{n}分钟前',
       hours_ago: '{n}小时前',
       days_ago: '{n}天前',
+      more: '展开剩余 {n} 条',
+      less: '收起',
     },
 
     // 竞赛趋势图

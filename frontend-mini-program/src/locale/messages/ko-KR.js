@@ -59,7 +59,7 @@ export default {
       stats: '탄소 감소 통계',
       leader: '순위표',
       my_points: '내 포인트',
-      total_carbon: '누적 탄소 감축',
+      total_carbon: '내 누적 감축',
       partial_failed: '일부 데이터 로드 실패(-- 표시). 당겨서 새로고침하거나 다시 시도하면 복구됩니다',
       my_invite_code: '내 초대 코드',
       default_user: '塑链 사용자',
@@ -532,16 +532,18 @@ export default {
 
     // 오늘의 현황
     feed: {
-      title: '오늘의 현황',
+      title: '전체 활동',
+      scope: '전체 익명 집계(본인 기록 제외)',
       participants: '{count}명 참여',
-      today_recycled: '오늘 회수량',
-      week_carbon: '이번 주 감축량',
+      today_recycled: '전체 오늘 회수',
+      week_carbon: '전체 이번 주 감축',
       empty: '오늘은 아직 수거 활동이 없습니다. 첫 투입부터 여기에 표시됩니다',
       action_recycle: '{material} 투입',
       action_exchange: '{name} 교환',
       exchange_default: '보상',
       material: {
         PET: 'PET 병',
+        rPET: 'rPET 플레이크',
         HDPE: 'HDPE 용기',
         LDPE: 'LDPE 필름',
         PP: 'PP 용기',
@@ -552,6 +554,8 @@ export default {
       minutes_ago: '{n}분 전',
       hours_ago: '{n}시간 전',
       days_ago: '{n}일 전',
+      more: '나머지 {n}개 보기',
+      less: '접기',
     },
 
     // 대회 추이 차트

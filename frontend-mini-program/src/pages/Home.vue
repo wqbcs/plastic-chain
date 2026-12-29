@@ -306,7 +306,11 @@ onMounted(() => {
 <style scoped>
 .home-page {
   padding-top: 48px;
-  padding-bottom: 24px;
+  /* 底部留白要整块让开右下角那颗无障碍悬浮球：球 fixed 在 bottom 80px、直径约 55px，
+     它的顶边落在视口底往上 135px 处。原来的 24px 留白让球压住「星球解锁」卡，
+     100px 时仍会蹭到邀请码卡右上角的箭头（实拍量到 25px 重叠），140px 时只剩 4px 贴边，
+     148px 让出 12px 空隙。 */
+  padding-bottom: 148px;
   min-height: 100vh;
 }
 .nav-user {
