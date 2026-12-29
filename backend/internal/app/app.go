@@ -569,6 +569,8 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 			admin.DELETE("/exchange-items/:id", adminHandler.DeleteItem)
 			admin.GET("/orders", adminHandler.ListOrders)
 			admin.GET("/recycling-orders", adminHandler.ListRecyclingOrders)
+			admin.GET("/recycling-orders/risk", adminHandler.ListRiskOrders)
+			admin.GET("/recycling-orders/risk/overview", adminHandler.RiskOverview)
 			admin.GET("/configs", adminHandler.ListConfigs)
 			admin.PUT("/configs/:key", adminHandler.UpdateConfig)
 

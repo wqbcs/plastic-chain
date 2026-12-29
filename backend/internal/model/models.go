@@ -146,6 +146,15 @@ type RecyclingOrder struct {
 	// 默认 REAL 是刻意的：宁可漏标，不可把真实订单误标成演示而被人「合理地」忽略。
 	DataSource string `gorm:"column:data_source;type:varchar(8);not null;default:'REAL';index" json:"data_source"`
 
+	// 反作弊扫描结论（SP-8）。由 service 层调用纯函数扫描器 ScanOrderFraud 产出后落库：
+	// RiskScore 0–100，RiskLevel OK/WATCH/RISK，RiskFlags 为规则码 JSON 数组文本，
+	// RiskScannedAt 记录最近一次扫描时间。未扫描的存量行 RiskScore=0、RiskLevel=OK。
+	// 独立成列而不是塞进 notes：notes 会被业务写入覆盖，不能承担可信度判定（同 data_source 同理）。
+	RiskScore       int        `gorm:"column:risk_score;type:int;not null;default:0;index" json:"risk_score"`
+	RiskLevel       string     `gorm:"column:risk_level;type:varchar(16);not null;default:'OK';index" json:"risk_level"`
+	RiskFlags       string     `gorm:"column:risk_flags;type:varchar(512);default:''" json:"risk_flags"`
+	RiskScannedAt   *time.Time `gorm:"column:risk_scanned_at" json:"risk_scanned_at"`
+
 	CreatedAt time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at"`
 	UpdatedAt time.Time `gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`
 }

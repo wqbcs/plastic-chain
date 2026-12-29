@@ -137,6 +137,12 @@ export interface RecyclingOrder {
   status: string
   weight_kg: number
   carbon_kg: number
+  // SP-8 反作弊扫描结论：risk_level OK/WATCH/RISK，risk_score 0–100，
+  // risk_flags 为规则码 JSON 文本（如 ["WEIGHT_OUTLIER"]），未扫描时缺省为 OK/0。
+  risk_level?: 'OK' | 'WATCH' | 'RISK' | string
+  risk_score?: number
+  risk_flags?: string
+  risk_scanned_at?: string
   created_at?: string
 }
 
@@ -282,6 +288,22 @@ export async function listRecyclingOrders(
   return http.get('/admin/recycling-orders', {
     params: { status, page, page_size: pageSize },
   })
+}
+
+// SP-8 风险单列表：level 为空返回所有非 OK，RISK/WATCH 按等级过滤，按风险分倒序。
+export async function listRiskOrders(
+  level = '',
+  page = 1,
+  pageSize = 20,
+): Promise<{ items: RecyclingOrder[]; pagination: { page: number; page_size: number; total: number; total_pages: number } }> {
+  const params: Record<string, unknown> = { page, page_size: pageSize }
+  if (level) params.level = level
+  return http.get('/admin/recycling-orders/risk', { params })
+}
+
+// SP-8 风险概览：各风险等级订单计数，供后台「风险单占比」与举证包引用。
+export async function getRiskOverview(): Promise<{ by_level: Record<string, number> }> {
+  return http.get('/admin/recycling-orders/risk/overview')
 }
 
 // 配置列表（全量）

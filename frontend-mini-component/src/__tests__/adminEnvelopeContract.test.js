@@ -628,6 +628,22 @@ describe('VerifyReviewView · GET /admin/recycling-orders 返回 { items, pagina
     expect(tableRows(second.root)).toHaveLength(0)
     expect(pagerTotal(second.root)).toBe(0)
   })
+
+  it('SP-8：风险单 risk_level/risk_score 落到行数据，供风险徽章渲染', async () => {
+    mockHttp.get.mockResolvedValue({
+      items: [
+        { id: 1, user_id: 10, status: 'PENDING_VERIFY', risk_level: 'RISK', risk_score: 60, risk_flags: '["WEIGHT_OUTLIER"]' },
+        { id: 2, user_id: 11, status: 'VERIFIED', risk_level: 'OK', risk_score: 0 },
+      ],
+      pagination: { total: 2 },
+    })
+    const { root } = await mountView(VerifyReviewView)
+    const rows = tableRows(root)
+    expect(rows).toHaveLength(2)
+    expect(rows[0].risk_level).toBe('RISK')
+    expect(rows[0].risk_score).toBe(60)
+    expect(rows[1].risk_level).toBe('OK')
+  })
 })
 
 // ===========================================================================
@@ -701,6 +717,8 @@ describe('回归护栏 · 请求层 unwrap 语义', () => {
       [() => notification.getNotificationAdminStats(), 'get', { total: 3, read: 1 }],
       [() => processingShop.listProcessingShops(), 'get', { shops: [{ id: 1 }] }],
       [() => admin.listRecyclingOrders(), 'get', { items: [{ id: 1 }], pagination: { total: 1 } }],
+      [() => admin.listRiskOrders('RISK'), 'get', { items: [{ id: 1 }], pagination: { total: 1 } }],
+      [() => admin.getRiskOverview(), 'get', { by_level: { RISK: 1, WATCH: 2, OK: 10 } }],
       [() => notification.broadcastNotification({}), 'post', { count: 4 }],
       [() => processingShop.recordProduct(1, {}), 'post', { trace_code: 'T-1', status: 'DONE' }],
     ]

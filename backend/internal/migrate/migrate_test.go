@@ -45,7 +45,7 @@ func TestRun_IdempotentOnExistingDB(t *testing.T) {
 
 	var total int64
 	require.NoError(t, db.Raw("SELECT COUNT(*) FROM goose_db_version").Scan(&total).Error)
-	require.Equal(t, int64(13), total, "重放不应产生新的版本记录（0 初始化行 + 1 baseline + 2 supply_type + 3 contact_phone + 4 task_claims + 5 task_shares + 6 notification_preferences + 7 dispatch/passport/metering + 8 orders.data_source + 9 points.data_source + 10 items.data_source + 11 users.data_source + 12 challenge_claims）")
+	require.Equal(t, int64(14), total, "重放不应产生新的版本记录（0 初始化行 + 1 baseline + 2 supply_type + 3 contact_phone + 4 task_claims + 5 task_shares + 6 notification_preferences + 7 dispatch/passport/metering + 8 orders.data_source + 9 points.data_source + 10 items.data_source + 11 users.data_source + 12 challenge_claims + 13 orders.risk）")
 
 	var v8Applied int64
 	require.NoError(t, db.Raw("SELECT COUNT(*) FROM goose_db_version WHERE version_id=8 AND is_applied=1").Scan(&v8Applied).Error)
@@ -113,4 +113,12 @@ func TestRun_IdempotentOnExistingDB(t *testing.T) {
 	require.Equal(t, int64(1), challengeClaimsApplied, "00012（challenge_claims）必须被记录为已应用")
 	require.True(t, db.Migrator().HasTable("challenge_claims"),
 		"00012 之后必须有 challenge_claims 表（否则挑战奖励会重复发放或根本发不出）")
+
+	var riskApplied int64
+	require.NoError(t, db.Raw("SELECT COUNT(*) FROM goose_db_version WHERE version_id=13 AND is_applied=1").Scan(&riskApplied).Error)
+	require.Equal(t, int64(1), riskApplied, "00013（orders.risk）必须被记录为已应用")
+	require.True(t, db.Migrator().HasColumn("recycling_orders", "risk_score"),
+		"00013 之后 recycling_orders 必须有 risk_score 列（否则反作弊结论无处落库）")
+	require.True(t, db.Migrator().HasColumn("recycling_orders", "risk_level"),
+		"00013 之后 recycling_orders 必须有 risk_level 列")
 }
