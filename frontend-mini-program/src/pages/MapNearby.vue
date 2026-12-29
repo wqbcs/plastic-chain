@@ -27,14 +27,14 @@
         <view class="geo-tip__actions">
           <van-button
             type="primary"
-            size="small"
+            size="mini"
             color="var(--su-primary)"
             :loading="retrying"
             @click="relocate"
           >
             {{ t('mapNearby.get_location') }}
           </van-button>
-          <van-button size="small" plain :type="pickMode ? 'default' : 'primary'" @click="togglePick">
+          <van-button size="mini" plain :type="pickMode ? 'default' : 'primary'" @click="togglePick">
             {{ pickMode ? t('mapNearby.pick_cancel') : t('mapNearby.pick_action') }}
           </van-button>
         </view>
@@ -65,7 +65,7 @@
           :show-service="opsMode"
           :service-legend="t('mapNearby.service_legend')"
           :popup-meta="popupMeta"
-          height="260px"
+          height="220px"
           :label="t('mapNearby.map_label')"
           :degraded-text="t('mapNearby.map_degraded')"
           @select="selectPoint"
@@ -158,6 +158,18 @@
         <span v-if="!needLogin" class="section-count">{{ t('mapNearby.count', { value: visiblePoints.length }) }}</span>
       </view>
 
+      <!-- 这页叫「附近」，就必须交代按什么排的：没有定位时绝不默认当前地图视野就是「你附近」。
+           外部审美的判决原话是「列表头要交代真实排序依据，授权定位后按距离排序」。 -->
+      <view v-if="!needLogin && visiblePoints.length" class="sort-hint">{{ sortHintText }}</view>
+
+      <!-- 「能投料」和「能核销」是两件事。若可见点位全都没配核验员，
+           逐卡贴标签会变成三张警告贴纸、读作噪音；改成列表上方一句通栏事实，
+           把「这趟可能等不到当场核销」一次说清（外部审美 P0）。 -->
+      <view v-if="!needLogin && allNoVerifier" class="verifier-banner" role="status">
+        <van-icon name="info-o" size="16" />
+        <span>{{ t('mapNearby.no_verifier_all', { n: visiblePoints.length }) }}</span>
+      </view>
+
       <!-- 筛出来是空的：说清是「这个料没人收」，不是「附近没有点位」。
            这条分支只在「选中的材质在数据刷新后消失了」时出现——
            平时点 chip 不会空，因为 chip 本身就是从数据里长出来的。 -->
@@ -195,8 +207,10 @@
                   <span v-if="stockLabel(p)" class="pt-stock">{{ t('mapNearby.stock', { value: stockLabel(p) }) }}</span>
                   <span v-if="p.opening_hours" class="pt-hours">{{ t('mapNearby.hours', { value: p.opening_hours }) }}</span>
                   <!-- 「能投料」和「能核销」是两件事。点位可以收料，但如果没配核验员，
-                       用户当场拿不到积分——这一行必须在出发前说清，而不是到了才发现。 -->
-                  <span v-if="p.verifier_ready === false" class="pt-no-verifier">{{ t('mapNearby.no_verifier') }}</span>
+                       用户当场拿不到积分——这一行必须在出发前说清，而不是到了才发现。
+                       全都没核验员时列表上方已有通栏，这里就不重复（三张贴纸＝噪音），
+                       只保留真正的例外：有核验员的点不缺这行，没核验员的点才需要。 -->
+                  <span v-if="p.verifier_ready === false && !allNoVerifier" class="pt-no-verifier">{{ t('mapNearby.no_verifier') }}</span>
                 </div>
                 <div v-if="materialsLabel(p) || clearanceText(p) || p.address" class="pt-sub">
                   <span v-if="materialsLabel(p)" class="pt-material">{{ t('mapNearby.accepts', { value: materialsLabel(p) }) }}</span>
@@ -363,6 +377,27 @@ const nearestText = computed(() => {
 })
 
 const openCount = computed(() => visiblePoints.value.filter((p) => availabilityOf(p) === 'open').length)
+
+/**
+ * 可见点位里是否「全都没配核验员」。
+ * 全都没 → 列表上方说一次通栏事实，卡内不再逐张贴标签（三张贴纸＝噪音）。
+ * 只有部分没有 → 那才是例外，逐卡说。
+ * 尚未加载到数据时返回 false，避免闪一下空状态横幅。
+ */
+const allNoVerifier = computed(() => {
+  const list = visiblePoints.value
+  if (!list.length) return false
+  return list.every((p) => p.verifier_ready === false)
+})
+
+/**
+ * 列表头那句排序交代。
+ * 有定位：营业中的在前，同状态按距离由近到远（与 utils/mapMarker.sortPoints 一致）。
+ * 无定位：明说「营业中的在前；授权定位后按距离排序」，绝不把当前地图视野当「你附近」。
+ */
+const sortHintText = computed(() =>
+  origin.value ? t('mapNearby.sort_by_distance') : t('mapNearby.sort_no_geo')
+)
 
 function goBack() {
   if (typeof wx !== 'undefined' && wx.navigateBack) wx.navigateBack()
@@ -618,12 +653,16 @@ onMounted(locateThenLoad)
   color: var(--su-text-2);
 }
 
+/* 定位提示：诚实的说明必须保留（怎么改权限 + 还能手动选点），
+   但它不该占掉第一眼的三分之一——地图和列表已经证明这页有东西可看。
+   外部审美的判决原话是「压成一条细横幅，让地图和列表先出场」。
+   做法：小一号内边距、mini 按钮、正文两行内收，整块高度压掉约一半。 */
 .geo-tip {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin: 8px 0 14px;
-  padding: 14px 16px;
+  gap: 10px;
+  margin: 6px 0 10px;
+  padding: 9px 12px;
   border-radius: var(--su-radius-card);
   background: var(--su-surface);
   box-shadow: var(--su-shadow);
@@ -637,21 +676,25 @@ onMounted(locateThenLoad)
   min-width: 0;
 }
 .geo-tip__title {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--su-text-1);
 }
 .geo-tip__sub {
-  margin-top: 2px;
-  font-size: 12px;
+  margin-top: 1px;
+  font-size: 11px;
   color: var(--su-text-2);
-  line-height: 1.4;
+  line-height: 1.35;
 }
 .geo-tip__actions {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 5px;
   flex: none;
+}
+/* 两个 mini 按钮文案长度不同，等宽才不显得一长一短像两个层级 */
+.geo-tip__actions :deep(.van-button) {
+  width: 96px;
 }
 
 .login-hint {
@@ -898,6 +941,33 @@ onMounted(locateThenLoad)
 .section-count {
   font-size: 13px;
   color: var(--su-text-2);
+}
+
+/* 排序交代：比标题小两档，读作注脚，不抢「回收点列表」这四个字 */
+.sort-hint {
+  margin: -6px 4px 10px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--su-text-3);
+}
+
+/* 全点位无核验员的通栏：一句事实，不逐卡贴警告；琥珀底是「注意」不是「错误」 */
+.verifier-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: rgba(196, 138, 32, 0.1);
+  color: var(--su-text-1);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.verifier-banner .van-icon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--su-accent);
 }
 
 .pt-list {
