@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>回收工作台首页参考稿</title>
+<style>
+  :root {
+    color-scheme: light;
+    --paper: #F6F3EA;
+    --paper-card: #FCFAF3;
+    --paper-dim: #F0ECDF;
+    --ink: #20291F;
+    --ink-2: #5C6657;
+    --ink-3: #8A8375;
+    --hairline: rgba(32, 41, 31, 0.14);
+    --green-band: #1B4330;
+    --green-deep: #173D2D;
+    --green-icon: #2E6B4F;
+    --green-tint: rgba(30, 75, 56, 0.06);
+    --band-text: #F3EFE2;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { background-color: #E9E4D6; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+  }
+  .stage {
+    max-width: 375px;
+    margin: 0 auto;
+    min-height: 100vh;
+    background-color: var(--paper);
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ① 深绿数据带 */
+  .band {
+    background-color: var(--green-band);
+    color: var(--band-text);
+    padding: 18px 20px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .metrics { display: flex; align-items: center; gap: 18px; min-width: 0; }
+  .metric { min-width: 0; }
+  .metric + .metric { padding-left: 18px; border-left: 1px solid rgba(243, 239, 226, 0.22); }
+  .metric .label {
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    color: rgba(243, 239, 226, 0.72);
+    margin-bottom: 5px;
+  }
+  .metric .value {
+    font-size: 22px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    letter-spacing: 0.01em;
+  }
+  .metric .value .unit { font-size: 12px; font-weight: 500; color: rgba(243, 239, 226, 0.72); margin-left: 3px; }
+  .btn-primary {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background-color: var(--band-text);
+    color: var(--green-deep);
+    border: none;
+    border-radius: 8px;
+    padding: 0 18px;
+    height: 44px;
+    font-size: 15px;
+    font-weight: 650;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+  }
+
+  main { padding: 18px 16px 24px; display: flex; flex-direction: column; gap: 14px; }
+
+  /* ② 主卡：AI 回收拍照识别 */
+  .card-main {
+    background-color: var(--paper-card);
+    border: 1.5px solid var(--ink);
+    border-radius: 12px;
+    padding: 20px 18px 18px;
+  }
+  .card-main .icon-wrap {
+    width: 40px; height: 40px;
+    border-radius: 9px;
+    background-color: var(--green-tint);
+    display: flex; align-items: center; justify-content: center;
+    color: var(--green-icon);
+    margin-bottom: 14px;
+  }
+  .card-main h2 { font-size: 19px; font-weight: 750; letter-spacing: 0.01em; margin-bottom: 7px; }
+  .card-main p { font-size: 13px; line-height: 1.65; color: var(--ink-2); }
+  .card-main .action-hint {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--hairline);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--green-deep);
+  }
+  .card-main .action-hint svg { color: var(--green-icon); }
+
+  /* ③ 辅卡区 */
+  .section-label {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    color: var(--ink-3);
+    margin: 6px 2px 0;
+  }
+  .grid-aux { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .card-aux {
+    background-color: var(--paper-card);
+    border: 1px solid var(--hairline);
+    border-radius: 10px;
+    padding: 15px 14px;
+    min-width: 0;
+  }
+  .card-aux .icon-wrap {
+    width: 30px; height: 30px;
+    border-radius: 7px;
+    background-color: var(--green-tint);
+    display: flex; align-items: center; justify-content: center;
+    color: var(--green-icon);
+    margin-bottom: 11px;
+  }
+  .card-aux h3 { font-size: 14px; font-weight: 650; margin-bottom: 4px; letter-spacing: 0.01em; }
+  .card-aux p { font-size: 12px; line-height: 1.55; color: var(--ink-3); }
+  .card-aux.wide {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    background-color: var(--green-tint);
+    border-color: rgba(30, 75, 56, 0.18);
+  }
+  .card-aux.wide .icon-wrap { margin-bottom: 0; flex-shrink: 0; }
+  .card-aux.wide .text { min-width: 0; }
+  .card-aux.wide p { color: var(--ink-2); }
+
+  /* ④ 循环记录空态引导条 */
+  .record-empty {
+    margin-top: 4px;
+    background-color: var(--paper-dim);
+    border: 1px solid var(--hairline);
+    border-radius: 10px;
+    padding: 15px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--ink-2);
+  }
+  .record-empty svg { flex-shrink: 0; color: var(--ink-3); }
+  .record-empty .text strong { display: block; font-size: 13px; font-weight: 650; color: var(--ink); margin-bottom: 3px; }
+  .record-empty .text span { font-size: 12px; line-height: 1.55; color: var(--ink-3); }
+</style>
+</head>
+<body data-visualization-style="lifestyle-consumption">
+<div class="stage">
+
+  <!-- ① 深绿数据带 -->
+  <header class="band">
+    <div class="metrics">
+      <div class="metric">
+        <div class="label">我的积分</div>
+        <div class="value">—</div>
+      </div>
+      <div class="metric">
+        <div class="label">累计减碳</div>
+        <div class="value">—<span class="unit">kg</span></div>
+      </div>
+    </div>
+    <button class="btn-primary" type="button">
+      开始回收
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    </button>
+  </header>
+
+  <main>
+    <!-- ② 主卡：AI 回收拍照识别 -->
+    <section class="card-main" aria-label="AI 回收拍照识别">
+      <div class="icon-wrap">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.4-2h6.2l1.4 2h2A1.5 1.5 0 0 1 20 8.5v9A1.5 1.5 0 0 1 18.5 19h-13A1.5 1.5 0 0 1 4 17.5v-9Z"/>
+          <circle cx="12" cy="13" r="3.4"/>
+        </svg>
+      </div>
+      <h2>AI 拍照识别</h2>
+      <p>拍下要处理的物品，自动识别品类与预估重量，直接给出对应的回收方式。</p>
+      <div class="action-hint">
+        <span>拍照或从相册选择</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+      </div>
+    </section>
+
+    <!-- ③ 五张轻量辅卡 -->
+    <div class="section-label">常用功能</div>
+    <section class="grid-aux" aria-label="常用功能">
+      <div class="card-aux">
+        <div class="icon-wrap">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6.5 8h11l1 12h-13l1-12Z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/>
+          </svg>
+        </div>
+        <h3>积分商城</h3>
+        <p>用积分兑换好物</p>
+      </div>
+      <div class="card-aux">
+        <div class="icon-wrap">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M7 12h10"/>
+          </svg>
+        </div>
+        <h3>溯源查询</h3>
+        <p>查物品去向与记录</p>
+      </div>
+      <div class="card-aux">
+        <div class="icon-wrap">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 21s-6.5-5.4-6.5-10.2A6.4 6.4 0 0 1 12 4.3a6.4 6.4 0 0 1 6.5 6.5C18.5 15.6 12 21 12 21Z"/><circle cx="12" cy="10.6" r="2.3"/>
+          </svg>
+        </div>
+        <h3>附近回收点</h3>
+        <p>找最近的投递点</p>
+      </div>
+      <div class="card-aux">
+        <div class="icon-wrap">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 20v-7M12 13c0-3.5-2.6-6-6.5-6C5.5 10.5 8 13 12 13ZM12 13c0-3.5 2.6-6 6.5-6 0 3.5-2.5 6-6.5 6Z"/>
+          </svg>
+        </div>
+        <h3>我的影响</h3>
+        <p>看减碳与回收成果</p>
+      </div>
+      <div class="card-aux wide">
+        <div class="icon-wrap">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="5.5"/><path d="M4.2 15.5c-1.6-.7-2.5-1.5-2.5-2.3 0-1.7 4.6-3.1 10.3-3.1s10.3 1.4 10.3 3.1c0 .8-.9 1.6-2.5 2.3" transform="rotate(-18 12 12)"/>
+          </svg>
+        </div>
+        <div class="text">
+          <h3>星球解锁</h3>
+          <p>持续回收，解锁属于你的循环星球</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ④ 循环记录空态引导条 -->
+    <section class="record-empty" aria-label="循环记录">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M20 12a8 8 0 1 1-2.3-5.6M20 3.5V8h-4.5"/>
+      </svg>
+      <div class="text">
+        <strong>暂无回收记录</strong>
+        <span>完成第一笔回收，你的循环足迹会记在这里。</span>
+      </div>
+    </section>
+  </main>
+
+</div>
+</body>
+</html>
