@@ -102,6 +102,7 @@ import TableEmpty from '@/components/TableEmpty.vue'
 import {
   listCarbonCoefficients,
   upsertCarbonCoefficient,
+  updateCarbonCoefficient,
   exportCarbonCoefficients,
 } from '@/api/carbon'
 
@@ -182,7 +183,13 @@ function openEdit(row) {
 async function onSave() {
   saving.value = true
   try {
-    await upsertCarbonCoefficient(form.value)
+    // 已有主键（落库行）走 PUT 按材质更新；新增 / 内置未落库行走 POST 首次落库。
+    // 内置回退行没有 id，即便点开了编辑，保存仍是一次新增写入，不能走 PUT。
+    if (editing.value && form.value.id) {
+      await updateCarbonCoefficient(form.value.material_type, form.value)
+    } else {
+      await upsertCarbonCoefficient(form.value)
+    }
     ElMessage.success('已保存')
     dialogVisible.value = false
     await load()

@@ -364,6 +364,42 @@ describe('CarbonFactorView · GET /admin/carbon-coefficients 返回 { coefficien
     expect(errors).toEqual([])
     expect(tableRows(root)).toHaveLength(0)
   })
+
+  it('CO-8 编辑已落库行：走 PUT 按材质更新，不重复 POST', async () => {
+    mockHttp.get.mockResolvedValue({
+      coefficients: [
+        { id: 7, material_type: 'PET', recycle_reduction_factor: 2.52, source: 'TIANGONG', is_active: true },
+      ],
+    })
+
+    const { root, setup } = await mountView(CarbonFactorView)
+    setup.openEdit(tableRows(root)[0])
+    await setup.onSave()
+
+    expect(mockHttp.put).toHaveBeenCalledWith(
+      '/admin/carbon-coefficients/PET',
+      expect.objectContaining({ material_type: 'PET', id: 7 }),
+    )
+    expect(mockHttp.post).not.toHaveBeenCalled()
+  })
+
+  it('CO-8 内置未落库行保存：走 POST 首次落库，不走 PUT', async () => {
+    mockHttp.get.mockResolvedValue({
+      coefficients: [
+        { material_type: 'HDPE', recycle_reduction_factor: 1.8, source: 'BUILTIN', is_active: true },
+      ],
+    })
+
+    const { root, setup } = await mountView(CarbonFactorView)
+    setup.openEdit(tableRows(root)[0])
+    await setup.onSave()
+
+    expect(mockHttp.post).toHaveBeenCalledWith(
+      '/admin/carbon-coefficients',
+      expect.objectContaining({ material_type: 'HDPE' }),
+    )
+    expect(mockHttp.put).not.toHaveBeenCalled()
+  })
 })
 
 // ===========================================================================
@@ -639,6 +675,7 @@ describe('回归护栏 · 请求层 unwrap 语义', () => {
 
     const cases = [
       [() => carbon.listCarbonCoefficients(), 'get', { coefficients: [{ material_type: 'PET' }] }],
+      [() => carbon.updateCarbonCoefficient('PET', { material_type: 'PET', is_active: true }), 'put', { coefficient: { material_type: 'PET' } }],
       [() => notification.getNotificationAdminStats(), 'get', { total: 3, read: 1 }],
       [() => processingShop.listProcessingShops(), 'get', { shops: [{ id: 1 }] }],
       [() => admin.listRecyclingOrders(), 'get', { items: [{ id: 1 }], pagination: { total: 1 } }],

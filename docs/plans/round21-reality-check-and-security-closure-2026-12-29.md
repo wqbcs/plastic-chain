@@ -74,7 +74,7 @@
 | UX-9 | 首屏性能与分包治理 | ✅ | `vite.config.js` 按 `app.json` 分包清单 `manualChunks`；首屏预算门禁 `check_first_screen_budget.mjs` 在（round20 §14 已收紧到 560KB/200KB） |
 | FE-12 | 游戏化反疲劳与动机重构 | ⬜ | 连胜补签 / 奖励衰减上限 / 信息式文案改造 / 个人总榜降曝光——本轮未核到对应实现，下一批复核 |
 | CO-6 | 环境效益等价物换算 | ✅ | `GET /carbon/equivalents` |
-| CO-8 | 碳系数按路径更新前端接入 | 🟡 | 后端 `PUT /admin/carbon-coefficients/:material` 在；后台 `api/carbon.ts` 仅 get/post/import/export，**缺 PUT 方法**与视图「按材质编辑」入口 |
+| CO-8 | 碳系数按路径更新前端接入 | ✅ | 本轮闭合，见 §3.3；后端 `PUT /admin/carbon-coefficients/:material` 早就在；前端 `api/carbon.ts` 补 `updateCarbonCoefficient` PUT、接口类型对齐后端真实字段，视图按主键分流 PUT/POST，契约测试覆盖两条保存路径 |
 
 ### 2.5 批次 5 · 治理与长尾
 
@@ -106,18 +106,26 @@
   - `.gitignore` 第 40–50 行是**后来的显式裁决**：前端这些属「非机密构建配置，应当继续被跟踪」，与 R14 旧建议冲突。
 - **裁决**：以更新的 `.gitignore` 决策为准，**不执行 `git rm --cached`**；后端密钥类配置已忽略、`.env.example` 模板齐全，无定时炸弹。OP-11 前端部分维持现状。
 
+### 3.3 CO-8：后台碳系数按材质更新前端接入（代码改动）
+
+- **缺口**：后端 `PUT /admin/carbon-coefficients/:material` 早就在（复用 `Upsert` handler），但后台 `api/carbon.ts` 只有 get/post/import/export，且 `CarbonCoefficient` 接口是瘦版（material/source/value/unit），与后端真实字段脱节；视图保存一律走 POST，没有按材质更新入口。
+- **改动**：
+  - `api/carbon.ts`：接口类型对齐 `model.CarbonCoefficient`（四个因子值 + factor_unit/is_active/source/source_name/standard_version/source_url/boundary/uncertainty_note/effective_from/effective_to）；补 `updateCarbonCoefficient(material, payload)` → `http.put('/admin/carbon-coefficients/:material')`；`list` 返回类型修正为 `{ coefficients }` 信封。
+  - `CarbonFactorView.vue`：保存按主键分流——有 `id` 的落库行走 PUT 按材质更新，新增 / 内置未落库行（无 id）走 POST 首次落库。
+  - 契约测试：`adminEnvelopeContract.test.js` 补 PUT 薄封装透传用例 + 两条视图交互用例（落库行 PUT、未落库行 POST，且互斥不串调用）。
+- **门禁**：后台 `vitest run` 12 文件 139 例全绿；`vue-tsc --noEmit` 类型检查 exit 0。
+
 ## 4. 剩余缺口优先级（下一批入口）
 
 按 R14 排序逻辑（信任优先 → 赛事杠杆 → 依赖拓扑 → 零依赖 / S 级）：
 
 1. **SP-8 反作弊评分（P0，M）**：赛事数据真实性的自证缺口。规则自研（垂直开源生态薄弱，R14 §2.7 已证 0–76★）；阈值走 `sys_config` 热配置；至少 5 条规则（短时多单 / 重量 P99 / 核验员集中度 / 设备指纹多账号 / 重量与 AI 材质区间不匹配）。产出「风险单占比」供 SP-6 数据包引用。
-2. **CO-8 后台系数按材质更新接入（🟡，S）**：补 `api/carbon.ts` 的 PUT 方法 + 视图编辑入口 + 契约测试，成本低、闭合一条既有契约幻觉。
-3. **SP-10 localStorage 快照兜底（🟡，S–M）**：环形缓冲之外落本地快照，刷新 / 断网可兜底不白屏；补 `transform: scale` 固定设计稿自适应核验。
-4. **FE-10 申诉工单（P1，M）**：先核 `RejectOrder` 结构化理由码下发，再立 `Appeal` 状态机 + C 端 / 后台闭环。
-5. **FE-13 微信订阅消息（P1，M）**：先确认模板类目可达性（待确认问题 6），未授权降级站内通知；后端用标准库 `net/http`，零 SDK。
-6. **OP-9 离线队列（P1，M）**：依赖 OP-6 已就绪；仅幂等安全的 POST 入队，携带原始 `Idempotency-Key` 重放。
-7. **OP-10 SBOM（P2，S）**：`go list -m -json all` + `npm ls --json` 生成清单，GPL/AGPL/SSPL 告警；标注 axe-core 类 devDependency 不进运行时。
-8. **OP-7 RBAC（P2，M-L）**：角色 ≤6 自研 60–100 行映射；出现多校区 domain 隔离再反转评估 casbin。
+2. **SP-10 localStorage 快照兜底（🟡，S–M）**：环形缓冲之外落本地快照，刷新 / 断网可兜底不白屏；补 `transform: scale` 固定设计稿自适应核验。
+3. **FE-10 申诉工单（P1，M）**：先核 `RejectOrder` 结构化理由码下发，再立 `Appeal` 状态机 + C 端 / 后台闭环。
+4. **FE-13 微信订阅消息（P1，M）**：先确认模板类目可达性（待确认问题 6），未授权降级站内通知；后端用标准库 `net/http`，零 SDK。
+5. **OP-9 离线队列（P1，M）**：依赖 OP-6 已就绪；仅幂等安全的 POST 入队，携带原始 `Idempotency-Key` 重放。
+6. **OP-10 SBOM（P2，S）**：`go list -m -json all` + `npm ls --json` 生成清单，GPL/AGPL/SSPL 告警；标注 axe-core 类 devDependency 不进运行时。
+7. **OP-7 RBAC（P2，M-L）**：角色 ≤6 自研 60–100 行映射；出现多校区 domain 隔离再反转评估 casbin。
 
 ## 5. 负面清单（继续生效，勿重复讨论）
 
