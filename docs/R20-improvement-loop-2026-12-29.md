@@ -38,15 +38,16 @@
 |---|---|---|
 | 工具链 | Go 1.26.4 windows/amd64、Node v22.23.2、pnpm 12.15.0 | 命令行版本输出 |
 | 后端构建/静态 | `go build ./...` 退出 0；`go vet ./...` 退出 0 | 本轮实测 |
-| 后端测试 | 250 个 `*_test.go` 文件（含 `internal/e2e`）；本轮未重跑全量 race+coverage | 文件计数 |
+| 后端测试 | 250 个 `*_test.go` 文件；`pkg/...`、`internal/service/...`、`internal/handler/...`、`internal/repository/...`、`internal/contract/...`、`internal/contract_r12/...` 本轮 `go test` 全部 ok（cached）；`internal/e2e` 依赖本机开发库，本轮未跑 | 本轮 `go test` |
 | C 端测试 | vitest **92 文件 / 1032 用例全部通过**，退出 0（duration ≈630s） | 本轮 `npx vitest run` |
-| 后台测试 | 12 个测试文件；本轮未重跑 | 文件计数 |
+| 后台测试 | vitest **12 文件 / 141 用例全部通过**，退出 0（duration ≈16.6s） | 本轮 `npx vitest run` |
 | i18n | 四语（en-US / ja-JP / ko-KR / zh-CN），并集 1432 键、代码引用 983，缺键 0；四语顶层模块各 55 个无重复 | `check_i18n_keys/structure` |
 | 路由可达 | 每条路由都有入口或在白名单写明原因；`/dashboard` 仅演示直达，正式入口在 PC 后台 | `check_route_reachability` |
 | 文案诚实 | 四语模板无「替架构吹牛」措辞，摘要旁挂内部哈希链说明 | `check_claim_honesty` |
 | 失败归因 | 60 个页面/组件失败文案走统一归因，不直传英文原文 | `check_failure_copy` |
+| 首屏预算 | 合计 9 文件 542.2 KB（gzip 195.5 KB），预算 ≤560 / ≤200 KB，在预算内 | `check_first_screen_budget` |
 
-> 口径说明：后端全量测试、后台单测、首屏预算/图标字体等产物门禁本轮未复跑，R20 清单不据此下「已通过」结论；落地改动后需在 `make ci`（Windows 对应 `scripts/` 与 `scripts/e2e.ps1`）里补齐。
+> 口径说明：后端 `internal/e2e` 三条旅程依赖本机开发库（`scripts/e2e.ps1`），本轮未跑；图标字体/后台静态等产物门禁落地改动后需在 `make ci`（Windows 对应 `scripts/` 与 `scripts/e2e.ps1`）里补齐。本轮后端测试为 cached 结果，未加 `-count=1` 强制重跑。
 
 ---
 
