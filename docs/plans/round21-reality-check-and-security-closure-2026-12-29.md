@@ -1,0 +1,134 @@
+# Round 21 · R14 条目代码实测核对与安全清障闭合（2026-12-29）
+
+> 方法学沿用 R14 §1.4 教训：**以代码与可执行门禁为唯一事实来源，不继承旧台账的"已完成"口径**。
+> 本轮先跑通当前门禁基线，再逐条对照 `docs/R14-improvement-roadmap.md` 需求池核代码落地证据，
+> 把"四层齐备中间空心"和"文档说做了、代码没有"两类问题分开标注；随后闭合两个 S 级遗留。
+
+---
+
+## 0. 本轮基线（2026-12-29 实测）
+
+| 端 | 命令 | 结果 |
+| --- | --- | --- |
+| 后端 build | `go build ./...` | exit 0 |
+| 后端 vet | `go vet ./...` | exit 0 |
+| 后端 test | `go test ./...` | exit 0（全部 ok，无 fail） |
+| C 端单测 | `pnpm exec vitest run` | **91 文件 / 1025 例全绿**，时长 453s |
+
+> 后台（frontend-mini-component）单测本轮未重跑；R14 核对以后端路由、C 端源码与依赖清单为准。
+
+## 1. 定位反思（第一性原理 / 奥卡姆剃刀 / 对抗性自审）
+
+- **项目定位**：校园 / 社区软塑「回收 → 再生 → 消费 → 再回收」微循环的**可信数据基础设施** + 多端业务前台。
+- **核心价值**：信任层——每次回收 / 再生 / 减碳都可追溯、可审计、可校验（哈希链 + Merkle 证明 + eIDAS 签章 + 一致性校验，对齐 ESPR/DPP/GS1）；最硬的一条是「不必信任平台」，护照携带 Ed25519 对外签名、公钥免密钥公示。
+- **方向复核**：R14 结论成立且未跑偏——项目已 119+ 端点、91 个前端测试文件，**再加功能的边际收益递减**。主线仍是让已有数据「可信、可解释、可举证」，而不是第 120 个端点。
+- **低价值打磨陷阱（本轮继续规避）**：不再新增积分 / 徽章 / 排行榜数量，不再往 C 端首屏塞分析型可视化；不引入 DataV/DataEase/brightway2/casbin/ES 等 R14 负面清单已否决的重型方案。
+
+## 2. R14 条目代码实测核对表
+
+> 状态：✅ 已落地（有路由 / 源码 / 测试证据）｜🟡 部分落地（后端或前端单侧缺）｜⬜ 未落地。
+> 证据列给出可复核的路由 / 文件路径。
+
+### 2.1 批次 1 · 信任地基 + 安全清障
+
+| 编号 | 条目 | 状态 | 代码证据 / 缺口 |
+| --- | --- | --- | --- |
+| UX-8 | 投放前规则透明与积分预估 | ✅ | `POST /recycling-orders/preview`（`recyclingHandler.PreviewOrder`） |
+| FE-11 / FE-15 | 积分与碳流水账本 | ✅ | `GET /points/ledger`（`userHandler.ListPointsTransactions`）；C 端 `points_ledger` 路由 + `pointsLedgerFilters.test.js` |
+| CO-5 | 碳核算方法学披露 | ✅ | `GET /carbon/methodology`（公开组 + `/open`）；系数溯源字段已入 `carbon` 域 |
+| OP-6 | 写接口幂等防重 | ✅ | `middleware/idempotency.go` + `idempotency_db.go` + `model/idempotency_record.go` + 仓储与测试 |
+| OP-5 | 全局操作审计日志 | ✅ | `GET /admin/audit-logs`（`middleware.AuditLogQuery`）；审计中间件对 admin/m 非 GET 落库 |
+| SEC-1 | 脱敏 UTF-8 安全 | ✅ | `pkg/crypto/aes.go`：`MaskName`/`MaskAddress` 已 rune 级切片；`mask_test.go` 断言 `utf8.ValidString` |
+| SEC-2 | JWT 密钥长度 + 算法白名单 | ✅ | 本轮闭合，见 §3.1；`MinJWTSecretLength=32`、`ValidJWTAlgorithms=[HS256]`、解析端挂 `WithValidMethods` |
+| SEC-3 | C 端路由守卫与未登录引导 | ✅ | `router/index.js` `beforeEach` + `requiresAuth` / `requiresVerifier` meta |
+| SEC-4 | 核心盲区包测试补盲 | ✅ | `app/config/dto/model/errcode/jwt/crypto` 等包本轮 `go test` 均有 ok 测试文件（R14 所列零覆盖已补齐） |
+| SEC-5 | pprof / metrics 生产裸奔收敛 | ✅ | pprof 仅 `127.0.0.1` 诊断端口、默认关；`/metrics` 留主引擎（compose 内网 scrape，有意决策，见 `app.go:897` 注释） |
+| SEC-6 | 未调用认证端点处置 | ✅ | `auth` 组仅剩 `refresh/logout/wechat-login`；`login`/`register` 已删 |
+| UX-11 | 满意度聚合端点路径修复 | ✅ | `GET /admin/satisfaction/aggregate`（`satisfactionHandler.Aggregate`） |
+
+### 2.2 批次 2 · 赛事举证
+
+| 编号 | 条目 | 状态 | 代码证据 / 缺口 |
+| --- | --- | --- | --- |
+| OP-8 | 后台数据导出（ZIP+XLSX+CSV） | ✅ | `go.mod` 引入 `xuri/excelize/v2 v2.11.0`；`internal/service/evidence_service.go` 生成多 sheet XLSX + ZIP，`evidence_service_test.go` 可复现 |
+| SP-6 | 赛事举证数据包一键导出 | ✅ | `/competition/evidence-package`、`coverage-matrix`、`application-sheet`、`talent-report`、`ip-ledger`、`pitch-sheet`、`reconciliation` 等端点齐全 |
+| SP-8 | 数据可信度与反作弊评分 | ⬜ | 全仓 `risk_flag/RiskFlag/antiCheat` 零命中；无规则引擎、无风险单标记与人工复核回路 |
+| SP-7 | 五维自评看板 | ⬜ | 后台未见「赛事自评」维度页（自动取数 + 人工证据槽 + 权重可配置）。本轮未逐文件核，下一批推进时复核 |
+
+### 2.3 批次 3 · 触达与现场健壮性
+
+| 编号 | 条目 | 状态 | 代码证据 / 缺口 |
+| --- | --- | --- | --- |
+| FE-9 | 回收点实时状态与可交投标识 | ✅ | round20 §9 已落地 `accepted_materials` / `last_cleared_at` / 清运天数 / 材质 fail-open 筛点 |
+| FE-10 | 争议申诉与工单闭环 | ⬜ | 无 `Appeal` 模型 / 端点 / 前端申诉页；`RejectOrder` 的结构化 `reject_reason_code` 下发待核 |
+| FE-13 | 微信订阅消息离线触达 | ⬜ | 后端无 `subscribeMessage.send` / 授权表；注意 `subscription_service.go` 是 **SaaS 计量计费**，与微信订阅消息同名不同物，勿混淆 |
+| OP-9 | 弱网请求队列与断线重放 | ⬜ | C 端无 `offlineQueue`；依赖 OP-6 幂等（已就绪），入队 / 重放 / 去重 / 超限丢弃 / 过期清理均未实现 |
+| SP-10 | 大屏投影自适应与断网兜底 | 🟡 | `ws.ts` 已有指数退避重连（1→2→4→…封顶 30s）+ 环形缓冲（上限 60）；**缺** R14 要求的 localStorage 快照持久化兜底（刷新后靠重连 / props 注入，未落本地）；固定设计稿 `transform: scale` 自适应待核 |
+
+### 2.4 批次 4 · 包容与体验
+
+| 编号 | 条目 | 状态 | 代码证据 / 缺口 |
+| --- | --- | --- | --- |
+| UX-6 | 小程序原生无障碍 | 🟡 | C 端 72 处 `aria-label/role/aria-hidden` 分布 19 文件，基础已铺；**后台**未接 axe-core（devDeps 无）；C 端未全覆盖、未跑读屏闭眼流程 |
+| UX-7 | 大字号 / 减弱动效 | ✅ | `utils/a11yPrefs.js` + `--fs-scale` / `--motion-scale` + `A11ySettings.vue` + `GameFx` reducedMotion；`a11yPrefs.test.js` / `a11ySettings.test.js` 覆盖 |
+| UX-9 | 首屏性能与分包治理 | ✅ | `vite.config.js` 按 `app.json` 分包清单 `manualChunks`；首屏预算门禁 `check_first_screen_budget.mjs` 在（round20 §14 已收紧到 560KB/200KB） |
+| FE-12 | 游戏化反疲劳与动机重构 | ⬜ | 连胜补签 / 奖励衰减上限 / 信息式文案改造 / 个人总榜降曝光——本轮未核到对应实现，下一批复核 |
+| CO-6 | 环境效益等价物换算 | ✅ | `GET /carbon/equivalents` |
+| CO-8 | 碳系数按路径更新前端接入 | 🟡 | 后端 `PUT /admin/carbon-coefficients/:material` 在；后台 `api/carbon.ts` 仅 get/post/import/export，**缺 PUT 方法**与视图「按材质编辑」入口 |
+
+### 2.5 批次 5 · 治理与长尾
+
+| 编号 | 条目 | 状态 | 代码证据 / 缺口 |
+| --- | --- | --- | --- |
+| OP-7 | 细粒度 RBAC 角色模型 | ⬜ | 仍为二元 `AdminAuth` / `MAdminAuth`；无 `role_permissions` / `RequirePerm`（R14 定 P2，角色 ≤6 自研即可，保留多校区反转条件） |
+| OP-10 | 依赖许可证与 SBOM 清单 | ⬜ | 无 `docs/SBOM.md`；`go list -m` / `npm ls` 未生成清单，无 GPL/AGPL/SSPL 告警门禁 |
+| OP-11 | 已跟踪 .env 退出版本控制 | ✅ | 核对闭环，见 §3.2；与 R14 旧建议有一处裁决反转 |
+| UX-10 | 关键操作二次确认与可撤销 | 🟡 | `POST /exchange-orders/:id/cancel` 已在；`cancellable_until` 窗口与确认封装待核 |
+| FE-14 | 商城与订单搜索筛选 | ⬜ / 低优先 | 数据量未到痛点，R14 定 P2 |
+| SP-9 | 中英双语展示层 | ⬜ / 低优先 | 取决于是否走国际赛道；C 端已有四语词条体系，大屏 / 证书 / 首页英文待补 |
+| CO-7 | 机构侧 ESG 数据摘要 | ⬜ / 依赖 OP-8、SP-6 | 后置 |
+
+## 3. 本轮闭合项
+
+### 3.1 SEC-2：JWT 解析端算法白名单（代码改动）
+
+- **缺口**：签发端用 `SigningMethodHS256`、常量 `ValidJWTAlgorithms=[HS256]` 已定义，但 `parseClaims` 调 `jwt.ParseWithClaims` 时**未挂 `jwt.WithValidMethods`**，解析端算法白名单未生效。
+- **改动**：`pkg/jwt/token.go` 解析调用补 `jwt.WithValidMethods(ValidJWTAlgorithms)`；`pkg/jwt/token_test.go` 新增 `TestRejectNonWhitelistedAlgorithms`（alg=none、alg=HS384 恶意令牌必拒）。
+- **负向自检（诚实记录）**：临时移除白名单选项后，两个探针仍 PASS——说明拦下它们的同时还有 v5 默认的签名 / 类型校验；白名单由标准选项强制，探针定位为「恶意 / 非本平台令牌必拒」的回归防护，不夸大为「测试单独证明了方法拦截」。
+- **门禁**：`go build/vet/test ./...` 全绿。
+
+### 3.2 OP-11：.env 跟踪核对（裁决反转，不改代码）
+
+- **R14 旧建议**：4~5 个 `.env` 用 `git rm --cached` 退出跟踪。
+- **实测核对**：
+  - 后端 `backend/.env` 在磁盘但已被 `.gitignore` 忽略、**未跟踪** ✅；
+  - 前端 5 个 `.env`（admin `.env`/`.env.development`；mini-program `.env.demo`/`.env.development`/`.env.production`）被跟踪，但内容仅 `VITE_API_BASE_URL` / `NODE_ENV` / 注释掉的瓦片配置，**无任何密钥**；
+  - `.gitignore` 第 40–50 行是**后来的显式裁决**：前端这些属「非机密构建配置，应当继续被跟踪」，与 R14 旧建议冲突。
+- **裁决**：以更新的 `.gitignore` 决策为准，**不执行 `git rm --cached`**；后端密钥类配置已忽略、`.env.example` 模板齐全，无定时炸弹。OP-11 前端部分维持现状。
+
+## 4. 剩余缺口优先级（下一批入口）
+
+按 R14 排序逻辑（信任优先 → 赛事杠杆 → 依赖拓扑 → 零依赖 / S 级）：
+
+1. **SP-8 反作弊评分（P0，M）**：赛事数据真实性的自证缺口。规则自研（垂直开源生态薄弱，R14 §2.7 已证 0–76★）；阈值走 `sys_config` 热配置；至少 5 条规则（短时多单 / 重量 P99 / 核验员集中度 / 设备指纹多账号 / 重量与 AI 材质区间不匹配）。产出「风险单占比」供 SP-6 数据包引用。
+2. **CO-8 后台系数按材质更新接入（🟡，S）**：补 `api/carbon.ts` 的 PUT 方法 + 视图编辑入口 + 契约测试，成本低、闭合一条既有契约幻觉。
+3. **SP-10 localStorage 快照兜底（🟡，S–M）**：环形缓冲之外落本地快照，刷新 / 断网可兜底不白屏；补 `transform: scale` 固定设计稿自适应核验。
+4. **FE-10 申诉工单（P1，M）**：先核 `RejectOrder` 结构化理由码下发，再立 `Appeal` 状态机 + C 端 / 后台闭环。
+5. **FE-13 微信订阅消息（P1，M）**：先确认模板类目可达性（待确认问题 6），未授权降级站内通知；后端用标准库 `net/http`，零 SDK。
+6. **OP-9 离线队列（P1，M）**：依赖 OP-6 已就绪；仅幂等安全的 POST 入队，携带原始 `Idempotency-Key` 重放。
+7. **OP-10 SBOM（P2，S）**：`go list -m -json all` + `npm ls --json` 生成清单，GPL/AGPL/SSPL 告警；标注 axe-core 类 devDependency 不进运行时。
+8. **OP-7 RBAC（P2，M-L）**：角色 ≤6 自研 60–100 行映射；出现多校区 domain 隔离再反转评估 casbin。
+
+## 5. 负面清单（继续生效，勿重复讨论）
+
+- ❌ 引入 a11y overlay / DataV / DataEase / brightway2 / openLCA / casbin（本轮）/ ES / three.js / Cesium。
+- ❌ 继续堆积分、徽章、排行榜数量；往 C 端首屏加分析型可视化。
+- ❌ 把 SaaS 计量计费 `subscription_service` 误当微信订阅消息。
+- ❌ 凭 R14 台账标注「已完成」，一切以代码路由 + 前端调用 + 测试为准。
+
+## 6. 本轮未核清、下一批先复核的点
+
+- SP-7 五维自评看板、FE-12 反疲劳机制：本轮只做了存在性 grep，未逐文件核实现细节。
+- SP-10 固定设计稿 `transform: scale` 自适应是否已落地。
+- UX-10 `cancellable_until` 窗口与二次确认封装完整度。
+- FE-10 `RejectOrder` 结构化 `reject_reason_code` 是否已下发 C 端。

@@ -99,7 +99,7 @@ func GenerateRefreshToken(userID uint64, role string) (string, error) {
 func parseClaims(tokenStr string) (*Claims, error) {
 	token, err := jwt.ParseWithClaims(tokenStr, &Claims{}, func(token *jwt.Token) (interface{}, error) {
 		return jwtSecret, nil
-	})
+	}, jwt.WithValidMethods(ValidJWTAlgorithms))
 	if err != nil {
 		return nil, errors.New("invalid or expired token")
 	}

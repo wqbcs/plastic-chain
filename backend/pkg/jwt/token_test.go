@@ -1,6 +1,8 @@
 package jwt
 
 import (
+	"encoding/base64"
+	"strings"
 	"testing"
 	"time"
 
@@ -138,4 +140,36 @@ func TestInitEmptySecret(t *testing.T) {
 	// Valid secret should succeed
 	err = Init("test-secret-key-for-jwt-signing-at-least-32-chars!!")
 	require.NoError(t, err)
+}
+
+// b64urlRaw 是 base64url 无填充编码，用于手搓 JWT 头/载荷段。
+func b64urlRaw(b []byte) string {
+	return strings.TrimRight(base64.RawURLEncoding.EncodeToString(b), "=")
+}
+
+// TestRejectNonWhitelistedAlgorithms 回归防护 SEC-2 解析端：声明 alg=none 或
+// 非白名单 HMAC 变体的恶意令牌必须被拒。方法白名单由解析端
+// jwt.WithValidMethods(ValidJWTAlgorithms) 标准选项强制（RFC 7518 §3.2 仅授权
+// HS256）；本用例同时兜底 v5 默认的签名/类型校验，确保任何非本平台签发的令牌
+// 都无法通过 ParseAccessToken。
+func TestRejectNonWhitelistedAlgorithms(t *testing.T) {
+	if err := Init("test-secret-key-for-jwt-signing-at-least-32-chars!!"); err != nil {
+		t.Fatal(err)
+	}
+
+	payload := []byte(`{"user_id":1,"role":"admin","type":"access"}`)
+
+	t.Run("alg=none rejected", func(t *testing.T) {
+		header := b64urlRaw([]byte(`{"alg":"none","typ":"JWT"}`))
+		noneToken := header + "." + b64urlRaw(payload) + "."
+		_, err := ParseAccessToken(noneToken)
+		assert.Error(t, err)
+	})
+
+	t.Run("alg=HS384 rejected", func(t *testing.T) {
+		header := b64urlRaw([]byte(`{"alg":"HS384","typ":"JWT"}`))
+		hs384Token := header + "." + b64urlRaw(payload) + ".fakesignature"
+		_, err := ParseAccessToken(hs384Token)
+		assert.Error(t, err)
+	})
 }
