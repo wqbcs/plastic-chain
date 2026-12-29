@@ -92,6 +92,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import PageContainer from '@/components/PageContainer.vue'
 import TableEmpty from '@/components/TableEmpty.vue'
 import * as adminApi from '@/api/admin'
@@ -99,6 +100,7 @@ import { fmtDateTime, fmtKg } from '@/utils/format'
 import { recoveryPointText } from '@/utils/sentinel'
 import {
   RECYCLING_STATUS_TABS,
+  pickRecyclingStatus,
   recyclingStatusLabel,
   recyclingStatusTag,
 } from '@/utils/orderStatus'
@@ -119,7 +121,11 @@ const statusLabel = recyclingStatusLabel
 const tagTypeOf = recyclingStatusTag
 
 const STATUS_TABS = RECYCLING_STATUS_TABS
-const statusFilter = ref('PENDING_VERIFY')
+const route = useRoute()
+// 看板的「待核验回收单」行动条会带着 ?status=PENDING_VERIFY 跳进来：进来就该是
+// 筛好的那一页，不该让人再点一次页签。脏 URL 由 pickRecyclingStatus 退回默认。
+// 这里的 `route` 允许为空：视图在无路由器环境下（契约测试的自定义渲染器）也能挂载。
+const statusFilter = ref(pickRecyclingStatus(route ? route.query.status : undefined))
 const statusCountText = computed(
   () => STATUS_TABS.find((t) => t.value === statusFilter.value)?.label || '',
 )

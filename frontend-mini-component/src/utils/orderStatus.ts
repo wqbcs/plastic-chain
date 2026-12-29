@@ -78,3 +78,20 @@ export const RECYCLING_STATUS_TABS = [
   { value: 'REJECTED', label: '已驳回' },
   { value: 'EXPIRED', label: '已关闭' },
 ]
+
+/** 核验审核页的默认页签：不进 query 时落在「待核验」，因为运营来这页多半就是来核销的。 */
+export const RECYCLING_DEFAULT_STATUS = 'PENDING_VERIFY'
+
+/**
+ * 从 URL query 里挑出一个合法页签值，非法或缺失一律回默认。
+ *
+ * 为什么要挡：看板的「待核验回收单」行动条是带 `?status=PENDING_VERIFY` 跳进来的，
+ * 但这条 URL 会被随手改、被收藏、被旧书签带进来。脏值若直接塞给 radio-group，
+ * 结果是四个页签一个都不选中、列表还空着——比默认值难看一百倍，而且没人知道
+ * 该点哪一个才能回到正常。单独立函数是为了能直接单测，不用挂载整个视图。
+ */
+export function pickRecyclingStatus(raw?: unknown): string {
+  const value = typeof raw === 'string' ? raw : Array.isArray(raw) ? raw[0] : ''
+  const hit = RECYCLING_STATUS_TABS.some((t) => t.value === value)
+  return hit ? value : RECYCLING_DEFAULT_STATUS
+}

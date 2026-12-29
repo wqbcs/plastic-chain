@@ -29,7 +29,7 @@
       <div class="todo-bar__main">
         <div class="todo-bar__num">{{ error ? '—' : pendingCount }}</div>
         <div class="todo-bar__text">
-          <div class="todo-bar__title">兑换订单待处理</div>
+          <div class="todo-bar__title">待核验回收单</div>
           <div class="todo-bar__meta">
             今日提交 {{ error ? '—' : fmtInt(summary.today_orders) }} 单
             <span class="todo-bar__dot">·</span>
@@ -38,7 +38,7 @@
         </div>
       </div>
       <div class="todo-bar__go">
-        {{ pendingCount ? '去处理' : '查看订单' }}
+        {{ pendingCount ? '去核验' : '查看核验审核' }}
         <span class="todo-bar__arrow">›</span>
       </div>
     </el-card>
@@ -202,9 +202,16 @@ function reload() {
 /** 待处理单数单独拎出来：它是这屏唯一的行动项，不该和其余七个数一起排队。 */
 const pendingCount = computed(() => Number(summary.value?.pending_orders || 0))
 
-/** 行动条点了就去「兑换订单」，并且把状态筛成待处理——不该让人进去自己再找一遍。 */
+/**
+ * 行动条点了就去能真正消化这批单的那一屏，并且把状态筛好——不该让人进去自己再找一遍。
+ *
+ * 这里踩过一次真坑：`pending_orders` 来自 `RecyclingOrderRepository.CountPending()`，
+ * 数的是 `recycling_orders.status = PENDING_VERIFY`（回收单），不是 exchange_orders。
+ * 第一版把它跳去「兑换订单」筛 PENDING，点进来看到「共 0 笔」——行动条反倒把人
+ * 领进一个空列表，比原来那个死数字更糟。核销动作的落点在核验审核屏。
+ */
 function goPendingOrders() {
-  router.push({ path: '/orders', query: { status: 'PENDING' } })
+  router.push({ path: '/verify-review', query: { status: 'PENDING_VERIFY' } })
 }
 
 // pending 与 today 都已经在首屏的行动条里说过了（待处理 8 / 今日提交 12）。

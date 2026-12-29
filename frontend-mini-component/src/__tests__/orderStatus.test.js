@@ -9,6 +9,7 @@ import {
   RECYCLING_STATUS_TABS,
   exchangeStatusLabel,
   exchangeStatusTag,
+  pickRecyclingStatus,
   recyclingStatusLabel,
   recyclingStatusTag,
 } from '@/utils/orderStatus'
@@ -51,6 +52,20 @@ describe('回收订单状态', () => {
 
   it('核验审核页的页签顺序锁定：待核验在最前，是核验员每天第一眼看的东西', () => {
     expect(RECYCLING_STATUS_TABS.map((t) => t.value)).toEqual(BACKEND_RECYCLING)
+  })
+
+  // 看板行动条带 ?status=PENDING_VERIFY 跳进来，这条 URL 会被改、被收藏、被旧书签带来。
+  // 脏值若直接塞给 radio-group，结果是四个页签全不选中、列表空着，没人知道该点哪个。
+  it('从 URL 挑页签：合法值照用，非法/缺失/数组/非字符串一律回默认', () => {
+    expect(pickRecyclingStatus('PENDING_VERIFY')).toBe('PENDING_VERIFY')
+    expect(pickRecyclingStatus('EXPIRED')).toBe('EXPIRED')
+    expect(pickRecyclingStatus(undefined)).toBe('PENDING_VERIFY')
+    expect(pickRecyclingStatus('')).toBe('PENDING_VERIFY')
+    expect(pickRecyclingStatus('PENDING')).toBe('PENDING_VERIFY') // 兑换单的状态码不是这里的页签
+    expect(pickRecyclingStatus('pending_verify')).toBe('PENDING_VERIFY') // 大小写不宽容
+    expect(pickRecyclingStatus(['EXPIRED', 'VERIFIED'])).toBe('EXPIRED') // ?a=1&a=2 → 取第一个
+    expect(pickRecyclingStatus(42)).toBe('PENDING_VERIFY')
+    expect(pickRecyclingStatus(null)).toBe('PENDING_VERIFY')
   })
 })
 

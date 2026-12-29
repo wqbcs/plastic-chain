@@ -48,7 +48,7 @@ export function buildStatCards(
     { key: 'orders', label: '兑换订单', value: value(fmtInt(s.order_total)) },
     { key: 'recycled', label: '总回收量(kg)', value: value(fmtKg(s.total_recycled_kg)) },
     { key: 'carbon', label: '碳减排(kg)', value: value(fmtKg(s.total_carbon_kg)) },
-    { key: 'pending', label: '待处理订单', value: value(fmtInt(s.pending_orders)) },
+    { key: 'pending', label: '待核验回收单', value: value(fmtInt(s.pending_orders)) },
     // 原来是「近期订单」，取 recent_orders.length —— 那只是个固定 5 条列表的长度，
     // 恒等于 5，下方表格里就摆着这五条，纯重复。换成「今日提交」：它是唯一能回答
     // 「今天平台有没有在动」的数，而且后端早就在返回 today_orders，只是一直没上屏。

@@ -53,7 +53,9 @@ describe('buildStatCards：KPI 格式化', () => {
     expect(byLabel['兑换商品']).toBe('9')
     expect(byLabel['活跃回收点']).toBe('4')
     expect(byLabel['兑换订单']).toBe('1')
-    expect(byLabel['待处理订单']).toBe('0')
+    // pending_orders 口径是 recycling_orders 的 PENDING_VERIFY（回收单），
+    // 不是兑换单：标签就得按回收单写，否则行动条会把运营领错一屏。
+    expect(byLabel['待核验回收单']).toBe('0')
     // 今日提交：0 是真实值（今天还没人回收），不能被显示成「—」
     expect(byLabel['今日提交']).toBe('0')
   })
@@ -67,7 +69,7 @@ describe('buildStatCards：KPI 格式化', () => {
       '兑换订单',
       '总回收量(kg)',
       '碳减排(kg)',
-      '待处理订单',
+      '待核验回收单',
       '今日提交',
     ])
   })
