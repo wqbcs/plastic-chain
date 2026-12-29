@@ -18,7 +18,7 @@
     <view v-else class="poster-fallback" :aria-label="titleText">
       <div class="pf-kicker">{{ titleText }}</div>
       <div class="pf-value">
-        {{ carbonText }}<span class="pf-unit">kg CO₂</span>
+        {{ carbonText }}<span class="pf-unit">{{ unit }}</span>
       </div>
       <div class="pf-name">{{ identityText }}</div>
       <div v-if="statLines.length" class="pf-stats">
@@ -67,6 +67,13 @@ const props = defineProps({
   qr: {
     type: String,
     default: '',
+  },
+  // 碳量单位。必须由调用方给（t('myImpact.kg_co2e')），不能在这里写死：
+  // 同一屏里顶部大卡写 CO₂e、海报写 CO₂ 就是自相矛盾的数据错误，
+  // 而这个组件同时被 Trace / MyImpact / 团队卡复用，单位只能有一个来源。
+  unit: {
+    type: String,
+    default: 'kg CO₂e',
   },
 })
 
@@ -150,7 +157,7 @@ function renderPoster() {
   ctx.font = 'bold 64px sans-serif'
   ctx.fillText(carbonText.value, props.width / 2, 160)
   ctx.font = '18px sans-serif'
-  ctx.fillText('kg CO₂', props.width / 2, 190)
+  ctx.fillText(props.unit, props.width / 2, 190)
 
   // Identity line (团队名 vs 昵称)
   ctx.font = '20px sans-serif'

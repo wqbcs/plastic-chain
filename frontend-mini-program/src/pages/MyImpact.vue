@@ -41,6 +41,11 @@
                 <span class="cell-label">{{ t('myImpact.badge') }}</span>
               </view>
             </view>
+            <!-- 徽章只报现状会变成贴纸：补一句「离下一级还差多少 kg」。
+                 放在三格下方通栏，不塞进徽章格——格宽只够两个词，
+                 塞进去会把「徽章等级」和距离挤成三行，反而看不清等级本身。
+                 按累计减碳 kg 判定（后端 badgeLevelOf 口径），不换成次数。 -->
+            <view v-if="badgeGapText" class="impact-badge-note">{{ badgeGapText }}</view>
           </view>
 
           <!-- 等价物列表（可溯源：来源名/版本） -->
@@ -70,6 +75,8 @@
 
           <!-- 分享卡（F7：服务端可扫 QR + UPI，客户端合成视觉） -->
           <view class="share-section">
+            <!-- 半屏大绿卡必须自报身份，否则学生以为是页面的第二个主数字 -->
+            <view class="share-section__title">{{ t('myImpact.share_preview') }}</view>
             <view class="share-card" v-if="impact.share_tagline">
               <view class="share-headline">{{ shareHeadline }}</view>
               <view class="share-sub" v-if="impact.share_tagline.trees_planted">
@@ -83,6 +90,7 @@
                   points: 0,
                   date: todayStr,
                 }"
+                :unit="t('myImpact.kg_co2e')"
                 :qr="shareQr"
                 ref="posterRef"
               />
@@ -100,6 +108,8 @@
 
               <!-- 分享卡只是一张图，朋友无法验证；这里给一条能被验证的只读链接 -->
               <view class="share-verify">
+                <!-- 生成前先交代产物：这是全页最独特的功能，按钮不能光有个动词 -->
+                <view v-if="!shareLink" class="share-verify__lead">{{ t('sharedCarbon.mint_lead') }}</view>
                 <van-button
                   v-if="!shareLink"
                   size="small"
@@ -156,7 +166,7 @@ import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import SharePoster from '@/components/SharePoster/SharePoster.vue'
 import { getCache, setCache } from '@/utils/cache'
 import { captureError } from '@/utils/errorBoundary'
-import { tierLabelKey } from '@/utils/badgeRules'
+import { nextTierGap, tierLabelKey } from '@/utils/badgeRules'
 import { fmtTrim } from '@/utils/number'
 import { copyText } from '@/utils/clipboard'
 import { mintShareLink, shareQrUrl } from '@/api/carbon'
@@ -204,9 +214,10 @@ const treeLine = computed(() => {
   return t('myImpact.share_trees', { n: s.trees_planted })
 })
 
-/** 徽章等级配色类（BRONZE/SILVER/GOLD）。 */
+/** 徽章等级配色类（BRONZE/SILVER/GOLD/DIAMOND）。 */
 const badgeClass = computed(() => {
   const lvl = (impact.value && impact.value.badge_level || '').toUpperCase()
+  if (lvl === 'DIAMOND') return 'badge-diamond'
   if (lvl === 'GOLD') return 'badge-gold'
   if (lvl === 'SILVER') return 'badge-silver'
   if (lvl === 'BRONZE') return 'badge-bronze'
@@ -218,6 +229,22 @@ function tierLabel(code) {
   const key = tierLabelKey(code)
   return key ? t(key) : (code || '-')
 }
+
+/**
+ * 「离下一级还差多少 kg」。
+ *
+ * 徽章按累计减碳 kg 判定（后端 badgeLevelOf：20 / 50 / 100），
+ * 所以这里报 kg，不报次数——次数是循环指标的货币，不是徽章的。
+ * 已满级（钻石）或数据缺失时返回空串，模板不渲染这一行。
+ */
+const badgeGapText = computed(() => {
+  if (!impact.value) return ''
+  const gap = nextTierGap(impact.value.carbon_reduction_kg, impact.value.badge_level)
+  if (!gap) return t('myImpact.badge_max')
+  const nextKey = tierLabelKey(gap.nextCode)
+  const nextLabel = nextKey ? t(nextKey) : gap.nextCode
+  return t('myImpact.badge_gap', { next: nextLabel, kg: fmtTrim(gap.gapKg, 1) })
+})
 
 /** 当日日期（分享卡时间戳，本地化）。 */
 const todayStr = computed(() => new Date().toLocaleDateString('zh-CN'))
@@ -396,10 +423,20 @@ onMounted(load)
 .badge-bronze { color: var(--su-accent); }
 .badge-silver { color: #c8d0ca; }
 .badge-gold { color: var(--su-accent); }
+/* 钻石档：深绿底上唯一不用暖色的段位，避免和青铜/黄金抢同一族色 */
+.badge-diamond { color: #9ed9e6; }
 .cell-label {
   font-size: 11px;
   opacity: 0.8;
   margin-top: 4px;
+}
+/* 徽章距离通栏：一行小字，读作注脚，不和主数字抢同一视线 */
+.impact-badge-note {
+  margin-top: 10px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  text-align: center;
+  opacity: 0.72;
 }
 
 /* ===== 等价物列表 ===== */
@@ -440,6 +477,14 @@ onMounted(load)
 .share-verify {
   margin-top: 12px;
 }
+/* 生成前的那句话：说明产物是什么，字号低于按钮文案，读起来像注解不像说教 */
+.share-verify__lead {
+  margin-bottom: 8px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--su-text-3);
+  text-align: center;
+}
 .share-verify__box {
   padding: 10px 12px;
   border-radius: 12px;
@@ -466,6 +511,13 @@ onMounted(load)
 /* ===== 分享卡 ===== */
 .share-section {
   margin: 16px 12px;
+}
+/* 半屏大绿卡的身份标签：没有它，学生以为页面上还有第二个主数字 */
+.share-section__title {
+  margin: 0 0 8px 2px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--su-text-2);
 }
 .share-card {
   background: var(--su-surface);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { evaluateBadges, tierLabelKey } from '@/utils/badgeRules'
+import { TIER_THRESHOLDS, evaluateBadges, nextTierGap, tierLabelKey } from '@/utils/badgeRules'
 
 const BADGES = [
   { key: 'first_recycle' },
@@ -54,5 +54,43 @@ describe('tierLabelKey · 段位码映射', () => {
     expect(tierLabelKey('PLATINUM')).toBeNull()
     expect(tierLabelKey('')).toBeNull()
     expect(tierLabelKey(undefined)).toBeNull()
+  })
+
+  it('DIAMOND 也有译名键，不会在页面上漏出英文段位码', () => {
+    expect(tierLabelKey('diamond')).toBe('trace.badge_diamond')
+  })
+})
+
+describe('nextTierGap · 离下一段位还差多少', () => {
+  it('阈值与后端 badgeLevelOf 逐档同源（20 / 50 / 100）', () => {
+    expect(TIER_THRESHOLDS.map((t) => [t.code, t.minKg])).toEqual([
+      ['BRONZE', 0],
+      ['SILVER', 20],
+      ['GOLD', 50],
+      ['DIAMOND', 100],
+    ])
+  })
+
+  it('青铜 7.65kg：距白银还差 12.35kg', () => {
+    const gap = nextTierGap(7.65, 'BRONZE')
+    expect(gap).toEqual({ nextCode: 'SILVER', gapKg: 12.35 })
+  })
+
+  it('刚好踩线时不报负数：20kg 已进白银，下一档是黄金差 30', () => {
+    expect(nextTierGap(20, 'SILVER')).toEqual({ nextCode: 'GOLD', gapKg: 30 })
+  })
+
+  it('钻石是满级，返回 null（页面改说「已是最高等级」）', () => {
+    expect(nextTierGap(120, 'DIAMOND')).toBeNull()
+  })
+
+  it('段位缺失时按 kg 推档，不误判满级', () => {
+    expect(nextTierGap(30, '')).toEqual({ nextCode: 'GOLD', gapKg: 20 })
+    expect(nextTierGap(0, undefined)).toEqual({ nextCode: 'SILVER', gapKg: 20 })
+  })
+
+  it('后端段位领先于 kg（数据延迟）时给 0，不印负数', () => {
+    expect(nextTierGap(18, 'SILVER')).toEqual({ nextCode: 'GOLD', gapKg: 32 })
+    expect(nextTierGap(60, 'GOLD')).toEqual({ nextCode: 'DIAMOND', gapKg: 40 })
   })
 })
