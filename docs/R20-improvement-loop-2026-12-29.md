@@ -40,7 +40,7 @@
 | 后端构建/静态 | `go build ./...` 退出 0；`go vet ./...` 退出 0 | 本轮实测 |
 | 后端测试 | 250 个 `*_test.go` 文件；`pkg/...`、`internal/service/...`、`internal/handler/...`、`internal/repository/...`、`internal/contract/...`、`internal/contract_r12/...` 本轮 `go test` 全部 ok（cached）；`internal/e2e` 依赖本机开发库，本轮未跑 | 本轮 `go test` |
 | C 端测试 | vitest **92 文件 / 1032 用例全部通过**，退出 0（duration ≈630s） | 本轮 `npx vitest run` |
-| 后台测试 | vitest **12 文件 / 141 用例全部通过**，退出 0（duration ≈16.6s） | 本轮 `npx vitest run` |
+| 后台测试 | vitest **12 文件 / 141 用例全部通过**，退出 0（duration ≈16.6s）；其中 `adminEnvelopeContract` 的 unwrap 拦截器用例靠 `importActual` 冷加载 axios 链，单跑约 3.8–6.1s，在 transform/collect 争用下偶发超默认 5s 超时（warm cache 3.8s 通过），属环境竞态非断言失败，全量复跑 141/141 绿 | 本轮 `npx vitest run` |
 | i18n | 四语（en-US / ja-JP / ko-KR / zh-CN），并集 1432 键、代码引用 983，缺键 0；四语顶层模块各 55 个无重复 | `check_i18n_keys/structure` |
 | 路由可达 | 每条路由都有入口或在白名单写明原因；`/dashboard` 仅演示直达，正式入口在 PC 后台 | `check_route_reachability` |
 | 文案诚实 | 四语模板无「替架构吹牛」措辞，摘要旁挂内部哈希链说明 | `check_claim_honesty` |
