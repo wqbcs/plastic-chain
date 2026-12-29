@@ -315,3 +315,51 @@ export async function listConfigs(): Promise<ConfigItem[]> {
 export async function updateConfig(key: string, value: string): Promise<ConfigItem> {
   return http.put(`/admin/configs/${key}`, { value })
 }
+
+// ===== FE-10 争议申诉工单 =====
+
+/** 申诉工单状态：OPEN 待受理 / RESOLVED 已裁决 / CLOSED 已关闭。 */
+export type AppealStatus = 'OPEN' | 'RESOLVED' | 'CLOSED'
+
+/** 后台申诉工单（backend model.Appeal）。 */
+export interface Appeal {
+  id: number
+  order_id: number
+  user_id: number
+  reason_code: string
+  description: string
+  image_urls: string
+  status: AppealStatus
+  handler_id: number
+  resolution: string
+  due_at: string | null
+  resolved_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+// 后台申诉工单列表，status 为空返回全部。
+export async function listAppeals(
+  status = '',
+  page = 1,
+  pageSize = 20,
+): Promise<{ items: Appeal[]; pagination: { page: number; page_size: number; total: number; total_pages: number } }> {
+  const params: Record<string, unknown> = { page, page_size: pageSize }
+  if (status) params.status = status
+  return http.get('/admin/appeals', { params })
+}
+
+// 后台申诉概览：按状态分组计数。
+export async function getAppealOverview(): Promise<{ by_status: Record<string, number> }> {
+  return http.get('/admin/appeals/overview')
+}
+
+// 后台裁决申诉：OPEN → RESOLVED / CLOSED。
+export async function resolveAppeal(
+  id: number,
+  status: AppealStatus,
+  resolution: string,
+): Promise<{ id: number; status: AppealStatus }> {
+  return http.post(`/admin/appeals/${id}/resolve`, { status, resolution })
+}
+

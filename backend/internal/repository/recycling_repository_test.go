@@ -194,19 +194,20 @@ func TestRecyclingOrder_RejectOrder(t *testing.T) {
 	repo := NewRecyclingOrderRepository(db)
 	repo.Create(&model.RecyclingOrder{UserId: 1, MaterialType: "PET", WeightKg: 1.0, VerifyCode: "VC001"})
 
-	err := repo.RejectOrder("VC001", "质量不合格")
+	err := repo.RejectOrder("VC001", "质量不合格", "WEIGHT_DIFF")
 	require.NoError(t, err)
 
 	got, _ := repo.FindByID(1)
 	require.Equal(t, "REJECTED", got.Status)
 	require.Equal(t, "质量不合格", got.Notes)
+	require.Equal(t, "WEIGHT_DIFF", got.RejectReasonCode)
 }
 
 func TestRecyclingOrder_RejectOrder_NotFound(t *testing.T) {
 	db := setupRecyclingDB(t)
 	repo := NewRecyclingOrderRepository(db)
 
-	err := repo.RejectOrder("NONEXIST", "test")
+	err := repo.RejectOrder("NONEXIST", "test", "")
 	require.Error(t, err)
 }
 

@@ -22,6 +22,8 @@ const MENU_DEFS = [
   // 投递记录排在积分流水之前：用户关心的是「我那袋货核验了没有」，
   // 积分的来龙去脉是第二层。此前投递后到核验之间没有任何界面可见。
   { name: 'my-deliveries', titleKey: 'home.menu_deliveries', path: '/my-deliveries' },
+  // FE-10 争议申诉：驳回订单的复核工单与裁决结论，紧接投递记录便于回看。
+  { name: 'appeals', titleKey: 'home.menu_appeals', path: '/appeals' },
   { name: 'certificate', titleKey: 'home.menu_certificate', path: '/certificates' },
   { name: 'share', titleKey: 'home.menu_share', path: '/share' },
   { name: 'gamification', titleKey: 'home.menu_gamification', path: '/gamification' },

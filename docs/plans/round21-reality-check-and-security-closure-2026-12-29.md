@@ -60,7 +60,7 @@
 | 编号 | 条目 | 状态 | 代码证据 / 缺口 |
 | --- | --- | --- | --- |
 | FE-9 | 回收点实时状态与可交投标识 | ✅ | round20 §9 已落地 `accepted_materials` / `last_cleared_at` / 清运天数 / 材质 fail-open 筛点 |
-| FE-10 | 争议申诉与工单闭环 | ⬜ | 无 `Appeal` 模型 / 端点 / 前端申诉页；`RejectOrder` 的结构化 `reject_reason_code` 下发待核 |
+| FE-10 | 争议申诉与工单闭环 | ✅ | 后端 `Appeal` 模型 + 状态机（OPEN/RESOLVED/CLOSED）+ 仓储/迁移 00014 + service/handler 6 条端点；C 端 `/appeals` 提交/列表/详情 + 驳回卡入口 + 抽屉菜单；后台申诉工单列表/裁决/概览；裁决经站内通知回告，非法状态迁移拒写并有单测。前置改造 00015：`recycling_orders.reject_reason_code` 结构化四类枚举，M 端扫码驳回传码、C 端按本地语言映射。遗留：证据图 `image_urls` 前端未接上传；超时率暂未进 `/metrics`；`due_at` 超时首版仅高亮未自动关闭 |
 | FE-13 | 微信订阅消息离线触达 | ⬜ | 后端无 `subscribeMessage.send` / 授权表；注意 `subscription_service.go` 是 **SaaS 计量计费**，与微信订阅消息同名不同物，勿混淆 |
 | OP-9 | 弱网请求队列与断线重放 | ⬜ | C 端无 `offlineQueue`；依赖 OP-6 幂等（已就绪），入队 / 重放 / 去重 / 超限丢弃 / 过期清理均未实现 |
 | SP-10 | 大屏投影自适应与断网兜底 | ✅ | 本轮闭合，见 §3.4；C 端 Dashboard 既有 `getCache/setCache` 三后端（wx.storage/localStorage/内存）落本地快照；后台 BigScreenView 补本地快照持久化 + ECharts resize 跟随；固定设计稿 transform scale 未采用（当前为流式 grid，非 1920×1080 固定稿，不强上 scale） |

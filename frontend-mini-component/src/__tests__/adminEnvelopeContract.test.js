@@ -719,6 +719,9 @@ describe('回归护栏 · 请求层 unwrap 语义', () => {
       [() => admin.listRecyclingOrders(), 'get', { items: [{ id: 1 }], pagination: { total: 1 } }],
       [() => admin.listRiskOrders('RISK'), 'get', { items: [{ id: 1 }], pagination: { total: 1 } }],
       [() => admin.getRiskOverview(), 'get', { by_level: { RISK: 1, WATCH: 2, OK: 10 } }],
+      [() => admin.listAppeals('OPEN'), 'get', { items: [{ id: 1 }], pagination: { total: 1 } }],
+      [() => admin.getAppealOverview(), 'get', { by_status: { OPEN: 2, RESOLVED: 1 } }],
+      [() => admin.resolveAppeal(1, 'RESOLVED', '维持原判定'), 'post', { id: 1, status: 'RESOLVED' }],
       [() => notification.broadcastNotification({}), 'post', { count: 4 }],
       [() => processingShop.recordProduct(1, {}), 'post', { trace_code: 'T-1', status: 'DONE' }],
     ]

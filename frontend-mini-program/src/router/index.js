@@ -41,6 +41,7 @@ const PointsLedgerView = () => import('@/pages/PointsLedger.vue')
 // 投递记录：投递之后到核验之间的「真空期」此前没有任何界面能看到，
 // 用户只能靠余额变化猜自己的货到哪一步了。
 const MyDeliveriesView = () => import('@/pages/MyDeliveries.vue')
+const MyAppealsView = () => import('@/pages/MyAppeals.vue')
 const UserProfileView = () => import('@/pages/UserProfile/UserProfile.vue')
 const DPPScanView = () => import('@/pages/DPPScan.vue')
 const MyImpactView = () => import('@/pages/MyImpact.vue')
@@ -240,6 +241,13 @@ const routes = [
     name: 'my-deliveries',
     component: MyDeliveriesView,
     meta: { titleKey: 'route.my_deliveries', subpackage: 'core', requiresAuth: true },
+  },
+  {
+    // FE-10 争议申诉：驳回订单可提交复核，历史工单与裁决结论仅本人可见。
+    path: '/appeals',
+    name: 'appeals',
+    component: MyAppealsView,
+    meta: { titleKey: 'route.appeals', subpackage: 'core', requiresAuth: true },
   },
   {
     // 个人主页：徽章 / 里程碑 / 无障碍偏好。页面早已实现但一直没有路由与入口，

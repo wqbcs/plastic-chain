@@ -187,11 +187,21 @@ func (r *RecyclingOrderRepository) CountByStatusForSource(source string) (map[st
 }
 
 // RejectOrder flips an order to REJECTED and records the operator reason in
-// notes (FE-1 reject path). Returns ErrNotFound when the code is unknown.
-func (r *RecyclingOrderRepository) RejectOrder(code, reason string) error {
+// notes (FE-1 reject path). rejectReasonCode is the structured FE-10 reason
+// code; an empty value is kept as-is for legacy callers. Returns ErrNotFound
+// when the code is unknown.
+func (r *RecyclingOrderRepository) RejectOrder(code, reason, rejectReasonCode string) error {
+	updates := map[string]interface{}{
+		"status":    "REJECTED",
+		"notes":     reason,
+		"updated_at": time.Now(),
+	}
+	if rejectReasonCode != "" {
+		updates["reject_reason_code"] = rejectReasonCode
+	}
 	res := r.db.Model(&model.RecyclingOrder{}).
 		Where("verify_code = ?", code).
-		Updates(map[string]interface{}{"status": "REJECTED", "notes": reason, "updated_at": time.Now()})
+		Updates(updates)
 	if res.Error != nil {
 		return res.Error
 	}

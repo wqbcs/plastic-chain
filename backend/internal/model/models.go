@@ -118,6 +118,11 @@ type RecyclingOrder struct {
 	Notes               string     `gorm:"column:notes;type:varchar(255);default:''" json:"notes"`
 	ImageURL            string     `gorm:"column:image_url;type:varchar(255)" json:"image_url"`
 
+	// RejectReasonCode 结构化驳回理由码（FE-10）：与申诉理由码同一份四类枚举
+	// MATERIAL_MISMATCH / WEIGHT_DIFF / NOT_OFFSITE / OTHER。notes 仍存自由文本，
+	// 结构化码独立成列，便于后台按码聚合、C 端按本地语言映射文案。
+	RejectReasonCode    string     `gorm:"column:reject_reason_code;type:varchar(24);default:'';index" json:"reject_reason_code"`
+
 	// PointAttribution 记录 RecoveryPointID **是怎么来的**（S8 数据血缘）。
 	//
 	// 加这一列不是为了整洁，而是因为归属方式决定了这个数字能不能上答辩台：

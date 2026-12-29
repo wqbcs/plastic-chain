@@ -143,14 +143,15 @@ func TestRecyclingRejectOrder(t *testing.T) {
 		MaterialType: "PET", WeightKg: 1.0, ImageBase64: "img",
 	})
 	require.NoError(t, err)
-	require.NoError(t, svc.RejectOrder(order.VerifyCode, "contaminated"))
+	require.NoError(t, svc.RejectOrder(order.VerifyCode, "contaminated", "MATERIAL_MISMATCH"))
 	got, _ := svc.GetOrderByCode(order.VerifyCode)
 	require.Equal(t, "REJECTED", got.Status)
+	require.Equal(t, "MATERIAL_MISMATCH", got.RejectReasonCode)
 }
 
 func TestRecyclingRejectOrder_NotFound(t *testing.T) {
 	svc, _ := newRecyclingServiceForTests(t)
-	err := svc.RejectOrder("NOPE", "reason")
+	err := svc.RejectOrder("NOPE", "reason", "")
 	require.Error(t, err)
 	require.True(t, errors.Is(err, errcode.ErrVerifyCodeInvalid))
 }

@@ -49,8 +49,8 @@ type RecyclingService interface {
 	// without this argument his unattributed orders verify with stock silently
 	// uncounted — so the M end asks him and passes the answer here.
 	VerifyOrder(code string, verifierID uint64, pointID uint64) (*VerifyResult, error)
-	// RejectOrder flips an order to REJECTED with an operator reason.
-	RejectOrder(code, reason string) error
+	// RejectOrder flips an order to REJECTED with an operator reason and structured code.
+	RejectOrder(code, reason, rejectReasonCode string) error
 	// RenewVerifyCode re-issues a fresh verification code for the caller's own
 	// PENDING_VERIFY order (the initial 10-minute window is often shorter than
 	// the walk to the recovery point).
@@ -1123,8 +1123,8 @@ func (s *recyclingService) credentialWitnesses(order *model.RecyclingOrder) []cr
 }
 
 // RejectOrder flips an order to REJECTED with an operator reason (FE-1 reject).
-func (s *recyclingService) RejectOrder(code, reason string) error {
-	if err := s.recyclingRepo.RejectOrder(code, reason); err != nil {
+func (s *recyclingService) RejectOrder(code, reason, rejectReasonCode string) error {
+	if err := s.recyclingRepo.RejectOrder(code, reason, rejectReasonCode); err != nil {
 		if errors.Is(err, errcode.ErrNotFound) {
 			return errcode.ErrVerifyCodeInvalid
 		}

@@ -26,7 +26,7 @@ type mockRecyclingService struct {
 	getCarbonAccountFunc      func(userID uint64) (*model.CarbonAccount, error)
 	submitReturnFunc          func(userID uint64, orderID uint64) error
 	verifyOrderFunc           func(code string, verifierID uint64, pointID uint64) (*service.VerifyResult, error)
-	rejectOrderFunc           func(code, reason string) error
+	rejectOrderFunc           func(code, reason, reasonCode string) error
 	renewVerifyCodeFunc       func(userID, orderID uint64) (*model.RecyclingOrder, error)
 	incrementStockFunc        func(pointID uint64, weightKg float64) error
 	reportIssueFunc           func(pointID, adminID uint64, desc string) error
@@ -88,9 +88,9 @@ func (m *mockRecyclingService) VerifyOrder(code string, verifierID uint64, point
 	return &service.VerifyResult{Order: &model.RecyclingOrder{Status: "VERIFIED"}, PointsAwarded: 10}, nil
 }
 
-func (m *mockRecyclingService) RejectOrder(code, reason string) error {
+func (m *mockRecyclingService) RejectOrder(code, reason, reasonCode string) error {
 	if m.rejectOrderFunc != nil {
-		return m.rejectOrderFunc(code, reason)
+		return m.rejectOrderFunc(code, reason, reasonCode)
 	}
 	return nil
 }
@@ -497,7 +497,7 @@ func TestRecyclingHandler_RejectOrder_BadRequest(t *testing.T) {
 func TestRecyclingHandler_RejectOrder_CodeInvalid(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	svc := NewRecyclingHandler(&mockRecyclingService{
-		rejectOrderFunc: func(code, reason string) error {
+		rejectOrderFunc: func(code, reason, reasonCode string) error {
 			return errcode.ErrVerifyCodeInvalid
 		},
 	})
@@ -505,6 +505,19 @@ func TestRecyclingHandler_RejectOrder_CodeInvalid(t *testing.T) {
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	body := `{"verification_code":"INVALID"}`
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/m/reject", strings.NewReader(body))
+
+	svc.RejectOrder(c)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+func TestRecyclingHandler_RejectOrder_InvalidReasonCode(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := NewRecyclingHandler(&mockRecyclingService{})
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	body := `{"verification_code":"ABC123","reason":"Bad quality","reason_code":"HACKED"}`
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/m/reject", strings.NewReader(body))
 
 	svc.RejectOrder(c)
