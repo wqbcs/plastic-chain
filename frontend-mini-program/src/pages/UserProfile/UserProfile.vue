@@ -24,6 +24,9 @@
 
           <!-- 成就徽章 -->
           <view class="section-title">{{ $t('profile.badges') }}</view>
+          <!-- 徽章与里程碑是两条线：徽章记「做过什么」，里程碑记「累计减碳多少」。
+               两者阈值有重合（50/100 kg），不说一句就变成两套互相打架的等级。 -->
+          <view class="section-lead">{{ $t('profile.badges_lead') }}</view>
           <view class="badge-grid">
             <view
               v-for="badge in badges"
@@ -31,7 +34,9 @@
               class="badge-item"
               :class="{ earned: badge.earned }"
             >
-              <view class="badge-icon" :class="[badgeColor(badge.type), { 'badge-icon--locked': !badge.earned }]">
+              <!-- 已解锁一律深绿实底、锁定一律灰虚线空圈。此前已解锁的两枚
+                   一枚蓝圆勾、一枚深绿圆星，蓝色还不在品牌色板里。 -->
+              <view class="badge-icon" :class="{ 'badge-icon--locked': !badge.earned }">
                 <van-icon :name="badge.icon" size="24" />
               </view>
               <view class="badge-name">{{ badge.name }}</view>
@@ -44,43 +49,71 @@
 
           <!-- 减碳里程碑 -->
           <view class="section-title">{{ $t('profile.milestones') }}</view>
+          <view class="section-lead">{{ $t('profile.milestones_lead') }}</view>
           <view class="milestone-list">
             <view
               v-for="m in milestones"
-              :key="m.carbon_kg"
+              :key="m.carbonKg"
               class="milestone-item"
-              :class="{ reached: m.reached }"
+              :class="{
+                reached: m.reached,
+                'milestone-item--next': m.isNext,
+                'milestone-item--far': !m.reached && !m.isNext,
+              }"
             >
-              <van-icon :name="m.reached ? 'success' : 'clock-o'" :color="m.reached ? 'var(--su-primary)' : 'var(--su-text-3)'" />
-              <view class="milestone-label">{{ $t(m.labelKey) }}</view>
-              <!-- 只印「10kg」阈值看不出走到哪：左上角的对勾只管「到没到」，
-                   差多少全靠用户自己拿 2.5 和 10 心算。这里直接把进度写在右侧。 -->
-              <view class="milestone-carbon" :class="{ 'milestone-carbon--reached': m.reached }">
-                {{ m.reached ? $t('profile.milestone_reached') : milestoneProgressText(m) }}
+              <van-icon
+                :name="m.reached ? 'success' : 'clock-o'"
+                size="16"
+                :color="m.reached || m.isNext ? 'var(--su-primary)' : 'var(--su-text-3)'"
+              />
+              <view class="milestone-body">
+                <view class="milestone-head">
+                  <text class="milestone-label">{{ milestoneTitle(m) }}</text>
+                  <!-- 三档三句话：已达成说「已达成」、下一档说「还差 2.3 kg」、
+                       更远的档只说阈值，不重复五遍「7.7 / N」（五条长得一模一样
+                       等于把「我在长大」这件事藏死）。 -->
+                  <text
+                    class="milestone-carbon"
+                    :class="{ 'milestone-carbon--reached': m.reached, 'milestone-carbon--next': m.isNext }"
+                  >{{ milestoneRightText(m) }}</text>
+                </view>
+                <view class="milestone-bar">
+                  <view class="milestone-bar__fill" :style="{ width: m.progressPercent + '%' }" />
+                </view>
               </view>
+            </view>
+            <view v-if="!milestones.length" class="badge-empty">
+              {{ centerFailed ? $t('profile.badge_load_failed') : $t('profile.badge_empty') }}
             </view>
           </view>
 
           <!-- 数据统计 -->
           <view class="section-title">{{ $t('profile.stats') }}</view>
           <view class="stats-grid">
-            <view class="stat-item">
+            <!-- 四个数字各自是一扇门：投放次数→投递记录、减碳→我的影响、
+                 积分→积分流水、证书→证书中心。数字摆着点不动和积分流水页
+                 顶部那个 90 分是同一个病。 -->
+            <view class="stat-item" @click="goTo('/my-deliveries')">
               <!-- 标签是「累计投放(次)」，就必须放次数。这里原先是 stats.total_recycled，
                    那是**总重量 kg**，于是页面出现「2.5 次」这种小数次数（实拍抓到）。 -->
               <view class="stat-value">{{ stats.recycled_count }}</view>
               <view class="stat-label">{{ $t('profile.total_recycled') }}</view>
+              <van-icon class="stat-chevron" name="arrow" size="10" />
             </view>
-            <view class="stat-item">
+            <view class="stat-item" @click="goTo('/my-impact')">
               <view class="stat-value">{{ carbonStatText }}</view>
               <view class="stat-label">{{ $t('profile.carbon_kg') }}</view>
+              <van-icon class="stat-chevron" name="arrow" size="10" />
             </view>
-            <view class="stat-item">
+            <view class="stat-item" @click="goTo('/points-ledger')">
               <view class="stat-value">{{ stats.points }}</view>
               <view class="stat-label">{{ $t('profile.points') }}</view>
+              <van-icon class="stat-chevron" name="arrow" size="10" />
             </view>
-            <view class="stat-item">
+            <view class="stat-item" @click="goTo('/certificates')">
               <view class="stat-value">{{ certStatText }}</view>
               <view class="stat-label">{{ $t('profile.certificates') }}</view>
+              <van-icon class="stat-chevron" name="arrow" size="10" />
             </view>
           </view>
 
@@ -92,12 +125,12 @@
 
           <!-- 操作入口 -->
           <view class="action-grid">
-            <view class="action-item" @click="goTo('/certificate')">
+            <view class="action-item" @click="goTo('/certificates')">
               <van-icon name="award" size="24" color="var(--su-primary)" />
               <span>{{ $t('certificate.title') }}</span>
             </view>
             <view class="action-item" @click="goTo('/points-ledger')">
-              <van-icon name="records" size="24" color="#3b82f6" />
+              <van-icon name="records" size="24" color="var(--su-primary)" />
               <span>{{ $t('payment.history') }}</span>
             </view>
             <view class="action-item" @click="goTo('/gamification')">
@@ -121,6 +154,8 @@ import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import LanguageToggle from '@/components/i18n/LanguageToggle.vue'
 import { useI18nStore } from '@/locale/i18n'
 import { userFacingError } from '@/utils/apiFailure'
+import { getCenter as getGamificationCenter } from '@/api/gamification'
+import { decorateMilestones } from '@/utils/milestones'
 
 const router = useRouter()
 const { t, locale } = useI18nStore()
@@ -142,33 +177,36 @@ const stats = ref({
 })
 // 徽章以 GET /profile/badges 为唯一事实来源；前端只负责展示样式映射，
 // 不再本地推导 earned（本地推导会与后端规则漂移，接口失败时还会误判）。
+// 色彩也收敛成两态：解锁 = 深绿实底，锁定 = 灰虚线。原来的蓝/绿/金三分色
+// 让「首次回收」和「排行榜前十」看起来属于两套体系。
 const BADGE_STYLES = {
-  first_recycle: { icon: 'success', type: 'achievement' },
-  heavy_recycler: { icon: 'medal-o', type: 'achievement' },
-  top_ten: { icon: 'star-o', type: 'carbon' },
-  inviter: { icon: 'friends-o', type: 'certificate' },
+  first_recycle: { icon: 'success' },
+  heavy_recycler: { icon: 'medal-o' },
+  top_ten: { icon: 'star-o' },
+  inviter: { icon: 'friends-o' },
 }
 const badges = ref([])
-const milestones = ref([
-  { carbon_kg: 10, labelKey: 'profile.milestone_10', reached: false },
-  { carbon_kg: 50, labelKey: 'profile.milestone_50', reached: false },
-  { carbon_kg: 100, labelKey: 'profile.milestone_100', reached: false },
-  { carbon_kg: 500, labelKey: 'profile.milestone_500', reached: false },
-  { carbon_kg: 1000, labelKey: 'profile.milestone_1000', reached: false },
-])
+
+// 里程碑的档位由服务端 gamification.milestone.carbon_kg 配置下发，前端不写死。
+// 此前这里写死 10/50/100/500/1000 五档，比后端默认档位多出一个「10 kg」——
+// 页面上那条「减塑新星 10 kg」在后端根本不存在。
+const serverMilestones = ref([])
+const centerFailed = ref(false)
+const levelProgressKg = ref(0)
+
+// 减碳值优先用碳账户（与「我的影响」同源）；碳账户失败时退回中心接口的
+// level_progress_kg，避免整屏进度条全塌到 0。
+const effectiveCarbonKg = computed(() => (carbonFailed.value ? levelProgressKg.value : stats.value.carbon_kg))
+
+// 进度与差额按「页面上显示的那一位小数」计算：7.7 + 42.4 必须正好等于 50，
+// 不能用未舍入的 7.65 去减（那样页面会出现 7.7 / 还差 42.4 / 合计 50.1）。
+const milestones = computed(() =>
+  decorateMilestones(serverMilestones.value, Number(effectiveCarbonKg.value.toFixed(1)))
+)
 
 function formatDate(dateStr) {
   if (!dateStr) return '-'
   return new Date(dateStr).toLocaleDateString(locale.value)
-}
-
-function badgeColor(type) {
-  const colors = {
-    achievement: 'bg-blue',
-    carbon: 'bg-green',
-    certificate: 'bg-gold',
-  }
-  return colors[type] || 'bg-gray'
 }
 
 async function load() {
@@ -178,6 +216,7 @@ async function load() {
   carbonFailed.value = false
   certsFailed.value = false
   badgesFailed.value = false
+  centerFailed.value = false
   try {
     const me = await api.getUserMe().catch(() => null)
     // GET /users/me 返回 { user }；用户字段都在这层里面。
@@ -187,7 +226,7 @@ async function load() {
       // 减碳量不在 /users/me 上：真实来源是 GET /carbon-accounts/me 的 account 层；
       // 证书同理来自 GET /certificates/me。读 user 上的同名字段恒为 undefined，
       // 会让「减碳 0kg / 0 张证书」这种假数字长期挂展示。
-      const [carbon, certs, badgeData] = await Promise.all([
+      const [carbon, certs, badgeData, center] = await Promise.all([
         api.getCarbonAccount().catch(() => {
           carbonFailed.value = true
           return null
@@ -200,6 +239,11 @@ async function load() {
           badgesFailed.value = true
           return null
         }),
+        // 里程碑档位只认服务端配置；失败就整块显示加载失败，绝不回退成前端写死的档位。
+        getGamificationCenter().catch(() => {
+          centerFailed.value = true
+          return null
+        }),
       ])
       const carbonAccount = carbon && carbon.account
       stats.value = {
@@ -210,18 +254,20 @@ async function load() {
         points: Number(meUser.points_balance) || 0,
         certificates: Array.isArray(certs && certs.certificates) ? certs.certificates.length : 0,
       }
+      if (center) {
+        levelProgressKg.value = Number(center.level_progress_kg) || 0
+        serverMilestones.value = Array.isArray(center.milestones) ? center.milestones : []
+      } else {
+        serverMilestones.value = []
+      }
       // 徽章以服务端返回为准，前端只映射图标；失败时不重算、不伪造。
       if (Array.isArray(badgeData && badgeData.badges)) {
         badges.value = badgeData.badges.map((b) => ({
           key: b.key,
           name: b.name,
           earned: Boolean(b.earned),
-          ...(BADGE_STYLES[b.key] || { icon: 'medal-o', type: 'achievement' }),
+          ...(BADGE_STYLES[b.key] || { icon: 'medal-o' }),
         }))
-      }
-      // 里程碑是纯本地展示（由真实减碳量派生），碳量失败时保留上一次结果。
-      if (!carbonFailed.value) {
-        updateMilestones()
       }
     }
   } catch (e) {
@@ -232,21 +278,16 @@ async function load() {
   }
 }
 
-function updateMilestones() {
-  const carbon = stats.value.carbon_kg
-  milestones.value = milestones.value.map(m => ({
-    ...m,
-    reached: carbon >= m.carbon_kg,
-  }))
+/** 档位名：有译文键就用译文，服务端新增档位就用「N kg」兜底。 */
+function milestoneTitle(m) {
+  return m.labelKey ? t(m.labelKey) : `${m.carbonKg} kg`
 }
 
-/**
- * 未达成里程碑的进度文案：「7.5 / 10 kg」。
- * 当前值按阈值封顶（减碳 12kg 时 10kg 那一档显示 10 / 10 并打勾，不是 12 / 10）。
- */
-function milestoneProgressText(m) {
-  const current = Math.min(stats.value.carbon_kg, m.carbon_kg)
-  return `${current.toFixed(1)} / ${m.carbon_kg} kg`
+/** 右侧三态文案：已达成 / 下一档还差多少 / 更远的档只报阈值。 */
+function milestoneRightText(m) {
+  if (m.reached) return t('profile.milestone_reached')
+  if (m.isNext) return t('profile.milestone_gap', { gap: m.gapKg.toFixed(1) })
+  return `${m.carbonKg} kg`
 }
 
 function goTo(path) {
@@ -309,18 +350,27 @@ onMounted(load)
   padding: 16px 16px 8px;
 }
 .badge-grid {
-  display: flex;
-  flex-wrap: wrap;
+  /* 四枚徽章排 2×2：原来 3 列会让第二行只剩一枚、右侧空出一大片白，
+     而名字最长的「排行榜前十」在 4 列宽度下会被挤成两行。 */
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   padding: 0 16px;
 }
 .badge-item {
-  width: calc(33.333% - 8px);
   background: var(--su-surface);
-  padding: 12px;
+  padding: 14px 10px;
   border-radius: var(--su-radius-card);
   text-align: center;
   box-shadow: var(--su-shadow);
+  min-width: 0;
+}
+.badge-empty {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: var(--su-text-3);
+  text-align: center;
+  padding: 16px 0;
 }
 .badge-icon {
   width: 40px;
@@ -331,10 +381,11 @@ onMounted(load)
   align-items: center;
   justify-content: center;
   color: #fff;
+  /* 解锁态唯一的底色：深绿实底。类名里不再挂 bg-*，这里就必须自己给，
+     否则白图标落在白卡上等于没图标（实拍抓到过一轮）。 */
+  background: var(--su-primary);
 }
-.bg-blue { background: #3b82f6; }
 .bg-green { background: var(--su-primary); }
-.bg-gold { background: var(--su-accent); }
 .bg-gray { background: var(--su-text-3); }
 /* 未获得的徽章必须一眼看出没拿到：模板一直在挂 .earned，但样式表里
    从来没有对应规则 —— 2.5kg 的用户看到「百公斤达人」也是实心蓝，
@@ -367,6 +418,13 @@ onMounted(load)
   color: var(--su-text-3);
   margin-top: 4px;
 }
+/* 区块导语：徽章与里程碑是两条线，不说一句就成两套打架的等级。 */
+.section-lead {
+  font-size: 11px;
+  color: var(--su-text-3);
+  padding: 0 16px 8px;
+  line-height: 1.5;
+}
 .milestone-list {
   padding: 0 16px;
 }
@@ -375,7 +433,7 @@ onMounted(load)
   align-items: center;
   gap: 10px;
   background: var(--su-surface);
-  padding: 14px;
+  padding: 12px 14px;
   border-radius: var(--su-radius-card);
   margin-bottom: 8px;
   box-shadow: var(--su-shadow);
@@ -383,19 +441,66 @@ onMounted(load)
 .milestone-item.reached {
   border-left: 4px solid var(--su-primary);
 }
+/* 下一档是全页唯一一处「马上就能拿到」的地方，必须比其余四条重：
+   深绿描边 + 淡绿底 + 彩色文案。剩下的未达成档一律弱化，避免五条一模一样。 */
+.milestone-item--next {
+  border: 1px solid rgba(46, 74, 58, 0.22);
+  background: rgba(46, 74, 58, 0.05);
+  box-shadow: none;
+}
+.milestone-item--far {
+  background: transparent;
+  box-shadow: none;
+  border: 1px solid var(--su-line);
+  opacity: 0.72;
+}
+.milestone-body {
+  flex: 1;
+  min-width: 0;
+}
+.milestone-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
 .milestone-label {
   flex: 1;
-  font-size: 14px;
+  min-width: 0;
+  font-size: 13px;
   color: var(--su-text-1);
   font-weight: 500;
 }
 .milestone-carbon {
-  font-size: 13px;
-  color: var(--su-text-2);
+  font-size: 12px;
+  color: var(--su-text-3);
   font-weight: 600;
+  flex-shrink: 0;
 }
 .milestone-carbon--reached {
   color: var(--su-primary);
+}
+.milestone-carbon--next {
+  color: var(--su-primary-deep);
+  font-weight: 700;
+}
+/* 进度条只做一件事：让「走到哪」不用心算。2px 细条，已达成的满格深绿。 */
+.milestone-bar {
+  margin-top: 6px;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(46, 74, 58, 0.1);
+  overflow: hidden;
+}
+.milestone-bar__fill {
+  height: 100%;
+  border-radius: 2px;
+  background: var(--su-primary);
+  transition: width 0.3s ease;
+}
+.milestone-item--far .milestone-bar__fill {
+  background: var(--su-text-3);
+  opacity: 0.5;
 }
 .stats-grid {
   display: grid;
@@ -404,11 +509,24 @@ onMounted(load)
   padding: 0 16px;
 }
 .stat-item {
+  position: relative;
   background: var(--su-surface);
   padding: 14px 8px;
   border-radius: var(--su-radius-card);
   text-align: center;
   box-shadow: var(--su-shadow);
+  cursor: pointer;
+}
+.stat-item:active {
+  transform: scale(0.98);
+}
+/* 右下角的细箭头是「这格能点」的唯一提示，压得很淡，不抢数字。 */
+.stat-chevron {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  color: var(--su-text-3);
+  opacity: 0.55;
 }
 .stat-value {
   font-size: 18px;
@@ -419,10 +537,13 @@ onMounted(load)
   font-size: 11px;
   color: var(--su-text-2);
   margin-top: 4px;
+  /* 给右下角的箭头让位，避免「累计投放(次)」的括号被箭头压住。 */
+  padding-right: 6px;
 }
 .action-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  /* 三个入口就排三列：沿用 4 列会在右侧空一格，看着像漏了一个功能。 */
+  grid-template-columns: repeat(3, 1fr);
   gap: 12px;
   padding: 16px;
 }
