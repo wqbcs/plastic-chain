@@ -6,16 +6,19 @@
          这里对齐 VerifyScan.vue 的做法——微信内用原生 wx.scanCode，浏览器环境
          老实提示「不支持扫码，请手动输入」，不画一个假取景框骗用户。 -->
     <div class="scanner-section">
-      <van-field
-        v-model="scanInput"
-        :placeholder="t('trace.scan_placeholder')"
-        clearable
-        @keyup.enter="traceProduct(scanInput)"
-      >
-        <template #button>
-          <van-button round color="var(--su-primary)" @click="startScan">{{ t('trace.scan') }}</van-button>
-        </template>
-      </van-field>
+      <!-- 输入框右侧的动作必须跟着输入变：空着的时候人是想「扫」，
+           打了字之后人是想「查」。一个永远写「扫码」的按钮，等于把
+           查询这条路从界面上抹掉——之前只能靠软键盘回车。
+           按钮与输入框同处一行，而不是塞进 van-field 的 #button 具名插槽：
+           插值写在具名插槽里会让模板编译器在自定义元素分支丢掉 codegen 节点
+           （整页 interText 一变就编不过），这一屏的测试也正好被这个坑挡住过。 -->
+      <div class="scanner-row">
+        <van-field class="scanner-row__field" v-model="scanInput" :placeholder="t('trace.scan_placeholder')" clearable
+          @keyup.enter="resolveScan()" />
+        <van-button class="scanner-row__action" round color="var(--su-primary)" @click="resolveScan()">
+          {{ hasInput ? t('trace.query') : t('trace.scan') }}
+        </van-button>
+      </div>
     </div>
 
     <!-- Result Area -->
@@ -204,7 +207,7 @@
             />
           </view>
         </view>
-        <van-empty v-else-if="!traceLoading" :description="t('trace.enter_code')" />
+        <TraceJourney v-else-if="!traceLoading" @mine="goMyDeliveries" />
       </SkeletonLoader>
     </ErrorBoundary>
   </div>
@@ -217,6 +220,7 @@ import { showToast } from 'vant'
 import api from '@/api'
 import { verifyDPP } from '@/api/dpp'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
+import TraceJourney from '@/components/TraceJourney.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import SharePoster from '@/components/SharePoster/SharePoster.vue'
 import { getCache, setCache } from '@/utils/cache'
@@ -225,12 +229,27 @@ import { materialLabel } from '@/utils/material'
 import { captureError } from '@/utils/errorBoundary'
 import { resolveLinkTarget } from '@/utils/linkTarget'
 import { classifyScanInput } from '@/utils/dppProbe'
+import { traceActionOf } from '@/utils/traceAction'
 import { useI18nStore } from '@/locale/i18n'
 
 const router = useRouter()
 const route = useRoute()
 const { t, locale } = useI18nStore()
 const scanInput = ref('')
+/** 输入框右侧按钮的语义开关：空 → 扫，有字 → 查。 */
+const hasInput = computed(() => traceActionOf(scanInput.value) === 'query')
+
+/** 回车与按钮共用一个入口，避免两条路径行为分叉。 */
+function resolveScan() {
+  if (traceActionOf(scanInput.value) === 'scan') return startScan()
+  traceProduct(String(scanInput.value || '').trim())
+}
+
+/** 「查我投过的料」：溯源码印在小票/瓶身上，而单号在投递记录里——
+ *  不给这条桥，学生知道有码也找不到它。 */
+function goMyDeliveries() {
+  router.push('/my-deliveries')
+}
 const traceResult = ref(getCache('trace.last', null))
 const traceLoading = ref(false)
 const traceError = ref(null)
@@ -483,7 +502,10 @@ function formatDate(dateString) {
 }
 </script>
 
-<style scoped>.page-container { min-height: 100vh; background: var(--su-ground); padding-top: 48px; padding-bottom: 80px; }.scanner-section { position: sticky; top: 48px; z-index: 100; background: var(--su-surface); padding: 10px; margin: 10px 12px; border-radius: var(--su-radius-card); box-shadow: var(--su-shadow); }.trace-result { padding: 10px; }.product-info-card { background: var(--su-surface); border-radius: var(--su-radius-card); padding: 20px; margin: 10px; box-shadow: var(--su-shadow); .product-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; .product-name { font-size: 18px; font-weight: bold; color: var(--su-text-1); line-height: 1.4; }.product-badge { padding: 6px 16px; border-radius: 20px; font-size: 13px; font-weight: 500; color: white; }.badge-level-bronze { background: #9E7D6A; }.badge-level-silver { background: #C0C0C0; color: var(--su-text-1); }.badge-level-gold { background: var(--su-accent); color: var(--su-text-1); } } } .timeline-section { background: var(--su-surface); border-radius: var(--su-radius-card); padding: 15px; margin: 10px; box-shadow: var(--su-shadow); .section-title { font-size: 16px; font-weight: bold; color: var(--su-text-1); margin: 15px 10px 10px; padding-left: 10px; border-left: 4px solid var(--su-primary); } }
+<style scoped>.page-container { min-height: 100vh; background: var(--su-ground); padding-top: 48px; padding-bottom: 80px; }.scanner-section { position: sticky; top: 48px; z-index: 100; background: var(--su-surface); padding: 10px; margin: 10px 12px; border-radius: var(--su-radius-card); box-shadow: var(--su-shadow); }.scanner-row { display: flex; align-items: center; gap: 8px; }
+.scanner-row__field { flex: 1 1 auto; min-width: 0; padding: 6px 8px; background: var(--su-ground); border-radius: 999px; }
+.scanner-row__action { flex: 0 0 auto; height: 34px; padding: 0 18px; font-size: 13px; }
+.trace-result { padding: 10px; }.product-info-card { background: var(--su-surface); border-radius: var(--su-radius-card); padding: 20px; margin: 10px; box-shadow: var(--su-shadow); .product-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; .product-name { font-size: 18px; font-weight: bold; color: var(--su-text-1); line-height: 1.4; }.product-badge { padding: 6px 16px; border-radius: 20px; font-size: 13px; font-weight: 500; color: white; }.badge-level-bronze { background: #9E7D6A; }.badge-level-silver { background: #C0C0C0; color: var(--su-text-1); }.badge-level-gold { background: var(--su-accent); color: var(--su-text-1); } } } .timeline-section { background: var(--su-surface); border-radius: var(--su-radius-card); padding: 15px; margin: 10px; box-shadow: var(--su-shadow); .section-title { font-size: 16px; font-weight: bold; color: var(--su-text-1); margin: 15px 10px 10px; padding-left: 10px; border-left: 4px solid var(--su-primary); } }
 
 /* ===== F7 分享海报 ===== */
 .share-poster-section {
