@@ -53,7 +53,7 @@ jobs:
           cache: true # 自动缓存 Go module 下载
 
       - name: Cache Go build cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/go-build
           key: ${{ runner.os }}-go-build-${{ hashFiles('backend/go.sum') }}
