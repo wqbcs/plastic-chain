@@ -685,6 +685,8 @@ export default {
       select_pickup: '픽업장소 선택',
       redeem_now: '지금 교환',
       need_more: '{points} 포인트 부족',
+      need_more_trips: '{trips}번 더 배출하면 됩니다',
+      need_more_go: '배출해서 모으기',
       confirm_redeem: '교환 확인',
       redeem_success: '교환 성공!',
       order_no: '주문번호',

@@ -1461,6 +1461,8 @@ signature_unknown_kid_hint: '签名在，但对应公钥不在公钥集里，先
       select_pickup: '请选择自提点',
       redeem_now: '立即兑换',
       need_more: '差 {points} 分',
+      need_more_trips: '再投 {trips} 趟就够',
+      need_more_go: '去投递攒分',
       confirm_redeem: '确认兑换',
       redeem_success: '兑换成功！',
       order_no: '订单号',

@@ -21,7 +21,7 @@
     <!-- 分类必须与后端枚举一致（model.ExchangeItem.Category = OFFICE/HOME/ART/LIMITED）。
          早前这里写过一个 ECO，后端根本没有这个值，那个 tab 点了永远是空的 ——
          前端自造分类不是「多一个入口」，是造一个永远查不到东西的抽屉。 -->
-    <van-tabs :active="activeCategory" class="category-tabs" @update:active="activeCategory = $event">
+    <van-tabs :active="activeCategory" :ellipsis="false" class="category-tabs" @update:active="activeCategory = $event">
       <van-tab :title="t('mall.all')" name="all"></van-tab>
       <van-tab :title="t('mall.office')" name="OFFICE"></van-tab>
       <van-tab :title="t('mall.home')" name="HOME"></van-tab>
@@ -53,21 +53,30 @@
               <view class="product-name">{{ product.name }}</view>
               <view class="product-meta">
                 <span class="points-required">{{ product.required_points }} {{ t('mall.points_unit') }}</span>
-                <span :class="['stock-status', product.stock_status]">{{ getStockStatusText(product.stock_status) }}</span>
+                <!-- 「库存充足」是电商运营话术，示例商品谈库存本来就略假（外部审美 P2）：
+                     只在库存紧张/售罄时才占位说一句，充足时留白，卡片更安静。 -->
+                <span v-if="stockStatusText(product.stock_status)" :class="['stock-status', product.stock_status]">{{ stockStatusText(product.stock_status) }}</span>
               </view>
-              <!-- 积分不够时按钮改成描边「差 170 分」：一眼看出兑得起/兑不起。
-                   仍可点击（进详情看怎么攒分），但不再伪装成「可兑」。 -->
+              <!-- 积分不够时不再是一个只报差距的描边死按钮，而是一个可点的行动按钮：
+                   外部审美的判决原话是「『差 N 分』是死路，不是状态——只报差距、不指路」。
+                   现在它把差额翻译成学生熟悉的动作单位（再投几趟），点下去直接回投递流程，
+                   把商城里「你不够」的终点变成主链路的起点。趟数按后端预览分现算，
+                   拿不到分值就退回不带趟数的说法，不编假精度。
+                   文案拆两行：单行长句在 2 列卡片里会把 min-content 撑破 50% 栅格，
+                   整行换到下一列去（这个坑真实发生过，见 .redeem-btn--short 的注释）。 -->
               <van-button
                 v-if="loggedIn && shortfallOf(product) > 0"
                 round
                 size="small"
                 block
-                plain
-                type="default"
                 class="redeem-btn redeem-btn--short"
-                @click="showProductDetail(product)"
+                @click="goDeliverToEarn(product)"
               >
-                {{ t('mall.need_more', { points: shortfallOf(product) }) }}
+                <view class="short-line1">{{ t('mall.need_more', { points: shortfallOf(product) }) }}</view>
+                <view class="short-line2">
+                  {{ tripsOf(product) > 0 ? t('mall.need_more_trips', { trips: tripsOf(product) }) : t('mall.need_more_go') }}
+                  <text class="redeem-arrow">›</text>
+                </view>
               </van-button>
               <van-button v-else round size="small" block color="var(--su-primary)" class="redeem-btn" @click="showProductDetail(product)">
                 {{ t('mall.redeem_now') }}
@@ -184,7 +193,7 @@ import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { useResource } from '@/composables/useResource'
 import { getCache, setCache } from '@/utils/cache'
-import { primaryMaterial, redeemGate, pointsShortfall, pickupPointIdFor, gridColumnsFor, isSampleItem, categoryText } from '@/utils/mall'
+import { primaryMaterial, redeemGate, pointsShortfall, pickupPointIdFor, gridColumnsFor, isSampleItem, categoryText, tripsToAfford } from '@/utils/mall'
 import { captureError } from '@/utils/errorBoundary'
 import { useI18nStore } from '@/locale/i18n'
 
@@ -248,16 +257,22 @@ async function init() {
     captureError(e, { page: 'Mall', phase: 'user' })
   }
   await Promise.all([productResource.load(), pointsResource.load()])
+  // 分值预览与商品列表并行：它只影响差额按钮上的那句话，不该拖住首屏。
+  loadPointsPerTrip()
 }
 
 function getStockStatusText(status) {
   const map = {
-    sufficient: t('mall.sufficient'),
+    // 充足时返回空串：调用方据此不渲染这个 span（见模板）。
+    sufficient: '',
     low: t('mall.low'),
     out_of_stock: t('mall.out_of_stock'),
   }
-  return map[status] || status
+  // 这里不能写 `map[status] || status`：空串是 falsy，会被 || 判成「没这个键」再回落成
+  // 原值，于是「库存充足」静默变成卡片上印一个英文 sufficient。用 hasOwnProperty 判存在性。
+  return Object.prototype.hasOwnProperty.call(map, status) ? map[status] : status
 }
+const stockStatusText = getStockStatusText
 
 /**
  * 无商品图时的占位文案只取主成分，实现见 utils/mall.js（可单测）。
@@ -277,6 +292,36 @@ const loggedIn = ref(false)
 /** 这件商品还差多少分（够则 0），规则见 utils/mall.js 的 pointsShortfall。 */
 function shortfallOf(product) {
   return pointsShortfall(product.required_points, userPointsBalance.value)
+}
+
+// 一趟投递大约到账多少分：由后端预览接口现算，不在前端写死 10 分/kg。
+// 取 0.5 kg PET 这一趟（校园里最常见的「一袋饮料瓶」），积分公式带碳加成，
+// 写死分值会随系数调整越飘越远。拿不到就退化成不带趟数的文案。
+const TYPICAL_TRIP_KG = 0.5
+const TYPICAL_TRIP_MATERIAL = 'PET'
+const pointsPerTrip = ref(0)
+async function loadPointsPerTrip() {
+  if (!api.isLoggedIn()) return
+  try {
+    const data = await api.previewRecyclingOrder({ input_kg: TYPICAL_TRIP_KG, material_type: TYPICAL_TRIP_MATERIAL })
+    const est = Number(data && (data.estimated_points ?? data.influence_points))
+    pointsPerTrip.value = Number.isFinite(est) && est > 0 ? est : 0
+  } catch (e) {
+    // 预览失败不影响商城能看能兑：按钮退回「还差 N 分 · 去投递攒分」。
+    pointsPerTrip.value = 0
+  }
+}
+
+/** 这一件还差几趟：差额 ÷ 一趟到账分，规则见 utils/mall.js 的 tripsToAfford。 */
+function tripsOf(product) {
+  return tripsToAfford(shortfallOf(product), pointsPerTrip.value)
+}
+
+/** 差的分没兑之前，这个按钮的落点是「再去投一次」——主链路入口，不是商品详情。 */
+function goDeliverToEarn(product) {
+  // 先把「哪件商品还差多少」记在 query 里：投递回来落到商城时能顺着这条线继续看，
+  // 而不是从一屏商品的顶部重新找起。
+  router.push({ path: '/ai', query: { from: 'mall', want: String(product && product.id ? product.id : '') } })
 }
 
 /**
@@ -456,19 +501,45 @@ onUnmounted(() => {
 .product-image { border-radius: 10px; width: 100%; height: 108px; margin-bottom: 8px; }
 /* 卡片内容必须能收敛：名称最多两行、按钮一行不折。
    390 宽下三列时「立即兑换」会被压成两行，看起来像排版坏了。 */
-.product-cell { align-content: flex-start; }
-.product-info { width: 100%; padding: 0 2px; }
+.product-cell { align-content: flex-start; min-width: 0; }
+.product-info { width: 100%; padding: 0 2px; min-width: 0; }
 .redeem-btn {
   margin-top: 6px;
   font-size: 12px;
   white-space: nowrap;
   font-weight: 600;
 }
-/* 差额按钮：描边 + 次级字色，和「立即可兑」的实心主色明确区分开 */
+/* 差额按钮：浅色实心 + 深绿字，和「立即可兑」的实心主色明确区分开。
+   它现在是一个可点的行动按钮，不是状态牌（外部审美 P0）。
+   注意：上层的 .redeem-btn 带 white-space: nowrap，而差额文案比「立即兑换」长两倍，
+   nowrap 之下按钮的 min-content 宽度会撑破 50% 栅格，把后面所有卡片挤到单列——
+   所以这里显式允许换行，并拆成两行固定结构。 */
 .redeem-btn--short {
-  color: var(--su-text-2);
-  border-color: var(--su-line);
+  color: var(--su-primary);
+  background: rgba(31, 77, 51, 0.08);
+  border: none;
+  white-space: normal;
+  padding: 6px 8px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+.redeem-btn--short:active {
+  background: rgba(31, 77, 51, 0.16);
+}
+.short-line1 {
+  font-size: 12px;
+  font-weight: 700;
+}
+.short-line2 {
+  margin-top: 1px;
+  font-size: 11px;
   font-weight: 500;
+  opacity: 0.9;
+}
+.redeem-arrow {
+  margin-left: 2px;
+  font-size: 12px;
+  line-height: 1;
 }
 /* 无商品图时的占位：用物料成分配色，不填假图，也不留白块 */
 .product-image-fallback {

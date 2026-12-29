@@ -669,6 +669,8 @@ export default {
       select_pickup: 'Select Pickup Point',
       redeem_now: 'Redeem Now',
       need_more: '{points} pts short',
+      need_more_trips: '{trips} more drop-off(s) and you are there',
+      need_more_go: 'Earn more by dropping off',
       confirm_redeem: 'Confirm Redeem',
       redeem_success: 'Redeemed Successfully!',
       order_no: 'Order No.',

@@ -685,6 +685,8 @@ export default {
       select_pickup: '受取場所を選択',
       redeem_now: '今すぐ交換',
       need_more: 'あと {points} ポイント',
+      need_more_trips: '{trips} 回持ち込めば届きます',
+      need_more_go: '持ち込んで貯める',
       confirm_redeem: '交換確認',
       redeem_success: '交換成功！',
       order_no: '注文番号',

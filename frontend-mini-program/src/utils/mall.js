@@ -28,8 +28,26 @@ export function pointsShortfall(requiredPoints, balance) {
   return need > have ? need - have : 0
 }
 
-/** 提交兑换前的门槛：实物必须选自提点，虚拟权益不需要。 */
-export function pickupGate({ requiresPickup, hasPickupPoint }) {
+/**
+ * 「还要投几趟」：差额 ÷ 一趟到账分，向上取整。
+ *
+ * 为什么是趟数而不是分数：外部审美判「差 170 分是死路，不是状态」——只报差距、
+ * 不指路，学生看完只知道「你不够」，不知道下一步该干什么。把差额翻译成他熟悉
+ * 的动作单位（一趟投递），这个数才变成能用的。
+ *
+ * perTripPoints 由后端 `/recycling-orders/preview` 现算（不在这里写死 10 分/kg）：
+ * 积分公式带碳加成，写死就会和真实到账越飘越远。拿不到分值或非正数时返回 0，
+ * 调用方退回不带趟数的文案——宁可少说一句，也不编一个假精度。
+ */
+export function tripsToAfford(shortfall, perTripPoints) {
+  const gap = Number(shortfall)
+  const per = Number(perTripPoints)
+  if (!Number.isFinite(gap) || gap <= 0) return 0
+  if (!Number.isFinite(per) || per <= 0) return 0
+  return Math.ceil(gap / per)
+}
+
+/** 提交兑换前的门槛：实物必须选自提点，虚拟权益不需要。 */export function pickupGate({ requiresPickup, hasPickupPoint }) {
   if (!requiresPickup) return 'ok'
   return hasPickupPoint ? 'ok' : 'pickup_required'
 }
