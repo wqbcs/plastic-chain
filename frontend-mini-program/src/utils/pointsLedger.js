@@ -88,3 +88,28 @@ export function statusBadge(status, t) {
   const label = t(key)
   return label === key ? String(status) : label
 }
+
+/**
+ * 流水行的副标题（detail 行）。
+ *
+ * 规则：后端写的 description 是「可复算的事实」（重量 / 材质 / 单价 / 品类），
+ * 这里只做两件收尾——去掉与主标题同一句的冗余、去掉与主标题重复的前缀。
+ *
+ * 为什么要有第二步：核验流水的 description 是「回收核验 0.50 kg PET · 10 分/kg + 碳积分」，
+ * 而主标题已经是「回收核验」，整句照搬会出现「回收核验 / 回收核验 0.50 kg…」的复读。
+ * 剥前缀只剥「主标题 + 空格」这一种确定形态，不做模糊匹配——description 里
+ * 自带的其他内容一个字都不许动。
+ *
+ * @param {string} sourceType 后端 source_type
+ * @param {string} description 后端写的 description
+ * @param {string} label 主标题（sourceTypeLabel 的结果）
+ * @returns {string} 要显示的副标题；无内容返回空串（模板不渲染这一行）
+ */
+export function ledgerDetail(sourceType, description, label) {
+  const desc = (description || '').trim()
+  if (!desc) return ''
+  if (desc === label) return ''
+  const head = label ? `${label} ` : ''
+  if (head && desc.startsWith(head)) return desc.slice(head.length).trim()
+  return desc
+}

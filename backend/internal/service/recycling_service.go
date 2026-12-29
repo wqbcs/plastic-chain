@@ -827,8 +827,16 @@ func (s *recyclingService) VerifyOrder(code string, verifierID uint64, requested
 			Type:         "EARN",
 			SourceType:   pointsrc.SourceRecycleVerify,
 			SourceID:     strconv.FormatUint(order.ID, 10),
-			Description:  "回收验核通过奖励",
-			Status:       "AWAITING",
+			// 这句是流水页上出现频率最高的副标题，必须回答「这分凭什么」。
+			// 旧文案是一句套话「回收验核通过奖励」：三条记录 +5 / +5 / +15 却
+			// 共用同一句解释，学生最想问的「为什么这次 15 那次 5」当场答不上来。
+			// 现在把可复算的事实写进来：重量、材质、每公斤基础分，碳积分单独点名。
+			// 错字也一并改掉：核验＝核对验证，「验核」是倒装笔误。
+			Description: fmt.Sprintf(
+				"回收核验 %s kg %s · %d 分/kg + 碳积分",
+				strconv.FormatFloat(order.WeightKg, 'f', -1, 64), order.MaterialType, 10,
+			),
+			Status: "AWAITING",
 		}).Error; err != nil {
 			return err
 		}

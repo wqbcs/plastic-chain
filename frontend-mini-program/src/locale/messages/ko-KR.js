@@ -1094,6 +1094,8 @@ signature_unknown_kid_hint: '서명은 있으나 해당 공개 키가 키 집합
     points_ledger: {
       title: '포인트 내역',
       balance_label: '현재 포인트',
+      go_earn: '배출해서 모으기',
+      go_spend: '몰에서 사용하기',
       empty: '내역이 없습니다',
       detail_unavailable: '주문 상세는 아직 제공되지 않습니다',
       balance_after: '잔액 {balance}',

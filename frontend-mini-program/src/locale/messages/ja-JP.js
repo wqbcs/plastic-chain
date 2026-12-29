@@ -1094,6 +1094,8 @@ signature_unknown_kid_hint: '署名はありますが対応する公開鍵が鍵
     points_ledger: {
       title: 'ポイント履歴',
       balance_label: '現在のポイント',
+      go_earn: '持ち込みで貯める',
+      go_spend: 'モールで使う',
       empty: '履歴がありません',
       detail_unavailable: '注文明細はまだご利用いただけません',
       balance_after: '残高 {balance}',

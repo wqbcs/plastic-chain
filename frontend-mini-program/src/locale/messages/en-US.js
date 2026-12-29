@@ -1078,6 +1078,8 @@ signature_unknown_kid_hint: 'The signature exists but its public key is missing 
     points_ledger: {
       title: 'Points History',
       balance_label: 'Current Points',
+      go_earn: 'Earn by dropping off',
+      go_spend: 'Spend in the mall',
       empty: 'No transactions yet',
       detail_unavailable: 'Order details are not available yet',
       balance_after: 'Balance {balance}',

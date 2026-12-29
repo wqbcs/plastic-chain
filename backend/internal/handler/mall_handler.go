@@ -368,6 +368,7 @@ func (h *MallHandler) CancelOrder(c *gin.Context) {
 
 	refunded, quantity := 0, 0
 	balanceAfter := 0
+	refundItemName := "该商品"
 	err = h.db.Transaction(func(tx *gorm.DB) error {
 		// 唯一的状态闸门：必须判 RowsAffected，不能只判 err。
 		rows, err := h.orderRepo.CancelPendingForUser(tx, id, userID)
@@ -384,6 +385,13 @@ func (h *MallHandler) CancelOrder(c *gin.Context) {
 			return err
 		}
 		refunded, quantity = order.TotalPoints, order.Quantity
+		// 商品名要给退回流水用：退回行必须能自己说清「退回来的是哪件」。
+		// 读不到商品（被下架/删除）就退回占位「该商品」，不让流水露出空白或 ID。
+		refundItemName = "该商品"
+		var refundItem model.ExchangeItem
+		if err := tx.First(&refundItem, order.ItemID).Error; err == nil && refundItem.Name != "" {
+			refundItemName = refundItem.Name
+		}
 
 		rows, err = h.userRepo.CreditPoints(tx, userID, refunded)
 		if err != nil {
@@ -405,6 +413,8 @@ func (h *MallHandler) CancelOrder(c *gin.Context) {
 			return errcode.ErrNotFound
 		}
 
+		// 退回行必须写清「退回来的是什么」：旧文案只有订单号，
+		// 学生看到 +50 退回不知道退的是哪件，只能靠金额和上下文去猜配对。
 		return h.pointsRepo.CreateTx(tx, &model.PointsTransaction{
 			UserID:       userID,
 			Amount:       refunded,
@@ -412,7 +422,7 @@ func (h *MallHandler) CancelOrder(c *gin.Context) {
 			Type:         "RETURN",
 			SourceType:   points.SourceExchange,
 			SourceID:     order.OrderNo,
-			Description:  fmt.Sprintf("取消兑换订单 %s（%d 件）", order.OrderNo, quantity),
+			Description:  fmt.Sprintf("退回 %s × %d（订单尾号 %s）", refundItemName, quantity, tailOfOrderNo(order.OrderNo)),
 			Status:       "SETTLED",
 		})
 	})
@@ -727,4 +737,15 @@ func randomCode(n int) (string, error) {
 		b.WriteByte(pickupCodeAlphabet[int(v)%len(pickupCodeAlphabet)])
 	}
 	return b.String(), nil
+}
+// tailOfOrderNo 取订单号尾号：ORD-460005600-000068-WQP4EF → WQP4EF。
+// 流水副标题里印全串既占两行、又没人读得懂，尾号够定位一笔订单。
+func tailOfOrderNo(orderNo string) string {
+	if orderNo == "" {
+		return ""
+	}
+	if i := strings.LastIndex(orderNo, "-"); i >= 0 && i < len(orderNo)-1 {
+		return orderNo[i+1:]
+	}
+	return orderNo
 }

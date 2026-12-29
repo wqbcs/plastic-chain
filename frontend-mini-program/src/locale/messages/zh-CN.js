@@ -1042,6 +1042,8 @@ signature_unknown_kid_hint: '签名在，但对应公钥不在公钥集里，先
     points_ledger: {
       title: '积分流水',
       balance_label: '当前积分',
+      go_earn: '去投递赚分',
+      go_spend: '去商城花分',
       empty: '暂无流水记录',
       detail_unavailable: '订单详情暂未开放',
       balance_after: '余额 {balance}',

@@ -4,6 +4,7 @@ import {
   sourceTypeLabel,
   sourceTypeIcon,
   statusBadge,
+  ledgerDetail,
 } from '@/utils/pointsLedger'
 
 const dict = {
@@ -84,5 +85,32 @@ describe('statusBadge', () => {
     expect(statusBadge('AWAITING', t)).toBe('')
     expect(statusBadge('CREDITED', t)).toBe('')
     expect(statusBadge(undefined, t)).toBe('')
+  })
+})
+describe('ledgerDetail · 流水副标题', () => {
+  it('核验流水：剥掉与主标题重复的前缀，只留可复算的事实', () => {
+    expect(
+      ledgerDetail('RECYCLE_VERIFY', '回收核验 0.50 kg PET · 10 分/kg + 碳积分', '回收核验')
+    ).toBe('0.50 kg PET · 10 分/kg + 碳积分')
+  })
+
+  it('前缀只剥「主标题 + 空格」这一种形态：没有空格就不动', () => {
+    expect(ledgerDetail('EXCHANGE', '兑换 再生塑料钥匙扣 × 1', '兑换支出')).toBe('兑换 再生塑料钥匙扣 × 1')
+  })
+
+  it('description 与主标题完全相同：这一行不显示，避免整行复读', () => {
+    expect(ledgerDetail('DAILY_BONUS', '每日首投加倍', '每日首投加倍')).toBe('')
+  })
+
+  it('空描述 / 全空格：返回空串，模板不渲染这一行', () => {
+    expect(ledgerDetail('RECYCLE_VERIFY', '', '回收核验')).toBe('')
+    expect(ledgerDetail('RECYCLE_VERIFY', '   ', '回收核验')).toBe('')
+    expect(ledgerDetail('RECYCLE_VERIFY', undefined, '回收核验')).toBe('')
+  })
+
+  it('主标题为空时不做任何剥离，原样返回', () => {
+    expect(ledgerDetail('EXCHANGE', '退回 再生塑料钥匙扣 × 1（订单尾号 WQP4EF）', '')).toBe(
+      '退回 再生塑料钥匙扣 × 1（订单尾号 WQP4EF）'
+    )
   })
 })

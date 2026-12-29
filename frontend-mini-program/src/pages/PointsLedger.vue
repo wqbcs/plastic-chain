@@ -6,6 +6,16 @@
     <view class="balance-card">
       <view class="balance-label">{{ t('points_ledger.balance_label') }}</view>
       <view class="balance-value">{{ toFixed(balance, 0) }}</view>
+      <!-- 一个大数悬在这儿看完既不知道怎么赚也不知道能花在哪，
+           所以直接给两个出口：去投递（赚）和去商城（花）。 -->
+      <view class="balance-acts">
+        <view class="balance-act" role="button" tabindex="0" @click="goEarn" @keydown.enter="goEarn">
+          {{ t('points_ledger.go_earn') }} <span class="balance-act__arrow">›</span>
+        </view>
+        <view class="balance-act balance-act--ghost" role="button" tabindex="0" @click="goSpend" @keydown.enter="goSpend">
+          {{ t('points_ledger.go_spend') }} <span class="balance-act__arrow">›</span>
+        </view>
+      </view>
     </view>
 
     <!-- 筛选器 -->
@@ -76,7 +86,7 @@ import api from '@/api'
 import { useI18nStore } from '@/locale/i18n'
 import { toFixed, fmtSigned } from '@/utils/number'
 import { unwrapPage } from '@/utils/page'
-import { sourceTypeLabel, sourceTypeIcon, statusBadge } from '@/utils/pointsLedger'
+import { ledgerDetail, sourceTypeLabel, sourceTypeIcon, statusBadge } from '@/utils/pointsLedger'
 
 const router = useRouter()
 const { t } = useI18nStore()
@@ -222,10 +232,9 @@ function getAmountClass(amount) {
 // 描述用后端写的那句（points_transactions.description），
 // 原来拼的是 ref_id / weight_kg —— 这两个字段流水表里根本没有，所以永远空。
 // 与标题（来源类型）重复时不再重复一遍：「微信登录奖励 +50 微信登录奖励」像复读机。
+// 剥前缀/判重复的规则收在 utils/pointsLedger.ledgerDetail 里，带单测。
 function getItemDescription(item) {
-  const desc = (item.description || '').trim()
-  if (!desc) return ''
-  return desc === sourceTypeLabel(item.source_type, t, item.amount) ? '' : desc
+  return ledgerDetail(item.source_type, item.description, sourceTypeLabel(item.source_type, t, item.amount))
 }
 
 // 格式化时间
@@ -248,6 +257,16 @@ function onItemClick(item) {
 
 function goBack() {
   router.back()
+}
+
+/** 赚分出口：投递页是积分的唯一来源，不要把学生丢回首页自己找。 */
+function goEarn() {
+  router.push('/ai')
+}
+
+/** 花分出口：商城。 */
+function goSpend() {
+  router.push('/mall')
 }
 
 onMounted(async () => {
@@ -283,6 +302,33 @@ onMounted(async () => {
 .balance-value {
   font-size: 36px;
   font-weight: 700;
+}
+
+/* 余额卡的两个出口：半透明胶囊，不抢主数字的层级 */
+.balance-acts {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.balance-act {
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+.balance-act--ghost {
+  background: rgba(255, 255, 255, 0.08);
+  font-weight: 500;
+}
+.balance-act:active {
+  background: rgba(255, 255, 255, 0.3);
+}
+.balance-act__arrow {
+  margin-left: 2px;
+  opacity: 0.8;
 }
 
 /* 筛选器 */
