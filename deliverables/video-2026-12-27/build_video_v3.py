@@ -253,6 +253,8 @@ for name in os.listdir(FRAMES):
             erase_pointer(im)
             if name == "S5":  # 服务圈帧：裁掉底部半露的第二张卡，避免常驻字幕压住卡标题
                 im = im.crop((0, 0, im.width, 730))
+            if name == "S9":  # 后台帧：裁掉视口下缘被横切的「待核验」半行，只留完整的「已通过」行
+                im = im.crop((0, 0, im.width, 786))
             im.save(os.path.join(od, fn))
 print("pointer erased ->", CLEAN)
 
@@ -360,7 +362,7 @@ head = [
     "Style: IntroSub,SimHei,25,&H00CFE8D8,&H001E4D3A,&H001E4D3A,0,0,0,0,100,100,0,0,1,0,0,5,60,60,380,1",
     "Style: OutroTitle,SimHei,40,&H00FFFFFF,&H001E4D3A,&H001E4D3A,1,0,0,0,100,100,0,0,1,0,0,5,60,60,280,1",
     "Style: OutroSub,SimHei,24,&H00CFE8D8,&H001E4D3A,&H001E4D3A,1,0,0,0,100,100,0,0,1,0,0,5,60,60,372,1",
-    "Style: OutroThanks,SimHei,22,&H00CFE8D8,&H001E4D3A,&H001E4D3A,0,0,0,0,100,100,0,0,1,0,0,5,60,60,398,1",
+    "Style: OutroThanks,SimHei,24,&H00CFE8D8,&H001E4D3A,&H001E4D3A,0,0,0,0,100,100,0,0,1,0,0,5,60,60,398,1",
     # 胶囊标题：左上(7)，深绿底框 85%，白字 22px，框内边距 Outline=8
     "Style: Title,SimHei,22,&H00FFFFFF,&H262E3B0E,&H262E3B0E,1,0,0,0,100,100,0,0,3,8,0,7,32,32,48,1",
     # 旁白字幕：底部(2)，白字 25px，黑底 50% 跟随文字宽度（不通栏），距底 64 落 pad 安全区，轻阴影
