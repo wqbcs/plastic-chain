@@ -101,7 +101,7 @@ describe('TaskCenter · 真实进度', () => {
     expect(wrapper.text()).toContain('本周回收 3 次')
     expect(wrapper.text()).toContain('1 / 1')
     expect(wrapper.text()).toContain('1 / 3')
-    expect(wrapper.findAll('.task-progress-block')).toHaveLength(2)
+    expect(wrapper.findAll('.task-row__progress')).toHaveLength(2)
   })
 
   it('超额完成时进度封顶、超额量单独标出，不写「2 / 1」', async () => {
@@ -130,8 +130,8 @@ describe('TaskCenter · 真实进度', () => {
 
     expect(wrapper.text()).toContain('进度统计暂未开放')
     // 只有 daily 有进度块；share 不得出现进度条/百分比文本。
-    expect(wrapper.findAll('.task-progress-block')).toHaveLength(1)
-    expect(wrapper.findAll('.task-progress-text')).toHaveLength(1)
+    expect(wrapper.findAll('.task-row__progress')).toHaveLength(1)
+    expect(wrapper.findAll('.task-row__progress-text')).toHaveLength(1)
   })
 
   it('已完成且未领取才展示领取按钮，领取成功后同步状态', async () => {
@@ -145,7 +145,7 @@ describe('TaskCenter · 真实进度', () => {
     })
 
     const wrapper = await render()
-    const claimBtn = wrapper.find('.task-action van-button')
+    const claimBtn = wrapper.find('.task-row__action van-button')
     expect(claimBtn.exists()).toBe(true)
 
     await claimBtn.trigger('click')
@@ -160,7 +160,7 @@ describe('TaskCenter · 真实进度', () => {
     mockProgress([progressOf(weeklyTask, { current: 1, percent: 33.3 })])
     const wrapper = await render()
 
-    expect(wrapper.find('.task-action van-button').exists()).toBe(false)
+    expect(wrapper.find('.task-row__action van-button').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('已领取')
   })
 

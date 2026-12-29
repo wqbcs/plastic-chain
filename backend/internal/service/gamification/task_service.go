@@ -96,7 +96,10 @@ func NewTaskCatalog() TaskCatalog {
 	return &taskCatalog{
 		tasks: []Task{
 			// Daily tasks
-			{ID: 1, Title: "首次回收", Description: "完成第一次塑料回收", TaskType: "DAILY", Metric: "orders", Target: 1, RewardPoints: 50, IsActive: true},
+			// 与 ONCE 的「完成首次回收」(ID 31) 曾完全同题同述，屏上两张卡长得一样、
+			// 奖励却一个 50 一个 200，学生会以为其中一张是重复的 bug。这里把它
+			// 限制成「今天」的首单：可每天刷新，语义与终身一次的首单不同。
+			{ID: 1, Title: "今日首次回收", Description: "今天完成第一次塑料回收", TaskType: "DAILY", Metric: "orders", Target: 1, RewardPoints: 50, IsActive: true},
 			{ID: 2, Title: "日减碳1kg", Description: "单日减碳达到1公斤", TaskType: "DAILY", Metric: "carbon", Target: 1, RewardPoints: 30, IsActive: true},
 			{ID: 3, Title: "连续投放3天", Description: "连续3天进行塑料回收", TaskType: "DAILY", Metric: "streak", Target: 3, RewardPoints: 100, IsActive: true},
 			{ID: 4, Title: "回收5kg塑料", Description: "单日回收5公斤塑料", TaskType: "DAILY", Metric: "weight", Target: 5, RewardPoints: 80, IsActive: true},

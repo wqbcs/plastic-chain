@@ -10,10 +10,27 @@
     />
 
     <view class="task-content">
-      <!-- 口径说明：进度来自真实核销/邀请事件；无埋点的任务如实标注 -->
+      <!-- 速览：这一页的定位是「打开就知道今天做什么、能拿多少」，
+           所以第一屏先回答「有多少钱在等我」，而不是先解释统计机制。 -->
+      <view class="task-hero">
+        <view class="task-hero__main">
+          <text class="task-hero__num">{{ pendingPoints }}</text>
+          <text class="task-hero__unit">{{ t('taskCenter.hero_points_unit') }}</text>
+        </view>
+        <text class="task-hero__sub">
+          {{ pendingCount > 0 ? t('taskCenter.hero_pending', { count: pendingCount }) : t('taskCenter.hero_none') }}
+        </text>
+        <text v-if="easiest" class="task-hero__hint">
+          {{ t('taskCenter.hero_hint', { title: easiest.item.task.title, gap: easiest.gapText }) }}
+        </text>
+        <text v-else-if="nextMilestone" class="task-hero__hint">
+          {{ t('taskCenter.hero_next', { title: nextMilestone.item.task.title, gap: nextMilestone.gapText }) }}
+        </text>
+      </view>
+
       <view class="task-notice">
-        <van-icon name="info-o" color="var(--su-accent)" />
-        <text>{{ t('taskCenter.notice') }}</text>
+        <van-icon name="info-o" color="var(--su-accent)" size="12" />
+        <text class="task-notice__text">{{ t('taskCenter.notice') }}</text>
       </view>
 
       <view v-if="errorMessage" class="task-error" role="alert">
@@ -25,49 +42,33 @@
         <text>{{ claimMessage }}</text>
       </view>
 
-      <!-- 按周期分组；数据全部来自 GET /tasks/progress -->
-      <view v-for="group in groups" :key="group.type" class="task-section" v-show="group.items.length > 0">
+      <view v-for="group in visibleGroups" :key="group.key" class="task-section">
         <view class="section-header">
           <text class="section-title">{{ t(group.titleKey) }}</text>
           <text class="section-sub">{{ t('taskCenter.task_count', { count: group.items.length }) }}</text>
         </view>
-        <view class="task-list">
-          <view v-for="item in group.items" :key="item.task.id" class="task-item">
-            <view class="task-icon">
-              <van-icon :name="group.icon" :color="group.color" />
-            </view>
-            <view class="task-info">
-              <text class="task-title">{{ item.task.title }}</text>
-              <text class="task-desc">{{ item.task.description }}</text>
-              <text class="task-target">{{ t('taskCenter.target', { value: formatTarget(item.task) }) }}</text>
 
-              <!-- 有权威口径才渲染进度；否则如实显示暂未开放，不用 0% 冒充 -->
-              <view v-if="item.metric_supported" class="task-progress-block">
-                <view class="task-progress-track">
-                  <view class="task-progress-fill" :style="{ width: percentOf(item) + '%' }"></view>
-                </view>
-                <text class="task-progress-text">
-                  {{ formatNumber(Math.min(item.current, item.task.target)) }} / {{ formatNumber(item.task.target) }}
-                  <text v-if="overageOf(item) > 0" class="task-progress-over">超额 +{{ formatNumber(overageOf(item)) }}</text>
-                </text>
-              </view>
-              <text v-else class="task-unsupported">{{ t('taskCenter.progress_unsupported') }}</text>
+        <!-- 一次性新手任务领完就从主列表消失，只留一行可展开的归档：
+             已完成的一次性引导长期占据首屏没有任何价值。 -->
+        <view v-if="group.key === 'guide' && group.collapsed" class="task-list task-list--collapsed">
+          <button class="task-collapse" @click="guideOpen = !guideOpen">
+            <van-icon :name="guideOpen ? 'arrow-up' : 'arrow-down'" size="12" />
+            <text>{{ t('taskCenter.guide_collapsed', { count: group.items.length }) }}</text>
+          </button>
+        </view>
 
-              <text v-if="item.period_end" class="task-period">{{ t('taskCenter.period_end', { date: item.period_end }) }}</text>
-            </view>
-            <view class="task-action">
-              <van-button
-                v-if="canClaim(item)"
-                size="small"
-                type="primary"
-                :loading="claimingId === item.task.id"
-                @click="claim(item)"
-              >{{ t('taskCenter.claim') }}</van-button>
-              <text v-else-if="item.claimed" class="task-claimed">{{ t('taskCenter.claimed') }}</text>
-              <text v-else-if="item.completed" class="task-done">{{ t('taskCenter.completed') }}</text>
-              <text v-else class="task-reward">{{ t('taskCenter.points', { points: item.task.reward_points }) }}</text>
-            </view>
-          </view>
+        <view v-if="!(group.key === 'guide' && group.collapsed && !guideOpen)" class="task-list">
+          <TaskRow
+            v-for="item in group.items"
+            :key="item.task.id"
+            :item="item"
+            :reset-text="group.resetText"
+            :hint="hintOf(item)"
+            :icon="group.icon"
+            :icon-color="group.color"
+            :claiming="claimingId === item.task.id"
+            @claim="claim(item)"
+          />
         </view>
       </view>
 
@@ -80,36 +81,103 @@
   </view>
 </template>
 
-<script setup lang="ts">
+<script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18nStore } from '@/locale/i18n'
 import { getTaskProgress, claimTask } from '@/api/task'
-import type { Task, TaskProgress } from '@/api/task'
+import TaskRow from '@/components/TaskRow.vue'
 
 const router = useRouter()
 const { t } = useI18nStore()
 
-const progresses = ref<TaskProgress[]>([])
+const progresses = ref([])
 const loading = ref(false)
 const errorMessage = ref('')
-const claimingId = ref<number | null>(null)
+const claimingId = ref(null)
 const claimMessage = ref('')
 const claimError = ref(false)
+const guideOpen = ref(false)
+
+/** 一次性任务按「它想让人做什么」拆两类：
+ *  引导 —— 注册、首单、分享，做完就该消失；
+ *  里程碑 —— 首颗星球、累计 100 kg，是长期目标，和星球页共用同一套数据。
+ *  三类混装在一组里（原「特别任务」）会让引导和成就看起来同权。 */
+const GUIDE_METRICS = ['login', 'share', 'invite', 'orders']
 
 const GROUPS = [
-  { type: 'DAILY', titleKey: 'taskCenter.group_daily', icon: 'clock-o', color: '#ff9800' },
-  { type: 'WEEKLY', titleKey: 'taskCenter.group_weekly', icon: 'calendar-o', color: '#2196f3' },
-  { type: 'MONTHLY', titleKey: 'taskCenter.group_monthly', icon: 'award-o', color: '#7c4dff' },
-  { type: 'ONCE', titleKey: 'taskCenter.group_once', icon: 'fire', color: '#f44336' },
-] as const
+  { key: 'daily', type: 'DAILY', titleKey: 'taskCenter.group_daily', resetKey: 'taskCenter.reset_daily', icon: 'clock-o', color: 'var(--su-primary)' },
+  { key: 'weekly', type: 'WEEKLY', titleKey: 'taskCenter.group_weekly', resetKey: 'taskCenter.reset_weekly', icon: 'calendar-o', color: '#2196f3' },
+  { key: 'monthly', type: 'MONTHLY', titleKey: 'taskCenter.group_monthly', resetKey: 'taskCenter.reset_monthly', icon: 'award-o', color: '#7c4dff' },
+  { key: 'milestone', type: 'ONCE', titleKey: 'taskCenter.group_milestone', resetKey: '', icon: 'fire', color: 'var(--su-primary)' },
+  { key: 'guide', type: 'ONCE', titleKey: 'taskCenter.group_guide', resetKey: '', icon: 'smile-o', color: '#2196f3' },
+]
 
-const groups = computed(() => GROUPS.map((g) => ({
-  ...g,
-  items: progresses.value.filter((p) => p.task.task_type === g.type),
-})))
+const groups = computed(() =>
+  GROUPS.map((g) => {
+    let items = progresses.value.filter((p) => p.task.task_type === g.type)
+    if (g.key === 'milestone') items = items.filter((p) => !GUIDE_METRICS.includes(p.task.metric))
+    if (g.key === 'guide') items = items.filter((p) => GUIDE_METRICS.includes(p.task.metric))
+    return {
+      ...g,
+      items,
+      resetText: g.resetKey ? t(g.resetKey) : '',
+      collapsed: g.key === 'guide' && items.length > 0 && items.every((p) => p.claimed),
+    }
+  }),
+)
 
-const METRIC_UNITS: Record<string, string> = {
+const visibleGroups = computed(() => groups.value.filter((g) => g.items.length > 0))
+
+const claimable = computed(() =>
+  progresses.value.filter((p) => p.metric_supported && p.completed && !p.claimed),
+)
+const pendingCount = computed(() => claimable.value.length)
+const pendingPoints = computed(() => claimable.value.reduce((sum, p) => sum + (Number(p.task.reward_points) || 0), 0))
+
+const fmt = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(1))
+
+function gapText(item) {
+  const target = Number(item.task.target) || 0
+  const current = Number(item.current) || 0
+  const gap = target - current
+  if (gap <= 0) return ''
+  // 「还差 1 天连续投放」读起来像病句，缺口处只取量纲（天 / kg / 次 / 位 / 颗）
+  const short = SHORT_UNITS[item.task.metric]
+  const unit = short ? t(short) : ''
+  return unit ? `${fmt(gap)} ${unit}` : fmt(gap)
+}
+
+/** 「最省力」= 缺口占目标比例最小，且**今天就能补上**。
+ *  连击类任务（streak）一天只能加一天，比例再高今天也完不成；与它并列的
+ *  「回收3次 2/3」却能靠一次投放补上，所以同比例时把能当天完成的排前面。 */
+const ONDAY_METRICS = ['orders', 'carbon', 'weight', 'share', 'invite']
+
+const easiest = computed(() => {
+  const candidates = progresses.value
+    .filter((p) => p.metric_supported && !p.completed && Number(p.task.target) > 0)
+    .map((p) => ({
+      item: p,
+      ratio: (Number(p.current) || 0) / Number(p.task.target),
+      oneday: ONDAY_METRICS.includes(p.task.metric),
+    }))
+    .filter((x) => x.ratio > 0 && x.ratio < 1)
+    .sort((a, b) => b.ratio - a.ratio || Number(b.oneday) - Number(a.oneday))
+  if (!candidates.length) return null
+  return { item: candidates[0].item, gapText: gapText(candidates[0].item) }
+})
+
+/** 没有「差一点」的任务时，退而给长期目标里最接近的那个，避免速览卡空着。 */
+const nextMilestone = computed(() => {
+  const candidates = progresses.value
+    .filter((p) => p.metric_supported && !p.completed && Number(p.task.target) > 0)
+    .map((p) => ({ item: p, ratio: (Number(p.current) || 0) / Number(p.task.target) }))
+    .sort((a, b) => b.ratio - a.ratio)
+  if (!candidates.length) return null
+  return { item: candidates[0].item, gapText: gapText(candidates[0].item) }
+})
+
+const METRIC_UNITS = {
   orders: 'taskCenter.unit_orders',
   carbon: 'taskCenter.unit_carbon',
   weight: 'taskCenter.unit_weight',
@@ -120,35 +188,23 @@ const METRIC_UNITS: Record<string, string> = {
   planet: 'taskCenter.unit_planet',
 }
 
-function formatTarget(task: Task): string {
-  const unitKey = METRIC_UNITS[task.metric]
-  // 没登记单位就只显示数字：以前这里回落成 task.metric 原始码，屏上真的出现过
-  // 「目标：5 weight」——后端加了新口径，前端不发版就会把英文枚举直接印给用户。
-  if (!unitKey) return String(task.target)
-  return `${task.target} ${t(unitKey)}`
+/** 只取量纲的短单位，用于「还差 1 天」这类句子；完整单位留给进度行。 */
+const SHORT_UNITS = {
+  orders: 'taskCenter.short_orders',
+  carbon: 'taskCenter.short_carbon',
+  weight: 'taskCenter.short_weight',
+  invite: 'taskCenter.short_invite',
+  share: 'taskCenter.short_share',
+  login: 'taskCenter.short_login',
+  streak: 'taskCenter.short_streak',
+  planet: 'taskCenter.short_planet',
 }
 
-function formatNumber(value: number): string {
-  if (!Number.isFinite(value)) return '0'
-  return Number.isInteger(value) ? String(value) : value.toFixed(1)
-}
-
-function percentOf(item: TaskProgress): number {
-  // 只有服务端明确支持的口径才渲染进度条；percent 也以服务端为准。
-  if (!item.metric_supported) return 0
-  return Math.max(0, Math.min(100, item.percent))
-}
-
-// 超额完成量。进度条已经封顶在 100%，文字再写「2 / 1」会让人以为是算错了；
-// 真实数字不藏，但要说清它是超额，而不是把两套口径摆在一起自相矛盾。
-function overageOf(item: TaskProgress): number {
-  if (!item.metric_supported) return 0
-  const over = item.current - item.task.target
-  return over > 0 ? over : 0
-}
-
-function canClaim(item: TaskProgress): boolean {
-  return item.metric_supported && item.completed && !item.claimed
+function hintOf(item) {
+  // 分享任务的细则原来写在页首黄条里，占着全页的黄金位置解释一张卡的规则；
+  // 挪到该卡自己的行内，谁用谁看见。
+  if (item.task.metric === 'share') return t('taskCenter.share_hint')
+  return ''
 }
 
 function goBack() {
@@ -172,8 +228,8 @@ async function loadProgress() {
   }
 }
 
-async function claim(item: TaskProgress) {
-  if (!canClaim(item) || claimingId.value !== null) return
+async function claim(item) {
+  if (claimingId.value !== null) return
   claimingId.value = item.task.id
   claimError.value = false
   claimMessage.value = ''
@@ -183,11 +239,10 @@ async function claim(item: TaskProgress) {
     if (target) target.claimed = true
     claimMessage.value = t('taskCenter.claim_success', { points: result.reward_points, balance: result.balance_after })
   } catch (e) {
-    const status = (e as { response?: { status?: number } })?.response?.status
+    const status = e?.response?.status
     claimError.value = true
     if (status === 409) {
       claimMessage.value = t('taskCenter.claim_already')
-      // 服务端说已领取，本地状态同步为已领取，避免重复点击。
       const target = progresses.value.find((p) => p.task.id === item.task.id)
       if (target) target.claimed = true
     } else if (status === 412) {
@@ -213,20 +268,70 @@ onMounted(loadProgress)
 }
 
 .task-content {
-  padding: 12px 12px 28px;
+  /* 底部留出无障碍悬浮球的高度：浮球曾压住「分享给好友」的奖励区 */
+  padding: 12px 12px 104px;
+}
+
+.task-hero {
+  padding: 16px;
+  margin-bottom: 10px;
+  border-radius: var(--su-radius-card);
+  background: var(--su-surface);
+  box-shadow: var(--su-shadow);
+}
+
+.task-hero__main {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.task-hero__num {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--su-primary);
+}
+
+.task-hero__unit {
+  font-size: 13px;
+  color: var(--su-text-2);
+}
+
+.task-hero__sub {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--su-text-2);
+}
+
+.task-hero__hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--su-text-3);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .task-notice {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 12px 14px;
-  margin-bottom: 12px;
-  background: rgba(224, 163, 60, 0.14);
+  gap: 6px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  background: rgba(224, 163, 60, 0.1);
   border-radius: var(--su-radius-btn);
-  font-size: 12px;
-  line-height: 1.5;
   color: var(--su-accent);
+}
+
+.task-notice__text {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .task-error {
@@ -263,24 +368,24 @@ onMounted(loadProgress)
 }
 
 .task-section {
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
 .section-header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  padding: 8px 12px;
+  align-items: baseline;
+  padding: 6px 4px 8px;
 }
 
 .section-title {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--su-text-1);
 }
 
 .section-sub {
-  font-size: 12px;
+  font-size: 11px;
   color: var(--su-text-3);
 }
 
@@ -291,124 +396,21 @@ onMounted(loadProgress)
   overflow: hidden;
 }
 
-.task-item {
+.task-list--collapsed {
+  margin-bottom: 0;
+}
+
+.task-collapse {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 14px 12px;
-  border-bottom: 1px solid var(--su-line);
-}
-
-.task-item:last-child {
-  border-bottom: none;
-}
-
-.task-icon {
-  flex-shrink: 0;
-  width: 44px;
-  height: 44px;
-  border-radius: var(--su-radius-icon);
-  background: var(--su-primary-tint);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.task-info {
-  flex: 1;
-  min-width: 0;
-}
-
-.task-title {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--su-text-1);
-  display: block;
-}
-
-.task-desc {
+  gap: 6px;
+  width: 100%;
+  padding: 12px 14px;
+  background: transparent;
+  border: none;
   font-size: 12px;
   color: var(--su-text-3);
-  display: block;
-  margin-top: 2px;
-}
-
-.task-target {
-  font-size: 12px;
-  color: var(--su-text-2);
-  display: block;
-  margin-top: 4px;
-}
-
-.task-progress-block {
-  margin-top: 6px;
-}
-
-.task-progress-track {
-  height: 6px;
-  background: var(--su-line);
-  border-radius: 3px;
-  overflow: hidden;
-}
-
-.task-progress-fill {
-  height: 100%;
-  background: var(--su-primary);
-  border-radius: 3px;
-  transition: width 0.3s ease;
-}
-
-.task-progress-text {
-  font-size: 11px;
-  color: var(--su-text-2);
-  display: block;
-  margin-top: 2px;
-}
-
-.task-progress-over {
-  margin-left: 4px;
-  color: var(--su-brand, #2f7d5d);
-  font-size: 11px;
-}
-
-.task-unsupported {
-  font-size: 11px;
-  color: var(--su-text-3);
-  display: block;
-  margin-top: 6px;
-}
-
-.task-period {
-  font-size: 11px;
-  color: var(--su-text-3);
-  display: block;
-  margin-top: 2px;
-}
-
-.task-action {
-  flex-shrink: 0;
-  min-width: 56px;
-  display: flex;
-  justify-content: flex-end;
-}
-
-.task-reward {
-  font-size: 12px;
-  color: var(--su-accent);
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.task-claimed {
-  font-size: 12px;
-  color: var(--su-text-3);
-  white-space: nowrap;
-}
-
-.task-done {
-  font-size: 12px;
-  color: var(--su-primary);
-  white-space: nowrap;
+  text-align: left;
 }
 
 .task-empty {
