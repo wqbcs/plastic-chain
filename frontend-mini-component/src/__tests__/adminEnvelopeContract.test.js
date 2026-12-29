@@ -326,6 +326,28 @@ describe('BigScreenView · GET /admin/bigscreen/snapshot 返回 snapshot 本体'
     expect(errors).toEqual([])
     expect(tableRows(root)).toHaveLength(0)
   })
+
+  it('本地已有上一张快照时，HTTP 失败也先渲染本地快照，不白屏', async () => {
+    const cached = {
+      teams: [],
+      personal: [{ nickname: 'u9', score: 9.9 }],
+      participants: 9,
+      total_carbon_kg: 9.9,
+    }
+    const store = { 'admin_bigscreen_latest': JSON.stringify(cached) }
+    globalThis.localStorage = {
+      getItem: (k) => store[k] ?? null,
+      setItem: (k, v) => { store[k] = v },
+      removeItem: (k) => { delete store[k] },
+    }
+    mockHttp.get.mockRejectedValue(new Error('timeout'))
+
+    const { root, errors } = await mountView(BigScreenView)
+
+    expect(errors).toEqual([])
+    expect(tableRows(root)[0].nickname).toBe('u9')
+    delete globalThis.localStorage
+  })
 })
 
 // ===========================================================================

@@ -67,6 +67,29 @@ let chart = null
 let socket = null
 let reconnectTimer = null
 
+// 本地快照兜底：HTTP / WS 都未就绪时，先渲染上一张已落本地的快照，避免投屏刷新白屏。
+// 与 C 端 Dashboard 的 cache 同口径；后台 H5 落 localStorage，测试环境无该全局时跳过。
+const CACHE_KEY = 'admin_bigscreen_latest'
+
+function loadCached() {
+  if (typeof localStorage === 'undefined') return null
+  try {
+    const raw = localStorage.getItem(CACHE_KEY)
+    return raw ? JSON.parse(raw) : null
+  } catch (e) {
+    return null
+  }
+}
+
+function cacheSnapshot(snap) {
+  if (typeof localStorage === 'undefined' || !snap) return
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(snap))
+  } catch (e) {
+    /* 配额不足等异常不阻断主流程 */
+  }
+}
+
 function apiBase() {
   return (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/v1').replace(
     /\/api\/v1$/,
@@ -95,7 +118,12 @@ function applySnapshot(snap) {
   frozen.value = Boolean(snap.frozen)
   freezeLabel.value = snap.freeze_label || ''
   freezeCountdown.value = Number(snap.freeze_countdown_sec) || 0
+  cacheSnapshot(snap)
   renderTeamChart()
+}
+
+function handleResize() {
+  if (chart) chart.resize()
 }
 
 function renderTeamChart() {
@@ -185,11 +213,16 @@ onMounted(async () => {
   if (teamChart.value) {
     chart = echarts.init(teamChart.value)
   }
+  // 先把本地上一张快照上屏：HTTP 拉取与 WS 未连上的间隙不空白。
+  const cached = loadCached()
+  if (cached) applySnapshot(cached)
   await fetchSnapshot()
   connectSocket()
+  if (typeof window !== 'undefined') window.addEventListener('resize', handleResize)
 })
 
 onBeforeUnmount(() => {
+  if (typeof window !== 'undefined') window.removeEventListener('resize', handleResize)
   if (chart) chart.dispose()
   if (socket) socket.close()
   if (reconnectTimer) clearTimeout(reconnectTimer)

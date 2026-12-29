@@ -63,7 +63,7 @@
 | FE-10 | 争议申诉与工单闭环 | ⬜ | 无 `Appeal` 模型 / 端点 / 前端申诉页；`RejectOrder` 的结构化 `reject_reason_code` 下发待核 |
 | FE-13 | 微信订阅消息离线触达 | ⬜ | 后端无 `subscribeMessage.send` / 授权表；注意 `subscription_service.go` 是 **SaaS 计量计费**，与微信订阅消息同名不同物，勿混淆 |
 | OP-9 | 弱网请求队列与断线重放 | ⬜ | C 端无 `offlineQueue`；依赖 OP-6 幂等（已就绪），入队 / 重放 / 去重 / 超限丢弃 / 过期清理均未实现 |
-| SP-10 | 大屏投影自适应与断网兜底 | 🟡 | `ws.ts` 已有指数退避重连（1→2→4→…封顶 30s）+ 环形缓冲（上限 60）；**缺** R14 要求的 localStorage 快照持久化兜底（刷新后靠重连 / props 注入，未落本地）；固定设计稿 `transform: scale` 自适应待核 |
+| SP-10 | 大屏投影自适应与断网兜底 | ✅ | 本轮闭合，见 §3.4；C 端 Dashboard 既有 `getCache/setCache` 三后端（wx.storage/localStorage/内存）落本地快照；后台 BigScreenView 补本地快照持久化 + ECharts resize 跟随；固定设计稿 transform scale 未采用（当前为流式 grid，非 1920×1080 固定稿，不强上 scale） |
 
 ### 2.4 批次 4 · 包容与体验
 
@@ -115,17 +115,26 @@
   - 契约测试：`adminEnvelopeContract.test.js` 补 PUT 薄封装透传用例 + 两条视图交互用例（落库行 PUT、未落库行 POST，且互斥不串调用）。
 - **门禁**：后台 `vitest run` 12 文件 139 例全绿；`vue-tsc --noEmit` 类型检查 exit 0。
 
+### 3.4 SP-10：大屏断网快照兜底与自适应（代码改动）
+
+- **现状核对**：C 端 `Dashboard.vue` 已用 `utils/cache.ts`（wx.storage → localStorage → 内存三后端）落 `dashboard.latest` 快照，冷启动先读缓存、WS 失败不白屏，这部分既有落地；缺口在后台 `BigScreenView.vue`——只走 HTTP 首帧 + WS 流，**快照不落本地**，刷新后若 HTTP 失败且 WS 未连上即空白；ECharts 也未挂 resize。
+- **改动**：
+  - `BigScreenView.vue`：快照写入 `localStorage`（key `admin_bigscreen_latest`，try/catch 容错配额）；冷启动先 apply 本地上一张，再拉 HTTP 覆盖；HTTP/WS 失败不清空本地；挂 `window.resize` → `chart.resize()`，卸载摘除。
+  - 全链路判 `typeof window/localStorage`，node 测试环境不抛 ReferenceError。
+  - 契约测试补一条：预置本地快照、HTTP reject 时个人榜仍渲染本地行。
+- **未采用项（奥卡姆剃刀）**：R14 提到的「固定设计 transform scale 自适应」未落地——当前大屏是流式 grid + 弹性列，并非 1920×1080 固定稿；强上 scale 会引入固定宽高比换算与居中偏移，得不偿失。ECharts resize 已覆盖投屏尺寸变化。
+- **门禁**：后台 `vitest run` 12 文件 140 例全绿；`vue-tsc` exit 0。
+
 ## 4. 剩余缺口优先级（下一批入口）
 
 按 R14 排序逻辑（信任优先 → 赛事杠杆 → 依赖拓扑 → 零依赖 / S 级）：
 
 1. **SP-8 反作弊评分（P0，M）**：赛事数据真实性的自证缺口。规则自研（垂直开源生态薄弱，R14 §2.7 已证 0–76★）；阈值走 `sys_config` 热配置；至少 5 条规则（短时多单 / 重量 P99 / 核验员集中度 / 设备指纹多账号 / 重量与 AI 材质区间不匹配）。产出「风险单占比」供 SP-6 数据包引用。
-2. **SP-10 localStorage 快照兜底（🟡，S–M）**：环形缓冲之外落本地快照，刷新 / 断网可兜底不白屏；补 `transform: scale` 固定设计稿自适应核验。
-3. **FE-10 申诉工单（P1，M）**：先核 `RejectOrder` 结构化理由码下发，再立 `Appeal` 状态机 + C 端 / 后台闭环。
-4. **FE-13 微信订阅消息（P1，M）**：先确认模板类目可达性（待确认问题 6），未授权降级站内通知；后端用标准库 `net/http`，零 SDK。
-5. **OP-9 离线队列（P1，M）**：依赖 OP-6 已就绪；仅幂等安全的 POST 入队，携带原始 `Idempotency-Key` 重放。
-6. **OP-10 SBOM（P2，S）**：`go list -m -json all` + `npm ls --json` 生成清单，GPL/AGPL/SSPL 告警；标注 axe-core 类 devDependency 不进运行时。
-7. **OP-7 RBAC（P2，M-L）**：角色 ≤6 自研 60–100 行映射；出现多校区 domain 隔离再反转评估 casbin。
+2. **FE-10 申诉工单（P1，M）**：先核 `RejectOrder` 结构化理由码下发，再立 `Appeal` 状态机 + C 端 / 后台闭环。
+3. **FE-13 微信订阅消息（P1，M）**：先确认模板类目可达性（待确认问题 6），未授权降级站内通知；后端用标准库 `net/http`，零 SDK。
+4. **OP-9 离线队列（P1，M）**：依赖 OP-6 已就绪；仅幂等安全的 POST 入队，携带原始 `Idempotency-Key` 重放。
+5. **OP-10 SBOM（P2，S）**：`go list -m -json all` + `npm ls --json` 生成清单，GPL/AGPL/SSPL 告警；标注 axe-core 类 devDependency 不进运行时。
+6. **OP-7 RBAC（P2，M-L）**：角色 ≤6 自研 60–100 行映射；出现多校区 domain 隔离再反转评估 casbin。
 
 ## 5. 负面清单（继续生效，勿重复讨论）
 
