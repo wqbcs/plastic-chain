@@ -540,6 +540,10 @@ export default {
       empty: 'No planet data yet — finish one drop-off and come back.',
       load_failed: 'Failed to load planet data. Please try again later.',
       gap_action: 'Recycle {kg} kg more to unlock',
+      accumulated: '{kg} kg reduced so far',
+      unlocked_count: '{done}/{total} unlocked',
+      cta_gap: 'Go recycle {kg} kg to unlock',
+      cta_keep: 'Go recycle and keep reducing',
       all_unlocked: 'All planets unlocked — keep the loop going',
     },
 

@@ -19,12 +19,19 @@ type Planet struct {
 }
 
 // PlanetState is the current user's planet progress.
+//
+// TotalCarbonKg 必须和 Planets 里的 IsUnlocked 出自同一个入参：
+// 前端曾自己找「当前累计减碳」的替代来源（游戏化中心的 level_progress_kg），
+// 那一步拿不到值就退成 0，于是进度条左端写 0.0 kg、右端写 10 kg、
+// 提示又说「再回收 2.3 kg」——同屏三个数字互相对不上。
+// 信封里带上这个值，页面就没有第二个数据源可选。
 type PlanetState struct {
 	UserID        uint64   `json:"user_id"`
 	Planets       []Planet `json:"planets"`
 	CurrentPlanet string   `json:"current_planet"`
 	NextPlanetKg  float64  `json:"next_planet_kg"`
 	TotalUnlocked int      `json:"total_unlocked"`
+	TotalCarbonKg float64  `json:"total_carbon_kg"`
 }
 
 // PlanetService manages planet unlock game mode.
@@ -67,6 +74,7 @@ func (s *planetService) ListPlanets(userID uint64, totalCarbonKg float64) (*Plan
 		UserID:        userID,
 		Planets:       make([]Planet, len(s.planets)),
 		TotalUnlocked: 0,
+		TotalCarbonKg: totalCarbonKg,
 	}
 
 	for i, p := range s.planets {

@@ -556,6 +556,10 @@ export default {
       empty: '还没有可解锁的星球数据，先完成一次投递再来看看',
       load_failed: '星球数据加载失败，请稍后重试（下拉或重新进入本页）',
       gap_action: '再回收 {kg} kg 即可解锁',
+      accumulated: '已减碳 {kg} kg',
+      unlocked_count: '已解锁 {done}/{total}',
+      cta_gap: '去投递，再回收 {kg} kg 解锁',
+      cta_keep: '去投递，继续减碳',
       all_unlocked: '全部星球已解锁，继续保持循环',
     },
 

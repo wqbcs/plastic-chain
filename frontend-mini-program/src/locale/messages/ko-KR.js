@@ -550,6 +550,10 @@ export default {
       empty: '아직 해금할 행성 데이터가 없습니다. 먼저 한 번 배출해 보세요',
       load_failed: '행성 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요',
       gap_action: '{kg} kg 더 회수하면 해제',
+      accumulated: '누적 감축 {kg} kg',
+      unlocked_count: '해제 {done}/{total}',
+      cta_gap: '{kg} kg 회수하고 해제하기',
+      cta_keep: '회수하고 계속 감축하기',
       all_unlocked: '모든 행성 잠금 해제 완료 — 계속 이어가 주세요',
     },
 

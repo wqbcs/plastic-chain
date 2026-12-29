@@ -550,6 +550,10 @@ export default {
       empty: '解放できる惑星データがまだありません。まず1回投入してみてください',
       load_failed: '惑星データの読み込みに失敗しました。しばらくしてから再度お試しください',
       gap_action: 'あと {kg} kg 回収すると解除',
+      accumulated: '累計削減 {kg} kg',
+      unlocked_count: '解除 {done}/{total}',
+      cta_gap: '{kg} kg 回収して解除する',
+      cta_keep: '回収して削減を続ける',
       all_unlocked: 'すべての惑星を解除済み。この調子で続けましょう',
     },
 
