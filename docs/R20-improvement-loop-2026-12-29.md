@@ -158,7 +158,7 @@
 
 ## 7. 灵光（lingguang.com）通道在本项目的验证状态
 
-通用操作手册见 `D:\xinjian\prompt\lingguang`（v0.98.226，门禁 errors 0 / warns 0）。本项目侧通道状态：
+通用操作手册见 `D:\xinjian\prompt\lingguang`（门禁 errors 0 / warns 0；版本以该仓 `package.json` 为准）。本项目侧通道状态：
 
 ### 7.1 已验证（本轮/前轮实证）
 
