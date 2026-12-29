@@ -107,7 +107,7 @@ describe('Challenges.vue - 推荐卡与列表', () => {
     const wrapper = mount(Challenges, { global: { stubs: { SkeletonLoader: { template: '<div><slot /></div>' } } } })
     await flushPromises()
 
-    const recCard = wrapper.find('.recommend-card')
+    const recCard = wrapper.find('.challenge-card--featured')
     expect(recCard.exists()).toBe(true)
     const text = recCard.text()
     // 「0 / 0」是这次要修的 bug：目标必须是挑战自己的 50 或 500
@@ -120,7 +120,7 @@ describe('Challenges.vue - 推荐卡与列表', () => {
     const wrapper = mount(Challenges, { global: { stubs: { SkeletonLoader: { template: '<div><slot /></div>' } } } })
     await flushPromises()
 
-    const titles = wrapper.findAll('.challenge-title').map((n) => n.text())
+    const titles = wrapper.findAll('.challenge-card__title').map((n) => n.text())
     // 两条挑战 + 一张推荐卡 = 恰好 2 个标题，且互不相同
     expect(titles.length).toBe(2)
     expect(new Set(titles).size).toBe(titles.length)
@@ -166,7 +166,7 @@ describe('Challenges.vue - 推荐卡与列表', () => {
     const callsBefore = apiMock.getChallengeProgress.mock.calls.length
     // 测试环境没注册 Vant，van-button 按未知标签渲染、@click 落在 DOM 元素上，
     // 所以按标签名取（而不是 .challenge-action button）。
-    const buttons = wrapper.findAll('van-button')
+    const buttons = wrapper.findAll('.challenge-card__action van-button')
     // 推荐卡 + 列表卡各一个，文案统一
     expect(buttons.length).toBe(2)
     expect(buttons[0].text()).toBe(buttons[1].text())
@@ -193,7 +193,7 @@ describe('Challenges.vue - 推荐卡与列表', () => {
     await flushPromises()
 
     // 只能有一条：达标那条。未达标那条即便文案写了「奖励 100 积分」也不能说已到账。
-    expect(wrapper.findAll('.challenge-awarded').length).toBe(1)
+    expect(wrapper.findAll('.challenge-card__awarded').length).toBe(1)
     expect(wrapper.text()).toContain('奖励已到账')
     wrapper.unmount()
   })
@@ -257,7 +257,7 @@ describe('Challenges.vue - 推荐卡与列表', () => {
 
     // 一个 0 分奖励既没信息量，又暗示有奖励待领；整行藏掉
     expect(wrapper.text()).not.toContain('奖励 0 积分')
-    expect(wrapper.findAll('.challenge-reward').length).toBe(0)
+    expect(wrapper.findAll('.challenge-card__reward').length).toBe(0)
     wrapper.unmount()
   })
 
@@ -271,7 +271,7 @@ describe('Challenges.vue - 推荐卡与列表', () => {
     const wrapper = mount(Challenges, { global: { stubs: { SkeletonLoader: { template: '<div><slot /></div>' } } } })
     await flushPromises()
 
-    const buttons = wrapper.findAll('van-button')
+    const buttons = wrapper.findAll('.challenge-card__action van-button')
     expect(buttons.length).toBe(2)
     for (const b of buttons) {
       expect(b.text()).toBe('已完成')

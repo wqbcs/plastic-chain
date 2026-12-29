@@ -53,7 +53,7 @@ func (r *ChallengeRepository) SeedIfEmpty() error {
 	examples := []model.Challenge{
 		{
 			Title:        "首月碳减排挑战",
-			Description:  "挑战期间累计碳减排达到 50kg，即可获得 200 积分奖励。",
+			Description:  "挑战期间累计碳减排达到 50 kg，即可获得 200 积分奖励。",
 			Metric:       "carbon",
 			Target:       50,
 			RewardPoints: 200,
