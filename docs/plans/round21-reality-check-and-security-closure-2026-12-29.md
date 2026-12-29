@@ -52,7 +52,7 @@
 | --- | --- | --- | --- |
 | OP-8 | 后台数据导出（ZIP+XLSX+CSV） | ✅ | `go.mod` 引入 `xuri/excelize/v2 v2.11.0`；`internal/service/evidence_service.go` 生成多 sheet XLSX + ZIP，`evidence_service_test.go` 可复现 |
 | SP-6 | 赛事举证数据包一键导出 | ✅ | `/competition/evidence-package`、`coverage-matrix`、`application-sheet`、`talent-report`、`ip-ledger`、`pitch-sheet`、`reconciliation` 等端点齐全 |
-| SP-8 | 数据可信度与反作弊评分 | ⬜ | 全仓 `risk_flag/RiskFlag/antiCheat` 零命中；无规则引擎、无风险单标记与人工复核回路 |
+| SP-8 | 数据可信度与反作弊评分 | 🟡 | 规则内核已落地，见 §3.5；落库字段 / 仓储读写 / 后台高亮 / SP-6 举证包对接待接线 |
 | SP-7 | 五维自评看板 | ⬜ | 后台未见「赛事自评」维度页（自动取数 + 人工证据槽 + 权重可配置）。本轮未逐文件核，下一批推进时复核 |
 
 ### 2.3 批次 3 · 触达与现场健壮性
@@ -125,11 +125,25 @@
 - **未采用项（奥卡姆剃刀）**：R14 提到的「固定设计 transform scale 自适应」未落地——当前大屏是流式 grid + 弹性列，并非 1920×1080 固定稿；强上 scale 会引入固定宽高比换算与居中偏移，得不偿失。ECharts resize 已覆盖投屏尺寸变化。
 - **门禁**：后台 `vitest run` 12 文件 140 例全绿；`vue-tsc` exit 0。
 
+### 3.5 SP-8：反作弊规则内核（纯函数扫描器，第一块）
+
+- **范围切分（分层解耦）**：SP-8 拆成「业务内核纯函数」与「外围落库 / 展示 / 举证对接」两层。本轮先落内核——自包含、零新依赖、不访问仓储、不落库、不发网络请求，可在任一调用点复用并独立单测；外围层（DB schema、仓储、handler 注入、后台风险高亮、SP-6 数据包引用）留下一轮，避免半成品链路进仓库。
+- **规则**（基于 `RecyclingOrder` 既有字段，阈值内置缺省、可由 SysConfig 热配置覆盖）：
+  - `WEIGHT_OUTLIER` 单单重量 ≥ `MaxWeightKg`（缺省 20kg）→ +60；
+  - `LOW_AI_CONFIDENCE` AI 置信度存在且 < `MinAIConfidence`（缺省 0.6）→ +20；
+  - `DECLARED_ONLY` 纯客户端声称点位且重量 ≥ `DeclaredHeavyKg`（缺省 5kg）→ +15；
+  - `RAPID_BURST` 短窗口内同用户订单数 ≥ `BurstMaxCount`（缺省 5）→ +25；
+  - `DEMO_SOURCE` 演示 / 测试数据单独打来源标记，**不计风险分、不计入对外口径**。
+- **产出**：`FraudReport{RiskScore 0–100, Level OK/WATCH/RISK, Flags[]}`；`OK`=0、`WATCH`=1–39、`RISK`≥40；分数封顶 100。规则码用显式字符串（直接进举证包 / 后台列表，现场可读，不用枚举整数）。
+- **代码**：`internal/service/fraud_scanner.go` + `fraud_scanner_test.go`（9 例：干净单 / nil / 四条单规则 / 多规则叠加封顶 100 / DEMO 不计分 / 自定义阈值覆盖）。
+- **待接线子项（下一轮）**：`risk_score/risk_level/risk_flags` 落库字段与 migration；仓储按风险分检索 / 排序；回收单提交与核验回路调用扫描器；后台风险单高亮与人工复核标记；SP-6 举证包引用「风险单占比」；阈值接 `sys_config` 热配置（复用 `readIntConfig` 缺失回退默认范式）。
+- **门禁**：`go build/vet/test ./...` 全绿。
+
 ## 4. 剩余缺口优先级（下一批入口）
 
 按 R14 排序逻辑（信任优先 → 赛事杠杆 → 依赖拓扑 → 零依赖 / S 级）：
 
-1. **SP-8 反作弊评分（P0，M）**：赛事数据真实性的自证缺口。规则自研（垂直开源生态薄弱，R14 §2.7 已证 0–76★）；阈值走 `sys_config` 热配置；至少 5 条规则（短时多单 / 重量 P99 / 核验员集中度 / 设备指纹多账号 / 重量与 AI 材质区间不匹配）。产出「风险单占比」供 SP-6 数据包引用。
+1. **SP-8 反作弊评分（P0，M）· 内核已落地**：规则扫描器 + 单测已就绪（§3.5）。下一轮接线：落库字段 / migration、仓储风险检索、提交与核验回路调用扫描器、后台风险高亮与人工复核、SP-6 数据包引用「风险单占比」、阈值接 `sys_config` 热配置。规则上可再补：核验员集中度、设备指纹多账号、重量与 AI 材质区间不匹配（视字段可得性）。
 2. **FE-10 申诉工单（P1，M）**：先核 `RejectOrder` 结构化理由码下发，再立 `Appeal` 状态机 + C 端 / 后台闭环。
 3. **FE-13 微信订阅消息（P1，M）**：先确认模板类目可达性（待确认问题 6），未授权降级站内通知；后端用标准库 `net/http`，零 SDK。
 4. **OP-9 离线队列（P1，M）**：依赖 OP-6 已就绪；仅幂等安全的 POST 入队，携带原始 `Idempotency-Key` 重放。
