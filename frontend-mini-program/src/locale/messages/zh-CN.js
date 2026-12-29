@@ -1003,12 +1003,19 @@ signature_unknown_kid_hint: '签名在，但对应公钥不在公钥集里，先
       title: '投递记录',
       pending_count: '待核验',
       verified_count: '已核验',
-      verified_kg: '已核验 (kg)',
+      // 第二格「已核验」是笔数，这一格是重量：标签不能再叫一次「已核验」，
+      // 读起来像同一件事说了两遍（外部审美 P2 指出的原话）。
+      verified_kg: '累计到账 (kg)',
       empty: '还没有投递记录',
       empty_action: '拍一张去投递',
       verify_code: '核销码',
       pending_hint: '到点位交给回收员核销；核验通过后积分自动到账',
       nearby_hint: '就近任一回收点都能核销',
+      // 码过期时上一句是假承诺：过期码在点位上扫不了，学生照着走会白跑一趟。
+      nearby_hint_expired: '重新生成后，就近任一回收点都能核销',
+      // 不放「另有」：第一格是 0 时「0 之外另有 8 单」逻辑空转（外部审美原话）。
+      pending_expired_note: '{n} 单核销码已过期，点「重新生成核销码」就能救回来',
+      pending_earn: '核验通过后约 +{n} 积分',
       code_expired: '核销码已过期，点下方重新生成',
       renew_code: '重新生成核销码',
       renew_code_ok: '新核销码已生成，旧码已作废',

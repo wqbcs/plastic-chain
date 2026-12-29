@@ -10,10 +10,15 @@
     />
 
     <!-- 顶部一句话说清现状：待核验几笔、已核验多少 kg。
-         投递之后的「真空期」正是用户最想知道「我的货到哪一步了」的时刻。 -->
+         投递之后的「真空期」正是用户最想知道「我的货到哪一步了」的时刻。
+         第一格只数「码还有效」的单：把过期单也算进「待核验」，读起来像 8 单都在
+         流程里，实际每一张码都作废了——和 M 端待核验队列「只数有效单」同一把尺子。
+         过期单在下面单独说一句，不塞进第一格。 -->
     <view class="summary">
       <view class="summary-cell">
-        <view class="summary-val" :class="{ 'is-warn': summary.pendingCount > 0 }">{{ summary.pendingCount }}</view>
+        <view class="summary-val" :class="{ 'is-warn': summary.pendingActiveCount > 0 }">
+          {{ summary.pendingActiveCount }}
+        </view>
         <view class="summary-label">{{ t('deliveries.pending_count') }}</view>
       </view>
       <view class="summary-cell">
@@ -24,6 +29,9 @@
         <view class="summary-val">{{ toFixed(summary.verifiedKg, 1) }}</view>
         <view class="summary-label">{{ t('deliveries.verified_kg') }}</view>
       </view>
+    </view>
+    <view v-if="summary.pendingCodeExpiredCount > 0" class="summary-note">
+      {{ t('deliveries.pending_expired_note').replace('{n}', summary.pendingCodeExpiredCount) }}
     </view>
 
     <ErrorBoundary :error="error" @retry="load(true)">
@@ -63,6 +71,11 @@
                 <view class="pending-hint">
                   {{ codeExpired(o) ? t('deliveries.code_expired') : t('deliveries.pending_hint') }}
                 </view>
+                <!-- 救回这单之后到底能拿到什么，卡上要有一句：学生救单的动力是这个数，
+                     而不是「重新生成」这个动作本身。后端给了 pending_points 就照实说。 -->
+                <view v-if="Number(o.pending_points) > 0" class="pending-earn">
+                  {{ t('deliveries.pending_earn').replace('{n}', toFixed(Number(o.pending_points), 0)) }}
+                </view>
                 <!-- 10 分钟窗口常常短于「走到回收点」的路程。码过期后不能只让用户干看着：
                      这里换发一张新码（后端会作废旧码），把卡住的订单重新变成可核销。 -->
                 <view
@@ -76,9 +89,11 @@
                   {{ renewingId === o.id ? t('common.loading') : t('deliveries.renew_code') }}
                 </view>
                 <!-- 下单时没带定位的订单没有归属点位，而核销按「实际去的点位」记账，
-                     所以这里不说「去哪家」，只给可执行的下一步：找最近的回收点。 -->
+                     所以这里不说「去哪家」，只给可执行的下一步：找最近的回收点。
+                     码已过期时「就近任一回收点都能核销」是假承诺——过期的码在点位上
+                     扫不了，学生照着走会白跑一趟，这句必须跟着状态改口。 -->
                 <view class="pending-nearby" @click="goNearby">
-                  <text>{{ t('deliveries.nearby_hint') }}</text>
+                  <text>{{ codeExpired(o) ? t('deliveries.nearby_hint_expired') : t('deliveries.nearby_hint') }}</text>
                   <text class="nearby-arrow">›</text>
                 </view>
               </view>
@@ -301,6 +316,18 @@ onMounted(async () => {
   color: var(--su-text-muted, #6b7280);
 }
 
+/* 过期单不塞进第一格，而是单独一行小字：它要的是「换码」这个动作，
+   不是一个更大的数字。颜色沿用琥珀，与卡内过期提示同族。 */
+.summary-note {
+  margin: 0 12px 4px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #fffbeb;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #b45309;
+}
+
 .delivery-list {
   padding: 8px 12px;
 }
@@ -398,6 +425,14 @@ onMounted(async () => {
   border-top: 1px dashed #fcd34d;
   font-size: 12px;
   color: #92400e;
+}
+
+/* 到账预期：比「去哪儿核销」更轻一档——它是背景信息，不是动作。
+   用中性灰而不是琥珀，避免和上面那条「已过期 / 去核销」抢注意力。 */
+.pending-earn {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--su-text-muted, #6b7280);
 }
 
 /* 换码是「把卡住的订单救回来」的动作，做成按钮而不是又一行灰字：

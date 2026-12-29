@@ -103,6 +103,33 @@ describe('summarizeDeliveries', () => {
     expect(summarizeDeliveries([])).toMatchObject({ total: 0, pendingCount: 0, verifiedKg: 0 })
     expect(summarizeDeliveries(null)).toMatchObject({ total: 0 })
   })
+
+  // 外部审美判决 P0 的原话：「8 条单的核销码全部过期，M 端待核验队列已改成只数有效单，
+  // 这页仍把过期单数成『待核验』，学生看到的第一眼是『8 单都在流程里』，与事实矛盾。」
+  it('待核验拆成「码还有效」与「码已过期」两档，头部只数前者', () => {
+    const now = Date.parse('2026-12-28T12:00:00Z')
+    const s = summarizeDeliveries(
+      [
+        { status: 'PENDING_VERIFY', verify_code_expires_at: '2026-12-28T11:50:00Z' }, // 过期
+        { status: 'PENDING_VERIFY', verify_code_expires_at: '2026-12-28T12:05:00Z' }, // 还有效
+        { status: 'PENDING_VERIFY' }, // 到期时间缺失 → 按未过期（宁可让用户试）
+        { status: 'EXPIRED' },
+      ],
+      now,
+    )
+    expect(s).toMatchObject({
+      pendingCount: 3, // 库状态层面仍是 3 笔待核验
+      pendingActiveCount: 2, // 但真能拿去核销的只有 2 笔
+      pendingCodeExpiredCount: 1,
+      expiredCount: 1,
+    })
+  })
+
+  it('没有一笔待核验时两档都归零，不会留下 undefined', () => {
+    const s = summarizeDeliveries([{ status: 'VERIFIED', weight_kg: 1 }])
+    expect(s.pendingActiveCount).toBe(0)
+    expect(s.pendingCodeExpiredCount).toBe(0)
+  })
 })
 
 describe('sortByCreatedDesc', () => {

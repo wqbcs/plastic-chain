@@ -51,9 +51,15 @@ export function isVerifyCodeExpired(expiresAt, nowMs = Date.now()) {
   return nowMs > t
 }
 
-/** 汇总：待核验笔数、已核验笔数与重量、待落账积分（给页面顶部一句话说清现状）。 */export function summarizeDeliveries(items) {
+/** 汇总：待核验笔数、已核验笔数与重量、待落账积分（给页面顶部一句话说清现状）。 */
+export function summarizeDeliveries(items, nowMs = Date.now()) {
   const list = Array.isArray(items) ? items : []
   let pendingCount = 0
+  // 待核验里还分两种：码还有效（真能拿去核销）、码已过期（不换码就白跑）。
+  // 头部如果把两者合成一个「待核验 8」，学生第一眼读成「8 单都在流程里」，
+  // 而实际上 8 张码全过期了 —— 这和 M 端待核验队列「只数有效单」是同一把尺子。
+  let pendingActiveCount = 0
+  let pendingCodeExpiredCount = 0
   let verifiedCount = 0
   let verifiedKg = 0
   let rejectedCount = 0
@@ -65,6 +71,11 @@ export function isVerifyCodeExpired(expiresAt, nowMs = Date.now()) {
     if (s === 'pending') {
       pendingCount += 1
       pendingPoints += Number((o && (o.pending_points ?? 0)) || 0)
+      if (isVerifyCodeExpired(o && o.verify_code_expires_at, nowMs)) {
+        pendingCodeExpiredCount += 1
+      } else {
+        pendingActiveCount += 1
+      }
     } else if (s === 'verified') {
       verifiedCount += 1
       if (Number.isFinite(kg)) verifiedKg += kg
@@ -79,6 +90,8 @@ export function isVerifyCodeExpired(expiresAt, nowMs = Date.now()) {
   return {
     total: list.length,
     pendingCount,
+    pendingActiveCount,
+    pendingCodeExpiredCount,
     verifiedCount,
     rejectedCount,
     expiredCount,
