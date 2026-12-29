@@ -561,8 +561,32 @@ func (h *MallHandler) GetRecentFeed(c *gin.Context) {
 		return
 	}
 
-	var participants int64
+	// 今日按材质的投放次数：首页要把「8 条零信息差的流水」收成一行摘要
+	// （今日 N 次 · PET x / HDPE y · 最近一次多久前）。摘要必须由真实聚合算出，
+	// 不能拿 recent_activities 的前 10 条凑数 —— 那 10 条是跨天的最近核销，
+	// 用它算「今日次数」会既少算又跨日。
+	var byMaterial []struct {
+		MaterialType string
+		Cnt          int64
+	}
 	err := h.db.WithContext(c.Request.Context()).Model(&model.RecyclingOrder{}).
+		Where("status = ? AND verified_at >= ?", "VERIFIED", dayThreshold).
+		Select("material_type, COUNT(*) AS cnt").
+		Group("material_type").
+		Scan(&byMaterial).Error
+	if err != nil {
+		response.InternalError(c, "failed to load feed")
+		return
+	}
+	todayByMaterial := make(map[string]int64, len(byMaterial))
+	var todayCount int64
+	for _, m := range byMaterial {
+		todayByMaterial[m.MaterialType] = m.Cnt
+		todayCount += m.Cnt
+	}
+
+	var participants int64
+	err = h.db.WithContext(c.Request.Context()).Model(&model.RecyclingOrder{}).
 		Where("status = ?", "VERIFIED").
 		Distinct("user_id").Count(&participants).Error
 	if err != nil {
@@ -580,6 +604,8 @@ func (h *MallHandler) GetRecentFeed(c *gin.Context) {
 		"today_total_recycled_kg":       todayKg,
 		"this_week_carbon_reduction_kg": weekCarbonKg,
 		"total_participants":            participants,
+		"today_recycled_count":          todayCount,
+		"today_by_material":             todayByMaterial,
 		"recent_activities":             activities,
 	})
 }

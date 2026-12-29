@@ -22,7 +22,7 @@ function render(feed) {
 }
 
 describe('HomeFeed · 今日动态只讲真实数据', () => {
-  it('按后端聚合原样展示今日回收量、本周减碳、参与人数与动态', () => {
+  it('按后端聚合原样展示今日回收量、本周减碳、参与人数与动态', async () => {
     const recent = new Date(Date.now() - 3 * 60000).toISOString()
     const hourAgo = new Date(Date.now() - 60 * 60000).toISOString()
     const wrapper = render({
@@ -39,6 +39,8 @@ describe('HomeFeed · 今日动态只讲真实数据', () => {
     expect(wrapper.text()).toContain('2.5')
     expect(wrapper.text()).toContain('1.2')
     expect(wrapper.text()).toContain('3 人参与')
+    // 明细默认收起，展开后才出流水
+    await wrapper.find('.feed-toggle').trigger('click')
     const items = wrapper.findAll('.feed-item')
     expect(items.length).toBe(2)
     expect(items[0].text()).toContain('投放了PET 塑料瓶')
@@ -47,7 +49,7 @@ describe('HomeFeed · 今日动态只讲真实数据', () => {
     expect(items[1].text()).toContain('小时前')
   })
 
-  it('未知材质码与空商品名安全降级，不臆造译名', () => {
+  it('未知材质码与空商品名安全降级，不臆造译名', async () => {
     const recent = new Date(Date.now() - 5 * 60000).toISOString()
     const wrapper = render({
       today_total_recycled_kg: 0,
@@ -59,6 +61,7 @@ describe('HomeFeed · 今日动态只讲真实数据', () => {
       ],
     })
 
+    await wrapper.find('.feed-toggle').trigger('click')
     const items = wrapper.findAll('.feed-item')
     expect(items.length).toBe(2)
     expect(items[0].text()).toContain('rPET')
@@ -115,7 +118,7 @@ describe('HomeFeed · 今日动态只讲真实数据', () => {
     expect(labels.every((s) => s.includes('全站'))).toBe(true)
   })
 
-  it('动态默认折叠成 3 条，展开才铺满，不用二次请求', async () => {
+  it('明细默认收起，摘要行把「几次 · 什么料 · 多久前」说清，展开不额外请求', async () => {
     const at = new Date(Date.now() - 5 * 60000).toISOString()
     const activities = Array.from({ length: 8 }, () => ({
       kind: 'recycle',
@@ -127,14 +130,64 @@ describe('HomeFeed · 今日动态只讲真实数据', () => {
       today_total_recycled_kg: 3.2,
       this_week_carbon_reduction_kg: 1.1,
       total_participants: 4,
+      today_recycled_count: 12,
+      today_by_material: { PET: 7, HDPE: 5 },
       recent_activities: activities,
     })
 
-    expect(wrapper.findAll('.feed-item').length).toBe(3)
-    expect(wrapper.find('.feed-toggle').text()).toContain('5')
+    // 默认一条流水都不铺：摘要行已经把概况说完
+    expect(wrapper.findAll('.feed-item').length).toBe(0)
+    const summary = wrapper.find('.feed-summary').text()
+    expect(summary).toContain('全站今日 12 次')
+    // 材质写短名而不是行业码：这是给攒瓶子的普通人读的一行
+    expect(summary).toContain('塑料瓶 7')
+    expect(summary).toContain('塑料桶 5')
+    expect(summary).toContain('最近一次')
+    expect(wrapper.find('.feed-toggle').text()).toContain('8')
 
     await wrapper.find('.feed-toggle').trigger('click')
     expect(wrapper.findAll('.feed-item').length).toBe(8)
     expect(wrapper.find('.feed-toggle').text()).toBe('收起')
+  })
+
+  it('今日次数为 0 时不渲染摘要行，避免「今日 0 次」这种废话占位', () => {
+    const wrapper = render({
+      today_total_recycled_kg: 0,
+      this_week_carbon_reduction_kg: 0,
+      total_participants: 2,
+      today_recycled_count: 0,
+      today_by_material: {},
+      recent_activities: [],
+    })
+
+    expect(wrapper.find('.feed-summary').exists()).toBe(false)
+  })
+
+  it('材质分布按次数降序，未知码回退原码，不编造中文名', () => {
+    const wrapper = render({
+      today_total_recycled_kg: 1,
+      this_week_carbon_reduction_kg: 1,
+      total_participants: 1,
+      today_recycled_count: 6,
+      today_by_material: { HDPE: 1, XYZ: 5 },
+      recent_activities: [],
+    })
+
+    // 已知码取短名（去掉 PET/HDPE 前缀），未知码原样，不硬编「其他塑料」
+    const mix = wrapper.find('.feed-summary-mix').text()
+    expect(mix).toBe('XYZ 5 / 塑料桶 1')
+  })
+
+  it('材质超过两类时收成「… 等 N 类」，不把摘要行挤成两行', () => {
+    const wrapper = render({
+      today_total_recycled_kg: 3,
+      this_week_carbon_reduction_kg: 2,
+      total_participants: 2,
+      today_recycled_count: 9,
+      today_by_material: { PET: 4, HDPE: 3, PP: 2 },
+      recent_activities: [],
+    })
+
+    expect(wrapper.find('.feed-summary-mix').text()).toBe('塑料瓶 等 3 类')
   })
 })

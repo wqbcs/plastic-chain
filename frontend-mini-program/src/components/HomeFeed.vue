@@ -25,17 +25,27 @@
         <div class="feed-stat-label">{{ t('feed.week_carbon') }}</div>
       </div>
     </div>
+    <!-- 摘要行：这一块真正的信息量只有三件事 —— 今天投了多少次、
+         都是什么料、最近一次多久前。原来用 8 条同句式流水表达它，
+         占掉近三分之一屏却没多给一个事实。摘要行由后端真实聚合算出
+         （today_recycled_count / today_by_material），不是拿前 10 条凑的。 -->
+    <div v-if="stats.todayCount > 0" class="feed-summary">
+      <span class="feed-summary-main">{{ t('feed.today_count', { n: stats.todayCount }) }}</span>
+      <span v-if="materialMix" class="feed-summary-sep" aria-hidden="true">·</span>
+      <span v-if="materialMix" class="feed-summary-mix">{{ materialMix }}</span>
+      <span v-if="latestAgo" class="feed-summary-sep" aria-hidden="true">·</span>
+      <span v-if="latestAgo" class="feed-summary-ago">{{ t('feed.recent_one', { ago: latestAgo }) }}</span>
+    </div>
     <div v-if="stats.activities.length" class="feed-list">
       <div v-for="(a, i) in visibleActivities" :key="i" class="feed-item">
         <span class="feed-dot" aria-hidden="true"></span>
         <span class="feed-action">{{ activityText(a) }}</span>
         <span class="feed-time">{{ relativeAgo(a.acted_at) }}</span>
       </div>
-      <!-- 默认只露 3 条：多出来的都是同句式重复（8 条里两种材质），
-           全铺开占掉近三分之一屏，却不回答「我下一步做什么」。
-           展开是本地折叠，不额外请求接口。 -->
-      <div v-if="stats.activities.length > 3" class="feed-toggle" @click="showAll = !showAll">
-        {{ showAll ? t('feed.less') : t('feed.more', { n: stats.activities.length - 3 }) }}
+      <!-- 明细默认收起：摘要行已经把「多少次/什么料/多久前」说完，
+           再默认铺 3 条同句式流水只是把行动区挤下去。想核对细节的人点开即可。 -->
+      <div class="feed-toggle" @click="listOpen = !listOpen">
+        {{ listOpen ? t('feed.hide_list') : t('feed.show_list', { n: stats.activities.length }) }}
       </div>
     </div>
     <div v-else class="feed-empty">{{ t('feed.empty') }}</div>
@@ -57,7 +67,7 @@
  */
 import { computed, ref } from 'vue'
 import { useI18nStore } from '@/locale/i18n'
-import { materialLabel } from '@/utils/material'
+import { materialLabel, materialShortLabel } from '@/utils/material'
 
 const { t } = useI18nStore()
 
@@ -74,17 +84,45 @@ const stats = computed(() => {
     todayKg: Number(props.feed.today_total_recycled_kg) || 0,
     weekCarbonKg: Number(props.feed.this_week_carbon_reduction_kg) || 0,
     participants: Number(props.feed.total_participants) || 0,
+    todayCount: Number(props.feed.today_recycled_count) || 0,
+    byMaterial:
+      props.feed.today_by_material && typeof props.feed.today_by_material === 'object'
+        ? props.feed.today_by_material
+        : {},
     activities: Array.isArray(props.feed.recent_activities)
       ? props.feed.recent_activities
       : [],
   }
 })
 
-/** 默认 3 条，展开后才铺满接口给的（最多 10 条）。 */
-const showAll = ref(false)
+/** 材质分布：「塑料瓶 1 / 塑料桶 1」，按次数降序。
+ *  用短名而不是码：这行要给攒瓶子的普通人读，「PET 1」是行业写法，
+ *  「PET 塑料瓶 1」又长又重复（码和品类是同一件事）。超过两类就收成
+ *  「塑料瓶 等 3 类」——材质类目以后只会变多，这一行必须先定好收口规则，
+ *  否则玻璃、金属一进来就会把它挤成两行。未知码原样回退，不编译名。 */
+const materialMix = computed(() => {
+  if (!stats.value) return ''
+  const entries = Object.entries(stats.value.byMaterial)
+    .map(([code, n]) => [String(code), Number(n) || 0])
+    .filter(([, n]) => n > 0)
+    .sort((a, b) => b[1] - a[1])
+  if (!entries.length) return ''
+  const names = entries.map(([code, n]) => materialShortLabel(code, t) + ' ' + n)
+  if (names.length <= 2) return names.join(' / ')
+  return t('feed.summary_more', { first: materialShortLabel(entries[0][0], t), n: names.length })
+})
+
+/** 最近一次投放/兑换的时间差，复用列表里的相对时间格式。 */
+const latestAgo = computed(() => {
+  if (!stats.value || !stats.value.activities.length) return ''
+  return relativeAgo(stats.value.activities[0].acted_at)
+})
+
+/** 明细默认收起：摘要行已把概况说完，展开是本地行为，不额外请求接口。 */
+const listOpen = ref(false)
 const visibleActivities = computed(() => {
   const all = stats.value ? stats.value.activities : []
-  return showAll.value ? all : all.slice(0, 3)
+  return listOpen.value ? all : []
 })
 
 function activityText(a) {
@@ -143,6 +181,27 @@ function relativeAgo(iso) {
   font-size: 12px;
   /* #4caf50 白底 2.78:1，实测不达 4.5:1（AC-8）；换成更深一档的绿 */
   color: #2e7d32;
+}
+.feed-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 13px;
+  color: #424242;
+}
+.feed-summary-main {
+  font-weight: 600;
+  color: #2e7d32;
+}
+.feed-summary-sep {
+  color: #bdbdbd;
+}
+.feed-summary-mix,
+.feed-summary-ago {
+  color: #565d66;
+  font-size: 12px;
 }
 .feed-stats {
   display: flex;

@@ -259,8 +259,14 @@ onBeforeUnmount(() => {
      写进 --su-bottom-bar-inset，这颗球就站到那条栏上方一指宽的位置。
      必须是「底栏高 + 12」而不是「底栏高 + 原偏移」：实拍量过，抬到 80px 间距时
      球会顶进上方的内容卡、压住卡里的「查批次」按钮右下角，把冲突从按钮挪到了内容上。
-     没有底栏的页面变量是 0，max() 让它保持原来的 80px。 */
-  bottom: max(80px, calc(var(--su-bottom-bar-inset, 0px) + 12px));
+     没有底栏的页面变量是 0，max() 让它保持原来的 80px。
+
+     而 80px 这个兜底本身就是错的：首页首屏实测球顶比邀请码卡下缘高 21px
+     （clear = -21），球压住卡右下角的黄色箭头，且两者同为深绿、边界糊在一起。
+     改成「距视口底 = 安全区 + 12」：首页（inset=0、无安全区）落到 24px，
+     球顶从 708 降到 764，与卡底 729 让出 35px。env() 保证 iPhone 的
+     home indicator 区不被压，外层 max(24px, …) 保证不会贴边。 */
+  bottom: max(24px, calc(var(--su-bottom-bar-inset, 0px) + 12px + env(safe-area-inset-bottom, 0px)));
   right: 20px;
   /* 必须低于 Vant 弹层（overlay/popup 实测 2001）：这个钮原来写 9999，
      结果在扫码核销的「记录到点位」面板上盖住了第一项，点不到。
@@ -303,7 +309,10 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: var(--su-shadow, 0 8px 24px rgba(31, 77, 51, 0.1));
+  /* 白环 + 外阴影：这颗球要浮在任何底色上（包括和它同色的深绿邀请码卡）。
+     原来只有一层淡绿阴影，落在同色卡旁边时边界糊在一起，看着像卡片缺了一角。
+     白环比再加阴影更有效——它给球一条与周边无关的硬边界。 */
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.92), 0 8px 24px rgba(31, 77, 51, 0.22);
   transition: all 0.3s ease;
 }
 

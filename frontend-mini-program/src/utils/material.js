@@ -30,8 +30,22 @@ export function materialLabel(code, t, fallbackText = '') {
   return label === key ? String(code) : label
 }
 
-/** 可接受材质列表（后端用逗号拼成一串，如 "PET,PP"）→ 展示名数组。 */
-export function materialsLabelList(csv, t) {
+/**
+ * 材质短名：去掉英文码前缀，只留品类词（「PET 塑料瓶」→「塑料瓶」）。
+ *
+ * 给首页摘要行这种一行要塞多段信息的地方用：那里写「PET 塑料瓶 1 / HDPE 塑料桶 1」
+ * 既长又重复（码和品类是同一件事的两种写法），写「PET 1」又太行业。
+ * 「塑料瓶 1 / 塑料桶 1」是普通学生能读的那一档。
+ * 认不出前缀结构时（未知码/缺词条）原样返回，不硬拆。
+ */
+export function materialShortLabel(code, t) {
+  const full = materialLabel(code, t)
+  if (!full) return ''
+  const prefix = String(code) + ' '
+  return full.startsWith(prefix) ? full.slice(prefix.length) : full
+}
+
+/** 可接受材质列表（后端用逗号拼成一串，如 "PET,PP"）→ 展示名数组。 */export function materialsLabelList(csv, t) {
   if (!csv) return []
   return String(csv)
     .split(',')
