@@ -172,7 +172,9 @@
 | 挂图上传（file-input 注入） | ✅ | 派发 addimg 按钮原生事件 → 瞬态 `input[type=file]` → File+DataTransfer + change；判据看缩略图 + chip |
 | 识图核对（背景色/形态/文字） | ✅ | 低成本结构化结论，色值仅近似 |
 | 源码边界审查（单模块投喂） | ⚠️ 手册已验，本项目未跑 | 挂 `.md` 要「真实可触发」边界 bug，结论须回源码逐条核 |
-| 素材归档台账 | ✅ | 25 轮 `rounds/<日期>-<页面>/`，before/after/reference + 验收记录 |
+| 素材归档台账 | ✅ | 26 轮 `rounds/<日期>-<页面>/`，before/after/reference + 验收记录 |
+
+> 页面覆盖盘点（2026-12-29）：C 端有实质内容的页面已逐页送审；剩余未闭环路由在 demo 下均为空态/错误态或已被核验员 M 端覆盖——`/appeals`（还没有申诉记录）、`/exchange-orders`（暂无兑换订单）、`/notification`（主内容空）、`/team-leaderboard`（暂无团队排名数据）、`/carbon-method`（核算因子未配置）、`/notification-settings`（目录依赖服务端 fixture，demo 走 `loadError` 空态，开关行未渲染）、`/share/carbon/:token` 与 `/team-detail/:id`（需真实参数）、`/verify-report`（核验员入口，M 端轮次已覆盖）。这些页在补出真实 fixture 或有可评审列表态前，不再重复跑视觉闭环。
 
 ### 7.2 待验证（按价值排队）
 
