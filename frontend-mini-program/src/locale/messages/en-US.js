@@ -1190,6 +1190,11 @@ signature_unknown_kid_hint: 'The signature exists but its public key is missing 
       next_level: 'Next Level',
       max_level: 'Max Level 🏆',
       refresh_success: 'Refreshed',
+      level_rule: 'Level tracks lifetime CO2e only; hit the next threshold to level up',
+      go_deliver_gap: 'Go drop off — {gap} kg to the next level',
+      go_deliver_max: 'Go drop off and keep cutting',
+      double_rule_title: 'First drop double points',
+      double_rule_body: 'The first verified drop-off each day earns double points; the rest that day follow the normal rule.',
     },
 
     // Dashboard

@@ -50,42 +50,8 @@
           <!-- 减碳里程碑 -->
           <view class="section-title">{{ $t('profile.milestones') }}</view>
           <view class="section-lead">{{ $t('profile.milestones_lead') }}</view>
-          <view class="milestone-list">
-            <view
-              v-for="m in milestones"
-              :key="m.carbonKg"
-              class="milestone-item"
-              :class="{
-                reached: m.reached,
-                'milestone-item--next': m.isNext,
-                'milestone-item--far': !m.reached && !m.isNext,
-              }"
-            >
-              <van-icon
-                :name="m.reached ? 'success' : 'clock-o'"
-                size="16"
-                :color="m.reached || m.isNext ? 'var(--su-primary)' : 'var(--su-text-3)'"
-              />
-              <view class="milestone-body">
-                <view class="milestone-head">
-                  <text class="milestone-label">{{ milestoneTitle(m) }}</text>
-                  <!-- 三档三句话：已达成说「已达成」、下一档说「还差 2.3 kg」、
-                       更远的档只说阈值，不重复五遍「7.7 / N」（五条长得一模一样
-                       等于把「我在长大」这件事藏死）。 -->
-                  <text
-                    class="milestone-carbon"
-                    :class="{ 'milestone-carbon--reached': m.reached, 'milestone-carbon--next': m.isNext }"
-                  >{{ milestoneRightText(m) }}</text>
-                </view>
-                <view class="milestone-bar">
-                  <view class="milestone-bar__fill" :style="{ width: m.progressPercent + '%' }" />
-                </view>
-              </view>
-            </view>
-            <view v-if="!milestones.length" class="badge-empty">
-              {{ centerFailed ? $t('profile.badge_load_failed') : $t('profile.badge_empty') }}
-            </view>
-          </view>
+          <!-- 档位由 /gamification/center 下发；呈现与「游戏化中心」共用一份组件。 -->
+          <MilestoneList :milestones="serverMilestones" :carbon-kg="effectiveCarbonKg" :failed="centerFailed" />
 
           <!-- 数据统计 -->
           <view class="section-title">{{ $t('profile.stats') }}</view>
@@ -155,7 +121,7 @@ import LanguageToggle from '@/components/i18n/LanguageToggle.vue'
 import { useI18nStore } from '@/locale/i18n'
 import { userFacingError } from '@/utils/apiFailure'
 import { getCenter as getGamificationCenter } from '@/api/gamification'
-import { decorateMilestones } from '@/utils/milestones'
+import MilestoneList from '@/components/MilestoneList.vue'
 
 const router = useRouter()
 const { t, locale } = useI18nStore()
@@ -197,12 +163,6 @@ const levelProgressKg = ref(0)
 // 减碳值优先用碳账户（与「我的影响」同源）；碳账户失败时退回中心接口的
 // level_progress_kg，避免整屏进度条全塌到 0。
 const effectiveCarbonKg = computed(() => (carbonFailed.value ? levelProgressKg.value : stats.value.carbon_kg))
-
-// 进度与差额按「页面上显示的那一位小数」计算：7.7 + 42.4 必须正好等于 50，
-// 不能用未舍入的 7.65 去减（那样页面会出现 7.7 / 还差 42.4 / 合计 50.1）。
-const milestones = computed(() =>
-  decorateMilestones(serverMilestones.value, Number(effectiveCarbonKg.value.toFixed(1)))
-)
 
 function formatDate(dateStr) {
   if (!dateStr) return '-'
@@ -276,18 +236,6 @@ async function load() {
     loading.value = false
     refreshing.value = false
   }
-}
-
-/** 档位名：有译文键就用译文，服务端新增档位就用「N kg」兜底。 */
-function milestoneTitle(m) {
-  return m.labelKey ? t(m.labelKey) : `${m.carbonKg} kg`
-}
-
-/** 右侧三态文案：已达成 / 下一档还差多少 / 更远的档只报阈值。 */
-function milestoneRightText(m) {
-  if (m.reached) return t('profile.milestone_reached')
-  if (m.isNext) return t('profile.milestone_gap', { gap: m.gapKg.toFixed(1) })
-  return `${m.carbonKg} kg`
 }
 
 function goTo(path) {
@@ -424,83 +372,6 @@ onMounted(load)
   color: var(--su-text-3);
   padding: 0 16px 8px;
   line-height: 1.5;
-}
-.milestone-list {
-  padding: 0 16px;
-}
-.milestone-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  background: var(--su-surface);
-  padding: 12px 14px;
-  border-radius: var(--su-radius-card);
-  margin-bottom: 8px;
-  box-shadow: var(--su-shadow);
-}
-.milestone-item.reached {
-  border-left: 4px solid var(--su-primary);
-}
-/* 下一档是全页唯一一处「马上就能拿到」的地方，必须比其余四条重：
-   深绿描边 + 淡绿底 + 彩色文案。剩下的未达成档一律弱化，避免五条一模一样。 */
-.milestone-item--next {
-  border: 1px solid rgba(46, 74, 58, 0.22);
-  background: rgba(46, 74, 58, 0.05);
-  box-shadow: none;
-}
-.milestone-item--far {
-  background: transparent;
-  box-shadow: none;
-  border: 1px solid var(--su-line);
-  opacity: 0.72;
-}
-.milestone-body {
-  flex: 1;
-  min-width: 0;
-}
-.milestone-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-.milestone-label {
-  flex: 1;
-  min-width: 0;
-  font-size: 13px;
-  color: var(--su-text-1);
-  font-weight: 500;
-}
-.milestone-carbon {
-  font-size: 12px;
-  color: var(--su-text-3);
-  font-weight: 600;
-  flex-shrink: 0;
-}
-.milestone-carbon--reached {
-  color: var(--su-primary);
-}
-.milestone-carbon--next {
-  color: var(--su-primary-deep);
-  font-weight: 700;
-}
-/* 进度条只做一件事：让「走到哪」不用心算。2px 细条，已达成的满格深绿。 */
-.milestone-bar {
-  margin-top: 6px;
-  height: 3px;
-  border-radius: 2px;
-  background: rgba(46, 74, 58, 0.1);
-  overflow: hidden;
-}
-.milestone-bar__fill {
-  height: 100%;
-  border-radius: 2px;
-  background: var(--su-primary);
-  transition: width 0.3s ease;
-}
-.milestone-item--far .milestone-bar__fill {
-  background: var(--su-text-3);
-  opacity: 0.5;
 }
 .stats-grid {
   display: grid;

@@ -1206,6 +1206,11 @@ signature_unknown_kid_hint: '서명은 있으나 해당 공개 키가 키 집합
       next_level: '다음 레벨까지',
       max_level: '최대 레벨 🏆',
       refresh_success: '새로고침 완료',
+      level_rule: '레벨은 누적 감축량만으로 결정되며 다음 기준에 도달하면 올라갑니다',
+      go_deliver_gap: '배출하러 가기 — 다음 레벨까지 {gap} kg',
+      go_deliver_max: '배출하러 가기 — 계속 감축하기',
+      double_rule_title: '오늘 첫 배출 2배',
+      double_rule_body: '하루 첫 검증 통과 배출은 포인트 2배, 이후는 일반 규칙을 따릅니다.',
     },
 
     // 대시보드
