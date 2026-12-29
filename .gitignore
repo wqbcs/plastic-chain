@@ -118,3 +118,13 @@ backend/coverage
 backend/cmd/seedadmin/
 
 dist-perf/
+
+# --- 视频交付：可再生产物（分段渲染 / 评审抽帧 / 旧帧备份 / 中间成片），不纳入基线 ---
+deliverables/video-2026-12-27/segments/v3/
+deliverables/video-2026-12-27/segments/review/
+deliverables/video-2026-12-27/segments/frames-v2-backup/
+deliverables/video-2026-12-27/body-v3.mp4
+deliverables/video-2026-12-27/probe-screen.png
+deliverables/video-2026-12-27/segments/*.mp4
+deliverables/video-2026-12-27/segments/concat.txt
+deliverables/video-2026-12-27/segments/sub-*.txt
