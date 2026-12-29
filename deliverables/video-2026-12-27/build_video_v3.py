@@ -56,6 +56,13 @@ SHOTS = [
      "在篡改演示态下，同一批次的碳足迹一旦被改动，验真结果立刻转为异常——链路的防篡改能力，看得见。", 1.2),
 ]
 
+# 句号级旁白边界（与音频同源合成）：{sid: [{off, dur, text}, ...]}
+BOUNDARIES = {}
+_bp = os.path.join(ASSETS, "narration-boundaries.json")
+if os.path.exists(_bp):
+    with open(_bp, encoding="utf-8") as f:
+        BOUNDARIES = json.load(f)
+
 INTRO_BG = os.path.join(ASSETS, "intro-bg.png")
 INTRO_TITLE = "塑链"
 INTRO_SUB = "循环再生数字孪生溯源系统"
@@ -112,6 +119,19 @@ def split_clauses(text):
     guarded = re.sub(r"(\d)\.(\d)", lambda m: m.group(1) + "\uE000" + m.group(2), text)
     parts = re.findall(r"[^，。；：,.;:！!？?]+[，。；：,.;:！!？?]?", guarded)
     return [p.strip().replace("\uE000", ".") for p in parts if p.strip()]
+
+
+def group_by_sentence(clauses):
+    """逗号/句号小句按句末点号（。！？）归成句组，每组对应一条旁白边界。"""
+    groups, cur = [], []
+    for cl in clauses:
+        cur.append(cl)
+        if cl and cl[-1] in "。！？!?":
+            groups.append(cur)
+            cur = []
+    if cur:
+        groups.append(cur)
+    return groups
 
 
 # ---- 帧后处理：抹除硬件鼠标蓝色箭头（截图工具捕获的系统指针，CSS 去不掉）----
@@ -358,13 +378,30 @@ for sid, rel, narr, title, cap, extra in SHOTS:
             f"{{\\fad(0.2,1.5)}}{title}")
     if cap:
         clauses = split_clauses(cap)
-        total_len = sum(len(c) for c in clauses)
-        cc = cursor
-        for cl in clauses:
-            cd = d * len(cl) / total_len
-            events.append(
-                f"Dialogue: 0,{ass_time(cc)},{ass_time(cc+cd)},Caption,,0,0,0,,{wrap_cn(cl)}")
-            cc += cd
+        bounds = BOUNDARIES.get(sid, [])
+        groups = group_by_sentence(clauses)
+        if bounds and len(groups) == len(bounds):
+            # 句号句按真实边界 off/dur 对齐；句内逗号小句在句时长内按字数细分
+            for gi, group in enumerate(groups):
+                b = bounds[gi]
+                g_off = cursor + b["off"]
+                g_dur = b["dur"]
+                glen = sum(len(c) for c in group)
+                cc = g_off
+                for cl in group:
+                    cd = g_dur * len(cl) / glen
+                    events.append(
+                        f"Dialogue: 0,{ass_time(cc)},{ass_time(cc+cd)},Caption,,0,0,0,,{wrap_cn(cl)}")
+                    cc += cd
+        else:
+            # 无边界或组数不符：回退整段按字数比例分摊
+            total_len = sum(len(c) for c in clauses)
+            cc = cursor
+            for cl in clauses:
+                cd = d * len(cl) / total_len
+                events.append(
+                    f"Dialogue: 0,{ass_time(cc)},{ass_time(cc+cd)},Caption,,0,0,0,,{wrap_cn(cl)}")
+                cc += cd
     cursor += d
 
 events.append(f"Dialogue: 0,{ass_time(cursor)},{ass_time(cursor+OUTRO_DUR)},OutroTitle,,0,0,0,,{OUTRO_TITLE}\\N{OUTRO_TITLE2}")
