@@ -889,6 +889,7 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 				// 走 M 组而不是 C 端 GET /recovery-points —— 后者只返回 REAL 数据源的点位，
 				// 演示点会被过滤掉，而演示环境里核验员绑的恰好是演示点。
 				mAuth.GET("/point", verifierPointHandler.GetMyPoint)
+		mAuth.GET("/points", verifierPointHandler.ListMyPoints)
 			}
 		}
 	}

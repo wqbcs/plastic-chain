@@ -84,6 +84,42 @@ func (h *VerifierPointHandler) GetMyPoint(c *gin.Context) {
 	response.Success(c, gin.H{"point": point.Public()})
 }
 
+// ListMyPoints 返回本账号绑定的**全部**点位，供 M 端在核销时选择落点。
+//
+//	GET /api/v1/m/points
+//
+// 为什么需要：管一个点的核验员可以由后端按绑定推断，管多个点的不能。服务端
+// 拒绝猜测是硬规则（猜错就是把料记到别人点位上），但这条规则的后果不能是
+// 「库存静默不计」—— 核销人当时就站在料旁边，他知道答案。这个端点把可选项
+// 摆给他，核销时再把手选的点交回来。
+//
+// 与 GetMyPoint 一样只读本账号的集合；ctx 里的 m_point_ids 就是数据库算出来的
+// 绑定关系，不是客户端传的，所以这里不需要额外的越权判断。
+func (h *VerifierPointHandler) ListMyPoints(c *gin.Context) {
+	ids := mPointIDsFrom(c)
+	if len(ids) == 0 {
+		response.Error(c, http.StatusForbidden, "current account is not bound to any recovery point")
+		return
+	}
+
+	points := make([]model.RecoveryPointPublic, 0, len(ids))
+	for _, id := range ids {
+		point, err := h.pointRepo.FindByID(id)
+		if err != nil {
+			if errors.Is(err, errcode.ErrNotFound) {
+				// 绑定关系里还指着一个已删除的点位：跳过它，别让整页 500。
+				// 这种陈旧绑定本身要靠后台解绑修正，M 端不该被它卡住。
+				continue
+			}
+			response.InternalError(c, "failed to load recovery points")
+			return
+		}
+		points = append(points, point.Public())
+	}
+
+	response.Success(c, gin.H{"points": points})
+}
+
 // mPointIDsFrom 读中间件放进上下文的本账号点位集合。
 func mPointIDsFrom(c *gin.Context) []uint64 {
 	raw, exists := c.Get("m_point_ids")

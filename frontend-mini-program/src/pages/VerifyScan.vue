@@ -8,6 +8,18 @@
       <div class="scan-sub">{{ t('verifyScan.scan_sub') }}</div>
     </view>
 
+    <!-- 管多个点位的账号必须自己说清这袋料进了哪个点：服务端不许替他猜，
+         猜错就是把料记到别人的点位上。只显示在有多个点位时——单点账号
+         多一个选择框只会让人怀疑自己选错了。 -->
+    <van-cell
+      v-if="myPoints.length > 1"
+      class="point-cell"
+      :title="t('verifyScan.record_to_label')"
+      :value="chosenPointName"
+      is-link
+      @click="pointSheetShow = true"
+    />
+
     <!-- 浏览器回退：手动输入 -->
     <van-cell-group inset class="manual">
       <van-field
@@ -36,6 +48,9 @@
              核销前没有任何接口能按码预知明细，拿「-」和 0 上屏只会让核验员
              以为系统坏了或这单没积分。现在如实说清楚：明细要核销后才知道。 -->
         <div class="result-tip">{{ t('verifyScan.confirm_tip') }}</div>
+        <div v-if="chosenPointName" class="result-tip">
+          {{ t('verifyScan.record_to', { point: chosenPointName }) }}
+        </div>
         <div class="result-tip">{{ t('verifyScan.preview_unknown') }}</div>
       </view>
     </van-dialog>
@@ -57,15 +72,25 @@
       close-on-click-action
       @select="onRejectReason"
     />
+
+    <!-- 落点选择：只在管多个点位时才出现 -->
+    <van-action-sheet
+      v-model:show="pointSheetShow"
+      :actions="pointActions"
+      :title="t('verifyScan.record_to_label')"
+      :cancel-text="t('common.cancel')"
+      close-on-click-action
+      @select="onPickPoint"
+    />
   </view>
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { useVerifierStore } from '@/store/verifier'
-import { verifyDelivery, rejectOrder } from '@/api/verifier'
+import { verifyDelivery, rejectOrder, listMyPoints } from '@/api/verifier'
 import { verifyFailureKey, isSessionExpired } from '@/utils/verifyErrors'
 import { useI18nStore } from '@/locale/i18n'
 
@@ -82,6 +107,46 @@ const feedbackText = ref('')
 const resultTitle = ref(t('verifyScan.confirm_title'))
 const pendingCode = ref('')
 const rejectSheetShow = ref(false)
+const pointSheetShow = ref(false)
+/** 本账号绑定的全部点位。只有 >1 时才让它参与交互。 */
+const myPoints = ref([])
+/** 本次核销记到哪个点。0 表示「交给后端按绑定推断」（单点账号的常态）。 */
+const chosenPointId = ref(0)
+
+const chosenPointName = computed(() => {
+  const hit = myPoints.value.find((p) => p.id === chosenPointId.value)
+  return hit ? hit.name : ''
+})
+
+const pointActions = computed(() =>
+  myPoints.value.map((p) => ({
+    name: p.name,
+    id: p.id,
+    // 面板里要能一眼看出当前记的是哪个点；Vant 的 action 不支持内置选中态，用左侧勾号代替。
+    icon: p.id === chosenPointId.value ? 'success' : undefined,
+  })),
+)
+
+/**
+ * 拉一次「我管的点位」。失败不提示也不拦核销：拿不到列表时后端仍能按绑定
+ * 推断单点账号的归属，把核销卡在一个辅助信息上得不偿失。
+ */
+async function loadPoints() {
+  try {
+    const rows = await listMyPoints()
+    myPoints.value = Array.isArray(rows) ? rows : []
+    // 只有一个点时按绑定推断（后端也这么兜底），只有真管多个点才需要默认选中第一个。
+    if (myPoints.value.length > 1) chosenPointId.value = myPoints.value[0].id
+  } catch (e) {
+    myPoints.value = []
+  }
+}
+
+function onPickPoint(action) {
+  if (action && action.id) chosenPointId.value = action.id
+}
+
+onMounted(loadPoints)
 
 /**
  * 拒绝原因清单：取值即当前语言的文案，会原样写给后端，再原样展示给 C 端用户。
@@ -142,7 +207,7 @@ async function doVerify(code) {
 
 async function onConfirmOk() {
   try {
-    const res = await verifyDelivery(pendingCode.value)
+    const res = await verifyDelivery(pendingCode.value, chosenPointId.value || undefined)
     store.setResult(res)
     resultShow.value = false
     feedbackTitle.value = t('verifyScan.verify_success')
@@ -225,6 +290,28 @@ async function onRejectReason(action) {
 }
 .manual {
   margin: 0 16px;
+}
+.point-cell {
+  margin: 0 16px 10px;
+  border-radius: var(--su-radius-card);
+  overflow: hidden;
+}
+/* 点位名可能很长（演示点位带后缀），默认取值区会被撑成两行、箭头夹在中间。
+   这里让标题固定、取值区自己右对齐并允许换行，箭头始终贴右边垂直居中。 */
+.point-cell :deep(.van-cell__title) {
+  flex: 0 0 auto;
+  margin-right: 8px;
+}
+.point-cell :deep(.van-cell__value) {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.point-cell :deep(.van-cell__right-icon) {
+  flex: 0 0 auto;
+  align-self: center;
+  margin-left: 2px;
 }
 .manual-btn {
   margin: 12px 16px 16px;

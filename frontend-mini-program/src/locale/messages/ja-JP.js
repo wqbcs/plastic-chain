@@ -1390,6 +1390,8 @@ signature_unknown_kid_hint: '署名はありますが対応する公開鍵が鍵
       verify_success: '検証成功',
       order_verified: '注文 #{order_id} が承認され、+{points} ポイントが付与されました',
       order_verified_stock_lost: '注文 #{order_id} は承認され、+{points} ポイントが付与されました。ただしこの注文には回収拠点が紐づいておらず、今回の重量はどの拠点の在庫にも計上されていません。実際の拠点への記録を運用担当に依頼してください。',
+      record_to_label: '記録先の拠点',
+      record_to: '「{point}」に記録します',
       verify_invalid: '検証失敗：無効または使用済みです',
       err_expired: 'コードの有効期限切れ：ユーザーに「マイ投函履歴」で再発行してもらってください',
       err_already: 'この注文はすでに検証済みです。二重計上しないでください',

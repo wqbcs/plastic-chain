@@ -14,14 +14,22 @@ import (
 )
 
 // fakePointReader 记录被查询的 id，让「越权时根本没查库」这件事可断言。
+// byID 只在测多点位列表时用：单点位用例继续走 point/err 两个字段。
 type fakePointReader struct {
 	point *model.RecoveryPoint
+	byID  map[uint64]*model.RecoveryPoint
 	err   error
 	seen  []uint64
 }
 
 func (f *fakePointReader) FindByID(id uint64) (*model.RecoveryPoint, error) {
 	f.seen = append(f.seen, id)
+	if f.byID != nil {
+		if p, ok := f.byID[id]; ok {
+			return p, nil
+		}
+		return nil, errcode.ErrNotFound
+	}
 	return f.point, f.err
 }
 
@@ -38,6 +46,7 @@ func newPointRouter(repo *fakePointReader, boundIDs []uint64) *gin.Engine {
 	})
 	h := NewVerifierPointHandler(repo)
 	r.GET("/api/v1/m/point", h.GetMyPoint)
+	r.GET("/api/v1/m/points", h.ListMyPoints)
 	return r
 }
 
@@ -143,4 +152,57 @@ func TestGetMyPoint_MalformedPointID(t *testing.T) {
 
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	require.Empty(t, repo.seen)
+}
+
+// ---------------------------------------------------------------------------
+// GET /m/points：多点位核验员核销时要选落点
+// ---------------------------------------------------------------------------
+
+// 两个点都要出来，顺序按绑定顺序（前端默认选第一个，顺序决定默认值），
+// 并且同样不能泄漏运营字段。
+func TestListMyPoints_ReturnsEveryBoundPointInBindingOrder(t *testing.T) {
+	repo := &fakePointReader{byID: map[uint64]*model.RecoveryPoint{
+		7: demoPoint(7),
+		4: demoPoint(4),
+	}}
+	r := newPointRouter(repo, []uint64{4, 7})
+
+	w, body := doGetPoint(r, "/api/v1/m/points")
+
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Equal(t, []uint64{4, 7}, repo.seen)
+
+	data, ok := body["data"].(map[string]interface{})
+	require.True(t, ok, "envelope should carry data")
+	points, ok := data["points"].([]interface{})
+	require.True(t, ok)
+	require.Len(t, points, 2)
+
+	first, _ := points[0].(map[string]interface{})
+	require.EqualValues(t, 4, first["id"])
+	second, _ := points[1].(map[string]interface{})
+	require.EqualValues(t, 7, second["id"])
+
+	raw := w.Body.String()
+	require.NotContains(t, raw, "contact_phone")
+	require.NotContains(t, raw, "manager_user_id")
+}
+
+// 绑定关系里指着一个已删除的点位（后台只解了半边）时，跳过它、其余照常返回，
+// 不要因为一条陈旧绑定让整页 500 —— 那样核验员连自己有哪几个点都看不到。
+func TestListMyPoints_SkipsStaleBindingInsteadOfFailing(t *testing.T) {
+	repo := &fakePointReader{byID: map[uint64]*model.RecoveryPoint{
+		4: demoPoint(4),
+		// 5 不存在：模拟绑定残留
+	}}
+	r := newPointRouter(repo, []uint64{4, 5})
+
+	w, body := doGetPoint(r, "/api/v1/m/points")
+
+	require.Equal(t, http.StatusOK, w.Code)
+	data, _ := body["data"].(map[string]interface{})
+	points, _ := data["points"].([]interface{})
+	require.Len(t, points, 1)
+	only, _ := points[0].(map[string]interface{})
+	require.EqualValues(t, 4, only["id"])
 }

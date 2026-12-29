@@ -170,6 +170,22 @@ export async function getMyPoint(pointId?: number): Promise<MyPointInfo> {
   return res.data.point
 }
 
+/**
+ * 读本账号绑定的**全部**点位。
+ *
+ * 管一个点的核验员不用它（后端按绑定推断）；管多个点的核销时必须让他选，
+ * 因为服务端拒绝替他猜「这袋料进了哪个点」——猜错就是把料记到别人点位上。
+ */
+export async function listMyPoints(): Promise<MyPointInfo[]> {
+  const res = await api.request<{ points: MyPointInfo[] }>({
+    url: '/m/points',
+    method: 'GET',
+    header: mAuthHeader(),
+    preserveAuthorization: true,
+  })
+  return Array.isArray(res.data.points) ? res.data.points : []
+}
+
 /** 登记库存（回收点 + 重量） */
 export async function registerStock(
   recoveryPointId: number,
@@ -230,4 +246,6 @@ export default {
   registerStock,
   reportIssue,
   listPendingOrders,
+  getMyPoint,
+  listMyPoints,
 }
