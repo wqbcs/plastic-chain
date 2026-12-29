@@ -16,49 +16,35 @@
       </template>
     </el-alert>
 
-    <!-- 北极星：月度循环塑料总重量。放在最上面，是因为这一屏别的数字都是过程量
-         （用户数、订单数、库存），只有它能回答「这个月到底让多少塑料重新进了循环」。
-         累计量也一并给出来：单看月度会被「基期太差」骗，单看累计会被「只增不减」骗。 -->
-    <el-card class="north-star" shadow="never">
-      <div class="north-star__body">
-        <div class="north-star__label">本月循环塑料总重量</div>
-        <div class="north-star__value">
-          <span class="north-star__num">{{ error ? '—' : fmtKg(summary.month_recycled_kg) }}</span>
-          <span class="north-star__unit">kg</span>
+    <!-- 第一块必须是「今天有什么要处理」，而且必须能点进去。
+         这一屏所有别的数字都不是行动项：用户数、商品数、库存量，
+         运营看完只会点头。只有这一条能让人起身去做事，所以它排第一，
+         并且是整个屏上唯一的实心强调块。 -->
+    <el-card
+      shadow="never"
+      class="todo-bar"
+      :class="{ 'is-clear': !pendingCount }"
+      @click="goPendingOrders"
+    >
+      <div class="todo-bar__main">
+        <div class="todo-bar__num">{{ error ? '—' : pendingCount }}</div>
+        <div class="todo-bar__text">
+          <div class="todo-bar__title">兑换订单待处理</div>
+          <div class="todo-bar__meta">
+            今日提交 {{ error ? '—' : fmtInt(summary.today_orders) }} 单
+            <span class="todo-bar__dot">·</span>
+            {{ pendingCount ? '处理完才算这单结束' : '现在没有压着的单' }}
+          </div>
         </div>
-        <div class="north-star__meta">
-          <span>{{ summary.month_label || '本月' }}</span>
-          <span class="north-star__dot">·</span>
-          <span>历史累计 {{ fmtKg(summary.total_recycled_kg) }} kg</span>
-        </div>
-        <div v-if="excludedNote" class="north-star__excluded">{{ excludedNote }}</div>
+      </div>
+      <div class="todo-bar__go">
+        {{ pendingCount ? '去处理' : '查看订单' }}
+        <span class="todo-bar__arrow">›</span>
       </div>
     </el-card>
 
-    <!-- 北极星走势：只给「本月一个数」看不出这个月在变好还是变差。
-         空月由后端补 0，折线不会跳过死月份 —— 这是刻意的，跳过等于美化。
-         但「0」有两种含义：真的零回收，和平台还没开始。两者必须说清楚，
-         否则运营会把尚未上线的月份读成「断档」。 -->
-    <el-card shadow="never" class="series-card">
-      <template #header>
-        <div class="series-card__head">
-          <span>月度循环重量（近 12 个月）</span>
-          <span class="series-card__hint">按自然月，仅统计已核验订单</span>
-        </div>
-      </template>
-      <div :ref="northStarChart.el" class="chart"></div>
-      <p v-if="seriesStartNote" class="series-card__note">{{ seriesStartNote }}</p>
-    </el-card>
-
-    <el-row :gutter="16">
-      <el-col v-for="card in cards" :key="card.label" :xs="12" :sm="6" :md="6" :xl="3">
-        <el-card class="stat-card" shadow="hover">
-          <div class="stat-value">{{ card.value }}</div>
-          <div class="stat-label">{{ card.label }}</div>
-        </el-card>
-      </el-col>
-    </el-row>
-
+    <!-- 异常面：库存积压和「有多少料没进碳账本」是同一件事的两面，
+         并排放在行动条下面，运营扫一眼就知道哪里不对劲。 -->
     <el-row :gutter="16" class="charts-row">
       <el-col :md="12">
         <el-card shadow="never">
@@ -122,6 +108,38 @@
       </el-col>
     </el-row>
 
+    <!-- 趋势：北极星数字并进卡头，不再单占一条横幅——同一个数字在一屏里占了两块地，
+         信息量却没有增加。空月由后端补 0，但「平台还没开始」那段不再画进图里：
+         用一条灰虚线表达「数据不存在」，读者看到的仍然是「一条线」，不如直接从起点画。 -->
+    <el-card shadow="never" class="series-card">
+      <template #header>
+        <div class="series-card__head">
+          <div class="series-card__title">
+            <span>月度循环重量</span>
+            <span class="series-card__hint">{{ seriesLead }} · 仅统计已核验订单</span>
+          </div>
+          <div class="series-card__north">
+            <span class="series-card__num">{{ error ? '—' : fmtKg(summary.month_recycled_kg) }}</span>
+            <span class="series-card__unit">kg 本月</span>
+          </div>
+        </div>
+      </template>
+      <div :ref="northStarChart.el" class="chart"></div>
+      <p v-if="seriesStartNote" class="series-card__note">{{ seriesStartNote }}</p>
+      <p v-if="excludedNote" class="series-card__note is-quiet">{{ excludedNote }}</p>
+    </el-card>
+
+    <!-- 规模：一行紧凑数字。八张同等大小的卡片会让人以为它们同等重要，
+         而它们回答的是同一类问题「盘子有多大」，够用就行。 -->
+    <el-card shadow="never" class="kpi-strip">
+      <div class="kpi-strip__row">
+        <div v-for="card in cards" :key="card.label" class="kpi">
+          <div class="kpi__value">{{ card.value }}</div>
+          <div class="kpi__label">{{ card.label }}</div>
+        </div>
+      </div>
+    </el-card>
+
     <el-card shadow="never" class="recent-card">
       <template #header>
         <div class="series-card__head">
@@ -156,9 +174,10 @@
 <script setup>
 import { computed, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
+import { useRouter } from 'vue-router'
 import { useDashboardStore } from '@/store/dashboard'
 import { useECharts } from '@/composables/useECharts'
-import { fmtDateTime, fmtKg } from '@/utils/format'
+import { fmtDateTime, fmtInt, fmtKg } from '@/utils/format'
 import { buildStatCards } from '@/utils/dashboardCards'
 import { recyclingStatusLabel, recyclingStatusTag } from '@/utils/orderStatus'
 import { buildSeriesStartNote, splitSeriesAtStart } from '@/utils/seriesStartNote'
@@ -173,13 +192,25 @@ const statusTagType = recyclingStatusTag
 
 const store = useDashboardStore()
 const { summary, loading, error } = storeToRefs(store)
+const router = useRouter()
 
 // 失败时给一个人能点的出口，而不是让人刷新整页
 function reload() {
   store.load()
 }
 
-const cards = computed(() => buildStatCards(summary.value, !!error.value))
+/** 待处理单数单独拎出来：它是这屏唯一的行动项，不该和其余七个数一起排队。 */
+const pendingCount = computed(() => Number(summary.value?.pending_orders || 0))
+
+/** 行动条点了就去「兑换订单」，并且把状态筛成待处理——不该让人进去自己再找一遍。 */
+function goPendingOrders() {
+  router.push({ path: '/orders', query: { status: 'PENDING' } })
+}
+
+// pending 与 today 都已经在首屏的行动条里说过了（待处理 8 / 今日提交 12）。
+// 网格只承担「盘子有多大」，不与行动项、今日增量混类——同一个数字同屏出现两次，
+// 运营就会开始怀疑哪个才是准的。按稳定 key 过滤，不按中文 label。
+const cards = computed(() => buildStatCards(summary.value, !!error.value, ['pending', 'today']))
 
 const recentOrders = computed(() => summary.value.recent_orders || [])
 const monthSeries = computed(() => summary.value.month_series || [])
@@ -192,63 +223,48 @@ const seriesStartNote = computed(() =>
   buildSeriesStartNote(summary.value.series_started_month, monthSeries.value)
 )
 
-// 图上也要分段：注解在图表下方，而眼睛在线上。前段（尚未开始）画灰色虚线 + 空心点，
-// 正式段画品牌色实线。两段断开而不是连起来，避免把「还没跑」看成「从 0 爬升」。
+// 起点判定仍走纯函数（边界有单测），只是它的用途从「切两段画」变成「决定从哪个月开画」。
 const northStarSplit = computed(() =>
   splitSeriesAtStart(summary.value.series_started_month, monthSeries.value)
 )
-const hasSplit = computed(() => northStarSplit.value.cut > 0)
+
+// 图上不再画「尚未开始」那一段：一条从 0 躺到 11 月的灰虚线仍然是一条线，
+// 读者照样会把它读成「回收量是 0」。直接从起点月份开画，起点之前的桶整个丢掉，
+// 并把「为什么只有三个月」交给卡头的 seriesLead 一句话交代。
+const chartSeries = computed(() => {
+  const rows = monthSeries.value
+  const cut = northStarSplit.value.cut
+  return cut > 0 ? rows.slice(cut) : rows
+})
+
+/** 窗口长度写在卡头上：图变短了，得有一句话解释为什么只有这么几个月。 */
+const seriesLead = computed(() => {
+  const n = chartSeries.value.length
+  return n > 0 ? `近 ${n} 个月` : '近 12 个月'
+})
 
 // 北极星折线：x 轴只显示「月」两位数，减少视觉噪声；y 轴单位 kg 写在 name 上。
 const northStarChart = useECharts(() => ({
   animation: false,
-  grid: { left: 44, right: 16, top: 32, bottom: 28 },
+  grid: { left: 44, right: 16, top: 24, bottom: 28 },
   tooltip: { trigger: 'axis', valueFormatter: (v) => `${fmtKg(v)} kg` },
-  legend: hasSplit.value
-    ? { top: 0, right: 0, itemWidth: 14, itemHeight: 8, textStyle: { color: '#5b6b60', fontSize: 11 } }
-    : undefined,
   xAxis: {
     type: 'category',
-    data: monthSeries.value.map((p) => p.month),
+    data: chartSeries.value.map((p) => p.month),
     axisLabel: { formatter: (v) => String(v).slice(5) },
   },
-  yAxis: { type: 'value', name: 'kg' },
-  series: hasSplit.value
-    ? [
-        {
-          name: '尚未开始',
-          type: 'line',
-          smooth: false,
-          connectNulls: false,
-          symbol: 'emptyCircle',
-          symbolSize: 5,
-          data: northStarSplit.value.before,
-          lineStyle: { color: '#b6c2b9', width: 1.5, type: 'dashed' },
-          itemStyle: { color: '#b6c2b9', borderWidth: 1 },
-        },
-        {
-          name: '已核验回收量',
-          type: 'line',
-          smooth: true,
-          connectNulls: false,
-          symbolSize: 6,
-          data: northStarSplit.value.live,
-          lineStyle: { color: '#1f4d33', width: 2 },
-          itemStyle: { color: '#1f4d33' },
-          areaStyle: { color: 'rgba(31, 77, 51, 0.10)' },
-        },
-      ]
-    : [
-        {
-          type: 'line',
-          smooth: true,
-          symbolSize: 6,
-          data: monthSeries.value.map((p) => p.kg),
-          lineStyle: { color: '#1f4d33', width: 2 },
-          itemStyle: { color: '#1f4d33' },
-          areaStyle: { color: 'rgba(31, 77, 51, 0.10)' },
-        },
-      ],
+  yAxis: { type: 'value', name: 'kg', splitNumber: 4 },
+  series: [
+    {
+      type: 'line',
+      smooth: true,
+      symbolSize: 6,
+      data: chartSeries.value.map((p) => p.kg),
+      lineStyle: { color: '#1f4d33', width: 2 },
+      itemStyle: { color: '#1f4d33' },
+      areaStyle: { color: 'rgba(31, 77, 51, 0.10)' },
+    },
+  ],
 }))
 
 // 库存排名用横向条形：点位名是中文长串（「兰工坪校区东门回收点」），
@@ -331,6 +347,76 @@ onMounted(() => {
   flex-direction: column;
   gap: 16px;
 }
+/* 行动条：全屏唯一的实心强调块，一眼看见、一点就进 */
+.todo-bar {
+  cursor: pointer;
+  background: var(--su-primary);
+  border: none;
+  transition: filter 0.15s ease;
+}
+.todo-bar:hover {
+  filter: brightness(1.08);
+}
+/* 0 单时降级成普通白底：没有事要做，就不该再喊 */
+.todo-bar.is-clear {
+  cursor: default;
+  background: #fff;
+  border: 1px solid var(--su-border, #e4e7ed);
+}
+.todo-bar :deep(.el-card__body) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 16px 20px;
+}
+.todo-bar__main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.todo-bar__num {
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+.todo-bar.is-clear .todo-bar__num {
+  color: var(--su-primary);
+}
+.todo-bar__title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #fff;
+}
+.todo-bar.is-clear .todo-bar__title {
+  color: var(--su-text-1);
+}
+.todo-bar__meta {
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.78);
+}
+.todo-bar.is-clear .todo-bar__meta {
+  color: var(--su-text-3);
+}
+.todo-bar__dot {
+  margin: 0 6px;
+}
+.todo-bar__go {
+  flex: none;
+  font-size: 13px;
+  color: #fff;
+  white-space: nowrap;
+}
+.todo-bar.is-clear .todo-bar__go {
+  color: var(--su-text-2, #4b5563);
+}
+.todo-bar__arrow {
+  margin-left: 2px;
+}
 .dash-error {
   display: flex;
   align-items: center;
@@ -339,48 +425,72 @@ onMounted(() => {
 .dash-error__hint {
   font-size: 13px;
 }
-.north-star {
-  border-left: 4px solid var(--su-primary);
-}
-.north-star__label {
-  color: var(--su-text-3);
-  font-size: 13px;
-}
-.north-star__value {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  margin-top: 6px;
-}
-.north-star__num {
-  font-size: 40px;
-  font-weight: 700;
-  line-height: 1.1;
-  color: var(--su-primary);
-  font-variant-numeric: tabular-nums;
-}
-.north-star__unit {
-  font-size: 14px;
-  color: var(--su-text-3);
-}
-.north-star__meta {
-  margin-top: 6px;
-  color: var(--su-text-3);
-  font-size: 13px;
-}
-.north-star__dot {
-  margin: 0 6px;
-}
-.north-star__excluded {
-  margin-top: 4px;
-  color: var(--su-text-3);
-  font-size: 12px;
-}
 .series-card__head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
+}
+.series-card__title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+/* 北极星数字并进卡头后，它是这一屏的主数字，但不再占一块独立的空间 */
+.series-card__north {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  flex: none;
+}
+.series-card__num {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--su-primary);
+  font-variant-numeric: tabular-nums;
+}
+.series-card__unit {
+  font-size: 12px;
+  color: var(--su-text-3);
+}
+/* 口径脚注保留但压低：它们是「数据可信」的支撑，不该和主数字抢注意力 */
+.series-card__note.is-quiet {
+  margin-top: 2px;
+  opacity: 0.85;
+}
+.kpi-strip :deep(.el-card__body) {
+  padding: 14px 8px;
+}
+.kpi-strip__row {
+  display: flex;
+  align-items: stretch;
+}
+.kpi {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 12px;
+  text-align: center;
+}
+/* 分隔靠细线而不是卡片边框：一行数字读起来是一句话，不是八张卡 */
+.kpi + .kpi {
+  border-left: 1px solid var(--su-border, #e4e7ed);
+}
+.kpi__value {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--su-primary);
+  font-variant-numeric: tabular-nums;
+}
+.kpi__label {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--su-text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .series-card__hint {
   color: var(--su-text-3);
@@ -395,19 +505,6 @@ onMounted(() => {
   color: var(--su-text-3);
   font-size: 12px;
   line-height: 1.6;
-}
-.stat-card {
-  text-align: center;
-}
-.stat-value {
-  font-size: 28px;
-  font-weight: 700;
-  color: var(--su-primary);
-}
-.stat-label {
-  margin-top: 4px;
-  color: var(--su-text-3);
-  font-size: 13px;
 }
 .charts-row {
   margin-top: 4px;

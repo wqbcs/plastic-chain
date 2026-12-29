@@ -72,6 +72,35 @@ describe('buildStatCards：KPI 格式化', () => {
     ])
   })
 
+  it('可以按稳定 key 隐藏某项：待处理升成行动条后，网格里不该再说一遍', () => {
+    const rest = buildStatCards(REAL, false, ['pending'])
+    expect(rest.map((c) => c.label)).toEqual([
+      '注册用户',
+      '兑换商品',
+      '活跃回收点',
+      '兑换订单',
+      '总回收量(kg)',
+      '碳减排(kg)',
+      '今日提交',
+    ])
+    // 过滤是按 key 不是按中文 label：改文案不会让这行偷偷失效
+    expect(rest.some((c) => c.key === 'pending')).toBe(false)
+    expect(rest.every((c) => typeof c.key === 'string' && c.key.length > 0)).toBe(true)
+  })
+
+  it('视图实际用的是两个 key：待处理与今日提交都在行动条里说过了', () => {
+    const rest = buildStatCards(REAL, false, ['pending', 'today'])
+    expect(rest).toHaveLength(6)
+    expect(rest.map((c) => c.label)).toEqual([
+      '注册用户',
+      '兑换商品',
+      '活跃回收点',
+      '兑换订单',
+      '总回收量(kg)',
+      '碳减排(kg)',
+    ])
+  })
+
   it('「近期订单」这张恒等于 5 的重复卡已被「今日提交」替换', () => {
     const labels = buildStatCards(REAL, false).map((c) => c.label)
     expect(labels).not.toContain('近期订单')

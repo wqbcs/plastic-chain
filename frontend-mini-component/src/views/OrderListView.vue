@@ -69,6 +69,7 @@
 
 <script setup>
 import { onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { Search } from '@element-plus/icons-vue'
 import PageContainer from '@/components/PageContainer.vue'
 import TableEmpty from '@/components/TableEmpty.vue'
@@ -84,7 +85,10 @@ const total = ref(0)
 const page = ref(1)
 const pageSize = ref(20)
 const keyword = ref('')
-const status = ref('')
+// 看板的「待处理」行动条会带着 ?status=PENDING 跳进来：进来就该是筛好的列表，
+// 不该让人在页面上再自己找一遍筛选器。
+const route = useRoute()
+const status = ref(typeof route.query.status === 'string' ? route.query.status : '')
 const orderBy = ref('created_at')
 const orderDir = ref('desc')
 

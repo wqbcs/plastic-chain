@@ -14,7 +14,7 @@ const series = [
 describe('buildSeriesStartNote', () => {
   it('起点晚于第一个桶：给出「此前的 0 是尚未开始」的注解', () => {
     expect(buildSeriesStartNote('2026-03', series)).toBe(
-      '折线从 2026-03 起才有已核验记录；此前的 0 表示「尚未开始」，不是零回收。'
+      '折线从 2026-03 起才有已核验记录；更早的月份平台尚未开始，图上不再画出。'
     )
   })
 

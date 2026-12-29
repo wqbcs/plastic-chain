@@ -20,7 +20,9 @@ export function buildSeriesStartNote(startedMonth, series) {
   // 也不要标在一个找不到的刻度上。
   if (!months.some((p) => p && p.month === started)) return ''
 
-  return `折线从 ${started} 起才有已核验记录；此前的 0 表示「尚未开始」，不是零回收。`
+  // 图上已经从起点开画（图表不再画起点之前的空桶），所以这句不能再说「此前的 0」——
+  // 那段落上根本没有刻度，指向一个不存在的位置只会让人去找。
+  return `折线从 ${started} 起才有已核验记录；更早的月份平台尚未开始，图上不再画出。`
 }
 
 /**
