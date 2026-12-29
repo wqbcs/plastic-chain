@@ -88,7 +88,7 @@
 
 | 编号 | 改进项 | 层 | 开源参考 / 方法 | 验收标准 |
 |---|---|---|---|---|
-| P0-01 | 关键信任模块持续补对抗性负空间测试（证书链、存证、一致性、数据完整性）。已落地四批：① `dataintegrity` 尾数偏好 z∈[2,3)、等差 CV∈[0.02,0.10) 中段判定、等比负值守卫，3 条；② `certseal` KeyManager 未知/退役 key id 与空后缀不得回退放行，2 条；③ `eidas` CMS 可解析但链不受信（空信任池）必须拒绝，1 条；④ `internal/service` 生产者证书链删除记录→序号缺口必须被抓到（与 carbon 链删行用例同构），1 条。dataintegrity 阈值与生产者链序号判定均已实测变异打红 | D | 既有 `certseal/eidas/dataintegrity` 模式；Go `httptest` | 负空间用例可被变异打红；成功/失败路径契约对齐 |
+| P0-01 | 关键信任模块持续补对抗性负空间测试（证书链、存证、一致性、数据完整性）。已落地五批：① `dataintegrity` 尾数偏好 z∈[2,3)、等差 CV∈[0.02,0.10) 中段判定、等比负值守卫，3 条；② `certseal` KeyManager 未知/退役 key id 与空后缀不得回退放行，2 条；③ `eidas` CMS 可解析但链不受信（空信任池）必须拒绝，1 条；④ `internal/service` 生产者证书链删除记录→序号缺口必须被抓到（与 carbon 链删行用例同构），1 条；⑤ `dppval` 必填字段类型错配/空串、数值字段非数值、范围边界 0/100 inclusive、eIDAS 有值而 seal_hash 空串，4 条。dataintegrity 阈值、生产者链序号判定与 dppval 必填类型判定均已实测变异打红 | D | 既有 `certseal/eidas/dataintegrity` 模式；Go `httptest` | 负空间用例可被变异打红；成功/失败路径契约对齐 |
 | P0-02 | 守住既有闭环验收闸门：新增端点/组件必须有真实调用方 + 契约测试，禁止「写而不用」 | D | 既有 `check_route_reachability`、合同测试模式 | 无死端点；路由可达性门禁保持 0 违规 |
 | P0-03 | 现状判断回填代码事实：R20 清单与后续台账以 `go build/vet`、vitest、静态门禁输出为准，删除过期「已完成」误标 | D | 文档一致性门禁 `docs-integrity` | 文档引用可验证，无漂移 |
 | P0-04 | 把 `make ci` 固化为合入标准（Windows 走等价脚本），本地 build/test/vet/静态门禁全绿再提交 | D | GitHub Actions + Makefile 既有链路 | 合入前门禁可复跑、结果留痕 |
@@ -220,7 +220,7 @@
 
 ## 10. 下一循环建议（不中断）
 
-1. P0-01 继续推进：`dataintegrity`/`certseal`/`eidas` 三批 + `internal/service` 生产者链删行用例已落地；编排层其余失败回退路径多为仓储透传错误，内存库难以强制触发，暂不硬造重复用例。下一批可回到 `internal/service` 存证打包（`evidence_service`）聚合查询失败回退，或 `internal/handler` 证书/存证端点的契约负空间。
+1. P0-01 继续推进：`dataintegrity`/`certseal`/`eidas`/`internal/service` 生产者链删行/`dppval` 一致性五批已落地；`evidence_service` 与 `dppsig` 装配、成功/失败与篡改/重绑/未知 kid 分支经复核已覆盖；编排层其余失败回退路径多为仓储透传错误，内存库难以强制触发，暂不硬造重复用例。下一候选：`internal/service` 存证打包（`evidence_service`）聚合查询失败回退，或 `internal/handler` 证书/存证端点的契约负空间。
 2. 待产品裁决后再推进 P1-01/P1-02 首页 IA 方案；裁决前只做 §4.5 的 C 层单页低风险微调。
 3. 按 §7.2 排队补验灵光局部改图（图生图/指尖改图）通道；静态 HTML 参考稿已验证归档，产物归档到对应 `rounds/` 目录并回填通用手册。
 4. 补齐后端全量测试与后台单测基线记录，消除本轮未复跑项。
