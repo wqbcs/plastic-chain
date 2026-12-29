@@ -131,6 +131,11 @@ func TestOrgCertValidateMediaURL(t *testing.T) {
 	require.ErrorIs(t, validateMediaURL("javascript:alert(1)"), errcode.ErrInvalidParam)
 	require.ErrorIs(t, validateMediaURL("file:///etc/passwd"), errcode.ErrInvalidParam)
 	require.ErrorIs(t, validateMediaURL("not-a-url"), errcode.ErrInvalidParam)
+	// Parse-error branch: malformed percent-escape must be rejected before any scheme check.
+	require.ErrorIs(t, validateMediaURL("http://example.com/%zz"), errcode.ErrInvalidParam)
+	// Scheme-relative / whitespace leave an empty scheme; non-http scheme (mailto) rejected.
+	require.ErrorIs(t, validateMediaURL("//example.com/logo.png"), errcode.ErrInvalidParam)
+	require.ErrorIs(t, validateMediaURL("mailto:org@example.com"), errcode.ErrInvalidParam)
 }
 
 // TestOrgCertMarkRejectsNonWhitelistedType ensures only PROCESSING_SHOP /
