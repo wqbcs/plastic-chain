@@ -823,7 +823,11 @@ func TestGamificationCenterContract(t *testing.T) {
 }
 
 // TestLeagueContract verifies /leaderboard/league returns the org-level league
-// envelope with a deterministic OrgAggRows shape (NULL org -> 未分组 bucket).
+// envelope with a deterministic OrgAggRows shape.
+//
+// 2026-12 修正：旧契约要求「至少含一个『未分组』桶」，等于把「把三支互不相干的
+// 队伍折叠成一个伪组织并颁冠军」写进了测试。现在无组织的队伍不进组织榜，
+// 组织表为空时 entries 允许为空——空榜是诚实的，假榜才不是。
 func TestLeagueContract(t *testing.T) {
 	r, token := setup(t)
 	w := doGet(t, r, "/api/v1/leaderboard/league?scope=all&metric=carbon&limit=50", token)
@@ -853,11 +857,11 @@ func TestLeagueContract(t *testing.T) {
 	if resp.Data.Scope != "all" || resp.Data.Metric != "carbon" {
 		t.Fatalf("scope/metric mismatch: %s/%s", resp.Data.Scope, resp.Data.Metric)
 	}
-	// 契约要求 league 必有 entries（至少含 未分组 桶）。
-	if len(resp.Data.Entries) == 0 {
-		t.Fatalf("league must return at least the 未分组 bucket")
-	}
+	// 允许空榜（组织表为空时诚实返回空），但绝不允许伪组织行混进来。
 	for i, e := range resp.Data.Entries {
+		if e.OrgID <= 0 {
+			t.Fatalf("league must not rank a pseudo-organization (entry %d: id=%d name=%q)", i, e.OrgID, e.OrgName)
+		}
 		if e.Rank != i+1 {
 			t.Errorf("league rank mismatch: want %d got %d", i+1, e.Rank)
 		}

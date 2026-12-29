@@ -257,18 +257,26 @@ func (r *TeamRepository) AggregateForTeams(ids []uint64, scope, metric string, s
 	return out, nil
 }
 
-// OrgAggRows returns the organization-level league aggregation (SP-3). Teams
-// with a NULL organization are bucketed into the pseudo-org -1 ("未分组").
-// Reuses buildAggQuery's JOIN/score logic so the org league shares the exact
-// same score 口径 as the team leaderboard (single source of truth, Q5).
+// OrgAggRows returns the organization-level league aggregation (SP-3). Reuses
+// buildAggQuery's JOIN/score logic so the org league shares the exact same
+// score 口径 as the team leaderboard (single source of truth, Q5).
+//
+// 只有真正归属某个组织的队伍才参与组织榜。此前的实现把 organization_id IS NULL
+// 的队伍折叠成伪组织 -1 /「未分组」，再给它排名次——三支互不相干的队伍被当成
+// 一个「组织」颁了冠军，C 端跨校联赛页因此出现「#1 未分组 · 成员 8 · 团队 3」。
+// 那不是「空榜」，是假榜：既没有校名，也没有可比性。无组织的队伍要看排名请走
+// /leaderboard/team（队伍维度），两个维度的口径都由 buildAggQuery 保证一致。
 func (r *TeamRepository) OrgAggRows(scope, metric string, start, end time.Time, limit int) ([]OrgAggRow, error) {
 	hasWindow := scope != "all"
-	sel := "COALESCE(t.organization_id, -1) AS organization_id, " +
-		"COALESCE(o.name, '未分组') AS organization_name, " +
+	sel := "t.organization_id AS organization_id, " +
+		"o.name AS organization_name, " +
 		"COUNT(DISTINCT tm.user_id) AS member_count, " +
 		"COUNT(DISTINCT t.id) AS team_count"
 
-	q := r.db.Table("teams t").Where("t.status = ?", "ACTIVE")
+	q := r.db.Table("teams t").
+		Where("t.status = ?", "ACTIVE").
+		// 无组织的队伍不进组织榜（否则会被折叠成一个伪组织拿冠军）。
+		Where("t.organization_id IS NOT NULL")
 
 	switch {
 	case metric == "carbon" && !hasWindow:
@@ -298,7 +306,7 @@ func (r *TeamRepository) OrgAggRows(scope, metric string, start, end time.Time, 
 	}
 
 	var rows []OrgAggRow
-	err := q.Group("COALESCE(t.organization_id, -1), COALESCE(o.name, '未分组')").
+	err := q.Group("t.organization_id, o.name").
 		Order("score DESC, organization_name ASC, organization_id ASC").
 		Limit(limit).
 		Scan(&rows).Error
