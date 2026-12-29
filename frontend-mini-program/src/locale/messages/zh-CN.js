@@ -508,7 +508,8 @@ export default {
       title: '待核验队列',
       point_unknown: '未绑定回收点',
       total: '共 {n} 单在等',
-      empty_title: '队列已清空',
+      total_all_expired: '暂无有效单',
+      empty_title: '暂无有效单',
       empty_desc: '本点位暂时没有待核验的投递，新的投递会出现在这里',
       tail: '核销码尾号 {tail}',
       tail_ambiguous: '尾号重复，请让用户报完整码',
@@ -522,7 +523,7 @@ export default {
       // 用户提交时没选点位：这单还没归属任何人，谁收到就记谁。
       unassigned: '这单没有定位、也没派到点位：你收了料就能核销，核销后记为当前点位。',
       hint: '队列按提交时间先到先核。核销码只在用户手机上有效，请让用户出示或口头报码。',
-      go_scan: '去扫码核销',
+      go_scan: '去核验',
       load_failed: '队列加载失败，请下拉重试',
       no_more: '没有更多了',
       expired_group: '已过期 {n} 单（码已失效，仅供对账）',
@@ -1276,12 +1277,14 @@ signature_unknown_kid_hint: '签名在，但对应公钥不在公钥集里，先
 
     // 核验员扫码核验
     verifyScan: {
-      title: '扫码核验',
-      scan_hint: '点击唤起扫码，扫描用户投递码',
-      scan_sub: '或手动输入 6-12 位核验码',
+      title: '核验',
+      scan_at: '核验点：{point}',
+      go_queue: '去待核验队列',
+      scan_hint: '扫码核验',
+      scan_sub: '对方出示二维码时可扫，六位数字直接输入即可',
       code_label: '核验码',
-      code_placeholder: '请输入 6-12 位核验码',
-      manual_verify: '手动核验',
+      code_placeholder: '6-12 位数字',
+      manual_verify: '核验',
       confirm_title: '核验确认',
       confirm_verify: '确认核验',
       reject: '拒绝',

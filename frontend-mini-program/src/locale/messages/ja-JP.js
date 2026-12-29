@@ -502,7 +502,8 @@ export default {
       title: '検証待ちキュー',
       point_unknown: '回収拠点が未設定',
       total: '{n} 件待ち',
-      empty_title: 'キューは空です',
+      total_all_expired: '有効な注文はありません',
+      empty_title: '有効な注文はありません',
       empty_desc: 'この拠点に検証待ちの投函はありません。新しい投函はここに表示されます。',
       tail: '検証コード末尾 {tail}',
       tail_ambiguous: '末尾が重複しています。完全なコードを確認してください',
@@ -516,7 +517,7 @@ export default {
       // 提出時に回収拠点が未選択：受け取った拠点に記録される。
       unassigned: 'この注文は位置情報がなく拠点も未割当です。受け取って精算すると、この拠点に記録されます。',
       hint: '古い順に検証します。コードは利用者の端末にのみ有効です。',
-      go_scan: 'スキャンして検証',
+      go_scan: '検証へ',
       load_failed: 'キューの読み込みに失敗しました。下に引いて再試行してください',
       no_more: 'これ以上ありません',
       expired_group: '期限切れ {n} 件（コード無効・照合用）',
@@ -1391,12 +1392,14 @@ signature_unknown_kid_hint: '署名はありますが対応する公開鍵が鍵
 
     // 検証員スキャン検証
     verifyScan: {
-      title: 'スキャン検証',
-      scan_hint: 'タップしてスキャンを起動し、ユーザーの投入コードをスキャンします',
-      scan_sub: 'または 6〜12 桁の検証コードを手動入力',
+      title: '検証',
+      scan_at: '拠点：{point}',
+      go_queue: '未検証キューへ',
+      scan_hint: 'スキャンで検証',
+      scan_sub: 'QR コードがあればスキャン可。6 桁の数字入力が最速',
       code_label: '検証コード',
-      code_placeholder: '6〜12 桁の検証コードを入力',
-      manual_verify: '手動検証',
+      code_placeholder: '6〜12 桁の数字',
+      manual_verify: '検証',
       confirm_title: '検証確認',
       confirm_verify: '検証を確認',
       reject: '拒否',

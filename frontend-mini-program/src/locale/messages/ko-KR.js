@@ -502,7 +502,8 @@ export default {
       title: '검증 대기 큐',
       point_unknown: '회수 거점 미설정',
       total: '{n}건 대기',
-      empty_title: '큐가 비었습니다',
+      total_all_expired: '유효한 주문 없음',
+      empty_title: '유효한 주문 없음',
       empty_desc: '이 거점에 검증 대기 중인 투입이 없습니다. 새 투입은 여기에 표시됩니다.',
       tail: '검증 코드 끝자리 {tail}',
       tail_ambiguous: '끝자리가 중복됩니다. 전체 코드를 확인하세요',
@@ -516,7 +517,7 @@ export default {
       // 제출 시 거점 미선택: 자재를 받은 거점에 기록된다.
       unassigned: '이 주문은 위치 정보가 없어 거점이 배정되지 않았습니다. 자재를 받아 정산하면 이 거점으로 기록됩니다.',
       hint: '오래된 순서로 검증합니다. 코드는 사용자 휴대폰에서만 유효합니다.',
-      go_scan: '스캔하여 검증',
+      go_scan: '검증하러 가기',
       load_failed: '큐를 불러오지 못했습니다. 아래로 당겨 재시도하세요',
       no_more: '더 없음',
       expired_group: '만료 {n}건 (코드 무효, 대조용)',
@@ -1391,12 +1392,14 @@ signature_unknown_kid_hint: '서명은 있으나 해당 공개 키가 키 집합
 
     // 검증원 스캔 검증
     verifyScan: {
-      title: '스캔 검증',
-      scan_hint: '탭하여 스캔을 실행하고 사용자의 투입 코드를 스캔하세요',
-      scan_sub: '또는 6-12자리 검증 코드를 직접 입력하세요',
+      title: '검증',
+      scan_at: '거점: {point}',
+      go_queue: '미검증 대기열로',
+      scan_hint: '스캔으로 검증',
+      scan_sub: 'QR 코드가 있으면 스캔, 6자리 숫자 입력이 가장 빠릅니다',
       code_label: '검증 코드',
-      code_placeholder: '6-12자리 검증 코드 입력',
-      manual_verify: '수동 검증',
+      code_placeholder: '6-12자리 숫자',
+      manual_verify: '검증',
       confirm_title: '검증 확인',
       confirm_verify: '검증 확인',
       reject: '거절',

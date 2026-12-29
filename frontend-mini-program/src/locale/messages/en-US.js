@@ -493,7 +493,8 @@ export default {
       title: 'Pending Queue',
       point_unknown: 'No recovery point bound',
       total: '{n} waiting',
-      empty_title: 'Queue is clear',
+      total_all_expired: 'None active',
+      empty_title: 'No active orders',
       empty_desc: 'No deliveries are waiting at this point. New ones will show up here.',
       tail: 'Code ends with {tail}',
       tail_ambiguous: 'Same tail — ask the user for the full code',
@@ -507,7 +508,7 @@ export default {
       // Submitted without choosing a point: unowned until someone actually takes the material.
       unassigned: 'This order had no location and was not dispatched to a point: settle it here once you take the material, and it will be booked to this point.',
       hint: 'Oldest first. The code only lives on the user phone — ask them to show it.',
-      go_scan: 'Scan to verify',
+      go_scan: 'Go verify',
       load_failed: 'Could not load the queue — pull down to retry',
       no_more: 'No more',
       expired_group: '{n} expired (code dead, for reconciliation)',
@@ -1375,12 +1376,14 @@ signature_unknown_kid_hint: 'The signature exists but its public key is missing 
 
     // Verifier scan
     verifyScan: {
-      title: 'Scan to Verify',
-      scan_hint: 'Tap to open the scanner and scan the delivery code',
-      scan_sub: 'Or enter a 6–12 digit verification code manually',
+      title: 'Verify',
+      scan_at: 'Point: {point}',
+      go_queue: 'Go to pending queue',
+      scan_hint: 'Scan to verify',
+      scan_sub: 'Works if they show a QR code; typing six digits is faster',
       code_label: 'Verification Code',
-      code_placeholder: 'Enter 6–12 digit verification code',
-      manual_verify: 'Verify Manually',
+      code_placeholder: '6–12 digits',
+      manual_verify: 'Verify',
       confirm_title: 'Verification Confirmation',
       confirm_verify: 'Confirm Verification',
       reject: 'Reject',

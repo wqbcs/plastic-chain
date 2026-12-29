@@ -7,10 +7,17 @@
     @click-left="onBack"
   />
   <view class="pending-page">
-    <!-- 点位与总量：回收员最想知道的两件事之一是「我这儿还压着几单」。 -->
+    <!-- 点位与「我这儿还有几单要核」。「在等」是工作承诺：只数有效单。
+         过期单全落在下方琥珀对账桶里，不能混进这句，否则核验员会站在点位上
+         等几个永远不会来核销的人。 -->
     <view class="p-head">
       <view class="p-point">{{ pointLabel || t('verifyPending.point_unknown') }}</view>
-      <view class="p-total">{{ t('verifyPending.total', { n: total }) }}</view>
+      <view v-if="validOrders.length" class="p-total">
+        {{ t('verifyPending.total', { n: validOrders.length }) }}
+      </view>
+      <view v-else-if="expiredOrders.length" class="p-total is-muted">
+        {{ t('verifyPending.total_all_expired', { n: expiredOrders.length }) }}
+      </view>
     </view>
 
     <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
@@ -127,7 +134,8 @@ const pointLabel = computed(() => {
   return store.recoveryPointId ? `#${store.recoveryPointId}` : ''
 })
 
-const finishedText = computed(() => (total.value > 0 ? t('verifyPending.no_more') : ''))
+/** 列表收尾文案只服务「有效单」：列表从没展开过时，说「没有更多了」等于自相矛盾。 */
+const finishedText = computed(() => (validOrders.value.length > 0 ? t('verifyPending.no_more') : ''))
 
 function expiresAt(o) {
   const ms = Date.parse(o.verify_code_expires_at)
@@ -226,16 +234,28 @@ onUnmounted(() => {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
+  /* 点位名可能很长（演示点位带后缀、真实点位带校区），和总量挤在一行会把总量压成碎字。
+     允许换行后总量自己退到第二行右对齐，两件事都读得清。 */
+  flex-wrap: wrap;
+  gap: 2px 12px;
   padding: 4px 16px 10px;
 }
 .p-point {
   font-size: 15px;
   font-weight: 600;
   color: var(--su-text-1);
+  min-width: 0;
 }
 .p-total {
   font-size: 13px;
   color: var(--su-text-2);
+  white-space: nowrap;
+  margin-left: auto;
+}
+/* 全是过期单时这句只是在交代账目，不构成「有人在等你」，语气随之降温。 */
+.p-total.is-muted {
+  color: var(--su-text-3);
+  font-weight: 400;
 }
 .p-empty {
   display: flex;

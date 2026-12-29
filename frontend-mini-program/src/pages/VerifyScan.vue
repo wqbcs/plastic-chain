@@ -2,11 +2,29 @@
   <van-nav-bar :title="t('verifyScan.title')" :left-text="t('common.back')" left-arrow @click-left="onBack" safe-area-inset-top />
 
   <view class="scan-page">
-    <view class="scan-zone" @click="onScan">
-      <van-icon name="scan" size="72" class="scan-icon" />
-      <div class="scan-hint">{{ t('verifyScan.scan_hint') }}</div>
-      <div class="scan-sub">{{ t('verifyScan.scan_sub') }}</div>
-    </view>
+    <!-- 这一屏丢了身份就是最大的风险：核销是记账动作，记到哪个点是这条记录的合法性来源。
+         核验员可能排多个点位、登录态也可能挂错点，这里是拦住「登错点还照常核销」的唯一检查点。 -->
+    <div v-if="activePointName" class="point-badge">
+      <van-icon name="location-o" size="14" />
+      <span>{{ t('verifyScan.scan_at', { point: activePointName }) }}</span>
+    </div>
+
+    <!-- 手动输入是主力：解锁手机、打六个数字、点按钮，永远走得通；
+         扫码要多一步唤起摄像头（微信/浏览器能不能调起不由我们决定），再对准另一台手机。
+         读六位大字比扫屏快，也比扫屏可靠——所以输入卡在上，扫码降为增强入口。 -->
+    <van-cell-group inset class="manual">
+      <van-field
+        v-model="manualCode"
+        :label="t('verifyScan.code_label')"
+        :placeholder="t('verifyScan.code_placeholder')"
+        :border="false"
+        type="digit"
+        maxlength="12"
+      />
+      <van-button round block type="primary" class="manual-btn" @click="onManualVerify">
+        {{ t('verifyScan.manual_verify') }}
+      </van-button>
+    </van-cell-group>
 
     <!-- 管多个点位的账号必须自己说清这袋料进了哪个点：服务端不许替他猜，
          猜错就是把料记到别人的点位上。只显示在有多个点位时——单点账号
@@ -20,18 +38,24 @@
       @click="pointSheetShow = true"
     />
 
-    <!-- 浏览器回退：手动输入 -->
-    <van-cell-group inset class="manual">
-      <van-field
-        v-model="manualCode"
-        :label="t('verifyScan.code_label')"
-        :placeholder="t('verifyScan.code_placeholder')"
-        :border="false"
-      />
-      <van-button size="small" type="primary" plain class="manual-btn" @click="onManualVerify">
-        {{ t('verifyScan.manual_verify') }}
-      </van-button>
-    </van-cell-group>
+    <!-- 扫码是增强路径：C 端凭条当前只有六位数字，没有二维码可扫，
+         所以它不能占主位。整卡可点并给按压态，是「能点」的最低交代。 -->
+    <view class="scan-zone" @click="onScan">
+      <van-icon name="scan" size="40" class="scan-icon" />
+      <div class="scan-hint">{{ t('verifyScan.scan_hint') }}</div>
+      <div class="scan-sub">{{ t('verifyScan.scan_sub') }}</div>
+    </view>
+
+    <!-- 核验完一单、下一个人还没接上来的时候，核验员最想知道的是「还有几单在等」。
+         这个答案必须在手边：原来要「返回 → 工作台 → 待核验队列」两跳才看得到。
+         形态照 C 端凭条那套——安静的文字入口锚在底部，空白从页尾变结构。
+         入口常显（过期单也值得去对账），但徽标只数有效单：0 单时不显数字，
+         否则「还有人等你」是假的。 -->
+    <div class="queue-link" @click="goQueue">
+      <span>{{ t('verifyScan.go_queue') }}</span>
+      <span v-if="queueValidCount > 0" class="queue-count">{{ queueValidCount > 99 ? '99+' : queueValidCount }}</span>
+      <van-icon name="arrow" size="12" class="queue-arrow" />
+    </div>
 
     <!-- 核验结果弹窗 -->
     <van-dialog
@@ -90,7 +114,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { useVerifierStore } from '@/store/verifier'
-import { verifyDelivery, rejectOrder, listMyPoints } from '@/api/verifier'
+import { verifyDelivery, rejectOrder, listMyPoints, listPendingOrders } from '@/api/verifier'
 import { verifyFailureKey, isSessionExpired } from '@/utils/verifyErrors'
 import { useI18nStore } from '@/locale/i18n'
 
@@ -116,6 +140,12 @@ const chosenPointId = ref(0)
 const chosenPointName = computed(() => {
   const hit = myPoints.value.find((p) => p.id === chosenPointId.value)
   return hit ? hit.name : ''
+})
+
+/** 这屏的「我在哪个点」：多点时以「记录到点位」那个选择为准，单点时就是登录绑定的点。 */
+const activePointName = computed(() => {
+  if (myPoints.value.length > 1) return chosenPointName.value || store.recoveryPointName || ''
+  return store.recoveryPointName || (myPoints.value[0] && myPoints.value[0].name) || ''
 })
 
 const pointActions = computed(() =>
@@ -146,7 +176,36 @@ function onPickPoint(action) {
   if (action && action.id) chosenPointId.value = action.id
 }
 
-onMounted(loadPoints)
+/** 队列里「真正在等」的单数：过期单不计入（过期单只在队列页做对账，不算工作承诺）。 */
+const queueValidCount = ref(0)
+
+/**
+ * 拉一次队列计数。只做提示用，失败就整条不显——一个入口不该因为取数失败变得可疑。
+ * 口径与队列页头部一致：按服务端 expired 标记过滤，不在前端二次判断过期时间。
+ */
+async function loadQueueCount() {
+  try {
+    const res = await listPendingOrders(1, 50)
+    const rows = Array.isArray(res && res.rows) ? res.rows : []
+    queueValidCount.value = rows.filter((o) => !o.expired).length
+  } catch (e) {
+    queueValidCount.value = 0
+  }
+}
+
+/** 核验成功后队列少一单，就地扣减比重新请求更快，也不会因为网络抖动把数字改错。 */
+function consumeQueueCount() {
+  if (queueValidCount.value > 0) queueValidCount.value -= 1
+}
+
+function goQueue() {
+  router.push('/verify-pending')
+}
+
+onMounted(() => {
+  loadPoints()
+  loadQueueCount()
+})
 
 /**
  * 拒绝原因清单：取值即当前语言的文案，会原样写给后端，再原样展示给 C 端用户。
@@ -209,6 +268,7 @@ async function onConfirmOk() {
   try {
     const res = await verifyDelivery(pendingCode.value, chosenPointId.value || undefined)
     store.setResult(res)
+    consumeQueueCount()
     resultShow.value = false
     feedbackTitle.value = t('verifyScan.verify_success')
     // 积分到账 ≠ 料进了库。这单若从头到尾没有归属点位（用户没选点、而本账号
@@ -245,6 +305,7 @@ async function onRejectReason(action) {
   if (!reason) return
   try {
     await rejectOrder(pendingCode.value, reason)
+    consumeQueueCount()
     resultShow.value = false
     feedbackTitle.value = t('verifyScan.rejected_title')
     feedbackText.value = t('verifyScan.rejected_text')
@@ -265,26 +326,78 @@ async function onRejectReason(action) {
   min-height: 100vh;
   background: var(--su-ground);
   padding: 10px 0;
+  /* 纵向流：入口用 margin-top:auto 贴到内容下方，半屏空白因此变成「内容—出口」之间的呼吸，
+     而不是页面没做完。 */
+  display: flex;
+  flex-direction: column;
 }
-.scan-zone {
-  margin: 20px 16px;
-  background: var(--su-surface);
-  border-radius: var(--su-radius-card);
-  padding: 40px 16px;
-  text-align: center;
-  box-shadow: var(--su-shadow);
+/* 队列入口：安静的文字链，不跟主操作抢位置 */
+.queue-link {
+  margin: auto 16px 24px;
+  padding-top: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--su-text-2);
   cursor: pointer;
+}
+.queue-link:active {
+  opacity: 0.6;
+}
+.queue-count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--su-primary);
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.queue-arrow {
+  color: var(--su-text-3);
+}
+/* 身份行：核验员这一屏最该先看到的是「我在给哪个点核销」 */
+.point-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 16px 10px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--su-primary-tint);
+  color: var(--su-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+/* 扫码降为增强入口：虚线框 + 无阴影，读作「可选区域」而不是第二张主卡；可点性靠按压态交代 */
+.scan-zone {
+  margin: 14px 16px 20px;
+  background: transparent;
+  border: 1px dashed var(--su-line);
+  border-radius: var(--su-radius-card);
+  padding: 16px;
+  text-align: center;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+.scan-zone:active {
+  transform: scale(0.985);
+  background: var(--su-primary-tint);
 }
 .scan-icon {
   color: var(--su-primary);
 }
 .scan-hint {
-  margin-top: 10px;
-  font-size: 16px;
+  margin-top: 6px;
+  font-size: 14px;
   color: var(--su-text-1);
 }
 .scan-sub {
-  margin-top: 4px;
+  margin-top: 2px;
   font-size: 12px;
   color: var(--su-text-3);
 }
