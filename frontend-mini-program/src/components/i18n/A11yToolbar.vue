@@ -257,7 +257,10 @@ onBeforeUnmount(() => {
   position: fixed;
   bottom: 80px;
   right: 20px;
-  z-index: 9999;
+  /* 必须低于 Vant 弹层（overlay/popup 实测 2001）：这个钮原来写 9999，
+     结果在扫码核销的「记录到点位」面板上盖住了第一项，点不到。
+     模态优先于悬浮工具，所以压到弹层下面。 */
+  z-index: 1900;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
