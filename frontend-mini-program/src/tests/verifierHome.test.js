@@ -86,6 +86,13 @@ describe('VerifierHome · 队列徽标', () => {
     expect(w.find('.pending-badge').exists()).toBe(false)
   })
 
+  it('三位数收成 99+，不让徽标把自己的标题挤走', async () => {
+    pendingMock.mockResolvedValue({ total: 128, orders: [] })
+    const w = mountHome()
+    await flushPromises()
+    expect(w.find('.pending-badge').text()).toBe('99+')
+  })
+
   it('拉队列失败静默当 0，不抛错也不弹提示', async () => {
     pendingMock.mockRejectedValue(new Error('network down'))
     const w = mountHome()

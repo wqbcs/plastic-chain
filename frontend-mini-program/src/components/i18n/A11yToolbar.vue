@@ -256,10 +256,11 @@ onBeforeUnmount(() => {
 .a11y-toolbar {
   position: fixed;
   /* 页面有固定底栏（如核验员工作台的「扫码核验」通栏按钮）时，由页面把底栏高度
-     写进 --su-bottom-bar-inset，这颗球自动抬上去。实拍量过：不改的话球底离按钮顶
-     只剩 6.5px，点球下缘会戳中主按钮直接拉起扫码。没有底栏的页面这个变量是 0，
-     位置与原来一致。 */
-  bottom: calc(80px + var(--su-bottom-bar-inset, 0px));
+     写进 --su-bottom-bar-inset，这颗球就站到那条栏上方一指宽的位置。
+     必须是「底栏高 + 12」而不是「底栏高 + 原偏移」：实拍量过，抬到 80px 间距时
+     球会顶进上方的内容卡、压住卡里的「查批次」按钮右下角，把冲突从按钮挪到了内容上。
+     没有底栏的页面变量是 0，max() 让它保持原来的 80px。 */
+  bottom: max(80px, calc(var(--su-bottom-bar-inset, 0px) + 12px));
   right: 20px;
   /* 必须低于 Vant 弹层（overlay/popup 实测 2001）：这个钮原来写 9999，
      结果在扫码核销的「记录到点位」面板上盖住了第一项，点不到。

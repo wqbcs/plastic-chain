@@ -111,7 +111,7 @@
           </view>
           <!-- 队列深度是这一屏唯一会变的数：能不能歇口气，看他一眼就知道，
                不必点进二级页。0 单时整行弱化，不挂「0」这种噪音。 -->
-          <span v-if="pendingTotal > 0" class="pending-badge">{{ pendingTotal }}</span>
+          <span v-if="pendingTotal > 0" class="pending-badge">{{ pendingBadgeText }}</span>
           <van-icon name="arrow" size="14" class="action-arrow" />
         </div>
         <!-- 异常上报是低频动作，原先是全屏唯一暖色（强调橙），在强光下比扫码还醒目。
@@ -234,7 +234,10 @@ const roleLabel = computed(() =>
 )
 
 /** 待核验单数。只取 total，不拉整页列表：这是首屏的一个数字，不是资料列表。 */
-const pendingTotal = ref(0)/**
+const pendingTotal = ref(0)
+/** 超过 99 就写 99+：徽标是胶囊不是定宽圆，两位数自然撑宽，
+ *  但三位数会把「待核验」那行的标题挤走，99+ 已经足够表达「很多」。 */
+const pendingBadgeText = computed(() => (pendingTotal.value > 99 ? '99+' : String(pendingTotal.value)))/**
  * 拉不到就当 0（不显示徽标），不 blocking、不弹错：队列深度是辅助信息，
  * 为它把整屏卡住或报错，比不显示更糟。
  */
