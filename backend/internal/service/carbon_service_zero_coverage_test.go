@@ -83,3 +83,15 @@ func TestCarbonService_ListMethodology_Empty(t *testing.T) {
 		require.Equal(t, 2025, m.EffectiveFrom.Year(), "不能返回零值时间，前端会显示 0001-01-01")
 	}
 }
+
+// TestNormalizeSource proves an unknown/blank provenance is coerced to BUILTIN
+// so an external import can never silently bypass the audit trail, and that
+// case-insensitive / padded known values are normalized to the enum member.
+func TestNormalizeSource(t *testing.T) {
+	require.Equal(t, "TIANGONG", normalizeSource("TIANGONG"))
+	require.Equal(t, "IPCC", normalizeSource("  ipcc "))
+	require.Equal(t, "CUSTOM", normalizeSource("custom"))
+	require.Equal(t, "BUILTIN", normalizeSource("WEIRD-SOURCE"))
+	require.Equal(t, "BUILTIN", normalizeSource(""))
+	require.Equal(t, "BUILTIN", normalizeSource("   "))
+}
