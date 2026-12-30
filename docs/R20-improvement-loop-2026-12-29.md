@@ -150,6 +150,7 @@
 - **我的兑换订单（c-exchange-orders，2026-12-30 闭环）**：本轮已落地未知状态码回落通用中文、深链兜底回首页、取消后刷新失败保留旧列表不切错误面板。剩余挂起并入上条：跨页时间格式公共函数、列表 reset/翻页并发序号守卫。归档见 `docs/assets/lingguang/rounds/2026-12-30-c-exchange-orders/`。
 - **溯源查询页（c-trace，2026-12-30 续轮闭环）**：本轮已落地徽章映射补 `DIAMOND`、阶段/徽章/审计动作三处未知码回落本地化词条。剩余挂起：① Trace 标签映射 `Object.hasOwn` 原型链键命中守卫（与代码库其他 plain lookup 并案健壮性专项）；② 跨页时间格式公共函数、深链 `router.back()` 兜底家族等沿用既有 backlog。归档见 `docs/assets/lingguang/rounds/2026-12-30-c-trace/`。
 - **游戏化中心（c-gamification，2026-12-30 续轮闭环）**：本轮已落地 `onRefresh` 按 `loadCenter` 返回值分流（成功/失败 toast，补 `gamification.refresh_failed` 四语词条）；store catch 只存 Error 对象，错误态走 ErrorBoundary 兜底通用文案，不透出英文内部 message。剩余挂起：① `loadCenter` in-flight Promise 复用 / 请求序号并发守卫（与 notification store 并案）；② 错误态按 401/5xx 分流，401 提供「去登录」出口；③ `setCenter(null)` 内存/缓存分叉待后端空 data 口径确认再核。归档见 `docs/assets/lingguang/rounds/2026-12-30-c-gamification-refresh/`。
+- **跨校联赛（c-league，2026-12-30 续轮闭环）**：本轮已落地 `load()` 返回三态（成功 `true` / 失败 `false` / 守卫早退 `'busy'`），`onRefresh` 按返回值分流：成功弹 `refreshed`、失败弹 `load_failed`、并发拦截静默不重复提示；错误态本就走 `userFacingError` 分类兜底，无英文透出。剩余挂起：页面级并发仅做拦截静默，in-flight Promise 复用 / 请求序号守卫并入 store 级并发专项；跨页时间格式公共函数、深链兜底家族沿用既有 backlog。归档见 `docs/assets/lingguang/rounds/2026-12-30-c-league-refresh/`。
 
 ---
 

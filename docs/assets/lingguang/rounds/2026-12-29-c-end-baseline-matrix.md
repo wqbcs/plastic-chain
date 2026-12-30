@@ -16,7 +16,7 @@
 | c-shared-carbon | `/share/carbon/:token` 碳分享落地页 |
 | c-leaderboard | `/leaderboard` 个人榜 |
 | c-challenges | `/challenges` 挑战 |
-| c-league | `/league` 联赛 |
+| c-league | `/league` 联赛（2026-12-30 续轮：刷新成功/失败按返回值分流 + 并发拦截静默，见 `2026-12-30-c-league-refresh/`） |
 | c-gamification | `/gamification` 游戏化中心（2026-12-30 续轮：刷新成功/失败按返回值分流 + 错误态不透出英文内部 message，并发守卫/401 分流归 backlog，见 `2026-12-30-c-gamification-refresh/`） |
 | c-planets | `/planets` 星球解锁 |
 | c-tasks | `/tasks` 任务中心 |
