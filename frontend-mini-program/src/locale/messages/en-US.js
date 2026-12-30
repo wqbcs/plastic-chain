@@ -715,6 +715,7 @@ export default {
       status_pending: 'Awaiting Pickup',
       status_completed: 'Completed',
       status_cancelled: 'Cancelled',
+      status_unknown: 'Unknown',
       quantity: 'Qty {n}',
       points_spent: '{points} points spent',
       created_at: 'Created {date}',

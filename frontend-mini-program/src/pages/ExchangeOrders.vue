@@ -163,7 +163,8 @@ async function load(reset = true) {
     page.value = targetPage
     hasMore.value = Boolean(res && res.pagination && res.pagination.has_more)
   } catch (e) {
-    if (reset) {
+    // 仅在手里还没有数据时才切错误面板；已有列表刷新失败保留旧数据，只弹提示。
+    if (reset && !orders.value.length) {
       error.value = e
     } else {
       showToast(t('mall.orders.load_failed'))
@@ -186,7 +187,7 @@ function statusLabel(status) {
     COMPLETED: t('mall.orders.status_completed'),
     CANCELLED: t('mall.orders.status_cancelled'),
   }
-  return map[status] || status
+  return map[status] || t('mall.orders.status_unknown')
 }
 
 function statusClass(status) {
@@ -237,7 +238,12 @@ async function onCancel(order) {
 }
 
 function goBack() {
-  router.back()
+  // 深链直开时历史栈可能为空，router.back() 无出口；沿用全局先例兜底回首页。
+  if (router.options.history.state && router.options.history.state.back) {
+    router.back()
+  } else {
+    router.push('/')
+  }
 }
 
 onMounted(() => load())

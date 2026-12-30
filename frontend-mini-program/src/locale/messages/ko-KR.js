@@ -731,6 +731,7 @@ export default {
       status_pending: '픽업 대기',
       status_completed: '완료',
       status_cancelled: '취소됨',
+      status_unknown: '상태 미확인',
       quantity: '수량 {n}개',
       points_spent: '{points} 포인트 사용',
       created_at: '{date} 생성',

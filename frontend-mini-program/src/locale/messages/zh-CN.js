@@ -1590,6 +1590,7 @@ signature_unknown_kid_hint: '签名在，但对应公钥不在公钥集里，先
       status_pending: '待自提',
       status_completed: '已完成',
       status_cancelled: '已取消',
+      status_unknown: '状态未知',
       quantity: '数量 {n} 件',
       points_spent: '消耗 {points} 积分',
       created_at: '创建于 {date}',

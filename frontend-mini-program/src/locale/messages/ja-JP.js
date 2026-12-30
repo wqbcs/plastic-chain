@@ -731,6 +731,7 @@ export default {
       status_pending: '受取待ち',
       status_completed: '完了',
       status_cancelled: 'キャンセル済み',
+      status_unknown: '状態不明',
       quantity: '数量 {n} 点',
       points_spent: '{points} ポイント使用',
       created_at: '{date} に作成',
