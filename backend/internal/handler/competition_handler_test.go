@@ -123,6 +123,37 @@ func TestCompetitionEvidencePackage_SwapDates(t *testing.T) {
 	assert.NotEqual(t, http.StatusBadRequest, w.Code)
 }
 
+// TestCompetitionEvidencePackage_ServiceError pins the failure mapping: when
+// BuildPackage returns an error (closed SQL handle here, mirroring a DB drop or
+// connectivity loss), the endpoint must surface 500 rather than a 200 with an
+// empty/half-filled ZIP.
+func TestCompetitionEvidencePackage_ServiceError(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	require.NoError(t, sqlDB.Close())
+
+	evidenceSvc := service.NewEvidenceService(
+		repository.NewRecyclingOrderRepository(db),
+		repository.NewCertRecordRepository(db),
+		repository.NewPointsTransactionRepository(db),
+		repository.NewRecoveryPointRepository(db),
+		repository.NewUserRepository(db),
+		repository.NewCarbonRepository(db),
+	)
+	h := handler.NewCompetitionHandler(evidenceSvc, nil, nil, nil, nil, nil, nil, nil)
+
+	app := gin.New()
+	app.GET("/api/v1/admin/competition/evidence-package", h.EvidencePackage)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", "/api/v1/admin/competition/evidence-package?start=2026-01-01&end=2026-08-10", nil)
+	app.ServeHTTP(w, req)
+	require.Equal(t, http.StatusInternalServerError, w.Code)
+}
+
 // ===== CoverageMatrix tests =====
 
 func TestCompetitionCoverageMatrix_Success(t *testing.T) {
