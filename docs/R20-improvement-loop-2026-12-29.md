@@ -141,6 +141,7 @@
 - **A11yToolbar 快捷钮常驻压内容**：控件级行为（`onScroll > 100px` 展开竖排快捷钮），三条改造路径（点球展开 / 整体左移横向 / 仅大字号或减弱运动用户自动展开）记控件 backlog，不单页改。
 - **悬浮球与邀请码卡瞬时重叠**：前轮裁决「不动」——滚动瞬时态、箭头完整可点，不拿永久版面缺陷换瞬时遮挡；保留 148px 底部留白。
 - **登录页挂起项（c-login R1，2026-12-29）**：① 真机微信授权 / 演示访客的按钮分态文案（当前演示环境沿用「微信一键登录」文案）；② 协议同意态与合规勾选（现 `van-cell` 两端对齐、无 checkbox、`to="#"` 占位）；③ 首屏价值主张标题（现大标题为内部系统名「循环数字孪生系统」）；④ 徽章圆底对比、琥珀单点、logo 图标语义。①③属 A/产品文案与法务裁决，②属合规决策，④并入 P1-03/P1-04/P2-05 令牌专项，均不在视觉闭环内擅改。
+- **孤儿运营屏 `/dashboard`（2026-12-29 复测）**：`Dashboard.vue`（WS 实时看板）在 C 端包内无入口、直达可达，定位上属后台/调度工具，与消费者主流程无关；PC 端真正的后台看板已单独归档。待 IA 裁决：从 C 端包移除 / 并入后台 / 保留为员工扫码兜底入口；裁决前不做单页美化，也不为它补 demo 图表夹具。
 
 ---
 
@@ -174,7 +175,9 @@
 | 源码边界审查（单模块投喂） | ⚠️ 手册已验，本项目未跑 | 挂 `.md` 要「真实可触发」边界 bug，结论须回源码逐条核 |
 | 素材归档台账 | ✅ | 26 轮 `rounds/<日期>-<页面>/`，before/after/reference + 验收记录 |
 
-> 页面覆盖盘点（2026-12-29）：C 端有实质内容的页面已逐页送审；剩余未闭环路由在 demo 下均为空态/错误态或已被核验员 M 端覆盖——`/appeals`（还没有申诉记录）、`/exchange-orders`（暂无兑换订单）、`/notification`（主内容空）、`/team-leaderboard`（暂无团队排名数据）、`/carbon-method`（核算因子未配置）、`/notification-settings`（目录依赖服务端 fixture，demo 走 `loadError` 空态，开关行未渲染）、`/share/carbon/:token` 与 `/team-detail/:id`（需真实参数）、`/verify-report`（核验员入口，M 端轮次已覆盖）。这些页在补出真实 fixture 或有可评审列表态前，不再重复跑视觉闭环。
+> 页面覆盖盘点（2026-12-29 浏览器复测，demo :8099 逐路由实拍）：C 端有实质内容的页面已逐页送审；剩余未闭环路由在 demo 下均为空态/错误态或已被核验员 M 端覆盖——`/appeals`（还没有申诉记录）、`/exchange-orders`（暂无兑换订单 + 去兑换好物）、`/notification`（通知列表空）、`/team-leaderboard`（暂无团队排名数据）、`/team-detail/1`（团队不存在空壳：排名 #-、0 人、暂无成员、团队目标未配置）、`/carbon-method`（核算因子未配置，空披露态）、`/notification-settings`（目录依赖服务端 fixture，demo 走 `loadError` 空态，开关行未渲染）、裸 `/certificate`（缺证书编号空态；带编号的详情页已归档）、裸 `/dpp-scan`（扫码输入壳，已归档）、`/verify-report`（重定向 `/verifier`，M 端轮次已覆盖）。这些页在补出真实 fixture 或有可评审列表态前，不再重复跑视觉闭环。
+>
+> 唯一非空未归档路由 `/dashboard`（`Dashboard.vue`，实时运营看板）：C 端源码内**无任何入口**（grep 无 router-link / `push('/dashboard')`），仅直达 URL 可达，属误入消费者包的孤儿运营屏；真实后台看板在 PC 端 Element Plus 后台（已归档 `2026-12-29-admin-dashboard`）。demo 下图表卡留白是 WS 快照夹具未下发 `month_series/month_label/series_started_month` 所致（数据缺口，非源码缺陷）。处置并入 §5 IA 待裁决，本轮不单页出美化参考稿；若后续要评审该屏，先给 `tools/demo-server.mjs` 的 `buildDemoSnapshot` 补齐 12 个月序列夹具再截图。
 
 ### 7.2 待验证（按价值排队）
 
