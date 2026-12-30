@@ -32,6 +32,7 @@
 | c-carbon-method | `/carbon-method` 碳核算方法学披露页（2026-12-30 闭环：统一口径缺行背书修复 + 生效期措辞对称，见 `2026-12-30-c-carbon-method/`） |
 | c-team-leaderboard | `/team-leaderboard` 团队排行榜（2026-12-30 闭环：竞态守卫 + 刷新破缓存 + 加入卡防闪现 + 令牌收敛，见 `2026-12-30-c-team-leaderboard/`） |
 | c-team-detail | `/team-detail/:id` 团队详情（2026-12-30 闭环：海报时序/成败口径 + 目标空态 + 令牌收敛，见 `2026-12-30-c-team-detail/`） |
+| c-notification-settings | `/notification-settings` 通知订阅设置（2026-12-30 闭环：目录默认口径 + 坏响应缓存 + 在途回滚 + 加载空态，见 `2026-12-30-c-notification-settings/`） |
 | c-login | `/login` 登录 |
 | m-verifier | `/verifier` 核验员工作台登录入口 |
 | m-verify-scan | `/verify-scan` 扫码核验 |
@@ -44,7 +45,6 @@
 | --- | --- | --- | --- |
 | `/exchange-orders` | c-exchange-orders | 空态「暂无兑换订单」+ CTA「去兑换好物」 | `/exchange-orders` 无体验站 fixture，空信封 |
 | `/notification` | c-notification | 空态「暂无通知」+ CTA「通知订阅设置」 | 通知列表端点无 fixture |
-| `/notification-settings` | c-notification-settings | 加载失败态「订阅目录加载失败，请稍后重试」+ 两条脚注（同步 / 关闭说明） | 通知目录端点无 fixture；目录必须来自服务端，不伪造默认目录 |
 | `/appeals` | c-appeals | 空态「还没有申诉记录」 | 申诉列表端点无 fixture |
 | `/verify-report` | — | 守卫跳转 `/verifier?redirect=/verify-report`（登录门禁），落到已归档的 m-verifier 工作台 | 登录门禁，非独立非空页 |
 
