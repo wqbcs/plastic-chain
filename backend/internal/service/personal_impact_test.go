@@ -15,6 +15,21 @@ import (
 // pure layer. Nil-safety: a fresh user with no verified recycling still gets
 // a valid, honest (zero) panel — the my-impact page must never hard-fail.
 
+// TestGetPersonalImpact_RepoErrorPropagates pins the panel failure contract: a
+// real DB error on the carbon-account lookup must surface (not degrade to a
+// zero-but-valid panel), returning nil view + error.
+func TestGetPersonalImpact_RepoErrorPropagates(t *testing.T) {
+	db := setupTestDB(t)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	require.NoError(t, sqlDB.Close())
+	svc := newF2RecyclingService(t, db)
+
+	view, err := svc.GetPersonalImpact(1)
+	require.Error(t, err, "expected carbon account lookup error to propagate")
+	require.Nil(t, view)
+}
+
 func TestGetPersonalImpact_FreshUser_ZeroButValid(t *testing.T) {
 	db := setupTestDB(t)
 	svc := newF2RecyclingService(t, db)
