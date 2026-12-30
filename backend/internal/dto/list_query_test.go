@@ -50,16 +50,20 @@ func TestParseListQuery_PageClamping(t *testing.T) {
 }
 
 func TestParseListQuery_PageSizeClamping(t *testing.T) {
-	c, _ := gin.CreateTestContext(httptest.NewRecorder())
-	c.Request = httptest.NewRequest(http.MethodGet, "/?page_size=0", nil)
+	newCtx := func(raw string) *gin.Context {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest(http.MethodGet, "/?"+raw, nil)
+		return c
+	}
 
-	q := ParseListQuery(c)
+	q := ParseListQuery(newCtx("page_size=0"))
 	assert.Equal(t, 20, q.PageSize) // zero -> default
 
-	c.Request = httptest.NewRequest(http.MethodGet, "/?page_size=200", nil)
-	q = ParseListQuery(c)
-	// maxPageSize may or may not be enforced; verify current behavior
-	assert.LessOrEqual(t, q.PageSize, 200)
+	q = ParseListQuery(newCtx("page_size=-5"))
+	assert.Equal(t, 20, q.PageSize) // negative -> default
+
+	q = ParseListQuery(newCtx("page_size=200"))
+	assert.Equal(t, 100, q.PageSize) // hard cap maxPageSize
 }
 
 func TestParseListQuery_IsActive(t *testing.T) {
