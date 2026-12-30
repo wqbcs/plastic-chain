@@ -84,6 +84,43 @@ func TestUserIDOf(t *testing.T) {
 	assert.Equal(t, uint64(0), userIDOf(c2))
 }
 
+func TestRequireUserID(t *testing.T) {
+	c := newCtxRaw("/")
+	c.Set("user_id", uint64(3))
+	id, ok := requireUserID(c)
+	assert.True(t, ok)
+	assert.Equal(t, uint64(3), id)
+
+	_, ok = requireUserID(newCtxRaw("/"))
+	assert.False(t, ok)
+
+	c2 := newCtxRaw("/")
+	c2.Set("user_id", "str")
+	_, ok = requireUserID(c2)
+	assert.False(t, ok)
+}
+
+func TestMustUserID(t *testing.T) {
+	c := newCtxRaw("/")
+	c.Set("user_id", uint64(5))
+	id, ok := mustUserID(c)
+	assert.True(t, ok)
+	assert.Equal(t, uint64(5), id)
+
+	_, ok = mustUserID(newCtxRaw("/"))
+	assert.False(t, ok)
+
+	c2 := newCtxRaw("/")
+	c2.Set("user_id", uint64(0))
+	_, ok = mustUserID(c2)
+	assert.False(t, ok)
+
+	c3 := newCtxRaw("/")
+	c3.Set("user_id", "str")
+	_, ok = mustUserID(c3)
+	assert.False(t, ok)
+}
+
 func TestBuildDPPJSONLD_Minimal(t *testing.T) {
 	v := service.BatchPassportView{
 		BatchNo:            "B-001",
