@@ -71,6 +71,11 @@ a {
   color: var(--su-text-2);
   font-weight: 600;
 }
+/* 固定左右列表头被 EP 固定列规则覆盖成白底，需对齐其 `.el-table__header-wrapper tr th.el-table-fixed-column--*` 特异性补回 */
+.el-table__header-wrapper tr th.el-table-fixed-column--left,
+.el-table__header-wrapper tr th.el-table-fixed-column--right {
+  background-color: var(--su-primary-tint);
+}
 .el-table td.el-table__cell {
   border-bottom: 1px solid var(--su-line);
 }

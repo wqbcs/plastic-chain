@@ -38,10 +38,11 @@
           <span v-else class="cell-muted">未绑定</span>
         </template>
       </el-table-column>
-      <el-table-column prop="points_balance" label="积分" width="100" />
+      <el-table-column prop="points_balance" label="积分" width="100" align="right" />
       <el-table-column prop="carbon_level" label="等级" width="110">
         <template #default="{ row }">
           <el-tag v-if="row.carbon_level" :type="levelTagType(row.carbon_level)" size="small" effect="plain">{{ tierLabel(row.carbon_level) }}</el-tag>
+          <span v-else class="cell-muted">—</span>
         </template>
       </el-table-column>
       <el-table-column label="注册时间" min-width="160">
