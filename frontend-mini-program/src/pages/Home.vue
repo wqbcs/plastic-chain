@@ -34,9 +34,10 @@
           </div>
         </section>
 
-        <!-- 数据加载失败时如实提示，不把默认 0 当成真实余额 -->
+        <!-- 数据加载失败时如实提示，不把默认 0 当成真实余额；失败态降级为轻量琥珀小字，不抢成功态注意力 -->
         <van-notice-bar
           v-if="summaryFailed"
+          class="summary-tip"
           left-icon="info-o"
           :text="t('home.partial_failed')"
         />
@@ -372,6 +373,17 @@ onMounted(() => {
   margin-top: 6px;
   font-size: 13px;
   opacity: 0.9;
+}
+/* 失败态提示：去横幅底色，深琥珀小字单行，避免压过数据卡与功能宫格 */
+.summary-tip {
+  background: transparent;
+  padding: 4px 16px 0;
+  font-size: 13px;
+  color: var(--su-warn);
+}
+.summary-tip :deep(.van-notice-bar__text),
+.summary-tip :deep(.van-notice-bar__left-icon) {
+  color: var(--su-warn);
 }
 .feature-grid {
   display: grid;
