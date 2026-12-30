@@ -77,10 +77,6 @@ async function handleWechatLogin() {
 </script>
 
 <style scoped>
-.login-demo-note { margin-top: 12px; font-size: 12px; line-height: 1.5; opacity: 0.85; }
-</style>
-
-<style scoped>
 .login-page {
   min-height: 100vh;
   background: linear-gradient(160deg, var(--su-primary-deep) 0%, var(--su-primary) 55%, var(--su-primary) 100%);
