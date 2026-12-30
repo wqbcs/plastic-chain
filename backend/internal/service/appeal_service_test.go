@@ -64,6 +64,26 @@ func newAppealSvc(t *testing.T, db *gorm.DB, notifier NotificationService) Appea
 	)
 }
 
+// TestAppealOverview_RepoErrorPropagates pins the appeal read failure contract:
+// with a closed SQL handle the status-count and list queries must return the
+// repo error, a nil map/slice and zero total, not an empty successful board.
+func TestAppealOverview_RepoErrorPropagates(t *testing.T) {
+	db := setupAppealServiceDB(t)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	require.NoError(t, sqlDB.Close())
+	svc := newAppealSvc(t, db, nil)
+
+	stats, err := svc.Overview()
+	require.Error(t, err, "expected status count error to propagate")
+	require.Nil(t, stats)
+
+	rows, total, err := svc.List("", 1, 10)
+	require.Error(t, err, "expected appeal list error to propagate")
+	require.Nil(t, rows)
+	require.Zero(t, total)
+}
+
 // seedRejectedOrder 直接落一笔被驳回的订单。
 func seedRejectedOrder(t *testing.T, db *gorm.DB, userID uint64, status string) model.RecyclingOrder {
 	o := model.RecyclingOrder{
