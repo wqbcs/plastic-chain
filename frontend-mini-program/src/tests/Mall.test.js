@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { redeemGate, pointsShortfall, pickupGate, requiresPickupPoint, primaryMaterial, pickupPointIdFor, gridColumnsFor, isSampleItem, categoryText } from '../utils/mall'
+import { redeemGate, pointsShortfall, tripsToAfford, pickupGate, requiresPickupPoint, primaryMaterial, pickupPointIdFor, gridColumnsFor, isSampleItem, categoryText } from '../utils/mall'
 
 describe('redeemGate - 进入详情前的门槛', () => {
   it('未登录一律先要登录：哪怕商品 0 分可兑', () => {
@@ -168,5 +168,25 @@ describe('categoryText - 商品详情的品类文案', () => {
   it('两者都空时返回空串，不显示 undefined', () => {
     expect(categoryText({})).toBe('')
     expect(categoryText(null)).toBe('')
+  })
+})
+
+describe('tripsToAfford · 差额换算成还要投几趟', () => {
+  it('差额 ÷ 每趟到账分，向上取整', () => {
+    expect(tripsToAfford(170, 10)).toBe(17)
+    expect(tripsToAfford(25, 10)).toBe(3)
+    expect(tripsToAfford(20, 10)).toBe(2)
+  })
+
+  it('差额已够 / 无差额返回 0', () => {
+    expect(tripsToAfford(0, 10)).toBe(0)
+    expect(tripsToAfford(-5, 10)).toBe(0)
+  })
+
+  it('每趟分值缺失或非正数时返回 0，不编假精度', () => {
+    expect(tripsToAfford(170, 0)).toBe(0)
+    expect(tripsToAfford(170, -1)).toBe(0)
+    expect(tripsToAfford(170, undefined)).toBe(0)
+    expect(tripsToAfford(NaN, 10)).toBe(0)
   })
 })
