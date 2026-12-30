@@ -6,28 +6,32 @@
  */
 import http from '@/api/index'
 
-/** 群发通知载荷 */
+/** 群发通知载荷（audience 为空数组表示全体用户；ref_type/ref_id 可选关联） */
 export interface BroadcastPayload {
-  audience: string
+  audience: number[]
   event_type: string
   title: string
   body: string
+  ref_type?: string
+  ref_id?: number
 }
 
-/** 平台级通知统计 */
-export interface NotificationStats {
-  total_sent: number
-  total_delivered: number
-  total_read: number
-  delivery_rate: number
-  read_rate: number
+/** 平台级通知统计（对齐后端 NotificationGlobalStats：total 累计送达 / read 已读） */
+export interface NotificationAdminStats {
+  total: number
+  read: number
 }
 
-export async function broadcastNotification(payload: BroadcastPayload): Promise<void> {
+/** 群发响应信封 */
+export interface BroadcastResult {
+  count: number
+}
+
+export async function broadcastNotification(payload: BroadcastPayload): Promise<BroadcastResult> {
   return http.post('/admin/notifications/broadcast', payload)
 }
 
-export async function getNotificationAdminStats(): Promise<NotificationStats> {
+export async function getNotificationAdminStats(): Promise<NotificationAdminStats> {
   return http.get('/admin/notifications/stats')
 }
 
