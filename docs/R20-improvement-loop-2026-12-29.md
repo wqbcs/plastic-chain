@@ -148,6 +148,7 @@
 - **后台改派审计 `/dispatch-audit`（admin-dispatch-audit，2026-12-30 闭环）**：本轮已落地人工改派空备注「未填写」占位、筛选无结果空态文案、alert 文案诚实化（去掉「不可变」过度承诺）。剩余挂起：① **后端 append-only 审计留痕**——现状 `Reassign` 原地 UPDATE 同一任务行，缺独立不可变决策日志表；需后端设计每条决策一行的审计表（操作员/备注/前后点位/时间），或降级改名「派单记录」并移除留痕承诺；② 列表名称 join 与派单列表并案；③ 操作员列与状态列 1:1 冗余是否合并、订单只读链接，待确认详情页/权限后裁决。
 - **争议申诉 + 通知中心（c-appeals-notify，2026-12-30 闭环）**：本轮已落地申诉截断提示、成功后清 `order_id` 防重提、深链兜底、未知状态码回落中文、订单号正则整数校验；通知中心刷新失败 catch、失败/真空态拆分、重试入口、列表守卫保留旧数据。剩余挂起：① 后端 errcode→本地化文案映射（申诉/通知冲突码当前透英文内部码，前端不得透出）；② notification store `loadList` 请求序号 / AbortController 并发防护；③ 未读态未读标识令牌化 + 暗色主题 + aria-label（并入全局令牌专项）；④ 通知 `onOpen` 关联业务跳转与重复 body toast 占位；⑤ 申诉/通知列表分页与「加载更多」入口；⑥ 跨页时间格式公共函数（显式 YYYY-MM-DD HH:mm）。归档见 `docs/assets/lingguang/rounds/2026-12-30-c-appeals-notify/`。
 - **我的兑换订单（c-exchange-orders，2026-12-30 闭环）**：本轮已落地未知状态码回落通用中文、深链兜底回首页、取消后刷新失败保留旧列表不切错误面板。剩余挂起并入上条：跨页时间格式公共函数、列表 reset/翻页并发序号守卫。归档见 `docs/assets/lingguang/rounds/2026-12-30-c-exchange-orders/`。
+- **溯源查询页（c-trace，2026-12-30 续轮闭环）**：本轮已落地徽章映射补 `DIAMOND`、阶段/徽章/审计动作三处未知码回落本地化词条。剩余挂起：① Trace 标签映射 `Object.hasOwn` 原型链键命中守卫（与代码库其他 plain lookup 并案健壮性专项）；② 跨页时间格式公共函数、深链 `router.back()` 兜底家族等沿用既有 backlog。归档见 `docs/assets/lingguang/rounds/2026-12-30-c-trace/`。
 
 ---
 

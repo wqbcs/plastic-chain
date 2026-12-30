@@ -11,7 +11,7 @@
 | c-ai-capture | `/ai` AI 识别扫码 |
 | c-ai-submit | 回收提交链路 |
 | c-mall | `/mall` 兑换商城 |
-| c-trace | `/trace` 溯源查询 |
+| c-trace | `/trace` 溯源查询（2026-12-30 续轮：徽章 DIAMOND 补映射 + 三处未知码回落本地化，原型链守卫归 backlog，见 `2026-12-30-c-trace/`） |
 | c-share | `/share` 分享足迹 |
 | c-shared-carbon | `/share/carbon/:token` 碳分享落地页 |
 | c-leaderboard | `/leaderboard` 个人榜 |
