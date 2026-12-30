@@ -1263,6 +1263,7 @@ signature_unknown_kid_hint: '서명은 있으나 해당 공개 키가 키 집합
       title: '실시간 운영 대시보드',
       connected: '실시간 연결됨',
       month_trend: '월별 재활용 추이',
+      trend_empty: '아직 추세 데이터가 없습니다',
       series_hint: '{year}년 {month}월 이전의 빈 달은 플랫폼 운영 이전이며, 회수량 0이 아닙니다.',
       month_series: '재활용량',
       excluded_demo: '데모 데이터 {count}건은 집계에서 제외',

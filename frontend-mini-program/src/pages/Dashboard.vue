@@ -18,6 +18,7 @@
             <view class="card-title">{{ t('dashboard.month_trend') }}</view>
             <canvas ref="chartCanvas" type="2d" id="dashboard-chart" class="chart-canvas"></canvas>
             <view v-if="seriesNote" class="chart-note">{{ seriesNote }}</view>
+            <view v-if="trendEmpty" class="chart-note">{{ t('dashboard.trend_empty') }}</view>
           </view>
 
           <!-- 核心指标卡 -->
@@ -144,6 +145,12 @@ const seriesNote = computed(() => {
     year: String(started).slice(0, 4),
     month: String(Number(String(started).slice(5, 7)))
   })
+})
+
+/** 月度走势序列为空（无快照或未下发 month_series）时给一句空态，不再留一块空白图 */
+const trendEmpty = computed(() => {
+  const months = latest.value?.month_series
+  return !Array.isArray(months) || !months.length
 })
 
 /** 未计入的演示数据。与后台同一口径：北极星只算真实订单。 */

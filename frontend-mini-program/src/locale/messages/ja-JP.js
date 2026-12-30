@@ -1263,6 +1263,7 @@ signature_unknown_kid_hint: '署名はありますが対応する公開鍵が鍵
       title: 'リアルタイム運用ダッシュボード',
       connected: 'リアルタイム接続済み',
       month_trend: '月次回収の推移',
+      trend_empty: '推移データがまだありません',
       series_hint: '{year} 年 {month} 月以前の空白はプラットフォーム開始前であり、回収ゼロではありません。',
       month_series: '回収量',
       excluded_demo: 'デモデータ {count} 件は集計に含めていません',

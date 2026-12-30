@@ -1247,6 +1247,7 @@ signature_unknown_kid_hint: 'The signature exists but its public key is missing 
       title: 'Real-time Operations Dashboard',
       connected: 'Connected',
       month_trend: 'Monthly recycling trend',
+      trend_empty: 'No trend data yet',
       series_hint: 'Blank months before {year}-{month} predate the platform launch — they are not months with zero recycling.',
       month_series: 'Recycled',
       excluded_demo: '{count} demo records are excluded',
