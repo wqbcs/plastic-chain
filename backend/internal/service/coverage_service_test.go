@@ -77,6 +77,29 @@ func newCoverageSvc(t *testing.T) (*CoverageService, time.Time, time.Time) {
 	return NewCoverageService(repository.NewRecoveryPointRepository(db)), start, end
 }
 
+// TestCoverageMatrix_RepoErrorPropagates pins the recovery-point stats failure
+// contract: with a closed SQL handle CoverageStats fails and BuildMatrix must
+// return the error and a nil matrix.
+func TestCoverageMatrix_RepoErrorPropagates(t *testing.T) {
+	db := newEvidenceTestDB(t)
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatalf("underlying sql.DB: %v", err)
+	}
+	if err := sqlDB.Close(); err != nil {
+		t.Fatalf("close sqlDB: %v", err)
+	}
+
+	svc := NewCoverageService(repository.NewRecoveryPointRepository(db))
+	matrix, err := svc.BuildMatrix(time.Now().AddDate(0, 0, -30), time.Now())
+	if err == nil {
+		t.Fatal("expected coverage repo error to propagate, got nil err")
+	}
+	if matrix != nil {
+		t.Fatal("expected nil matrix on failure")
+	}
+}
+
 func TestCoverageMatrixSummary(t *testing.T) {
 	svc, start, end := newCoverageSvc(t)
 	m, err := svc.BuildMatrix(start, end)
