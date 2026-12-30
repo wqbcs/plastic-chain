@@ -1241,6 +1241,7 @@ signature_unknown_kid_hint: 'The signature exists but its public key is missing 
       next_level: 'Next Level',
       max_level: 'Max Level 🏆',
       refresh_success: 'Refreshed',
+      refresh_failed: 'Refresh failed, please try again later',
       level_rule: 'Level tracks lifetime CO2e only; hit the next threshold to level up',
       go_deliver_gap: 'Go drop off — {gap} kg to the next level',
       go_deliver_max: 'Go drop off and keep cutting',

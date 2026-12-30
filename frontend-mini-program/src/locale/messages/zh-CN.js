@@ -1175,6 +1175,7 @@ signature_unknown_kid_hint: '签名在，但对应公钥不在公钥集里，先
       next_level: '距下一级',
       max_level: '已满级 🏆',
       refresh_success: '已刷新',
+      refresh_failed: '刷新失败，请稍后重试',
       level_rule: '等级只看累计减碳，达到下一档阈值即升级',
       go_deliver_gap: '去投递，离下一级还差 {gap} kg',
       go_deliver_max: '去投递，继续减碳',

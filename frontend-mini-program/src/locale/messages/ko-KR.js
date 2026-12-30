@@ -1257,6 +1257,7 @@ signature_unknown_kid_hint: '서명은 있으나 해당 공개 키가 키 집합
       next_level: '다음 레벨까지',
       max_level: '최대 레벨 🏆',
       refresh_success: '새로고침 완료',
+      refresh_failed: '새로고침 실패, 잠시 후 다시 시도해 주세요',
       level_rule: '레벨은 누적 감축량만으로 결정되며 다음 기준에 도달하면 올라갑니다',
       go_deliver_gap: '배출하러 가기 — 다음 레벨까지 {gap} kg',
       go_deliver_max: '배출하러 가기 — 계속 감축하기',

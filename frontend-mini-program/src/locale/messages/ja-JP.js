@@ -1257,6 +1257,7 @@ signature_unknown_kid_hint: '署名はありますが対応する公開鍵が鍵
       next_level: '次回レベルまで',
       max_level: '最大レベル 🏆',
       refresh_success: '更新完了',
+      refresh_failed: '更新失敗しました。しばらくしてからもう一度お試しください',
       level_rule: 'レベルは累計削減量のみで決まり、次のしきい値に届くと上がります',
       go_deliver_gap: '投入へ — 次のレベルまであと {gap} kg',
       go_deliver_max: '投入へ — 削減を続ける',

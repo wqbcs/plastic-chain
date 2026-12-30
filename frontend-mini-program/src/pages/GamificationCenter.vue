@@ -142,8 +142,10 @@ async function load() {
 }
 
 async function onRefresh() {
-  await gamificationStore.loadCenter(true)
-  showToast(t('gamification.refresh_success'))
+  const data = await gamificationStore.loadCenter(true)
+  // loadCenter 失败返回 null；按返回值分流，避免失败也弹「已刷新」。
+  if (data) showToast(t('gamification.refresh_success'))
+  else showToast(t('gamification.refresh_failed'))
 }
 
 onMounted(load)
