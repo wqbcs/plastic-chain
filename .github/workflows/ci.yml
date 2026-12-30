@@ -119,17 +119,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # 顺序约束：setup-node 的 cache: pnpm 要在 PATH 上找到 pnpm 才能恢复 pnpm store 缓存，
+      # 因此 pnpm/action-setup 必须先于 setup-node；反序会报 "Unable to locate executable file: pnpm"。
+      - name: Set up pnpm ${{ env.PNPM_VERSION }}
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
       - name: Set up Node ${{ env.NODE_VERSION }}
         uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
           cache-dependency-path: ${{ matrix.app }}/pnpm-lock.yaml
-
-      - name: Set up pnpm ${{ env.PNPM_VERSION }}
-        uses: pnpm/action-setup@v4
-        with:
-          version: ${{ env.PNPM_VERSION }}
 
       - name: Install dependencies (no npm install)
         working-directory: ${{ matrix.app }}
