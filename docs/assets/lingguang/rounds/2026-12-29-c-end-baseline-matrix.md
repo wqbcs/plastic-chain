@@ -33,6 +33,7 @@
 | c-team-leaderboard | `/team-leaderboard` 团队排行榜（2026-12-30 闭环：竞态守卫 + 刷新破缓存 + 加入卡防闪现 + 令牌收敛，见 `2026-12-30-c-team-leaderboard/`） |
 | c-team-detail | `/team-detail/:id` 团队详情（2026-12-30 闭环：海报时序/成败口径 + 目标空态 + 令牌收敛，见 `2026-12-30-c-team-detail/`） |
 | c-notification-settings | `/notification-settings` 通知订阅设置（2026-12-30 闭环：目录默认口径 + 坏响应缓存 + 在途回滚 + 加载空态，见 `2026-12-30-c-notification-settings/`） |
+| c-appeals-notify | `/appeals` 争议申诉 + `/notification` 通知中心（2026-12-30 闭环：截断提示 + 表单防重提 + 深链兜底 + 失败/空态拆分 + 重试入口 + 未知码回落中文，见 `2026-12-30-c-appeals-notify/`） |
 | c-login | `/login` 登录 |
 | m-verifier | `/verifier` 核验员工作台登录入口 |
 | m-verify-scan | `/verify-scan` 扫码核验 |
@@ -44,8 +45,8 @@
 | 路由 | slug | 体验站实况（AX 取证） | 缺口原因 |
 | --- | --- | --- | --- |
 | `/exchange-orders` | c-exchange-orders | 空态「暂无兑换订单」+ CTA「去兑换好物」 | `/exchange-orders` 无体验站 fixture，空信封 |
-| `/notification` | c-notification | 空态「暂无通知」+ CTA「通知订阅设置」 | 通知列表端点无 fixture |
-| `/appeals` | c-appeals | 空态「还没有申诉记录」 | 申诉列表端点无 fixture |
+| `/notification` | c-notification | 空态「暂无通知」+ CTA「通知订阅设置」 | 通知列表端点无 fixture；2026-12-30 已按源码闭环（失败态/重试/并发与令牌项归 backlog），见 `2026-12-30-c-appeals-notify/` |
+| `/appeals` | c-appeals | 空态「还没有申诉记录」 | 申诉列表端点无 fixture；2026-12-30 已按源码闭环（截断提示/防重提/未知码回落，分页入口归 backlog），见 `2026-12-30-c-appeals-notify/` |
 | `/verify-report` | — | 守卫跳转 `/verifier?redirect=/verify-report`（登录门禁），落到已归档的 m-verifier 工作台 | 登录门禁，非独立非空页 |
 
 ## 三、甄别过程判例（已回流 skill）
