@@ -223,7 +223,7 @@
 
 ## 10. 下一循环建议（不中断）
 
-1. P0-01 信任层配对扫描已收敛：后端 handler/service/repository/middleware/model/dto/pkg 与 C 端/后台纯函数均逐目录核对，剩余未挂兄弟测试的五个 handler（contest/gamification/leaderboard_ws/notify_ws/point_public）已被既有覆盖测试间接承担；`evidence_service.BuildPackage` 闭库首查询/缺回收点表第二查询错误透传已有负空间用例，存证/证书端点契约负空间由 ②③⑤⑥⑪⑫ 批次覆盖。编排层其余失败回退路径多为仓储错误透传，内存库难以强制触发，暂不硬造重复用例；后续仅在出现新模块或变异测试打红时再补。
+1. P0-01 信任层配对扫描已收敛：后端 handler/service/repository/middleware/model/dto/pkg 与 C 端/后台纯函数均逐目录核对，剩余未挂兄弟测试的五个 handler（contest/gamification/leaderboard_ws/notify_ws/point_public）已被既有覆盖测试间接承担；`evidence_service.BuildPackage` 闭库首查询/缺回收点表第二查询错误透传已有负空间用例，存证/证书端点契约负空间由 ②③⑤⑥⑪⑫ 批次覆盖。编排层其余失败回退路径多为仓储错误透传，内存库难以强制触发，暂不硬造重复用例；后续仅在出现新模块或变异测试打红时再补。已知时序敏感项：`internal/ws` `TestReadPump_PongHandler` 靠固定 sleep（50ms/200ms）等 ping/pong 回环，全量并行压力下偶发一例失败；单包隔离、3 轮复跑与全量套件复跑均绿，ReadPump 生命周期代码无缺陷，未改测试；若再次出现先复跑单包确认是否 flake，连续两轮红再把固定等待改为轮询到期判定。
 2. 待产品裁决后再推进 P1-01/P1-02 首页 IA 方案；裁决前只做 §4.5 的 C 层单页低风险微调。
 3. 按 §7.2 排队补验灵光局部改图（图生图/指尖改图）通道；静态 HTML 参考稿已验证归档，产物归档到对应 `rounds/` 目录并回填通用手册。
 4. 补齐后端全量测试与后台单测基线记录，消除本轮未复跑项。
