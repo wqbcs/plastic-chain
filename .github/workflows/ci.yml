@@ -44,7 +44,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Go ${{ env.GO_VERSION }}
         uses: actions/setup-go@v5
@@ -117,7 +117,7 @@ jobs:
           - app: frontend-mini-component
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # 顺序约束：setup-node 的 cache: pnpm 要在 PATH 上找到 pnpm 才能恢复 pnpm store 缓存，
       # 因此 pnpm/action-setup 必须先于 setup-node；反序会报 "Unable to locate executable file: pnpm"。
@@ -307,7 +307,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # (a) 提供插值所需的全部 ${VAR:?} 变量；仅参与插值，不连真库。
       - name: Provide .env for compose interpolation
@@ -343,7 +343,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -367,7 +367,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Node ${{ env.NODE_VERSION }}
         uses: actions/setup-node@v4
@@ -405,7 +405,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Go ${{ env.GO_VERSION }}
         uses: actions/setup-go@v5
