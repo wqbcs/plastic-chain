@@ -538,13 +538,14 @@ async function load() {
   loading.value = true
   try {
     const data = await getNearby(origin.value ? origin.value.lat : null, origin.value ? origin.value.lng : null, 20)
-    if (seq !== loadSeq) return
+    if (seq !== loadSeq) return false
     needLogin.value = false
     points.value = sortPoints(Array.isArray(data.points) ? data.points : [])
     // 定位成功且有点位时，默认选中最近的一个，地图与列表开局就对齐。
     if (!activeId.value && points.value.length) activeId.value = points.value[0].id
+    return true
   } catch (e) {
-    if (seq !== loadSeq) return
+    if (seq !== loadSeq) return false
     // 401 走「需要登录」，其它才是真的失败（网络、5xx、契约不匹配）。
     if (e && e.response && e.response.status === 401) {
       needLogin.value = true
@@ -553,6 +554,7 @@ async function load() {
       // 不直传 e.message：底层的英文原文会让用户以为是自己的定位有问题（见 utils/apiFailure.js）
       error.value = userFacingError(e, t, 'mapNearby.load_failed')
     }
+    return false
   } finally {
     if (seq === loadSeq) {
       loading.value = false
@@ -589,16 +591,20 @@ function goLogin() {
 
 async function onRefresh() {
   const res = await locateWithReason()
+  let locateOk = false
   if (res.point) {
     // 手动选过的位置在用户主动下拉刷新时才被真实定位替换，避免一次失败就丢掉。
     origin.value = res.point
     noteSuccess()
-    showToast(t('mapNearby.refreshed'))
+    locateOk = true
   } else {
     await noteFailure(res.reason)
-    showToast(tipSub.value)
   }
-  await load()
+  const ok = await load()
+  // 成功提示只以数据加载结果为准：定位成功但点位请求失败时，不谎称「已刷新」；
+  // 加载失败的错误面板已呈现，这里不再重复弹失败提示。
+  if (ok && locateOk) showToast(t('mapNearby.refreshed'))
+  else if (!locateOk) showToast(tipSub.value)
 }
 
 function selectPoint(id) {

@@ -26,7 +26,7 @@
 | c-profile | `/profile` 我的（2026-12-29 续轮：失败提示条与 Home 同口径降级为 `--su-warn` 深琥珀小字，见 `2026-12-29-c-profile-tip/`） |
 | c-certificates | `/certificates` 证书中心 |
 | c-cert-detail | `/certificate/:cert_no` 证书详情 |
-| c-map-nearby | `/map-nearby` 就近点位 |
+| c-map-nearby | `/map-nearby` 就近点位（2026-12-30 续轮：成功 toast 挂到数据加载结果上，定位成功但点位请求失败不再谎称已刷新，见 `2026-12-30-c-map-nearby-refresh/`） |
 | c-dpp-scan | `/dpp-scan` DPP 护照扫码 |
 | c-dashboard | `/dashboard` 实时看板（2026-12-29 二轮闭环） |
 | c-carbon-method | `/carbon-method` 碳核算方法学披露页（2026-12-30 闭环：统一口径缺行背书修复 + 生效期措辞对称，见 `2026-12-30-c-carbon-method/`） |
