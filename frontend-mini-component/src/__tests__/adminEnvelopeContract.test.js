@@ -29,6 +29,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createRenderer, defineComponent, h, nextTick } from 'vue'
 import http from '@/api/index'
+import { echarts } from '@/utils/echartsCore'
 import { ElMessage } from 'element-plus'
 
 import BigScreenView from '@/views/BigScreenView.vue'
@@ -276,8 +277,8 @@ afterEach(() => {
 describe('BigScreenView · GET /admin/bigscreen/snapshot 返回 snapshot 本体', () => {
   const SNAPSHOT = {
     teams: [
-      { team_name: '甲队', score: 12.5, tier: 'S' },
-      { team_name: '乙队', score: 8.25, tier: 'A' },
+      { team_name: '甲队', total_carbon_reduction_kg: 12.5, tier: 'S' },
+      { team_name: '乙队', total_carbon_reduction_kg: 8.25, tier: 'A' },
     ],
     personal: [
       { nickname: 'u1', score: 5.5, tier: 'S' },
@@ -306,6 +307,12 @@ describe('BigScreenView · GET /admin/bigscreen/snapshot 返回 snapshot 本体'
     expect(text).toContain('累计减排 42.4 kg') // Number(...).toFixed(1)
     expect(text).toContain('决赛封榜')
     expect(text).toContain('距封榜 90s')
+
+    // 回归：团队榜柱体必须取后端 total_carbon_reduction_kg（碳减排 kg），
+    // 误取不存在的 score 会让柱体值为 undefined、柱子不可见（只剩类目轴）。
+    const chartInst = vi.mocked(echarts.init).mock.results[0].value
+    const opt = chartInst.setOption.mock.calls.at(-1)[0]
+    expect(opt.series[0].data.map((d) => d.value)).toEqual([12.5, 8.25])
   })
 
   it('空 / 异常快照：不抛错，降级为空榜单与 0 值', async () => {

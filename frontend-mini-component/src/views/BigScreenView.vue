@@ -26,7 +26,7 @@
         <el-table :data="personal" size="small" height="560" stripe>
           <el-table-column type="index" label="名次" width="60" />
           <el-table-column prop="nickname" label="用户" />
-          <el-table-column label="积分/碳(kg)">
+          <el-table-column label="碳(kg)">
             <template #default="{ row }">{{ formatScore(row.score) }}</template>
           </el-table-column>
           <el-table-column label="来源" width="76">
@@ -129,29 +129,36 @@ function handleResize() {
 function renderTeamChart() {
   if (!chart) return
   const names = teams.value.map((t) => t.team_name)
-  const scores = teams.value.map((t) => t.score)
+  // 后端团队榜口径是 total_carbon_reduction_kg（碳减排 kg）；早期快照曾带 score，做兜底兼容。
+  // 此前误取 t.score，而后端团队对象并无该字段，柱体值为 undefined → 柱子不可见（只剩类目轴）。
+  const scores = teams.value.map((t) => t.total_carbon_reduction_kg ?? t.score ?? 0)
   const colors = teams.value.map((t) => tierColor(t.tier))
-  chart.setOption({
-    grid: { left: 90, right: 40, top: 20, bottom: 30 },
-    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-    xAxis: { type: 'value', name: 'kg' },
-    yAxis: {
-      type: 'category',
-      data: names.slice().reverse(),
-      axisLabel: { color: '#fff' },
-    },
-    series: [
-      {
-        type: 'bar',
-        data: scores.slice().reverse().map((v, i) => ({
-          value: v,
-          itemStyle: { color: colors[scores.length - 1 - i] },
-        })),
-        label: { show: true, position: 'right', color: '#fff' },
-        barWidth: '55%',
+  chart.setOption(
+    {
+      animation: false,
+      grid: { left: 90, right: 40, top: 20, bottom: 30 },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+      xAxis: { type: 'value', name: 'kg' },
+      yAxis: {
+        type: 'category',
+        inverse: true,
+        data: names,
+        axisLabel: { color: '#fff' },
       },
-    ],
-  })
+      series: [
+        {
+          type: 'bar',
+          barMaxWidth: 18,
+          data: scores.map((v, i) => ({
+            value: v,
+            itemStyle: { color: colors[i], borderRadius: [0, 3, 3, 0] },
+          })),
+          label: { show: true, position: 'right', color: '#fff' },
+        },
+      ],
+    },
+    true
+  )
 }
 
 function tierColor(tier) {
@@ -300,6 +307,10 @@ onBeforeUnmount(() => {
   background: rgba(255, 255, 255, 0.04);
   border-radius: 12px;
 }
+.bs-personal {
+  /* 深色大屏下条纹行必须是同色系明度台阶；用 Element 变量覆盖默认近白底，避免近白底配浅字 */
+  --el-table-row-striped-bg-color: rgba(255, 255, 255, 0.09);
+}
 .bs-personal :deep(.el-table) {
   background: transparent;
 }
@@ -308,6 +319,9 @@ onBeforeUnmount(() => {
 .bs-personal :deep(.el-table td.el-table__cell) {
   background: rgba(255, 255, 255, 0.04);
   color: #e6f0fa;
+}
+.bs-personal :deep(.el-table__row--striped td.el-table__cell) {
+  background: rgba(255, 255, 255, 0.09);
 }
 .bs-real {
   color: var(--su-text-3, #909399);
