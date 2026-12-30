@@ -7,15 +7,15 @@
 
 | 路由 | slug | 数据实况 | before 归档 | 灵光评审 |
 | --- | --- | --- | --- | --- |
-| `/users` | admin-users | 70 位注册用户，20 行/页；列 ID/昵称/手机号/积分/等级/注册时间/操作；动作「调整积分」；多为未绑定手机 | `2026-12-29-admin-users/before/` | 待评审 |
-| `/exchange-items` | admin-exchange-items | 7 件商品；列 ID/名称/分类/二级类目/所需积分/库存/供给类型/排序/操作；右上「新建商品」 | `2026-12-29-admin-exchange-items/before/` | 待评审 |
-| `/recovery-points` | admin-recovery-points | 4 个点位（1 可核销 / 3 待配核验员）；琥珀警示条；动作 重置/改绑/解除绑定/停用/配置核验员 | `2026-12-29-admin-recovery-points/before/` | 待评审 |
-| `/orders` | admin-orders | 3 笔兑换订单；列 订单号/用户/商品/状态/消耗积分/创建时间；共 3 条 | `2026-12-29-admin-orders/before/` | 待评审 |
-| `/team-manage` | admin-team-manage | 3 支团队；列 ID/团队名/类型/队长/人数/总碳减排(kg)/等级/赛季分/状态/操作；右上「新建团队」 | `2026-12-29-admin-team-manage/before/` | 待评审 |
-| `/carbon-factors` | admin-carbon-factors | 7 条内置因子（PET/HDPE/PP/LDPE/PS/PVC/OTHER）；来源 未落库；「导出/新增因子」 | `2026-12-29-admin-carbon-factors/before/` | 待评审 |
-| `/notification-broadcast` | admin-notification-broadcast | 群发表单（事件类型/标题/正文/接收范围/发送）；送达统计 50 累计 / 0 已读 / 50 未读 | `2026-12-29-admin-notification-broadcast/before/` | 待评审 |
+| `/users` | admin-users | 70 位注册用户，20 行/页；列 ID/昵称/手机号/积分/等级/注册时间/操作；动作「调整积分」；多为未绑定手机 | `2026-12-29-admin-users/before/` | **已评审**，见该目录 `验收记录.md` |
+| `/exchange-items` | admin-exchange-items | 7 件商品；列 ID/名称/分类/二级类目/所需积分/库存/供给类型/排序/操作；右上「新建商品」 | `2026-12-29-admin-exchange-items/before/` | **已评审**，见该目录 `验收记录.md` |
+| `/recovery-points` | admin-recovery-points | 4 个点位（1 可核销 / 3 待配核验员）；琥珀警示条；动作 重置/改绑/解除绑定/停用/配置核验员 | `2026-12-29-admin-recovery-points/before/` | **已评审**，见该目录 `验收记录.md` |
+| `/orders` | admin-orders | 3 笔兑换订单；列 订单号/用户/商品/状态/消耗积分/创建时间；共 3 条 | `2026-12-29-admin-orders/before/` | **已评审**，见该目录 `验收记录.md` |
+| `/team-manage` | admin-team-manage | 3 支团队；列 ID/团队名/类型/队长/人数/总碳减排(kg)/等级/赛季分/状态/操作；右上「新建团队」 | `2026-12-29-admin-team-manage/before/` | **已评审**，见该目录 `验收记录.md` |
+| `/carbon-factors` | admin-carbon-factors | 7 条内置因子（PET/HDPE/PP/LDPE/PS/PVC/OTHER）；来源 未落库；「导出/新增因子」 | `2026-12-29-admin-carbon-factors/before/` | **已评审**，见该目录 `验收记录.md` |
+| `/notification-broadcast` | admin-notification-broadcast | 群发表单（事件类型/标题/正文/接收范围/发送）；送达统计 50 累计 / 0 已读 / 50 未读 | `2026-12-29-admin-notification-broadcast/before/` | **已评审**，见该目录 `验收记录.md` |
 | `/bigscreen` | admin-bigscreen | 参与 70、累计减排 115.5kg；团队榜 3、个人榜 8；深色大屏 | `2026-12-29-admin-bigscreen/`（before + after + 验收记录） | **已评审并修复**，见该目录 `验收记录.md` |
-| `/dispatch-board` | admin-dispatch-board | 全平台隐性碳减排 1.17kg；3 点位负载率表（兰州西站 / 兰工坪校区东门 / 彭家坪校区东门） | `2026-12-29-admin-dispatch-board/before/` | 待评审 |
+| `/dispatch-board` | admin-dispatch-board | 全平台隐性碳减排 1.17kg；3 点位负载率表（兰州西站 / 兰工坪校区东门 / 彭家坪校区东门） | `2026-12-29-admin-dispatch-board/before/` | **已评审**，见该目录 `验收记录.md` |
 
 此前已归档的两屏：`/dashboard`（运营看板，`2026-12-29-admin-dashboard/`）、`/verify-review`（核验审核，`2026-12-29-admin-verify-review/`）。
 
@@ -43,5 +43,6 @@
 
 ## 四、后续待办
 
-- 8 个基线非空视图（users / exchange-items / recovery-points / orders / team-manage / carbon-factors / notification-broadcast / dispatch-board）尚未送灵光请教式评审；送审时按 `admin-bigscreen` 同闭环：挂图 → 请教式分级意见 → 回源码裁决 → 落地低风险项 → 二次截图复审。
+- 8 个基线非空视图（users / exchange-items / recovery-points / orders / team-manage / carbon-factors / notification-broadcast / dispatch-board）已按 `admin-bigscreen` 同闭环完成：挂图 → 请教式分级意见 → 回源码裁决 → 落地低风险项 → 复验归档；各页未决项见对应目录 `验收记录.md` 末节。
+- 空态 / 守卫视图待有真实数据或补引导空态设计后再评。
 - 大屏未决项见 `2026-12-29-admin-bigscreen/验收记录.md` 末节。
