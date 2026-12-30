@@ -154,6 +154,41 @@ func TestCompetitionEvidencePackage_ServiceError(t *testing.T) {
 	require.Equal(t, http.StatusInternalServerError, w.Code)
 }
 
+// setupClosedCompetitionHandler wires the full competition stack on a closed SQL
+// handle so the first repository query fails (mirroring a DB drop / connectivity
+// loss). Each error-mapping test registers only the endpoint under test and
+// asserts the service error surfaces as 500, never a 200 with an empty payload.
+func setupClosedCompetitionHandler(t *testing.T) *handler.CompetitionHandler {
+	t.Helper()
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	require.NoError(t, sqlDB.Close())
+
+	recyclingRepo := repository.NewRecyclingOrderRepository(db)
+	certRepo := repository.NewCertRecordRepository(db)
+	pointsRepo := repository.NewPointsTransactionRepository(db)
+	recoveryRepo := repository.NewRecoveryPointRepository(db)
+	userRepo := repository.NewUserRepository(db)
+	carbonRepo := repository.NewCarbonRepository(db)
+	ipRepo := repository.NewIntellectualPropertyRepository(db)
+	memberRepo := repository.NewProjectMemberRepository(db)
+	auditRepo := repository.NewAuditLogRepository(db)
+	evRepo := repository.NewExternalEvidenceRepository(db)
+
+	coverageSvc := service.NewCoverageService(recoveryRepo)
+	appSvc := service.NewApplicationService(recyclingRepo, userRepo, pointsRepo, certRepo, recoveryRepo, coverageSvc)
+	talentSvc := service.NewTalentService(memberRepo, auditRepo, recyclingRepo, userRepo)
+	ipSvc := service.NewIPService(ipRepo, memberRepo)
+	evSvc := service.NewExternalEvidenceService(evRepo, coverageSvc, recyclingRepo)
+	pitchSvc := service.NewPitchService(appSvc)
+	reconSvc := service.NewReconciliationService(coverageSvc, recyclingRepo, recoveryRepo)
+	evidenceSvc := service.NewEvidenceService(recyclingRepo, certRepo, pointsRepo, recoveryRepo, userRepo, carbonRepo)
+
+	return handler.NewCompetitionHandler(evidenceSvc, coverageSvc, appSvc, talentSvc, ipSvc, evSvc, pitchSvc, reconSvc)
+}
+
 // ===== CoverageMatrix tests =====
 
 func TestCompetitionCoverageMatrix_Success(t *testing.T) {
@@ -266,6 +301,63 @@ func TestCompetitionReconciliation_DefaultRange(t *testing.T) {
 	req := httptest.NewRequest("GET", "/api/v1/admin/competition/reconciliation", nil)
 	app.ServeHTTP(w, req)
 	require.Equal(t, http.StatusOK, w.Code)
+}
+
+// ===== Closed-DB service-error mappings (500) =====
+
+func TestCompetitionCoverageMatrix_ServiceError(t *testing.T) {
+	h := setupClosedCompetitionHandler(t)
+	app := gin.New()
+	app.GET("/api/v1/admin/competition/coverage-matrix", h.CoverageMatrix)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", "/api/v1/admin/competition/coverage-matrix?start=2026-01-01&end=2026-08-10", nil)
+	app.ServeHTTP(w, req)
+	require.Equal(t, http.StatusInternalServerError, w.Code)
+}
+
+func TestCompetitionApplicationSheet_ServiceError(t *testing.T) {
+	h := setupClosedCompetitionHandler(t)
+	app := gin.New()
+	app.GET("/api/v1/admin/competition/application-sheet", h.ApplicationSheet)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", "/api/v1/admin/competition/application-sheet?start=2026-01-01&end=2026-08-10", nil)
+	app.ServeHTTP(w, req)
+	require.Equal(t, http.StatusInternalServerError, w.Code)
+}
+
+func TestCompetitionTalentReport_ServiceError(t *testing.T) {
+	h := setupClosedCompetitionHandler(t)
+	app := gin.New()
+	app.GET("/api/v1/admin/competition/talent-report", h.TalentReport)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", "/api/v1/admin/competition/talent-report?start=2026-01-01&end=2026-08-10", nil)
+	app.ServeHTTP(w, req)
+	require.Equal(t, http.StatusInternalServerError, w.Code)
+}
+
+func TestCompetitionPitchSheet_ServiceError(t *testing.T) {
+	h := setupClosedCompetitionHandler(t)
+	app := gin.New()
+	app.GET("/api/v1/admin/competition/pitch-sheet", h.PitchSheet)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", "/api/v1/admin/competition/pitch-sheet?start=2026-01-01&end=2026-08-10", nil)
+	app.ServeHTTP(w, req)
+	require.Equal(t, http.StatusInternalServerError, w.Code)
+}
+
+func TestCompetitionReconciliation_ServiceError(t *testing.T) {
+	h := setupClosedCompetitionHandler(t)
+	app := gin.New()
+	app.GET("/api/v1/admin/competition/reconciliation", h.Reconciliation)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", "/api/v1/admin/competition/reconciliation?start=2026-01-01&end=2026-08-10", nil)
+	app.ServeHTTP(w, req)
+	require.Equal(t, http.StatusInternalServerError, w.Code)
 }
 
 // ===== Date swap tests =====
