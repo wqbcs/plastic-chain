@@ -37,7 +37,7 @@
 | m-verifier | `/verifier` 核验员工作台登录入口 |
 | m-verify-scan | `/verify-scan` 扫码核验 |
 | m-verify-stock | `/verify-stock` 核验库存 |
-| m-verify-pending | `/verify-pending` 待核验 |
+| m-verify-pending | `/verify-pending` 待核验（2026-12-30 二轮闭环：首载失败边界 + 刷新/翻页竞态守卫 + 翻页 error 态 + 有效期语义，见 `2026-12-30-m-verify-pending/`） |
 
 ## 二、本轮甄别：空态 / 守卫 / 跳转（不单页出美化稿）
 
