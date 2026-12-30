@@ -49,13 +49,16 @@ vi.mock('@/api/index', () => ({
   },
 }))
 
-// ===== mock：Element Plus 只用到 ElMessage（组件走下面的桩）=====
+// ===== mock：Element Plus 只用到 ElMessage 与 ElMessageBox.confirm（组件走下面的桩）=====
 vi.mock('element-plus', () => ({
   ElMessage: {
     success: vi.fn(),
     error: vi.fn(),
     warning: vi.fn(),
     info: vi.fn(),
+  },
+  ElMessageBox: {
+    confirm: vi.fn().mockResolvedValue(),
   },
 }))
 
