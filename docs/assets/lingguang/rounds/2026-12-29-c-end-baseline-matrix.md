@@ -29,6 +29,7 @@
 | c-map-nearby | `/map-nearby` 就近点位 |
 | c-dpp-scan | `/dpp-scan` DPP 护照扫码 |
 | c-dashboard | `/dashboard` 实时看板（2026-12-29 二轮闭环） |
+| c-carbon-method | `/carbon-method` 碳核算方法学披露页（2026-12-30 闭环：统一口径缺行背书修复 + 生效期措辞对称，见 `2026-12-30-c-carbon-method/`） |
 | c-login | `/login` 登录 |
 | m-verifier | `/verifier` 核验员工作台登录入口 |
 | m-verify-scan | `/verify-scan` 扫码核验 |
@@ -45,7 +46,6 @@
 | `/appeals` | c-appeals | 空态「还没有申诉记录」 | 申诉列表端点无 fixture |
 | `/team-leaderboard` | c-team-leaderboard | 邀请码输入框 +「加入」+ 碳减排榜/积分榜 tab + 总榜开关在位；榜单「暂无团队排名数据」 | team leaderboard 无 fixture |
 | `/team-detail/:id` | c-team-detail | 占位壳：标题「团队 #1」、排名 `#-`、0 人、碳减排 `— kg`、积分 `—`、发起 PK/分享团队；队内排名「暂无成员」、团队目标「暂未配置团队目标」 | team detail / members / goal 无 fixture |
-| `/carbon-method` | c-carbon-method | 空态「暂时没有可披露的核算因子」+ 脚注「口径数据由平台运营维护，未配置前不展示任何数字」 | methodology 端点无 fixture；真实后端 8080 该端点有数据 |
 | `/verify-report` | — | 守卫跳转 `/verifier?redirect=/verify-report`（登录门禁），落到已归档的 m-verifier 工作台 | 登录门禁，非独立非空页 |
 
 ## 三、甄别过程判例（已回流 skill）

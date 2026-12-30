@@ -1413,6 +1413,7 @@ signature_unknown_kid_hint: '署名はありますが対応する公開鍵が鍵
       table_count: '全 {n} 種',
       common_title: '共通の算定条件',
       since: '{date} から',
+      until: '{date} まで',
       source: '出典',
       source_link: '原文',
       boundary: '算定境界',

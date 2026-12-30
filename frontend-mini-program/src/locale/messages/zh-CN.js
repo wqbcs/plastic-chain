@@ -1300,6 +1300,7 @@ signature_unknown_kid_hint: '签名在，但对应公钥不在公钥集里，先
       table_count: '共 {n} 类',
       common_title: '统一核算口径',
       since: '自 {date} 起',
+      until: '截至 {date}',
       source: '来源',
       source_link: '来源原文',
       boundary: '核算边界',

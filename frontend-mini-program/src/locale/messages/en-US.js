@@ -1397,6 +1397,7 @@ signature_unknown_kid_hint: 'The signature exists but its public key is missing 
       table_count: '{n} materials',
       common_title: 'Common basis',
       since: 'since {date}',
+      until: 'until {date}',
       source: 'Source',
       source_link: 'Original source',
       boundary: 'Boundary',

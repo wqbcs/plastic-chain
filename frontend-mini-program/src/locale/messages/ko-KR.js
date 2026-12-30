@@ -1413,6 +1413,7 @@ signature_unknown_kid_hint: '서명은 있으나 해당 공개 키가 키 집합
       table_count: '총 {n}종',
       common_title: '공통 산정 기준',
       since: '{date}부터',
+      until: '{date}까지',
       source: '출처',
       source_link: '원문',
       boundary: '산정 경계',
