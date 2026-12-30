@@ -9,7 +9,7 @@
              「本周减碳 56.1」读成自己的（它比我的累计 7.7 还大）。 -->
         <span class="feed-scope">{{ t('feed.scope') }}</span>
       </div>
-      <span class="feed-participants">{{ t('feed.participants', { count: stats.participants }) }}</span>
+      <span class="feed-participants" :class="{ 'feed-participants--empty': stats.participants === 0 }">{{ t('feed.participants', { count: stats.participants }) }}</span>
     </div>
     <div class="feed-stats">
       <div class="feed-stat">
@@ -182,6 +182,10 @@ function relativeAgo(iso) {
   /* #4caf50 白底 2.78:1，实测不达 4.5:1（AC-8）；换成更深一档的绿 */
   color: #2e7d32;
 }
+/* 零值不承担「正向参与」语义：退回中性灰，避免空态被读成成绩 */
+.feed-participants--empty {
+  color: var(--su-text-3);
+}
 .feed-summary {
   display: flex;
   flex-wrap: wrap;
@@ -228,6 +232,7 @@ function relativeAgo(iso) {
   font-weight: 700;
   color: #2e7d32;
   line-height: 1.1;
+  font-variant-numeric: tabular-nums;
 }
 .feed-stat-unit {
   font-size: 12px;

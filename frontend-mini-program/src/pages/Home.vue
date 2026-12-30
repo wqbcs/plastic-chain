@@ -361,6 +361,7 @@ onMounted(() => {
   font-size: 28px;
   font-weight: 700;
   line-height: 1.1;
+  font-variant-numeric: tabular-nums;
 }
 .summary-value .unit {
   font-size: 14px;

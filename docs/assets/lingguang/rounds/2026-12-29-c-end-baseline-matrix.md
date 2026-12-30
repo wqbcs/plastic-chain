@@ -7,7 +7,7 @@
 
 | slug | 路由 / 页面 |
 | --- | --- |
-| c-home | `/` 首页工作台（含 r2、home-video 两轮） |
+| c-home | `/` 首页工作台（含 r2、home-video、r3 两轮；r3 零值中性化 + 数字等宽） |
 | c-ai-capture | `/ai` AI 识别扫码 |
 | c-ai-submit | 回收提交链路 |
 | c-mall | `/mall` 兑换商城 |
