@@ -308,8 +308,8 @@ onBeforeUnmount(() => {
   border-radius: 12px;
 }
 .bs-personal {
-  /* 深色大屏下条纹行必须是同色系明度台阶；用 Element 变量覆盖默认近白底，避免近白底配浅字 */
-  --el-table-row-striped-bg-color: rgba(255, 255, 255, 0.09);
+  /* 深色大屏下条纹行必须是同色系明度台阶；覆盖 EP 的 --el-fill-color-lighter（条纹行底色真正取值变量），避免近白底配浅字 */
+  --el-fill-color-lighter: rgba(255, 255, 255, 0.09);
 }
 .bs-personal :deep(.el-table) {
   background: transparent;
@@ -320,7 +320,8 @@ onBeforeUnmount(() => {
   background: rgba(255, 255, 255, 0.04);
   color: #e6f0fa;
 }
-.bs-personal :deep(.el-table__row--striped td.el-table__cell) {
+/* 特异性对齐 EP `.el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell`，否则被默认近白底压过 */
+.bs-personal :deep(.el-table__body tr.el-table__row--striped td.el-table__cell) {
   background: rgba(255, 255, 255, 0.09);
 }
 .bs-real {
