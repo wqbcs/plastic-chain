@@ -1346,6 +1346,7 @@ signature_unknown_kid_hint: '서명은 있으나 해당 공개 키가 키 집합
       share_btn: '공유 카드 생성',
       share_failed: '공유 카드 생성 실패',
       share_copied: '공유 카드 생성됨',
+      share_ready: '공유 카드 준비 완료. 아래 버튼으로 생성',
       load_failed: '팀 세부 정보 불러오기 실패',
       carbon_value: '감축 {value} kg',
       points_value: '포인트 {value}',

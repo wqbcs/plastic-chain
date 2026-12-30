@@ -1330,6 +1330,7 @@ signature_unknown_kid_hint: 'The signature exists but its public key is missing 
       share_btn: 'Generate Share Card',
       share_failed: 'Failed to generate share card',
       share_copied: 'Share card generated',
+      share_ready: 'Poster ready — tap the button below to generate',
       load_failed: 'Failed to load team details',
       carbon_value: 'Carbon {value} kg',
       points_value: 'Points {value}',

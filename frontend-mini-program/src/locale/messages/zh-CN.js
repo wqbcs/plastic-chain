@@ -1233,6 +1233,7 @@ signature_unknown_kid_hint: '签名在，但对应公钥不在公钥集里，先
       share_btn: '生成分享卡',
       share_failed: '分享卡生成失败',
       share_copied: '已生成分享卡',
+      share_ready: '海报已就绪，点下方按钮生成',
       load_failed: '团队详情加载失败',
       carbon_value: '碳减排 {value} kg',
       points_value: '积分 {value}',

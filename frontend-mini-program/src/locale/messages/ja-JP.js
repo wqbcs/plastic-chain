@@ -1346,6 +1346,7 @@ signature_unknown_kid_hint: '署名はありますが対応する公開鍵が鍵
       share_btn: '共有カード生成',
       share_failed: '共有カード生成に失敗',
       share_copied: '共有カードを生成しました',
+      share_ready: '共有カードの準備ができました。下のボタンで生成',
       load_failed: 'チーム詳細の読み込みに失敗',
       carbon_value: '削減 {value} kg',
       points_value: 'ポイント {value}',
