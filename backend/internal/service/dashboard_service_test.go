@@ -8,6 +8,34 @@ import (
 	"github.com/plastic-chain/backend/internal/repository"
 )
 
+// TestDashboardSnapshot_RepoErrorPropagates pins the aggregate failure contract:
+// with a closed SQL handle the first orderRepo query fails and BuildSnapshot must
+// return the error and a nil snapshot, not a zero-filled snapshot.
+func TestDashboardSnapshot_RepoErrorPropagates(t *testing.T) {
+	db := setupTestDB(t)
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatalf("underlying sql.DB: %v", err)
+	}
+	if err := sqlDB.Close(); err != nil {
+		t.Fatalf("close sqlDB: %v", err)
+	}
+
+	orderRepo := repository.NewRecyclingOrderRepository(db)
+	recoveryRepo := repository.NewRecoveryPointRepository(db)
+	userRepo := repository.NewUserRepository(db)
+	pointsRepo := repository.NewPointsTransactionRepository(db)
+	svc := NewDashboardService(orderRepo, recoveryRepo, userRepo, pointsRepo)
+
+	snap, err := svc.BuildSnapshot()
+	if err == nil {
+		t.Fatal("expected order repo error to propagate, got nil err")
+	}
+	if snap != nil {
+		t.Fatal("expected nil snapshot on failure")
+	}
+}
+
 // TestDashboardSnapshotShape seeds a representative dataset and verifies that
 // BuildSnapshot shapes every metric correctly from the repositories.
 func TestDashboardSnapshotShape(t *testing.T) {

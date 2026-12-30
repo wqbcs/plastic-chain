@@ -16,6 +16,21 @@ import (
 	"gorm.io/gorm"
 )
 
+// TestListAdminTeams_RepoErrorPropagates pins the admin list failure contract:
+// with a closed SQL handle the team filter query fails and ListAdminTeams must
+// return the error with a nil slice and zero total, not an empty successful board.
+func TestListAdminTeams_RepoErrorPropagates(t *testing.T) {
+	db, svc := newTeamServiceDB(t)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	require.NoError(t, sqlDB.Close())
+
+	rows, total, err := svc.ListAdminTeams(dto.ListQuery{Page: 1, PageSize: 10})
+	require.Error(t, err, "expected repo query error to propagate")
+	require.Nil(t, rows)
+	require.Zero(t, total)
+}
+
 func newTeamServiceDB(t *testing.T) (*gorm.DB, TeamService) {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})

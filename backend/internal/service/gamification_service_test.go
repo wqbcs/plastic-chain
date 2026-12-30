@@ -42,6 +42,26 @@ func gxSeedUser(t *testing.T, db *gorm.DB, id uint64, streakDays int, lastDate *
 	require.NoError(t, db.Create(&model.CarbonAccount{UserID: id, TotalCarbonReductionKg: totalKg}).Error)
 }
 
+// TestGamificationCenter_RepoErrorPropagates pins the center failure contract:
+// with a closed SQL handle the user lookup fails and ListForUser must return the
+// error with a nil center, not a zeroed successful dashboard.
+func TestGamificationCenter_RepoErrorPropagates(t *testing.T) {
+	db, hub := gxSetup(t)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	require.NoError(t, sqlDB.Close())
+
+	svc := service.NewGamificationService(
+		repository.NewUserRepository(db), repository.NewCarbonRepository(db),
+		repository.NewPointsTransactionRepository(db), nil, nil, hub,
+		repository.NewSysConfigRepository(db), gamification.NewPlanetService(),
+	)
+
+	center, err := svc.ListForUser(1)
+	require.Error(t, err, "expected repo error to propagate")
+	require.Nil(t, center)
+}
+
 // 每日首投加倍：OnRecycleVerified 仅在「今日首投」时补发加倍差额
 // base*(mult-1)=50（基础分由 VerifyOrder 另行发放，不在此计）；同日重复投放不再补。
 func TestGamificationDailyBonusFirstVsContinuing(t *testing.T) {
