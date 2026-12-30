@@ -21,10 +21,10 @@
 
       <el-table :data="rows" v-loading="loading" stripe border>
         <el-table-column prop="material_type" label="品类" width="120" />
-        <el-table-column prop="recycle_reduction_factor" label="回收减排因子" width="130" />
-        <el-table-column prop="transport_emission_factor" label="运输排放" width="110" />
-        <el-table-column prop="processing_energy_factor" label="加工能耗" width="110" />
-        <el-table-column prop="grid_electricity_emission" label="电网排放" width="110" />
+        <el-table-column prop="recycle_reduction_factor" label="回收减排因子" width="130" align="right" />
+        <el-table-column prop="transport_emission_factor" label="运输排放" width="110" align="right" />
+        <el-table-column prop="processing_energy_factor" label="加工能耗" width="110" align="right" />
+        <el-table-column prop="grid_electricity_emission" label="电网排放" width="110" align="right" />
         <el-table-column label="来源" width="130">
           <template #default="{ row }">
             <el-tag :type="sourceTag(row.source)" size="small">{{ sourceLabel(row.source) }}</el-tag>
