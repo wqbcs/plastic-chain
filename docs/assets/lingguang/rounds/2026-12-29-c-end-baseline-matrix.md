@@ -23,7 +23,7 @@
 | c-points-ledger | `/points-ledger` 积分流水 |
 | c-my-deliveries | `/my-deliveries` 我的投递 |
 | c-my-impact | `/my-impact` 个人影响面板 |
-| c-profile | `/profile` 我的 |
+| c-profile | `/profile` 我的（2026-12-29 续轮：失败提示条与 Home 同口径降级为 `--su-warn` 深琥珀小字，见 `2026-12-29-c-profile-tip/`） |
 | c-certificates | `/certificates` 证书中心 |
 | c-cert-detail | `/certificate/:cert_no` 证书详情 |
 | c-map-nearby | `/map-nearby` 就近点位 |
