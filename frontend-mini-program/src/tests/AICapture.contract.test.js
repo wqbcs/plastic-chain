@@ -82,6 +82,52 @@ describe('AICapture · 识别与投递契约', () => {
     wrapper.unmount()
   })
 
+  it('识别 400 回传英文绑定文案时，按本地通用词兜底，不把英文原文上屏', async () => {
+    const wrapper = await mountPage()
+    const state = setupState(wrapper)
+
+    const file = new File(['x'], 'sample.png', { type: 'image/png' })
+    await state.handleSelectedFile(file, IMAGE_DATA_URL)
+    await flushPromises()
+
+    api.recognizeImage.mockRejectedValue({
+      response: { status: 400, data: { code: 4001, message: 'missing image' } },
+    })
+    await state.performRecognition()
+    await flushPromises()
+
+    const errorArea = wrapper.find('.error-area')
+    expect(errorArea.exists()).toBe(true)
+    expect(errorArea.text()).toContain('图片数据无效，请重新拍摄')
+    expect(errorArea.text()).not.toContain('missing image')
+    wrapper.unmount()
+  })
+
+  it('提交 400 回传英文参数文案时，按本地通用词兜底，不把英文原文上屏', async () => {
+    const wrapper = await mountPage()
+    const state = setupState(wrapper)
+
+    const file = new File(['x'], 'sample.png', { type: 'image/png' })
+    await state.handleSelectedFile(file, IMAGE_DATA_URL)
+    await flushPromises()
+    api.recognizeImage.mockResolvedValue({ material_type: 'PET', confidence: 0.9 })
+    await state.performRecognition()
+    await flushPromises()
+
+    await wrapper.find('.weight-input').setValue('1.25')
+    api.submitRecyclingOrder.mockRejectedValue({
+      response: { status: 400, data: { code: 4001, message: 'invalid weight or material' } },
+    })
+    await state.submitOrder()
+    await flushPromises()
+
+    const errorArea = wrapper.find('.error-area')
+    expect(errorArea.exists()).toBe(true)
+    expect(errorArea.text()).toContain('提交失败，请重试')
+    expect(errorArea.text()).not.toContain('invalid weight')
+    wrapper.unmount()
+  })
+
   it('投递只发 material_type + est_weight_kg，绝不携带假回收点', async () => {
     const wrapper = await mountPage()
     const state = setupState(wrapper)

@@ -8,7 +8,7 @@
 | slug | 路由 / 页面 |
 | --- | --- |
 | c-home | `/` 首页工作台（含 r2、home-video、r3 两轮；r3 零值中性化 + 数字等宽；2026-12-30 r4 二次评审闭环，零源码增量，逐条驳回误读 / 归挂起专项，见 `2026-12-30-c-home-r4/`） |
-| c-ai-capture | `/ai` AI 识别扫码 |
+| c-ai-capture | `/ai` AI 识别扫码（2026-12-30 续轮：识别/提交三处后端英文文案补齐 CJK 守卫，英文绑定/参数错误回退本地四语通用词，code 映射与后端 errcode 本地化归 backlog，见 `2026-12-30-c-aicapture-server-message-guard/`） |
 | c-ai-submit | 回收提交链路 |
 | c-mall | `/mall` 兑换商城 |
 | c-trace | `/trace` 溯源查询（2026-12-30 续轮：徽章 DIAMOND 补映射 + 三处未知码回落本地化，原型链守卫归 backlog，见 `2026-12-30-c-trace/`；2026-12-30 再续轮：休眠组合式 useTraceLogic.js 补 DIAMOND 键 + 断言校准，单一源收敛/回落分叉归 backlog，见 `2026-12-30-c-trace-composable-badge/`） |
