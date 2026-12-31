@@ -1379,6 +1379,7 @@ signature_unknown_kid_hint: '签名在，但对应公钥不在公钥集里，先
       unit_login: '次登录',
       unit_streak: '天连续投放',
       unit_planet: '颗星球',
+      unit_points: '分',
       load_failed: '任务加载失败，请检查网络后重试',
       claim_success: '领取成功：+{points} 积分，当前余额 {balance}',
       claim_already: '该任务本周期已领取',

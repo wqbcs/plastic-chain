@@ -1493,6 +1493,7 @@ signature_unknown_kid_hint: '署名はありますが対応する公開鍵が鍵
       unit_login: '回のログイン',
       unit_streak: '日連続投稿',
       unit_planet: '個の惑星',
+      unit_points: 'pt',
       load_failed: 'タスクの読み込みに失敗しました。ネットワークを確認して再試行してください',
       claim_success: '受け取り成功：+{points} ポイント、現在の残高 {balance}',
       claim_already: 'このタスクは今回の期間で受け取り済みです',

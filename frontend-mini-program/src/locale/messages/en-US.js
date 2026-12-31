@@ -1477,6 +1477,7 @@ signature_unknown_kid_hint: 'The signature exists but its public key is missing 
       unit_login: 'logins',
       unit_streak: 'days streak',
       unit_planet: 'planets',
+      unit_points: 'pts',
       load_failed: 'Failed to load tasks. Please check your network and try again.',
       claim_success: 'Claimed: +{points} points, current balance {balance}',
       claim_already: 'This task has already been claimed this period',

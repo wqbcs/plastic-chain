@@ -1493,6 +1493,7 @@ signature_unknown_kid_hint: '서명은 있으나 해당 공개 키가 키 집합
       unit_login: '회 로그인',
       unit_streak: '일 연속 투입',
       unit_planet: '개 행성',
+      unit_points: '점',
       load_failed: '작업을 불러오지 못했습니다. 네트워크를 확인한 후 다시 시도해 주세요',
       claim_success: '수령 성공: +{points} 포인트, 현재 잔액 {balance}',
       claim_already: '이 작업은 이번 주기에 이미 수령했습니다',
