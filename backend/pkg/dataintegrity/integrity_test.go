@@ -375,3 +375,56 @@ func TestEveryFindingIsSelfDescribing(t *testing.T) {
 		}
 	}
 }
+
+// ---------------------------------------------------------------------------
+// Threshold-band / negative-input gaps (P0-01 adversarial coverage)
+// ---------------------------------------------------------------------------
+
+// TestRoundNumbersNoticeBand locks the middle z band [2.0, 3.0): a mild
+// over-representation of terminal zeros must land on NOTICE, neither the
+// blocking WARN nor the clean OK. n=300, 41 values end in 0 (z≈2.12).
+func TestRoundNumbersNoticeBand(t *testing.T) {
+	vals := make([]float64, 0, 300)
+	for i := 1; i <= 41; i++ { // 41 values ending in 0
+		vals = append(vals, float64(10*i))
+	}
+	for i := 1; i <= 259; i++ { // 259 values ending in 1 (never 0)
+		vals = append(vals, float64(10*i+1))
+	}
+	f := CheckRoundNumbers(vals)
+	if f.SampleSize != 300 {
+		t.Fatalf("SampleSize = %d, want 300", f.SampleSize)
+	}
+	if f.Level != LevelNotice {
+		t.Fatalf("Level = %s, want NOTICE (z=%v, summary=%q)", f.Level, f.Statistic, f.Summary)
+	}
+	if f.Statistic < 2.0 || f.Statistic >= 3.0 {
+		t.Fatalf("z = %v, want in [2.0, 3.0) Notice band", f.Statistic)
+	}
+}
+
+// TestArithmeticNoticeBand locks the CV band [0.02, 0.10): a mildly uniform
+// ramp must be NOTICE, not a WARN (near-perfect) nor OK (noisy).
+// Increments [10,11,10,11,10] → mean 10.4, sd ≈0.490, CV ≈0.047.
+func TestArithmeticNoticeBand(t *testing.T) {
+	f := CheckArithmetic([]float64{0, 10, 21, 31, 42, 52})
+	if f.Level != LevelNotice {
+		t.Fatalf("Level = %s, want NOTICE; CV=%v summary=%q", f.Level, f.Statistic, f.Summary)
+	}
+	if f.Statistic < 0.02 || f.Statistic >= 0.10 {
+		t.Fatalf("CV = %v, want in [0.02, 0.10) Notice band", f.Statistic)
+	}
+}
+
+// TestGeometricInconclusiveOnNegativeMonth guards the negative-value branch: a
+// negative reading makes the growth ratio undefined, so the honest outcome is
+// INCONCLUSIVE rather than a computed (or divided) verdict.
+func TestGeometricInconclusiveOnNegativeMonth(t *testing.T) {
+	f := CheckGeometric([]float64{-10, 20, 30, 40})
+	if f.Level != LevelInconclusive {
+		t.Fatalf("Level = %s, want INCONCLUSIVE on a negative reading", f.Level)
+	}
+	if f.Detail == "" {
+		t.Fatal("Detail must explain why the negative reading is undefined")
+	}
+}

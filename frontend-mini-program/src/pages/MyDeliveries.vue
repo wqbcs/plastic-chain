@@ -106,10 +106,15 @@
 
               <view v-if="meta(o.status).state === 'rejected'" class="card-foot">
                 <text class="foot-label is-bad">{{ t('deliveries.rejected_reason') }}</text>
-                <text class="foot-note">{{ o.notes || t('deliveries.rejected_no_reason') }}</text>
+                <text class="foot-note">{{ rejectReasonText(o) }}</text>
                 <!-- 被拒之后最常见的困惑是「那我这袋料怎么办」。不给下一步，用户就只是被拒绝了。 -->
                 <view class="pending-nearby" @click.stop="goNearby">
                   <text>{{ t('deliveries.rejected_next') }}</text>
+                  <text class="nearby-arrow">›</text>
+                </view>
+                <!-- FE-10：对驳回结果有异议时，可提交申诉由运营复核。 -->
+                <view class="pending-nearby" @click.stop="goAppeal(o.id)">
+                  <text>{{ t('appeals.rejected_entry') }}</text>
                   <text class="nearby-arrow">›</text>
                 </view>
               </view>
@@ -151,6 +156,7 @@ import {
   isVerifyCodeExpired,
   summarizeDeliveries,
   sortByCreatedDesc,
+  rejectReasonKey,
 } from '@/utils/delivery'
 
 const { t } = useI18nStore()
@@ -189,6 +195,18 @@ function codeExpired(order) {
 
 function goNearby() {
   router.push('/map-nearby')
+}
+
+// 驳回理由：优先结构化理由码按本地语言映射；历史单无码时回退自由文本 notes。
+function rejectReasonText(o) {
+  if (o && o.reject_reason_code) {
+    return t(`appeals.reason_${rejectReasonKey(o.reject_reason_code)}`)
+  }
+  return (o && o.notes) || t('deliveries.rejected_no_reason')
+}
+
+function goAppeal(orderId) {
+  router.push({ path: '/appeals', query: { order_id: orderId } })
 }
 
 // 正在换码的订单 id：只锁这一张卡，避免连点时把同一单换两张码（前一张立刻作废）。

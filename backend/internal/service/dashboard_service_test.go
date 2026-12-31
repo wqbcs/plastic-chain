@@ -8,6 +8,34 @@ import (
 	"github.com/plastic-chain/backend/internal/repository"
 )
 
+// TestDashboardSnapshot_RepoErrorPropagates pins the aggregate failure contract:
+// with a closed SQL handle the first orderRepo query fails and BuildSnapshot must
+// return the error and a nil snapshot, not a zero-filled snapshot.
+func TestDashboardSnapshot_RepoErrorPropagates(t *testing.T) {
+	db := setupTestDB(t)
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatalf("underlying sql.DB: %v", err)
+	}
+	if err := sqlDB.Close(); err != nil {
+		t.Fatalf("close sqlDB: %v", err)
+	}
+
+	orderRepo := repository.NewRecyclingOrderRepository(db)
+	recoveryRepo := repository.NewRecoveryPointRepository(db)
+	userRepo := repository.NewUserRepository(db)
+	pointsRepo := repository.NewPointsTransactionRepository(db)
+	svc := NewDashboardService(orderRepo, recoveryRepo, userRepo, pointsRepo)
+
+	snap, err := svc.BuildSnapshot()
+	if err == nil {
+		t.Fatal("expected order repo error to propagate, got nil err")
+	}
+	if snap != nil {
+		t.Fatal("expected nil snapshot on failure")
+	}
+}
+
 // TestDashboardSnapshotShape seeds a representative dataset and verifies that
 // BuildSnapshot shapes every metric correctly from the repositories.
 func TestDashboardSnapshotShape(t *testing.T) {
@@ -189,8 +217,12 @@ func TestDashboardSnapshotNorthStarUsesCalendarMonth(t *testing.T) {
 		t.Fatalf("promote this-month order: %v", err)
 	}
 
-	// 上个月：已核验，但不属于本月 —— 只该进累计量，不该进月度北极星
-	lastMonthAt := time.Now().AddDate(0, -1, 0)
+	// 上个月：已核验，但不属于本月 —— 只该进累计量，不该进月度北极星。
+	// 不能用 time.Now().AddDate(0,-1,0)：月末（如 12/31）退一个月会落到不存在的
+	// 11/31，被 Go 归一化成 12/1，反而落进本月窗口。这里直接取上个月月中某天，
+	// 每个自然月都存在，规避 AddDate 跨月归一化滚动（与 period.TrailingMonths 同思路）。
+	now := time.Now()
+	lastMonthAt := time.Date(now.Year(), now.Month()-1, 15, 12, 0, 0, 0, now.Location())
 	lastMonth := model.RecyclingOrder{UserId: 1, MaterialType: "HDPE", WeightKg: 40}
 	if err := orderRepo.Create(&lastMonth); err != nil {
 		t.Fatalf("seed last-month order: %v", err)

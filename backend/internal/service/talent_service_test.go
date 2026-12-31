@@ -548,6 +548,29 @@ func TestTalentReportDeclaresBasisAndLimits(t *testing.T) {
 	}
 }
 
+// TestTalentReport_RepoErrorPropagates pins the roster-load failure contract:
+// with a closed SQL handle, the first memberRepo query fails and BuildReport
+// must return the wrapped error and a nil report, not a half-built roster.
+func TestTalentReport_RepoErrorPropagates(t *testing.T) {
+	db := newTalentTestDB(t)
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatalf("underlying sql.DB: %v", err)
+	}
+	if err := sqlDB.Close(); err != nil {
+		t.Fatalf("close sqlDB: %v", err)
+	}
+
+	svc := newTalentService(db)
+	report, err := svc.BuildReport(talWinS, talWinE)
+	if err == nil {
+		t.Fatal("expected roster load error to propagate, got nil err")
+	}
+	if report != nil {
+		t.Fatalf("expected nil report on failure, got roster %d", len(report.Roster))
+	}
+}
+
 func TestTalentReversedWindowIsNormalised(t *testing.T) {
 	db := newTalentTestDB(t)
 	seedTalentData(t, db)

@@ -46,7 +46,7 @@
           <el-tag :type="statusTagType(row.status)" size="small">{{ statusLabel(row.status) }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="total_points" label="消耗积分" width="110" />
+      <el-table-column prop="total_points" label="消耗积分" width="110" align="right" />
       <el-table-column label="创建时间" min-width="160">
         <template #default="{ row }">{{ fmtDateTime(row.created_at) }}</template>
       </el-table-column>

@@ -20,7 +20,7 @@ func TestComputeStreak_Empty(t *testing.T) {
 }
 
 func TestComputeStreak_Consecutive(t *testing.T) {
-	now := time.Now()
+	now := noon()
 	days := []time.Time{
 		now.Add(-72 * time.Hour),
 		now.Add(-48 * time.Hour),

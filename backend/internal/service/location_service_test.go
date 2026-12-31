@@ -25,6 +25,21 @@ func locSetup(t *testing.T) *gorm.DB {
 	return db
 }
 
+// TestLocationListActive_RepoErrorPropagates pins the point list failure contract:
+// with a closed SQL handle the active-point query must return the repo error
+// with a nil slice, not an empty successful list.
+func TestLocationListActive_RepoErrorPropagates(t *testing.T) {
+	db := locSetup(t)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	require.NoError(t, sqlDB.Close())
+	svc := service.NewLocationService(repository.NewRecoveryPointRepository(db))
+
+	rows, err := svc.ListActive(10)
+	require.Error(t, err, "expected point list error to propagate")
+	require.Nil(t, rows)
+}
+
 // haversine：同点距离≈0；约 1 度纬度 ≈ 111 km。
 func TestLocationHaversine(t *testing.T) {
 	svc := service.NewLocationService(nil)

@@ -8,6 +8,24 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// TestSatisfactionAggregate_RepoErrorPropagates pins the aggregate failure contract:
+// with a closed SQL handle the repo list query fails and Aggregate must return
+// the error with a zero-value aggregate, not a zeroed-but-successful board.
+func TestSatisfactionAggregate_RepoErrorPropagates(t *testing.T) {
+	db := setupTestDB(t)
+	require.NoError(t, db.AutoMigrate(&model.SatisfactionSurvey{}))
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	require.NoError(t, sqlDB.Close())
+
+	repo := repository.NewSatisfactionRepository(db)
+	svc := NewSatisfactionService(repo)
+
+	agg, err := svc.Aggregate("global")
+	require.Error(t, err, "expected repo list error to propagate")
+	require.Zero(t, agg.Count, "expected zero aggregate on failure")
+}
+
 func ptrInt(v int) *int { return &v }
 
 // TestSatisfactionNPSMath verifies the standard NPS formula on a known dataset:

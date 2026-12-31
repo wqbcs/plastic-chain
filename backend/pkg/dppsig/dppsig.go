@@ -211,11 +211,11 @@ func utf16Units(s string) []uint16 {
 	out := make([]uint16, 0, len(s))
 	for _, r := range s {
 		if r <= 0xFFFF {
-			out = append(out, uint16(r))
+			out = append(out, uint16(r)) // #nosec G115 -- 上一行已判 r <= 0xFFFF，值域落入 uint16
 			continue
 		}
 		r -= 0x10000
-		out = append(out, uint16(0xD800+(r>>10)), uint16(0xDC00+(r&0x3FF)))
+		out = append(out, uint16(0xD800+(r>>10)), uint16(0xDC00+(r&0x3FF))) // #nosec G115 -- 增补字符经 0x10000 偏移后，两 surrogate 半值均落在 0xD800–0xDFFF，值域落入 uint16
 	}
 	return out
 }

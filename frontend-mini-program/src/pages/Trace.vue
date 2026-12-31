@@ -173,7 +173,6 @@
                   :value="formatDateTime(stage.timestamp)"
                   :label="getStageDescription(stage)"
                   icon="calendar-o"
-                  icon-color="var(--su-primary)"
                 />
                 <!-- 时间线上出现批次号的那一刻，观众心里问的就是「这一批的护照能验吗」。
                      顺手给出这一跳，溯源叙述才闭合。 -->
@@ -192,8 +191,8 @@
 
           <!-- Actions -->
           <view class="action-buttons">
-            <van-button full-round color="var(--su-primary)" @click="generateSharePoster">{{ t('trace.share') }}</van-button>
-            <van-button full-round type="default" color="var(--su-ground)" @click="resetTrace">{{ t('trace.reset') }}</van-button>
+            <van-button round color="var(--su-primary)" @click="generateSharePoster">{{ t('trace.share') }}</van-button>
+            <van-button round type="default" color="var(--su-ground)" @click="resetTrace">{{ t('trace.reset') }}</van-button>
           </view>
 
           <!-- F7 分享海报：服务端持有可扫描真 QR（EN 18219 UPI + 材料真相块），
@@ -454,7 +453,7 @@ function resetTrace() {
 
 function getStageLabel(stage) {
   const map = { RECYCLING: t('trace.stage_recycling'), PRODUCTION: t('trace.stage_production'), EXCHANGE: t('trace.stage_exchange') }
-  return map[stage] || stage
+  return map[stage] || t('trace.stage_unknown')
 }
 
 function getStageDescription(stage) {
@@ -464,8 +463,8 @@ function getStageDescription(stage) {
 }
 
 function getBadgeLevelName(level) {
-  const names = { BRONZE: t('trace.badge_bronze'), SILVER: t('trace.badge_silver'), GOLD: t('trace.badge_gold') }
-  return names[level] || level
+  const names = { BRONZE: t('trace.badge_bronze'), SILVER: t('trace.badge_silver'), GOLD: t('trace.badge_gold'), DIAMOND: t('trace.badge_diamond') }
+  return names[level] || t('trace.badge_unknown')
 }
 
 function formatDateTime(dateString) {
@@ -490,7 +489,7 @@ function openCertDetail() {
 // auditActionLabel：审计动作中文映射。
 function auditActionLabel(action) {
   const map = { MARK: t('trace.audit_mark'), REVOKE: t('trace.audit_revoke'), UPDATE: t('trace.audit_update') }
-  return map[action] || action
+  return map[action] || t('trace.audit_unknown')
 }
 
 // formatDate：认证有效期展示（空视为长期有效）。
@@ -572,6 +571,9 @@ function formatDate(dateString) {
   flex: 1;
   min-width: 0;
   padding-left: 0;
+}
+.tl__cell .van-cell__icon {
+  color: var(--su-primary);
 }
 
 /* 时间线节点上的「打开数字护照」小按钮：只给生产节点，别把整条时间线变成按钮墙 */

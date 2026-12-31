@@ -21,11 +21,15 @@
     </view>
 
     <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
-      <view v-if="!orders.length && !loading" class="p-empty">
-        <van-icon name="passed" size="34" />
-        <view class="p-empty-title">{{ t('verifyPending.empty_title') }}</view>
-        <view class="p-empty-desc">{{ t('verifyPending.empty_desc') }}</view>
-      </view>
+      <ErrorBoundary
+        :error="loadFailed ? t('verifyPending.load_failed') : null"
+        @retry="reload"
+      >
+        <view v-if="!orders.length && !loading && !loadFailed" class="p-empty">
+          <van-icon name="passed" size="34" />
+          <view class="p-empty-title">{{ t('verifyPending.empty_title') }}</view>
+          <view class="p-empty-desc">{{ t('verifyPending.empty_desc') }}</view>
+        </view>
 
       <view v-for="o in validOrders" :key="o.id" class="p-card">
         <view class="p-row">
@@ -85,11 +89,14 @@
       <van-list
         v-if="orders.length"
         v-model:loading="loading"
+        v-model:error="loadMoreFailed"
         :finished="finished"
         :finished-text="finishedText"
+        :error-text="t('verifyPending.load_failed')"
         class="p-list-tail"
         @load="onLoadMore"
       />
+      </ErrorBoundary>
     </van-pull-refresh>
 
     <view class="p-hint">{{ t('verifyPending.hint') }}</view>
@@ -104,6 +111,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { listPendingOrders } from '@/api/verifier'
+import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { fmtKg } from '@/utils/number'
 import { materialLabel } from '@/utils/material'
 import { useI18nStore } from '@/locale/i18n'
@@ -123,6 +131,12 @@ const finished = ref(false)
 const refreshing = ref(false)
 const now = ref(Date.now())
 const showExpired = ref(false)
+// 首载失败（区别于真无单）：常驻错误面板可重试，不让网络故障被读成「今天没人投递」。
+const loadFailed = ref(false)
+// 翻页失败：不谎报「没有更多」，收尾文案提示可下拉重试。
+const loadMoreFailed = ref(false)
+// 在途请求单调序号：迟到的旧响应直接丢弃，避免下拉刷新与加载更多并发时重复单/错位。
+let reqSeq = 0
 let timer = null
 
 /** 有效码优先：回收员面前的人才是当下要处理的；过期单只用于对账。 */
@@ -144,8 +158,10 @@ function expiresAt(o) {
 
 /** 剩余有效窗口，分钟取整向下；已过期由服务端 expired 标记，不在前端二次判断。 */
 function remainText(o) {
+  // 缺/非法有效期不冒充「即将过期」：退回中性的已等时长，双空再给占位符。
+  if (!expiresAt(o)) return createdText(o) || '—'
   const ms = expiresAt(o) - now.value
-  if (!ms || ms <= 0) return t('verifyPending.expiring')
+  if (ms <= 0) return t('verifyPending.expiring')
   const mins = Math.floor(ms / 60000)
   return mins >= 1
     ? t('verifyPending.remain_min', { n: mins })
@@ -160,21 +176,29 @@ function createdText(o) {
 }
 
 async function fetchPage(next) {
+  const seq = ++reqSeq
   const res = await listPendingOrders(next, PAGE_SIZE)
+  // 旧于最新一次的在途响应丢弃：刷新/翻页并发时不把过期快照 concat 上去。
+  if (seq !== reqSeq) return
   total.value = Number(res.total) || 0
   const rows = Array.isArray(res.orders) ? res.orders : []
   orders.value = next === 1 ? rows : orders.value.concat(rows)
   page.value = next
+  loadMoreFailed.value = false
   finished.value = orders.value.length >= total.value || rows.length < PAGE_SIZE
 }
 
 async function reload() {
   loading.value = true
   finished.value = false
+  loadFailed.value = false
+  loadMoreFailed.value = false
   try {
     await fetchPage(1)
   } catch (e) {
     showToast(t('verifyPending.load_failed'))
+    // 只有首载（手里还没有单）才切错误面板；刷新失败保留已加载列表，只弹 toast。
+    if (!orders.value.length) loadFailed.value = true
     finished.value = true
   } finally {
     loading.value = false
@@ -192,12 +216,18 @@ async function onLoadMore() {
     loading.value = false
     return
   }
+  // 下拉刷新在途时翻页让道：迟到的翻页响应若复位 loading，会被 List watcher 当成可再发。
+  if (refreshing.value) {
+    loading.value = false
+    return
+  }
   loading.value = true
   try {
     await fetchPage(page.value + 1)
   } catch (e) {
     showToast(t('verifyPending.load_failed'))
-    finished.value = true
+    // 交给 van-list 内建 error 态停止自动重触发，点错误文案才重试，避免请求循环。
+    loadMoreFailed.value = true
   } finally {
     loading.value = false
   }

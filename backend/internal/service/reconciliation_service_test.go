@@ -488,6 +488,34 @@ func TestReconcilerNeverEditsTheNumbersItChecks(t *testing.T) {
 	}
 }
 
+// TestReconciliationStatement_RepoErrorPropagates pins the coverage-matrix
+// failure contract: with a closed SQL handle BuildMatrix fails and BuildStatement
+// must return the wrapped error and a nil statement, not an empty tie statement.
+func TestReconciliationStatement_RepoErrorPropagates(t *testing.T) {
+	db := newEvidenceTestDB(t)
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatalf("underlying sql.DB: %v", err)
+	}
+	if err := sqlDB.Close(); err != nil {
+		t.Fatalf("close sqlDB: %v", err)
+	}
+
+	pointRepo := repository.NewRecoveryPointRepository(db)
+	svc := NewReconciliationService(
+		NewCoverageService(pointRepo),
+		repository.NewRecyclingOrderRepository(db),
+		pointRepo,
+	)
+	stmt, err := svc.BuildStatement(time.Now().AddDate(0, 0, -30), time.Now())
+	if err == nil {
+		t.Fatal("expected coverage matrix error to propagate, got nil err")
+	}
+	if stmt != nil {
+		t.Fatalf("expected nil statement on failure, got %+v", stmt)
+	}
+}
+
 // —— 17. 控制总额只取整一次，而不是逐行取整后相加 ————————————————
 //
 // 逐行取整再相加，误差随行数线性累积；对账时就只能靠放宽容差掩盖，等于把表示

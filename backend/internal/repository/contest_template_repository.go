@@ -23,10 +23,11 @@ func NewContestTemplateRepository(db *gorm.DB) *ContestTemplateRepository {
 
 // Create persists a new contest template.
 func (r *ContestTemplateRepository) Create(tpl *model.ContestTemplate) error {
+	now := time.Now()
 	if tpl.CreatedAt.IsZero() {
-		tpl.CreatedAt = time.Now()
+		tpl.CreatedAt = now
 	}
-	tpl.UpdatedAt = time.Now()
+	tpl.UpdatedAt = now
 	return r.db.Create(tpl).Error
 }
 

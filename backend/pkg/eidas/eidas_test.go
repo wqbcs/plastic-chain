@@ -667,6 +667,24 @@ func TestVerifyWithChainInvalidCMS(t *testing.T) {
 	}
 }
 
+// TestVerifyWithChainUntrustedPoolRejectsParsedCMS 覆盖「解析成功但链不受信」分支：
+// CMS 结构合法不代表签名链可信；信任池为空时，证书无法锚定到受信根，必须判失败。
+// 不能因为包能解析就放行。
+func TestVerifyWithChainUntrustedPoolRejectsParsedCMS(t *testing.T) {
+	m, err := NewTestManager("vwc-untrusted")
+	if err != nil {
+		t.Fatalf("NewTestManager: %v", err)
+	}
+	der, err := m.SealCMSData([]byte("payload-under-seal"))
+	if err != nil {
+		t.Fatalf("SealCMSData: %v", err)
+	}
+	b64 := base64.StdEncoding.EncodeToString(der)
+	if err := m.VerifyWithChain(b64, x509.NewCertPool()); err == nil {
+		t.Fatal("CMS 可解析但证书链不受信时，VerifyWithChain 必须返回错误")
+	}
+}
+
 // ---------------------------------------------------------------------------
 // doTSARequest tests using httptest
 // ---------------------------------------------------------------------------

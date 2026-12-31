@@ -1,0 +1,90 @@
+会话：https://www.lingguang.com/chat?id=8dd6adca-6055-4796-9962-7d7958823a2b
+投喂方式：源码评审通道（截图通道降级）。整份 TeamLeaderboard.vue 截断在 template+script 前 219 行（8037 字符，≤8800 通道上限），CSS 走全局变量本轮不评审；一次投喂完整入模。
+对象：C 端需登录「团队碳减排排行榜」/team-leaderboard（Vue3 + Vant4 + 四语 i18n），数据源 GET /leaderboard/team?scope=&metric=；另有 GET /teams/mine、POST /teams/join。
+
+---
+
+这页整体骨架是健康的：浮点尾巴用 fmtTrim 拦住、演示口径用共享纯函数派生、错误消息只认业务中文那条，这些都站得住。下面只说真实可触发的。
+
+P0
+1. 快速切换 scope / metric 有响应竞态，会展示错误榜单
+
+问题：onScopeChange 和 onMetricChange 各自直接调 loadLeaderboard，没有请求序号守卫。连续切换时，前一个较慢的响应会后到并覆盖 entries——下拉显示「周榜」，列表却是「总榜」的数据，且无任何提示。
+
+触发条件：快速连点两次指标 tab，或下拉里连选两个 scope，网络抖动时前一个请求更慢返回。
+
+最小修改：模块级 let reqSeq = 0；loadLeaderboard 开头 const seq = ++reqSeq，await 回来后 if (seq !== reqSeq) return，丢弃过期响应。
+
+2. 下拉刷新可能不破缓存（需源码确认）
+
+问题：onRefresh 走 load() → loadLeaderboard(false)，force 恒为 false。既然给 API 留了第 4 个 force 参数，大概率是「跳过缓存」语义——那下拉刷新永远拿缓存，刷新动作名不副实，属可信度问题。
+
+触发条件：任何缓存窗口内的下拉刷新。
+
+最小修改：先确认参数语义；若是缓存开关，onRefresh 改走 loadLeaderboard(true)（loadMyTeam 不需要 force）。
+
+P1
+3. ErrorBoundary 罩得太宽
+
+问题：error 只来自榜单加载，但边界包住整页——我的团队卡、加入入口、指标 tab、scope 下拉全部被错误态替换，用户连切换重试的控件都没了；而且 catch 里 showToast + error.value 双重报错，一个失败弹两次。
+
+触发条件：getTeamLeaderboard 任一次失败。
+
+最小修改：榜单失败只 toast（或把 ErrorBoundary 下移只包列表），error.value 留给整页级故障。
+
+4. 有队用户会先看到「加入团队」卡闪现
+
+问题：myTeam 初始为 null，而 join-card 在骨架屏之外，/teams/mine 返回前，已入队用户会先看到加入入口，随后整卡换成我的团队卡；如果正低头输邀请码，卡片会在手底下消失。
+
+触发条件：已入队用户每次进页。
+
+最小修改：加 myTeamLoaded 标志，join-card 改 v-else-if="myTeamLoaded"（或把这张卡挪进骨架屏）。
+
+5. loadMyTeam 把一切失败当「无团队」
+
+问题：注释说 404 视为未入队，但 catch 不分状态码——500、断网同样置 null，有队用户会看到加入卡并被引导重复提交加入。
+
+触发条件：/teams/mine 返回非 404 的失败。
+
+最小修改：仅 err?.response?.status === 404 时置 null；其他错误保留原值或给出重试提示。
+
+6. 切指标 / 范围时整页打回骨架
+
+问题：tabs 和 dropdown 都在 SkeletonLoader 里，切换瞬间连筛选器一起消失再出现，点击反馈丢失、布局跳动，操作感觉像页面坏了。
+
+触发条件：每次切 tab 或选 scope。
+
+最小修改：tabs / dropdown 移出 SkeletonLoader，骨架只包列表；或加载中保留旧数据加透明度。
+
+P2
+7. 未上榜的我的团队显示 D 档徽章
+
+问题：myTeam.entry ? myTeam.entry.tier : 'D' 把「没进榜」渲染成 D 档评级，是编造信息，用户会当真。
+
+触发条件：我的团队存在但没有 entry。
+
+最小修改：无 entry 时隐藏 TierTag，而不是兜底 'D'。
+
+8. delta_vs_prev 只报喜不报忧
+
+问题：仅 >0 时显示「领先」，落后时什么都不显示；且这个数值的单位（kg 差还是名次差）完全靠 i18n 文案兜底，文案没写清就是歧义。
+
+触发条件：delta 为负的队伍；或四语文案中任一语言漏掉单位。
+
+最小修改：与产品确认口径后二选一——双向显示（领先/落后），或整段去掉；文案带单位。
+
+9. van-list 是摆设，50 条之外不可见
+
+问题：van-list 没接 loading / finished / onLoad，纯容器；接口写死 50，第 51 名之后的团队不可见也无提示，用户会以为榜单就这么长。
+
+触发条件：团队总数 > 50。
+
+最小修改：要么接上 van-list 分页，要么列表尾注明「仅展示前 50 名」。
+
+10. 硬编码 #1989fa
+
+问题：dropdown-menu 的 active-color 写死 Vant 默认蓝，这不是配色审美问题，是令牌纪律——主题一换这里就漏。
+
+最小修改：改 var(--van-primary-color) 或项目主题令牌。
+
+另有一处顺手可删：onMetricChange 里 metric.value = name 是冗余的，v-model:active 已经更新过了。优先级上，先修竞态和刷新缓存这两个可信度问题，其余按 3 → 4/5 → 6 的顺序收。

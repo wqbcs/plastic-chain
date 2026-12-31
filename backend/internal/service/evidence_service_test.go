@@ -510,6 +510,88 @@ func TestIntegritySheetIsSelfExplanatory(t *testing.T) {
 	}
 }
 
+// TestEvidenceService_BuildPackage_DBClosedPropagates pins the failure contract
+// for the aggregate KPI phase: when the first repository query fails (here the
+// underlying SQL handle is closed, as it would be after a DB drop/网络断连),
+// BuildPackage must return the error and a nil package — it must not swallow the
+// failure, fall back to zeros, or emit a half-filled workbook.
+func TestEvidenceService_BuildPackage_DBClosedPropagates(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	inStart := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
+	inEnd := time.Date(2026, 8, 10, 0, 0, 0, 0, time.UTC)
+
+	db := newEvidenceTestDB(t)
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatalf("underlying sql.DB: %v", err)
+	}
+	if err := sqlDB.Close(); err != nil {
+		t.Fatalf("close sqlDB: %v", err)
+	}
+
+	svc := NewEvidenceService(
+		repository.NewRecyclingOrderRepository(db),
+		repository.NewCertRecordRepository(db),
+		repository.NewPointsTransactionRepository(db),
+		repository.NewRecoveryPointRepository(db),
+		repository.NewUserRepository(db),
+		repository.NewCarbonRepository(db),
+	)
+
+	pkg, err := svc.BuildPackage(inStart, inEnd, "互联网+")
+	if err == nil {
+		t.Fatal("expected aggregate query error to propagate, got nil err")
+	}
+	if pkg != nil {
+		t.Fatalf("expected nil package on failure, got %d bytes", len(pkg.Bytes))
+	}
+}
+
+// TestEvidenceService_BuildPackage_MissingRecoveryPointTablePropagates targets the
+// second aggregate branch: user count succeeds, then the recovery-point count
+// query hits an unmigrated table. The error must still propagate rather than
+// being treated as "zero points".
+func TestEvidenceService_BuildPackage_MissingRecoveryPointTablePropagates(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	inStart := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
+	inEnd := time.Date(2026, 8, 10, 0, 0, 0, 0, time.UTC)
+
+	// Migrate every table BuildPackage reads except RecoveryPoint, so the first
+	// aggregate (user CountAll) succeeds and the second (recovery CountAll) fails.
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Silent),
+	})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	if err := db.AutoMigrate(
+		&model.User{},
+		&model.RecyclingOrder{},
+		&model.CertRecord{},
+		&model.PointsTransaction{},
+		&model.CarbonEquivalence{},
+	); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	svc := NewEvidenceService(
+		repository.NewRecyclingOrderRepository(db),
+		repository.NewCertRecordRepository(db),
+		repository.NewPointsTransactionRepository(db),
+		repository.NewRecoveryPointRepository(db),
+		repository.NewUserRepository(db),
+		repository.NewCarbonRepository(db),
+	)
+
+	pkg, err := svc.BuildPackage(inStart, inEnd, "挑战杯")
+	if err == nil {
+		t.Fatal("expected recovery-point count error to propagate, got nil err")
+	}
+	if pkg != nil {
+		t.Fatalf("expected nil package on failure, got %d bytes", len(pkg.Bytes))
+	}
+}
+
 func safeIdx(s []string, i int) string {
 	if i < len(s) {
 		return s[i]

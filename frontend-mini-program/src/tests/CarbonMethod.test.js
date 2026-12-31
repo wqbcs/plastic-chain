@@ -185,6 +185,60 @@ describe('CarbonMethod - 披露内容', () => {
     expect(cards[1].html()).toContain('不确定 u2')
   })
 
+  it('✓ 任一行缺失该字段时，不把它当成「全体一致」上提统一口径', async () => {
+    requestWithRetry.mockResolvedValue(
+      envelope({
+        methodology: 'm',
+        disclaimer: 'd',
+        coefficients: [
+          {
+            material_type: 'PET',
+            recycle_reduction_factor: 3.06,
+            source_name: '内置表',
+            boundary: '内置口径 A',
+          },
+          {
+            material_type: 'HDPE',
+            recycle_reduction_factor: 2.67,
+            source_name: '内置表',
+            // boundary 缺失：不能因另一行有值就把 A 当成全体边界
+          },
+        ],
+      })
+    )
+
+    const wrapper = mountPage()
+    await flushPromises()
+
+    // 缺失行不背书：统一口径块里不出现边界 A，A 只在 PET 卡片里出现一次
+    expect(wrapper.html().match(/内置口径 A/g) || []).toHaveLength(1)
+    const common = wrapper.find('.cm-common')
+    expect(common.exists()).toBe(true)
+    expect(common.html()).not.toContain('内置口径 A')
+  })
+
+  it('✓ 仅有生效截止日时按「截至 {date}」展示，不甩裸日期', async () => {
+    requestWithRetry.mockResolvedValue(
+      envelope({
+        methodology: 'm',
+        disclaimer: 'd',
+        coefficients: [
+          {
+            material_type: 'PP',
+            recycle_reduction_factor: 1.5,
+            effective_from: null,
+            effective_to: '2026-12-31',
+          },
+        ],
+      })
+    )
+
+    const wrapper = mountPage()
+    await flushPromises()
+
+    expect(wrapper.html()).toContain('截至 2026-12-31')
+  })
+
   it('✓ 非 http(s) 的来源链接不渲染为可点链接', async () => {    requestWithRetry.mockResolvedValue(
       envelope({
         methodology: 'm',

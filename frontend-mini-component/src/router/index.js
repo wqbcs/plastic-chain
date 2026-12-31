@@ -32,6 +32,7 @@ const routes = [
       { path: 'dispatch-list', name: 'dispatch-list', component: () => import('@/views/DispatchListView.vue'), meta: { title: '派单列表' } },
       { path: 'dispatch-audit', name: 'dispatch-audit', component: () => import('@/views/DispatchAuditView.vue'), meta: { title: '改派审计' } },
       { path: 'satisfaction', name: 'satisfaction', component: () => import('@/views/SatisfactionView.vue'), meta: { title: '满意度调研' } },
+      { path: 'appeals', name: 'appeals', component: () => import('@/views/AppealReviewView.vue'), meta: { title: '申诉工单' } },
     ],
   },
   { path: '/:pathMatch(.*)*', redirect: '/dashboard' },

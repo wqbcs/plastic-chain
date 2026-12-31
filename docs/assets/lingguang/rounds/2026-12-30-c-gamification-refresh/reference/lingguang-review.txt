@@ -1,0 +1,33 @@
+# 灵光评审记录 · c-gamification-refresh（游戏化中心刷新口径与错误文案）
+
+日期：2026-12-30
+通道：源码分段投喂（文本通道，截图通道降级未取帧）；隔离新开 `/chat` 标签。
+涉及文件：
+- `frontend-mini-program/src/pages/GamificationCenter.vue`（C 端 `/gamification`）
+- `frontend-mini-program/src/store/gamification.js`（Pinia store）
+
+## 会话记录
+
+- 新开空白 `/chat`（fresh 标签），探针 composer 命中后粘贴 store + 页面 + 契约三段源码。
+- 回答帧 `queryId=8f8980ed-69ba-4bca-a18f-de47a01e38b1`。
+
+## 投喂源码要点
+
+- `loadCenter(force)`：`loading` 守卫 → try `getCenter()` 后 `setCenter(data)`，force 时补拉 achievements；catch 里 `error.value = e.message` 并 `return null`。
+- 页面：`load()` 直接 `await loadCenter(false)`；`onRefresh()` 无条件 `showToast(refresh_success)`；`<ErrorBoundary :error="error">`。
+- 契约：GET /gamification/center，非 2xx reject；200 时后端 `ListForUser` 恒返回非空指针（失败走 500 reject）。
+
+## 灵光结论与回源码裁决
+
+| 编号 | 灵光结论 | 裁决 | 落地 / 依据 |
+| --- | --- | --- | --- |
+| P0-1 | `onRefresh` 失败仍无条件弹「已刷新」：`loadCenter` reject 后 catch 返回 null，await 拿到 null 照常弹成功提示 | **落地** | `const data = await loadCenter(true)`，按返回值分流：data 真弹 `refresh_success`，否则弹 `refresh_failed`（四语新增词条）。后端 200 恒非空 data，返回值判法成立。 |
+| P1-2 | catch 把 `e.message`（英文 `Network Error` / `Request failed with status 500`）写进 `error.value`，ErrorBoundary 对字符串直接透出，英文内部文案给中文用户 | **落地** | store catch 改为只存 Error 对象 `error.value = e`；ErrorBoundary 对对象走 `errorState.boundary_message` 兜底通用文案，与 Leaderboard 先例一致。 |
+| P1-3 | 并发守卫 `if (loading) return center.value`：首载在途时下拉刷新拿到旧缓存或 null，是第二条假成功提示路径；建议复用 in-flight Promise | **归 backlog** | store 级并发序号/Promise 复用，与 notification store 并发守卫并案；本轮不单页改 store 并发语义。 |
+| P2-4 | 401 与 500 共用同一错误面板：401 重试永远失败，缺「去登录」出口 | **归 backlog** | 请求层 401 已走单飞刷新/跳登录；错误态按状态码分流属专项，本轮不扩。 |
+| P2-5 | `setCenter(null)`：若 200 但 data 为 null，内存置 null 而缓存被 `if(data)` 跳过，内存/缓存分叉 | **核对后不成立（当前契约）** | 后端 `ListForUser` 成功恒返回非空指针，不存在 200+null；记录口径待后端若调整再核。 |
+
+## 伪问题 / 不扩项
+
+- 不把 `loadCenter` 改成失败 throw 由页面 try/catch：保持 store 收敛错误、页面读返回值的现有分工。
+- 不抽公共时间格式化、不动深链兜底家族（沿用既有 backlog）。

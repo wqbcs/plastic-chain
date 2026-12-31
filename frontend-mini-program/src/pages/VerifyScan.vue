@@ -212,10 +212,10 @@ onMounted(() => {
  * 覆盖现场最常见的四类，少了就退回到「其他」，不做自由文本以免录入口径失控。
  */
 const rejectActions = computed(() => [
-  { name: t('verifyScan.reject_reason_material') },
-  { name: t('verifyScan.reject_reason_weight') },
-  { name: t('verifyScan.reject_reason_offsite') },
-  { name: t('verifyScan.reject_reason_other') },
+  { name: t('verifyScan.reject_reason_material'), code: 'MATERIAL_MISMATCH' },
+  { name: t('verifyScan.reject_reason_weight'), code: 'WEIGHT_DIFF' },
+  { name: t('verifyScan.reject_reason_offsite'), code: 'NOT_OFFSITE' },
+  { name: t('verifyScan.reject_reason_other'), code: 'OTHER' },
 ])
 
 function onBack() {
@@ -302,9 +302,10 @@ async function onConfirmReject() {
 /** 选拒绝原因后才真正打回订单；原样把原因带给 C 端展示。 */
 async function onRejectReason(action) {
   const reason = action && action.name ? action.name : ''
+  const reasonCode = action && action.code ? action.code : ''
   if (!reason) return
   try {
-    await rejectOrder(pendingCode.value, reason)
+    await rejectOrder(pendingCode.value, reason, reasonCode)
     consumeQueueCount()
     resultShow.value = false
     feedbackTitle.value = t('verifyScan.rejected_title')

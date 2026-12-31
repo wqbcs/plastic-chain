@@ -199,7 +199,7 @@ func (h *VerifierAdminHandler) BindVerifier(c *gin.Context) {
 	}
 	if passwordIssued != "" {
 		body["initial_password"] = passwordIssued
-		body["initial_password_notice"] = "口令只在此次响应返回，请立即交给点位负责人；遗失只能重置"
+		body["initial_password_notice"] = "口令只在此次响应返回，请立即交给点位负责人；遗失只能重置" // #nosec G101 -- 口令动态签发，本行仅提示文案，非硬编码凭证
 	}
 	response.Success(c, body)
 }

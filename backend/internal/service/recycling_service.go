@@ -49,8 +49,8 @@ type RecyclingService interface {
 	// without this argument his unattributed orders verify with stock silently
 	// uncounted — so the M end asks him and passes the answer here.
 	VerifyOrder(code string, verifierID uint64, pointID uint64) (*VerifyResult, error)
-	// RejectOrder flips an order to REJECTED with an operator reason.
-	RejectOrder(code, reason string) error
+	// RejectOrder flips an order to REJECTED with an operator reason and structured code.
+	RejectOrder(code, reason, rejectReasonCode string) error
 	// RenewVerifyCode re-issues a fresh verification code for the caller's own
 	// PENDING_VERIFY order (the initial 10-minute window is often shorter than
 	// the walk to the recovery point).
@@ -332,6 +332,9 @@ func (s *recyclingService) SubmitOrder(userID uint64, req model.RecyclingOrderCr
 		order.PointAttribution = model.AttributionDeclared
 	}
 
+	// SP-8：落库前跑反作弊规则扫描，把风险结论写回 order（附加判定，不阻断下单主链路）。
+	s.applyFraudScan(&order)
+
 	if err := s.recyclingRepo.Create(&order); err != nil {
 		return nil, err
 	}
@@ -354,6 +357,43 @@ func (s *recyclingService) SubmitOrder(userID uint64, req model.RecyclingOrderCr
 	}
 
 	return &order, nil
+}
+
+// applyFraudScan 在下单落库前跑 SP-8 规则扫描，把风险结论写回 order。
+// 扫描是附加可信度判定：仓储抖动时短时多单信号回退为 0，不阻断下单（与点位复核
+// 抖动降级同理）；阈值当前取内置默认，SysConfig 热配置接线留后续。
+func (s *recyclingService) applyFraudScan(order *model.RecyclingOrder) {
+	th := DefaultFraudThresholds()
+	sig := OrderSignals{}
+	if s.recyclingRepo != nil {
+		recent, err := s.recyclingRepo.CountRecentByUser(order.UserId, time.Now().Add(-time.Duration(th.BurstWindowSeconds)*time.Second))
+		if err != nil {
+			log.Printf("[recycling] fraud recent-count failed user=%d err=%v", order.UserId, err)
+		} else {
+			sig.RecentOrderCount = int(recent)
+		}
+	}
+	rep := ScanOrderFraud(order, sig, th)
+	order.RiskScore = rep.RiskScore
+	order.RiskLevel = rep.Level
+	if codes := fraudFlagCodes(rep.Flags); len(codes) > 0 {
+		if b, err := json.Marshal(codes); err == nil {
+			order.RiskFlags = string(b)
+		} else {
+			order.RiskFlags = ""
+		}
+	}
+	now := time.Now()
+	order.RiskScannedAt = &now
+}
+
+// fraudFlagCodes 把扫描命中规则压成纯码值数组，供落库与举证包读取。
+func fraudFlagCodes(flags []FraudFlag) []string {
+	codes := make([]string, 0, len(flags))
+	for _, f := range flags {
+		codes = append(codes, f.Code)
+	}
+	return codes
 }
 
 // GetDispatchResult returns the dispatch task + candidate snapshot bound to an
@@ -1083,8 +1123,8 @@ func (s *recyclingService) credentialWitnesses(order *model.RecyclingOrder) []cr
 }
 
 // RejectOrder flips an order to REJECTED with an operator reason (FE-1 reject).
-func (s *recyclingService) RejectOrder(code, reason string) error {
-	if err := s.recyclingRepo.RejectOrder(code, reason); err != nil {
+func (s *recyclingService) RejectOrder(code, reason, rejectReasonCode string) error {
+	if err := s.recyclingRepo.RejectOrder(code, reason, rejectReasonCode); err != nil {
 		if errors.Is(err, errcode.ErrNotFound) {
 			return errcode.ErrVerifyCodeInvalid
 		}

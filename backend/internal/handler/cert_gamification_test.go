@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -45,12 +46,16 @@ func (m *mockCertServiceForCertHandler) MerkleRoot() (*service.MerkleRootResult,
 }
 
 // mockGamificationServiceForGamificationHandler implements service.GamificationService for gamification handler tests.
-type mockGamificationServiceForGamificationHandler struct{}
+// err 非空时 ListForUser 返回该错误，用于覆盖处理器的内部错误映射分支；零值即无错误，保持既有用例行为不变。
+type mockGamificationServiceForGamificationHandler struct{ err error }
 
 func (m *mockGamificationServiceForGamificationHandler) OnRecycleVerified(userID, orderID uint64, basePoints int, orderCarbonKg float64, at time.Time) error {
 	return nil
 }
 func (m *mockGamificationServiceForGamificationHandler) ListForUser(userID uint64) (*service.GamificationCenter, error) {
+	if m.err != nil {
+		return nil, m.err
+	}
 	return &service.GamificationCenter{}, nil
 }
 func (m *mockGamificationServiceForGamificationHandler) Emit(eventType string, userID uint64, payload map[string]interface{}) error {
@@ -278,4 +283,35 @@ func TestGamificationHandler_GetAchievements_Unauthorized(t *testing.T) {
 	h.GetAchievements(c)
 
 	assert.Equal(t, http.StatusUnauthorized, w.Code)
+}
+
+// 服务端取数失败：处理器必须把仓储/服务错误映射成 500，不能吞成 200 或漏出内部错误体。
+func TestGamificationHandler_GetCenter_ServiceError(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := &mockGamificationServiceForGamificationHandler{err: errors.New("db unavailable")}
+	h := NewGamificationHandler(svc)
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/gamification/center", nil)
+	c.Set("user_id", uint64(42))
+
+	h.GetCenter(c)
+
+	assert.Equal(t, http.StatusInternalServerError, w.Code)
+}
+
+func TestGamificationHandler_GetAchievements_ServiceError(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := &mockGamificationServiceForGamificationHandler{err: errors.New("db unavailable")}
+	h := NewGamificationHandler(svc)
+
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/gamification/achievements", nil)
+	c.Set("user_id", uint64(42))
+
+	h.GetAchievements(c)
+
+	assert.Equal(t, http.StatusInternalServerError, w.Code)
 }

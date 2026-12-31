@@ -162,27 +162,21 @@ const coeffs = computed<CarbonCoefficient[]>(() => (method.value.coefficients ||
 // 用户反而找不到「哪一条和别的不一样」。所以：所有行取值一致时提到顶部说一次，
 // 卡片只负责「材质 → 因子」，以及**与众不同**的那些事实。
 function uniqueValue(pick: (c: CarbonCoefficient) => string) {
-  const set = new Set(coeffs.value.map((c) => String(pick(c) || '').trim()).filter(Boolean))
+  const vals = coeffs.value.map((c) => String(pick(c) || '').trim())
+  // 必须全员非空且取值一致才上提统一口径：缺一行不等于「全体一致」，
+  // 否则顶部口径会替没披露的那行背书，与「少一行比编一行强」冲突。
+  if (!vals.length || vals.some((v) => v === '')) return ''
+  const set = new Set(vals)
   return set.size === 1 ? [...set][0] : ''
 }
 const sharedSourceLine = computed(() => uniqueValue((c) => sourceLine(c)))
-const sharedSourceURL = computed(() => {
-  const url = safeHref(uniqueValue((c) => safeHref(c.source_url)))
-  return url
-})
+// 来源链接：仅当各行 URL 一致且合法时上提；URL 不一致或部分缺失时宁可不给链接，
+// 也不把某一行的链接当成全体来源（保守取舍，见评审 P2-6）。
+const sharedSourceURL = computed(() => safeHref(uniqueValue((c) => safeHref(c.source_url))))
 const sharedBoundary = computed(() => uniqueValue((c) => c.boundary || ''))
 const sharedUncertainty = computed(() => uniqueValue((c) => c.uncertainty_note || ''))
-// 生效期同理：7 行都是同一天生效时，「自 2025-01-01 起」说一次就够。
-const sharedEffective = computed(() =>
-  uniqueValue((c) => {
-    const from = dateOnly(c.effective_from)
-    const to = dateOnly(c.effective_to)
-    if (!from && !to) return ''
-    if (from && to) return `${from} → ${to}`
-    if (from) return t('carbonMethod.since', { date: from })
-    return `${to}`
-  })
-)
+// 生效期同理：7 行同期生效时说一次就够，格式化口径与卡片行共用 effectiveLine。
+const sharedEffective = computed(() => uniqueValue((c) => effectiveLine(c)))
 
 async function load() {
   loading.value = true
@@ -238,7 +232,7 @@ function effectiveLine(c: CarbonCoefficient) {
   if (!from && !to) return ''
   if (from && to) return `${from} → ${to}`
   if (from) return t('carbonMethod.since', { date: from })
-  return `${to}`
+  return t('carbonMethod.until', { date: to })
 }
 
 /** 后端存的是 DATE，可能带时间与 T；移动端只显示到日。 */

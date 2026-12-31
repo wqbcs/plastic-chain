@@ -209,14 +209,18 @@ describe('核验员 API（FE-1 / verifier.js）', () => {
     expect(data.order_id).toBe(1001)
   })
 
-  it('rejectOrder 以 POST 提交 verification_code + reason', async () => {
+  it('rejectOrder 以 POST 提交 verification_code + reason + reason_code', async () => {
     setRequestResponder(() => ({ statusCode: 200, data: OK_ENVELOPE({ status: 'REJECTED' }) }))
 
-    const data = await verifierApi.rejectOrder('VC-ABC-123', '物料污染')
+    const data = await verifierApi.rejectOrder('VC-ABC-123', '物料污染', 'MATERIAL_MISMATCH')
 
     expect(lastRequest.method).toBe('POST')
     expect(lastRequest.url).toContain('/m/reject')
-    expect(lastRequest.data).toEqual({ verification_code: 'VC-ABC-123', reason: '物料污染' })
+    expect(lastRequest.data).toEqual({
+      verification_code: 'VC-ABC-123',
+      reason: '物料污染',
+      reason_code: 'MATERIAL_MISMATCH',
+    })
     expect(data.status).toBe('REJECTED')
   })
 
