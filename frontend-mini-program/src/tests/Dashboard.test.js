@@ -323,6 +323,27 @@ describe('Dashboard.vue - 空白月份的解释', () => {
   })
 })
 
+describe('Dashboard.vue - 走势空态注解', () => {
+  beforeEach(() => {
+    delete global.wx
+  })
+
+  it('未下发 month_series 时给出空态注解，不留空白图', async () => {
+    const snap = { ...SNAPSHOT, month_series: undefined, series_started_month: undefined }
+    const wrapper = mount(Dashboard, { props: { autoConnect: false, snapshot: snap } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('暂无走势数据')
+    wrapper.unmount()
+  })
+
+  it('已有走势序列时不出现空态注解', async () => {
+    const wrapper = mount(Dashboard, { props: { autoConnect: false, snapshot: SNAPSHOT } })
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('暂无走势数据')
+    wrapper.unmount()
+  })
+})
+
 describe('Dashboard.vue - 演示数据说明', () => {
   beforeEach(() => {
     delete global.wx

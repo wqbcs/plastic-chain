@@ -29,6 +29,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createRenderer, defineComponent, h, nextTick } from 'vue'
 import http from '@/api/index'
+import { echarts } from '@/utils/echartsCore'
 import { ElMessage } from 'element-plus'
 
 import BigScreenView from '@/views/BigScreenView.vue'
@@ -48,13 +49,16 @@ vi.mock('@/api/index', () => ({
   },
 }))
 
-// ===== mock：Element Plus 只用到 ElMessage（组件走下面的桩）=====
+// ===== mock：Element Plus 只用到 ElMessage 与 ElMessageBox.confirm（组件走下面的桩）=====
 vi.mock('element-plus', () => ({
   ElMessage: {
     success: vi.fn(),
     error: vi.fn(),
     warning: vi.fn(),
     info: vi.fn(),
+  },
+  ElMessageBox: {
+    confirm: vi.fn().mockResolvedValue(),
   },
 }))
 
@@ -276,8 +280,8 @@ afterEach(() => {
 describe('BigScreenView · GET /admin/bigscreen/snapshot 返回 snapshot 本体', () => {
   const SNAPSHOT = {
     teams: [
-      { team_name: '甲队', score: 12.5, tier: 'S' },
-      { team_name: '乙队', score: 8.25, tier: 'A' },
+      { team_name: '甲队', total_carbon_reduction_kg: 12.5, tier: 'S' },
+      { team_name: '乙队', total_carbon_reduction_kg: 8.25, tier: 'A' },
     ],
     personal: [
       { nickname: 'u1', score: 5.5, tier: 'S' },
@@ -306,6 +310,12 @@ describe('BigScreenView · GET /admin/bigscreen/snapshot 返回 snapshot 本体'
     expect(text).toContain('累计减排 42.4 kg') // Number(...).toFixed(1)
     expect(text).toContain('决赛封榜')
     expect(text).toContain('距封榜 90s')
+
+    // 回归：团队榜柱体必须取后端 total_carbon_reduction_kg（碳减排 kg），
+    // 误取不存在的 score 会让柱体值为 undefined、柱子不可见（只剩类目轴）。
+    const chartInst = vi.mocked(echarts.init).mock.results[0].value
+    const opt = chartInst.setOption.mock.calls.at(-1)[0]
+    expect(opt.series[0].data.map((d) => d.value)).toEqual([12.5, 8.25])
   })
 
   it('空 / 异常快照：不抛错，降级为空榜单与 0 值', async () => {
@@ -628,6 +638,22 @@ describe('VerifyReviewView · GET /admin/recycling-orders 返回 { items, pagina
     expect(tableRows(second.root)).toHaveLength(0)
     expect(pagerTotal(second.root)).toBe(0)
   })
+
+  it('SP-8：风险单 risk_level/risk_score 落到行数据，供风险徽章渲染', async () => {
+    mockHttp.get.mockResolvedValue({
+      items: [
+        { id: 1, user_id: 10, status: 'PENDING_VERIFY', risk_level: 'RISK', risk_score: 60, risk_flags: '["WEIGHT_OUTLIER"]' },
+        { id: 2, user_id: 11, status: 'VERIFIED', risk_level: 'OK', risk_score: 0 },
+      ],
+      pagination: { total: 2 },
+    })
+    const { root } = await mountView(VerifyReviewView)
+    const rows = tableRows(root)
+    expect(rows).toHaveLength(2)
+    expect(rows[0].risk_level).toBe('RISK')
+    expect(rows[0].risk_score).toBe(60)
+    expect(rows[1].risk_level).toBe('OK')
+  })
 })
 
 // ===========================================================================
@@ -701,6 +727,11 @@ describe('回归护栏 · 请求层 unwrap 语义', () => {
       [() => notification.getNotificationAdminStats(), 'get', { total: 3, read: 1 }],
       [() => processingShop.listProcessingShops(), 'get', { shops: [{ id: 1 }] }],
       [() => admin.listRecyclingOrders(), 'get', { items: [{ id: 1 }], pagination: { total: 1 } }],
+      [() => admin.listRiskOrders('RISK'), 'get', { items: [{ id: 1 }], pagination: { total: 1 } }],
+      [() => admin.getRiskOverview(), 'get', { by_level: { RISK: 1, WATCH: 2, OK: 10 } }],
+      [() => admin.listAppeals('OPEN'), 'get', { items: [{ id: 1 }], pagination: { total: 1 } }],
+      [() => admin.getAppealOverview(), 'get', { by_status: { OPEN: 2, RESOLVED: 1 } }],
+      [() => admin.resolveAppeal(1, 'RESOLVED', '维持原判定'), 'post', { id: 1, status: 'RESOLVED' }],
       [() => notification.broadcastNotification({}), 'post', { count: 4 }],
       [() => processingShop.recordProduct(1, {}), 'post', { trace_code: 'T-1', status: 'DONE' }],
     ]

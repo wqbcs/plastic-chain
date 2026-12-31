@@ -34,6 +34,10 @@ type RecyclingOrderRepo interface {
 	// ListRecent 给看板「近期订单」表用：不分状态取最近 N 单。
 	// 只取 VERIFIED 会让这张表和隔壁的核验漏斗自相矛盾（漏斗说漏了 21 单，表里看不到）。
 	ListRecent(limit int) ([]model.RecyclingOrder, error)
+	// ListRiskOrders 后台复核用：列出非 OK（或指定等级）的风险单，按风险分倒序。
+	ListRiskOrders(level string, page, pageSize int) ([]model.RecyclingOrder, int64, error)
+	// CountRiskByLevel 按风险等级分组计数，供风险概览与 SP-6 举证包风险占比。
+	CountRiskByLevel() (map[string]int64, error)
 }
 
 // ExchangeItemRepo defines the subset of ExchangeItemRepository used by AdminHandler.
@@ -561,4 +565,28 @@ func (h *AdminHandler) ListRecyclingOrders(c *gin.Context) {
 		return
 	}
 	response.Paginated(c, orders, total, q.Page, q.PageSize)
+}
+
+// ListRiskOrders 后台复核风险单：GET /admin/recycling-orders/risk?level=RISK&page=1&page_size=20
+// level 为空返回所有非 OK；RISK/WATCH 按等级过滤。
+func (h *AdminHandler) ListRiskOrders(c *gin.Context) {
+	q := dto.ParseListQuery(c)
+	level := c.Query("level")
+	orders, total, err := h.orderRepo.ListRiskOrders(level, q.Page, q.PageSize)
+	if err != nil {
+		response.InternalError(c, "failed to list risk orders")
+		return
+	}
+	response.Paginated(c, orders, total, q.Page, q.PageSize)
+}
+
+// RiskOverview 风险概览：GET /admin/recycling-orders/risk/overview
+// 返回各风险等级订单计数，供后台看板「风险单占比」与 SP-6 举证包引用。
+func (h *AdminHandler) RiskOverview(c *gin.Context) {
+	counts, err := h.orderRepo.CountRiskByLevel()
+	if err != nil {
+		response.InternalError(c, "failed to aggregate risk overview")
+		return
+	}
+	response.Success(c, gin.H{"by_level": counts})
 }

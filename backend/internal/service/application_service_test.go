@@ -412,10 +412,34 @@ func TestApplicationEmptyWindowProducesNoNaN(t *testing.T) {
 	}
 }
 
+// TestApplicationSheet_RepoErrorPropagates pins the aggregate-failure contract:
+// when the first repository query fails (closed SQL handle here, mirroring a DB
+// drop / connectivity loss), BuildSheet must return the error and a nil sheet —
+// no zero-filled sheet, no half-built aggregate.
+func TestApplicationSheet_RepoErrorPropagates(t *testing.T) {
+	db := newEvidenceTestDB(t)
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatalf("underlying sql.DB: %v", err)
+	}
+	if err := sqlDB.Close(); err != nil {
+		t.Fatalf("close sqlDB: %v", err)
+	}
+
+	svc := newApplicationService(t, db, false)
+	sheet, err := svc.BuildSheet(appWinS, appWinE, "挑战杯")
+	if err == nil {
+		t.Fatal("expected aggregate query error to propagate, got nil err")
+	}
+	if sheet != nil {
+		t.Fatalf("expected nil sheet on failure, got %d metrics", len(sheet.Metrics))
+	}
+}
+
 func TestApplicationReversedWindowIsNormalised(t *testing.T) {
 	db := newEvidenceTestDB(t)
 	seedApplicationData(t, db)
-	svc := newApplicationService(t, db, false)
+	svc := newApplicationService(t, db, true)
 
 	// Caller passes the bounds backwards; the sheet must still be correct
 	// rather than returning an empty window.

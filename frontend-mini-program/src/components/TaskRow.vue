@@ -9,7 +9,7 @@
            两者必须分居两侧，不能轮流占用同一个槽位。 -->
       <view class="task-row__head">
         <text class="task-row__title">{{ item.task.title }}</text>
-        <text v-if="item.task.reward_points > 0" class="task-row__badge">+{{ item.task.reward_points }} 分</text>
+        <text v-if="item.task.reward_points > 0" class="task-row__badge">+{{ item.task.reward_points }} {{ t('taskCenter.unit_points') }}</text>
       </view>
 
       <text class="task-row__desc">{{ item.task.description }}</text>

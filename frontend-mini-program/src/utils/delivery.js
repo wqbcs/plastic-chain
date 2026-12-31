@@ -29,6 +29,17 @@ export function deliveryStatusMeta(status) {
   return { state: 'unknown', labelKey: '', raw: s || '—', tone: 'muted', tagType: '' }
 }
 
+/** 结构化驳回理由码 → 申诉词条后缀（与后端 model.Appeal 四类枚举对齐）。 */
+export function rejectReasonKey(code) {
+  const map = {
+    MATERIAL_MISMATCH: 'material',
+    WEIGHT_DIFF: 'weight',
+    NOT_OFFSITE: 'not_offsite',
+    OTHER: 'other',
+  }
+  return map[String(code || '').toUpperCase()] || 'other'
+}
+
 /**
  * 核销码格式化：后端给 6 位数字，念起来/抄下来时中间断开更不容易错。
  * 非 6 位（历史数据、变更后的长度）原样返回，不硬套分组。

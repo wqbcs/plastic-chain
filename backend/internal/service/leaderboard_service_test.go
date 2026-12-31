@@ -8,6 +8,42 @@ import (
 	"github.com/plastic-chain/backend/internal/repository"
 )
 
+// TestLeaderboardQueries_RepoErrorPropagates pins the query failure contract:
+// with a closed SQL handle both the top-N query and the single-user rank query
+// must return the repo error rather than a zeroed board or rank.
+func TestLeaderboardQueries_RepoErrorPropagates(t *testing.T) {
+	db := setupTestDB(t)
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatalf("underlying sql.DB: %v", err)
+	}
+	if err := sqlDB.Close(); err != nil {
+		t.Fatalf("close sqlDB: %v", err)
+	}
+
+	svc := NewLeaderboardService(
+		repository.NewUserRepository(db),
+		repository.NewPointsTransactionRepository(db),
+		repository.NewCarbonRepository(db),
+	)
+
+	entries, err := svc.GetTop(MetricPoints, 10)
+	if err == nil {
+		t.Fatal("expected top-N query error to propagate, got nil err")
+	}
+	if entries != nil {
+		t.Fatal("expected nil entries on failure")
+	}
+
+	rank, score, err := svc.GetRank(1, MetricPoints)
+	if err == nil {
+		t.Fatal("expected rank query error to propagate, got nil err")
+	}
+	if rank != 0 || score != 0 {
+		t.Fatalf("expected zeroed rank/score on failure, got %d / %v", rank, score)
+	}
+}
+
 func TestLeaderboardTopNOrdering(t *testing.T) {
 	db := setupTestDB(t)
 	userRepo := repository.NewUserRepository(db)

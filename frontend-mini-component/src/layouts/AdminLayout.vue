@@ -75,6 +75,7 @@ const menus = [
   { path: '/dispatch-list', title: '派单列表', icon: 'Sort' },
   { path: '/dispatch-audit', title: '改派审计', icon: 'DocumentChecked' },
   { path: '/satisfaction', title: '满意度调研', icon: 'ChatDotRound' },
+  { path: '/appeals', title: '申诉工单', icon: 'WarningFilled' },
 ]
 
 const activeMenu = computed(() => route.path)

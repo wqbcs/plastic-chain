@@ -284,17 +284,23 @@ func (h *RecyclingHandler) RenewVerifyCode(c *gin.Context) {
 
 // RejectOrder flips a pending order to REJECTED with an operator reason (FE-1).
 //
-//	POST /api/v1/m/reject  { "verification_code": "...", "reason": "..." }
+//	POST /api/v1/m/reject  { "verification_code": "...", "reason": "...", "reason_code": "MATERIAL_MISMATCH" }
 func (h *RecyclingHandler) RejectOrder(c *gin.Context) {
 	var req struct {
 		VerificationCode string `json:"verification_code" binding:"required"`
 		Reason           string `json:"reason"`
+		ReasonCode       string `json:"reason_code"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "missing verification_code")
 		return
 	}
-	if err := h.recyclingService.RejectOrder(req.VerificationCode, req.Reason); err != nil {
+	// 理由码须落在 FE-10 四类枚举内；空码兼容老调用，非法码直接拒。
+	if req.ReasonCode != "" && !model.IsAppealReason(req.ReasonCode) {
+		response.BadRequest(c, "invalid reason_code")
+		return
+	}
+	if err := h.recyclingService.RejectOrder(req.VerificationCode, req.Reason, req.ReasonCode); err != nil {
 		if errors.Is(err, errcode.ErrVerifyCodeInvalid) {
 			writeErrcode(c, errcode.VerifyCodeInvalid)
 			return

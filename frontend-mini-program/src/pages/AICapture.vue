@@ -472,6 +472,7 @@ import {
 import { clearanceOf, materialsLabel } from '@/utils/mapMarker'
 import { toFixed, fmtKg, fmtSigned } from '@/utils/number'
 import { materialLabel } from '@/utils/material'
+import { isUserFacingMessage } from '@/utils/apiFailure'
 import {
   manualMaterialActions,
   isManualResult,
@@ -815,9 +816,9 @@ function describeRecognitionError(error) {
 
   if (status === 0) return t('ai_capture.network_check_retry')
   if (status === 401 || status === 403) return t('ai_capture.session_expired')
-  if (status === 400) return serverMessage || t('ai_capture.image_invalid')
+  if (status === 400) return isUserFacingMessage(serverMessage) ? serverMessage : t('ai_capture.image_invalid')
   if (status >= 500) return t('ai_capture.ai_service_unavailable')
-  return serverMessage || t('ai_capture.recognition_failed')
+  return isUserFacingMessage(serverMessage) ? serverMessage : t('ai_capture.recognition_failed')
 }
 
 function describeSubmitError(error) {
@@ -831,7 +832,7 @@ function describeSubmitError(error) {
   if (status === 0) return t('ai_capture.network_retry')
   if (status === 401 || status === 403) return t('ai_capture.session_expired')
   if (status >= 500) return t('ai_capture.submit_failed_retry')
-  return serverMessage || t('ai_capture.submit_failed')
+  return isUserFacingMessage(serverMessage) ? serverMessage : t('ai_capture.submit_failed')
 }
 
 function parseWeight() {

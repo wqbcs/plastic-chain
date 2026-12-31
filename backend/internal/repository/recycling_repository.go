@@ -187,11 +187,21 @@ func (r *RecyclingOrderRepository) CountByStatusForSource(source string) (map[st
 }
 
 // RejectOrder flips an order to REJECTED and records the operator reason in
-// notes (FE-1 reject path). Returns ErrNotFound when the code is unknown.
-func (r *RecyclingOrderRepository) RejectOrder(code, reason string) error {
+// notes (FE-1 reject path). rejectReasonCode is the structured FE-10 reason
+// code; an empty value is kept as-is for legacy callers. Returns ErrNotFound
+// when the code is unknown.
+func (r *RecyclingOrderRepository) RejectOrder(code, reason, rejectReasonCode string) error {
+	updates := map[string]interface{}{
+		"status":    "REJECTED",
+		"notes":     reason,
+		"updated_at": time.Now(),
+	}
+	if rejectReasonCode != "" {
+		updates["reject_reason_code"] = rejectReasonCode
+	}
 	res := r.db.Model(&model.RecyclingOrder{}).
 		Where("verify_code = ?", code).
-		Updates(map[string]interface{}{"status": "REJECTED", "notes": reason, "updated_at": time.Now()})
+		Updates(updates)
 	if res.Error != nil {
 		return res.Error
 	}
@@ -461,6 +471,16 @@ func (r *RecyclingOrderRepository) CountByUserAndStatus(userID uint64, status st
 	var count int64
 	err := r.db.Model(&model.RecyclingOrder{}).
 		Where("user_id = ? AND status = ?", userID, status).
+		Count(&count).Error
+	return count, err
+}
+
+// CountRecentByUser 统计该用户自 since 起已提交的订单数（SP-8 短时多单信号）。
+// 调用时点在当前单 Create 之前，计数不含当前单，语义即"短窗口内已提交 N 单"。
+func (r *RecyclingOrderRepository) CountRecentByUser(userID uint64, since time.Time) (int64, error) {
+	var count int64
+	err := r.db.Model(&model.RecyclingOrder{}).
+		Where("user_id = ? AND created_at >= ?", userID, since).
 		Count(&count).Error
 	return count, err
 }
@@ -743,4 +763,62 @@ func (r *RecyclingOrderRepository) ActivityByUsers(userIDs []uint64, start, end 
 		return nil, err
 	}
 	return rows, nil
+}
+
+// UpdateFraudResult 落单条回收单的反作弊扫描结论（SP-8）。
+// 只写风险四列，不动状态 / 积分 / 碳账本，遵守单列更新纪律。
+func (r *RecyclingOrderRepository) UpdateFraudResult(id uint64, riskScore int, level, flags string) error {
+	changes := map[string]interface{}{
+		"risk_score":       riskScore,
+		"risk_level":      level,
+		"risk_flags":      flags,
+		"risk_scanned_at": time.Now(),
+	}
+	return r.db.Model(&model.RecyclingOrder{}).Where("id = ?", id).Updates(changes).Error
+}
+
+// ListRiskOrders 后台复核用：列出风险单。level 为空返回所有非 OK；非空按指定等级过滤。
+// 按风险分倒序、创建时间倒序分页。
+func (r *RecyclingOrderRepository) ListRiskOrders(level string, page, pageSize int) ([]model.RecyclingOrder, int64, error) {
+	q := r.db.Model(&model.RecyclingOrder{})
+	if level == "" {
+		q = q.Where("risk_level <> ?", "OK")
+	} else {
+		q = q.Where("risk_level = ?", level)
+	}
+	var total int64
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	if page <= 0 {
+		page = 1
+	}
+	if pageSize <= 0 {
+		pageSize = 10
+	}
+	offset := (page - 1) * pageSize
+	var orders []model.RecyclingOrder
+	err := q.Order("risk_score DESC").Order("created_at DESC").Offset(offset).Limit(pageSize).Find(&orders).Error
+	return orders, total, err
+}
+
+// CountRiskByLevel 按风险等级分组计数，供 SP-6 举证包统计风险单占比。
+func (r *RecyclingOrderRepository) CountRiskByLevel() (map[string]int64, error) {
+	type row struct {
+		RiskLevel string
+		Cnt       int64
+	}
+	var rows []row
+	err := r.db.Model(&model.RecyclingOrder{}).
+		Select("risk_level, COUNT(*) AS cnt").
+		Group("risk_level").
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]int64, len(rows))
+	for _, x := range rows {
+		out[x.RiskLevel] = x.Cnt
+	}
+	return out, nil
 }

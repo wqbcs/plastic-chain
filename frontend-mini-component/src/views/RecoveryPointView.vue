@@ -17,7 +17,7 @@
 
     <el-table :data="points" v-loading="loading">
       <el-table-column prop="id" label="ID" width="64" />
-      <el-table-column prop="name" label="名称" min-width="190" />
+      <el-table-column prop="name" label="名称" min-width="190" show-overflow-tooltip />
       <el-table-column prop="address" label="地址" min-width="190" />
       <el-table-column label="状态" width="86">
         <template #default="{ row }">

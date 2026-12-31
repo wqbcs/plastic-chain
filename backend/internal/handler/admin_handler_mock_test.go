@@ -114,6 +114,43 @@ func (m *mockRecyclingOrderRepo) ListRecent(limit int) ([]model.RecyclingOrder, 
 	return out, nil
 }
 
+// ListRiskOrders 与真实仓储同语义：level 为空只返回非 OK，否则按等级过滤。
+func (m *mockRecyclingOrderRepo) ListRiskOrders(level string, page, pageSize int) ([]model.RecyclingOrder, int64, error) {
+	var result []model.RecyclingOrder
+	for _, o := range m.orders {
+		if level == "" {
+			if o.RiskLevel != "OK" {
+				result = append(result, o)
+			}
+		} else if o.RiskLevel == level {
+			result = append(result, o)
+		}
+	}
+	total := int64(len(result))
+	start := (page - 1) * pageSize
+	if start > len(result) {
+		start = len(result)
+	}
+	end := start + pageSize
+	if end > len(result) {
+		end = len(result)
+	}
+	return result[start:end], total, nil
+}
+
+// CountRiskByLevel 按 RiskLevel 分组计数，与 CountByStatus 同样由 orders 实算。
+func (m *mockRecyclingOrderRepo) CountRiskByLevel() (map[string]int64, error) {
+	out := make(map[string]int64)
+	for _, o := range m.orders {
+		lv := o.RiskLevel
+		if lv == "" {
+			lv = "OK"
+		}
+		out[lv]++
+	}
+	return out, nil
+}
+
 type mockExchangeItemRepo struct {
 	items     map[uint64]*model.ExchangeItem
 	nextID    uint64
@@ -353,6 +390,8 @@ func newTestRouter(t *testing.T, h *handler.AdminHandler) *gin.Engine {
 	v1.DELETE("/admin/exchange-items/:id", h.DeleteItem)
 	v1.GET("/admin/orders", h.ListOrders)
 	v1.GET("/admin/recycling-orders", h.ListRecyclingOrders)
+	v1.GET("/admin/recycling-orders/risk", h.ListRiskOrders)
+	v1.GET("/admin/recycling-orders/risk/overview", h.RiskOverview)
 	return r
 }
 
@@ -906,6 +945,85 @@ func TestAdminListRecyclingOrders_ReposError(t *testing.T) {
 	r.ServeHTTP(w, req)
 
 	require.Equal(t, http.StatusInternalServerError, w.Code)
+}
+
+// ===== SP-8 反作弊风险单 =====
+
+func TestAdminListRiskOrders(t *testing.T) {
+	orderRepo := &mockRecyclingOrderRepo{
+		orders: []model.RecyclingOrder{
+			{Status: "PENDING_VERIFY", RiskLevel: "RISK", RiskScore: 60},
+			{Status: "PENDING_VERIFY", RiskLevel: "WATCH", RiskScore: 20},
+			{Status: "VERIFIED", RiskLevel: "OK", RiskScore: 0},
+		},
+	}
+
+	r := newTestRouter(t, handler.NewAdminHandler(
+		orderRepo,
+		newMockExchangeItemRepo(),
+		&mockExchangeOrderRepo{},
+		&mockRecoveryPointRepo{},
+		&mockSysConfigRepo{},
+		&mockDashboardSvc{},
+	))
+	tok := withAuth(t)
+
+	// 空 level：只返回非 OK，共 2 条。
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/recycling-orders/risk", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code)
+	var resp map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	items := resp["data"].(map[string]any)["items"].([]any)
+	require.Equal(t, 2, len(items))
+
+	// level=RISK：只返回 RISK 一条。
+	req2 := httptest.NewRequest(http.MethodGet, "/api/v1/admin/recycling-orders/risk?level=RISK", nil)
+	req2.Header.Set("Authorization", "Bearer "+tok)
+	w2 := httptest.NewRecorder()
+	r.ServeHTTP(w2, req2)
+	require.Equal(t, http.StatusOK, w2.Code)
+	var resp2 map[string]any
+	require.NoError(t, json.Unmarshal(w2.Body.Bytes(), &resp2))
+	items2 := resp2["data"].(map[string]any)["items"].([]any)
+	require.Equal(t, 1, len(items2))
+}
+
+func TestAdminRiskOverview(t *testing.T) {
+	orderRepo := &mockRecyclingOrderRepo{
+		orders: []model.RecyclingOrder{
+			{RiskLevel: "RISK"},
+			{RiskLevel: "WATCH"},
+			{RiskLevel: "WATCH"},
+			{RiskLevel: "OK"},
+			{RiskLevel: "OK"},
+		},
+	}
+
+	r := newTestRouter(t, handler.NewAdminHandler(
+		orderRepo,
+		newMockExchangeItemRepo(),
+		&mockExchangeOrderRepo{},
+		&mockRecoveryPointRepo{},
+		&mockSysConfigRepo{},
+		&mockDashboardSvc{},
+	))
+	tok := withAuth(t)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/recycling-orders/risk/overview", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	var resp map[string]any
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	byLevel := resp["data"].(map[string]any)["by_level"].(map[string]any)
+	require.Equal(t, 1, int(byLevel["RISK"].(float64)))
+	require.Equal(t, 2, int(byLevel["WATCH"].(float64)))
+	require.Equal(t, 2, int(byLevel["OK"].(float64)))
 }
 
 // ===== PUT /admin/recovery-points/:id/status =====

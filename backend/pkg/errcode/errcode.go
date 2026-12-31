@@ -129,7 +129,7 @@ const (
 	QueueError     = 5003
 )
 
-var messages = map[int]string{
+var messages = map[int]string{ // #nosec G101 -- 表内是错误提示文案，非硬编码凭证；key 名含 token/credential 仅为语义标识
 	Success:            "success",
 	NotFound:           "resource not found",
 	LowConfidence:      "recognition confidence too low, manual review needed",

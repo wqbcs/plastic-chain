@@ -37,13 +37,13 @@
 
     <el-table :data="teams" v-loading="loading">
       <el-table-column prop="id" label="ID" width="80" />
-      <el-table-column prop="name" label="团队名" />
+      <el-table-column prop="name" label="团队名" min-width="130" show-overflow-tooltip />
       <el-table-column label="类型" width="90">
         <template #default="{ row }">{{ typeLabel(row.type) }}</template>
       </el-table-column>
-      <el-table-column prop="captain_name" label="队长" />
-      <el-table-column prop="member_count" label="人数" width="80" />
-      <el-table-column label="总碳减排(kg)" width="120">
+      <el-table-column prop="captain_name" label="队长" min-width="120" show-overflow-tooltip />
+      <el-table-column prop="member_count" label="人数" width="80" align="right" />
+      <el-table-column label="总碳减排(kg)" width="120" align="right">
         <template #default="{ row }">{{ fmtKg(row.total_carbon_reduction_kg) }}</template>
       </el-table-column>
       <el-table-column label="等级" width="70">
@@ -51,7 +51,7 @@
           <el-tag :color="tierColor(row.tier)" effect="dark" size="small">{{ row.tier || 'D' }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="season_score" label="赛季分" width="90" />
+      <el-table-column prop="season_score" label="赛季分" width="90" align="right" />
       <el-table-column label="状态" width="100">
         <template #default="{ row }">
           <el-tag :type="row.status === 'ACTIVE' ? 'success' : 'info'" size="small">

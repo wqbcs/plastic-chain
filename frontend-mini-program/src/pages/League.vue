@@ -127,7 +127,7 @@ function tierClass(tier) {
 }
 
 async function load() {
-  if (loading.value) return
+  if (loading.value) return 'busy'
   loading.value = true
   error.value = null
   try {
@@ -137,9 +137,11 @@ async function load() {
     // 兜底过滤伪组织行（id <= 0）：后端已不再产出，但旧缓存或旧版本可能还留着，
     // 「未分组拿冠军」这种行一律不渲染。
     entries.value = rows.filter((e) => Number(e.organization_id) > 0)
+    return true
   } catch (e) {
     // 不直传 e.message：底层的英文原文会让用户以为是自己的操作有问题（见 utils/apiFailure.js）
     error.value = userFacingError(e, t, 'league.load_failed')
+    return false
   } finally {
     loading.value = false
   }
@@ -154,8 +156,11 @@ function drillDown(e) {
 }
 
 async function onRefresh() {
-  await load()
-  showToast(t('league.refreshed'))
+  const res = await load()
+  // load() 返回 true 成功 / false 失败 / 'busy' 守卫拦截（上一次加载还在进行），
+  // 按返回值分流，避免失败或并发拦截时也弹「已刷新」。
+  if (res === true) showToast(t('league.refreshed'))
+  else if (res === false) showToast(t('league.load_failed'))
 }
 
 /** 组织榜为空时的唯一出口：队伍维度排行（同一套计分口径，只是按队聚）。 */

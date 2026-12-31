@@ -74,7 +74,7 @@ export interface PlanetProgress {
  */
 export async function getPlanetProgress(): Promise<PlanetProgress> {
   const res = await api.request<PlanetProgress>({ url: '/planets/progress' })
-  const data = (res && res.data) || {}
+  const data: Partial<PlanetProgress> = (res && res.data) || {}
   return {
     progress: Number.isFinite(Number(data.progress)) ? Number(data.progress) : 0,
     next_planet: data.next_planet,

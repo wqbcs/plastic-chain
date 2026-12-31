@@ -1,0 +1,32 @@
+# 灵光评审记录 · c-exchange-orders（我的兑换订单）
+
+日期：2026-12-30
+通道说明：本轮计划复用隔离会话 `36925e04`（`/chat?id=7adbc92f…`）做源码边界请教，但会话在输入阶段进入 `.ant-spin-spinning` 全页遮罩再生边界，探针两次等待（15s / 20s）后仍未解除，按「楔死不反复重试」判例停止重试。本轮裁决为**回源码 + 后端契约核对**，缺陷类别沿用上一闭环 `2026-12-30-c-appeals-notify/` 已裁决过的同类先例，不新增未经评审的改动方向。
+
+涉及页面：`frontend-mini-program/src/pages/ExchangeOrders.vue`（C 端 `/exchange-orders`）。
+
+## 后端契约核对（回源码）
+
+- 订单状态枚举（`backend/sql/migrations/seed.go`）：`PENDING / PREPARING / READY_FOR_PICKUP / COMPLETED / CANCELLED / REFUNDED`。
+- 现有代码路径实际下发：下单 `PENDING`（`mall_handler.go` Create）；核销 `PENDING → COMPLETED`（`ConfirmPickup`）；取消 `PENDING → CANCELLED`（`CancelOrder` 事务回补积分与库存）。`PREPARING / READY_FOR_PICKUP / REFUNDED` 当前不会经 C 端列表下发，属前向枚举，前端不为其臆造文案。
+- 分页契约：page 从 1 起、page_size=20，`pagination.has_more` 控制「加载更多」，下一页追加不替换。
+- 取消冲突：409（已核销/已取消）、404（不属于当前账号/不存在）已分别映射本地文案，不透出后端英文码。
+
+## 源码分诊条目与裁决
+
+1. **未知状态码回落原始 `status`**（对应申诉页 ④-a 同类）
+   - 现状：`statusLabel` 映射表只覆盖 PENDING/COMPLETED/CANCELLED，未知码 `|| status` 会把内部英文码漏给用户。
+   - 裁决：**落地**——回落 `t('mall.orders.status_unknown')`（四语新增词条），不新增未触达状态的专用文案。
+
+2. **`goBack()` 深链兜底缺失**（对应申诉页/通知页 ③ 同类）
+   - 现状：`router.back()` 在外链直开、历史栈为空时无出口。
+   - 裁决：**落地**——`history.state.back` 判空，无出口时 `router.push('/')`，沿用 CarbonMethod / SharedCarbon / 申诉页先例。
+
+3. **取消后刷新失败把整页换成错误面板**（对应申诉页 P2-1 同类）
+   - 现状：`load(reset)` catch 只要 `reset` 就 `error.value = e`；取消成功后 `await load()` 若失败，错误面板整屏替换已有列表，用户误以为取消失败。
+   - 裁决：**落地（收窄口径）**——仅 `reset && !orders.value.length` 才切错误面板；已有列表刷新失败保留旧数据并 toast `mall.orders.load_failed`。
+
+4. **`formatTime` 用 `toLocaleString`**（对应申诉页 P2-4 同类）
+   - 裁决：**归 backlog**——跨页时间格式公共函数属工具层专项，不单页引入。
+
+5. **分页/并发**：`loadMore` 有 `loadingMore` 门闩；reset 与翻页并发在单页内未做序号守卫，参照 VerifyPending 先例属 store/列表级专项，本轮不单页加序号。

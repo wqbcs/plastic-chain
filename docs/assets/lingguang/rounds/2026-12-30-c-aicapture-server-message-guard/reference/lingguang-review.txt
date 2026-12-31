@@ -1,0 +1,82 @@
+# 灵光（lingguang.com）源码边界评审 · AICapture 后端英文文案守卫
+
+- 会话：新隔离 `/chat?id=16ab9d63-760f-4c57-8379-d9ba86e5c502`（旧楔死会话不复用）
+- 时间：2026-12-30
+- 类型：源码静态评审（不耗生成配额，无图片/视频/HTML 产物）
+- 范围：仅投喂下列前端两段错误归类函数 + 后端可达错误码事实，未假设其他接口
+
+## 通道状态（诚实记录）
+
+本轮请教提交后，浏览器侧同时挂着 15+ 个历史楔死灵光标签，通道压力达到 Skill 台账 #45/#85 的阈值：
+新会话标签连环 `script_failed / snapshot_failed / DEADLINE_EXCEEDED`，回答帧常驻 `.ant-spin-spinning` 加载锁，跨域 `queryId` iframe 正文无法读取（`contentDocument` 跨域不可达，frameLocator 文本方法不可用）。
+
+按 Skill #69/#146 止损边界：不再死磕该会话、不 reload 重试；本轮**灵光回答未取回**，裁决依据改为既有源码契约 + 后端可达性核验，下列「请教问题」原样留档，待通道恢复后可回该会话补读回答并与源码裁决对账。
+
+## 投喂的源码事实
+
+【A】`pages/AICapture.vue` 识别错误归类：
+
+```js
+function describeRecognitionError(error) {
+  const status = Number((error && error.response && error.response.status) || 0)
+  const serverMessage =
+    error && error.response && error.response.data && typeof error.response.data.message === 'string'
+      ? error.response.data.message
+      : ''
+  if (status === 0) return t('ai_capture.network_check_retry')
+  if (status === 401 || status === 403) return t('ai_capture.session_expired')
+  if (status === 400) return serverMessage || t('ai_capture.image_invalid')
+  if (status >= 500) return t('ai_capture.ai_service_unavailable')
+  return serverMessage || t('ai_capture.recognition_failed')
+}
+```
+
+【B】`pages/AICapture.vue` 提交/预估错误归类：
+
+```js
+function describeSubmitError(error) {
+  const status = Number((error && error.response && error.response.status) || 0)
+  const data = error && error.response && error.response.data ? error.response.data : null
+  const code = data ? Number(data.code) : 0
+  const serverMessage = data && typeof data.message === 'string' ? data.message : ''
+  if (code === 4013) return t('ai_capture.no_recovery_point')
+  if (status === 0) return t('ai_capture.network_retry')
+  if (status === 401 || status === 403) return t('ai_capture.session_expired')
+  if (status >= 500) return t('ai_capture.submit_failed_retry')
+  return serverMessage || t('ai_capture.submit_failed')
+}
+```
+
+后端可达错误码（`backend/internal/handler/recycling_handler.go` + `errcode.go`）：
+
+- Recognize：绑定失败 `BadRequest("missing image")`（英文）；服务出错 `InternalError`（5xx，英文，已被 5xx 分支兜底）。
+- SubmitOrder：绑定失败 `BadRequest("invalid request body")`（英文）；`ErrInvalidParam` → `BadRequest("invalid weight or material")`（英文）；`NoAvailableRecoveryPoint` 4013（中文，已被 code 分支单独拦截）；其余 `InternalError`（5xx，已兜底）。
+- PreviewOrder：仅绑定失败 `BadRequest("missing input_kg or material_type")`（英文），无 5xx / 4013。
+
+全站既有守卫：`utils/apiFailure.js` 的 `isUserFacingMessage(msg)` 只认含中日韩统一表意文字的消息；兄弟页统一写法
+`isUserFacingMessage(bizMsg) ? bizMsg : t(fallback)`（TeamLeaderboard.vue:217、CertificateView.vue:90，Login / League / MapNearby 同模式）。
+
+## 请教问题（原样留档）
+
+1. 这两处 `serverMessage` 直返，是否应按全站模式加 `isUserFacingMessage` 守卫（只展示中文、英文回退通用文案）？还是应当改为按 errcode code 映射 i18n 词条？两种方案取舍？
+2. 两个函数在状态码/业务码优先级、分支顺序上还有没有别的边界问题（4013 先于 status 是否合理、400 与 5xx 覆盖是否完整）？
+3. 给出最小修复建议（函数名/触发条件/后果/改法），只按贴出范围判断，不编造未列出的后端接口。
+
+## 我方回源码裁决（通道降级下的独立结论）
+
+| 待裁问题 | 源码核验 | 本轮处置 |
+| --- | --- | --- |
+| 是否加 CJK 守卫 | 全站 5 个兄弟页（TeamLeaderboard / CertificateView / Login / League / MapNearby）已统一 `isUserFacingMessage` 守卫；AICapture 是唯一把后端原文直返的离群点；后端 400 绑定/参数文案确为英文，会在 zh-CN 及 en/ja/ko 页面上屏 | **落地**：三处 `serverMessage` 直返改为 `isUserFacingMessage(serverMessage) ? serverMessage : t(fallback)` |
+| 按 errcode code 映射 i18n 是否更优 | 这些英文文案是通用绑定/参数错误，没有可区分的行动语义；逐条 code→i18n 属过度设计；后端 errcode 本地化映射已在 R20 §5 既有挂起项，前端不重复造映射 | **不采用** code 映射；沿用既有本地 fallback 键 |
+| 4013 先于 status 判断是否合理 | 4013 是骑在 400/409 HTTP 状态上的业务码，必须先于通用 400/5xx 拦截；顺序正确 | **保留**，不改 |
+| 400 / 5xx 覆盖是否完整 | 0 网络 → 401/403 会话 → 400 → 5xx → 默认其他，覆盖完整；后端三接口均无 404，默认 fallback 已兜底 | **不改** 分支结构 |
+| 空 serverMessage 回落 | `isUserFacingMessage('')` 为 false，回退 fallback，与原有 `||` 空串回落行为一致 | 兼容，无回归 |
+| 回退 i18n 键存在性 | `image_invalid / recognition_failed / submit_failed` 在 ai_capture 命名空间四语（zh/en/ja/ko）均已存在 | 核验通过，本轮无词条增删 |
+
+## 落地改动
+
+1. `src/pages/AICapture.vue`
+   - 新增 `import { isUserFacingMessage } from '@/utils/apiFailure'`。
+   - `describeRecognitionError` 400 分支与默认分支、`describeSubmitError` 默认分支，三处 `serverMessage` 直返改为 CJK 守卫后兜底。
+2. `src/tests/AICapture.contract.test.js`
+   - 新增两条回归：识别 400 英文 `missing image` → 兜底「图片数据无效，请重新拍摄」，不上屏英文；提交 400 英文 `invalid weight or material` → 兜底「提交失败，请重试」，不上屏英文。

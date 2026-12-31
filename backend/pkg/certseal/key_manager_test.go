@@ -229,3 +229,59 @@ func TestKeyManagerNoKeys(t *testing.T) {
 		t.Fatal("expected error when no keys are configured")
 	}
 }
+
+// TestSealerKeyManagerRejectsUnknownKeyID 堵的是"已退役/未知密钥编号"这条负路径：
+// 一条记录的 seal_algo 指向 manager 里没有的 key id（k99），Verify 必须判 false，
+// 且不能悄悄回退到当前活动密钥去重算通过。未知 key ≠ 篡改，只是无法核验——
+// 交由调用方决定如何上报，但校验层绝不能放行。
+func TestSealerKeyManagerRejectsUnknownKeyID(t *testing.T) {
+	os.Setenv("CERT_SEAL_KEY", testK1Key)
+	os.Setenv("CERT_SEAL_KEY_Vk2", testK2Key)
+	defer func() {
+		os.Unsetenv("CERT_SEAL_KEY")
+		os.Unsetenv("CERT_SEAL_KEY_Vk2")
+	}()
+
+	m, err := NewKeyManager("not-the-jwt-secret")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	s := New("")
+	s.SetKeyManager(m)
+
+	in1 := Input{Seq: 1, PrevSeal: GenesisSeal, CertNo: "CERT-A", PayloadHash: "h1", SealAlgo: s.Algo()}
+	seal1 := s.Seal(in1)
+	if seal1 == "" {
+		t.Fatal("expected non-empty seal")
+	}
+
+	// 把记录标注成已不存在的密钥 k99，印章本身仍是 k1 签的。
+	unknown := in1
+	unknown.SealAlgo = AlgoHMACChainV1 + "/k99"
+	if s.Verify(unknown, seal1) {
+		t.Fatal("record stamped with an unknown/retired key id must not verify, even with a genuine seal")
+	}
+}
+
+// TestSealerKeyManagerRejectsEmptySuffixKeyID 算法串带斜杠但后缀为空时，
+// 解析出的空 id 也查不到密钥，同样必须判 false，不能落到 k1。
+func TestSealerKeyManagerRejectsEmptySuffixKeyID(t *testing.T) {
+	os.Setenv("CERT_SEAL_KEY", testK1Key)
+	defer os.Unsetenv("CERT_SEAL_KEY")
+
+	m, err := NewKeyManager("not-the-jwt-secret")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	s := New("")
+	s.SetKeyManager(m)
+
+	in1 := Input{Seq: 1, PrevSeal: GenesisSeal, CertNo: "CERT-A", PayloadHash: "h1", SealAlgo: s.Algo()}
+	seal1 := s.Seal(in1)
+
+	blank := in1
+	blank.SealAlgo = AlgoHMACChainV1 + "/"
+	if s.Verify(blank, seal1) {
+		t.Fatal("empty key id suffix must not fall back to a managed key")
+	}
+}

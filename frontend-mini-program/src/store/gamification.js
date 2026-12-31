@@ -65,7 +65,8 @@ export const useGamificationStore = defineStore('gamification', () => {
       }
       return data
     } catch (e) {
-      error.value = e && e.message ? e.message : 'load failed'
+      // 只存 Error 对象：ErrorBoundary 对对象走兜底通用文案，不透出英文内部 message。
+      error.value = e
       return null
     } finally {
       loading.value = false

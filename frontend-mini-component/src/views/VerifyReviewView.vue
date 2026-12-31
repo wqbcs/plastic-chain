@@ -40,6 +40,14 @@
           </el-tag>
         </template>
       </el-table-column>
+      <el-table-column label="风险" width="116">
+        <template #default="{ row }">
+          <el-tag v-if="riskTagTypeOf(row) !== 'info'" :type="riskTagTypeOf(row)" size="small">
+            {{ riskLabel(row) }}
+          </el-tag>
+          <span v-else class="notes notes--empty">正常</span>
+        </template>
+      </el-table-column>
       <el-table-column label="说明" min-width="200">
         <template #default="{ row }">
           <!-- notes 是拒绝原因 / 系统关单说明的唯一落点（表里没有 reject_reason 列）。
@@ -81,6 +89,10 @@
           <el-tag :type="tagTypeOf(current.status)" size="small">
             {{ statusLabel(current.status) }}
           </el-tag>
+        </el-descriptions-item>
+        <el-descriptions-item label="风险判定">
+          <el-tag :type="riskTagTypeOf(current)" size="small">{{ riskLabel(current) }}</el-tag>
+          <span v-if="current.risk_flags" class="notes"> · {{ current.risk_flags }}</span>
         </el-descriptions-item>
         <el-descriptions-item label="原因 / 说明">{{ current.notes || '-' }}</el-descriptions-item>
         <el-descriptions-item label="核验码">{{ current.verify_code || '-' }}</el-descriptions-item>
@@ -158,6 +170,20 @@ function onDetail(row) {
 // 回收点列：`recovery_point_id = 0` 是「投递时没选点位」的哨兵值。
 // 转换规则在 utils/sentinel.ts（带测试），这里只转调。
 const pointText = recoveryPointText
+
+// SP-8 风险徽章：RISK 红、WATCH 橙、其余（含未扫描的存量行）按正常弱化显示。
+function riskTagTypeOf(row) {
+  if (row && row.risk_level === 'RISK') return 'danger'
+  if (row && row.risk_level === 'WATCH') return 'warning'
+  return 'info'
+}
+
+function riskLabel(row) {
+  if (!row) return '正常'
+  if (row.risk_level === 'RISK') return row.risk_score != null ? `风险 ${row.risk_score}` : '风险'
+  if (row.risk_level === 'WATCH') return row.risk_score != null ? `留意 ${row.risk_score}` : '留意'
+  return '正常'
+}
 
 onMounted(load)
 </script>

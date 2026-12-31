@@ -1,0 +1,95 @@
+# 灵光（lingguang.com）源码边界评审 · 徽章等级映射双源对齐
+
+- 会话：新隔离 `/chat` 标签（旧楔死会话不复用）
+- 时间：2026-12-30
+- 类型：源码静态评审（不耗生成配额，无图片/视频/HTML 产物）
+- 范围：仅投喂下列三段前端源码 + 后端枚举事实，未假设其他调用方
+
+## 投喂的源码事实
+
+后端徽章等级枚举：`BRONZE / SILVER / GOLD / DIAMOND`；四语 i18n 键
+`trace.badge_bronze / silver / gold / diamond` 均已存在。
+
+【A】`composables/useTraceLogic.js`（纯函数组合式，当前仅被它自己的单元测试 import；Trace.vue 没有引用它，页面内另写了本地映射）：
+
+```js
+const BADGE_LEVEL_MAP = {
+  BRONZE: 'trace.badge_bronze',
+  SILVER: 'trace.badge_silver',
+  GOLD: 'trace.badge_gold',
+}
+export function getBadgeLevelName(level) {
+  return BADGE_LEVEL_MAP[level] ? translate(BADGE_LEVEL_MAP[level]) : level
+}
+```
+
+对应单元测试断言：`getBadgeLevelName('DIAMOND') === 'DIAMOND'`（原样返回英文码）。
+
+【B】`pages/Trace.vue` 本地映射（线上实际使用）：
+
+```js
+function getBadgeLevelName(level) {
+  const names = { BRONZE: t('trace.badge_bronze'), SILVER: t('trace.badge_silver'), GOLD: t('trace.badge_gold'), DIAMOND: t('trace.badge_diamond') }
+  return names[level] || t('trace.badge_unknown')
+}
+```
+
+【C】`utils/badgeRules.js` 段位码映射（线上 MyImpact 页面使用）：
+
+```js
+const TIER_I18N_KEY = { BRONZE: 'trace.badge_bronze', SILVER: 'trace.badge_silver', GOLD: 'trace.badge_gold', DIAMOND: 'trace.badge_diamond' }
+```
+
+## 请教问题
+
+1. A 缺 DIAMOND 算不算真实可触发的缺陷？若当前没有线上调用方，属于潜伏风险、测试固化旧行为，还是可不处理？触发路径分别是什么？
+2. 低风险对齐方案：只给 A 补 DIAMOND 键并把测试断言改为本地化文案；还是把 Trace.vue 本地映射 B 收敛到 A（单一数据源）？背景：A 目前只被测试引用，直接改页面 B 有回归风险。
+3. 除 DIAMOND 外，A 与 B 在未知等级回落策略上（A 原样返回英文码，B 回落本地化 unknown）还有哪些一致性缺口？逐条指出函数名/触发条件/后果/最小修复。
+
+## 灵光回答（逐字回读，跨域 queryId iframe）
+
+> 结论先行：A 缺 DIAMOND 不是当前可触发的线上缺陷，但属于「潜伏风险 + 测试固化旧行为」的叠加，不建议放着不管。只按你贴的三段代码判断，未假设其他调用方。
+
+**1. A 缺 DIAMOND 的定性**
+
+不是线上可触发缺陷：A 当前零线上调用方，Trace.vue 用的是自己的本地映射 B，MyImpact 用的是 C。唯一会执行到 A 缺 DIAMOND 分支的，是它自己的单元测试。
+
+定性是两个身份叠加：一是潜伏风险——A 以「纯函数组合式」的形态存在，明显是给复用准备的；二是测试固化的旧行为——断言 `getBadgeLevelName('DIAMOND') === 'DIAMOND'` 把「缺键原样返回英文码」钉成了正确行为。下次有人复用 A 时，测试会给这个错误回落背书，这正是最危险的地方。
+
+触发路径：① 现在唯一路径是单测自己传 'DIAMOND'；② 未来任何 import `getBadgeLevelName` 并传入 DIAMOND 的代码，用户会在四语文案里看到裸英文码 "DIAMOND"。所以不是「可以不处理」，而是「现在改零成本」。
+
+**2. 低风险对齐方案：分两步，单一源选 C 不选 A**
+
+第一步（现在做，零线上风险）：给 A 补 DIAMOND 键，测试断言从「原样返回 DIAMOND」改为本地化文案。一个细节：改断言后它依赖测试环境的 i18n 初始化——如果单测没装 i18n 插件，translate 可能原样返回键名 `trace.badge_diamond`，断言要按实际 setup 写，或者 mock 掉 translate 后断言键名。
+
+第二步（独立提交，不要和第一步混在一起）：收敛单一数据源，但收敛目标应该是 C（badgeRules.js），不是 A。理由：
+
+- C 已经在线上 MyImpact 使用、四键齐全、是纯键表，天然是单一源候选；
+- A 目前只有测试引用，让线上页面 B 反向依赖一个只有测试在用的模块，方向反了。
+
+具体做法：Trace.vue 的 B 改为从 badgeRules.js import 键表（保留 B 的 unknown 回落逻辑不动）；A 要么直接删除（连同其测试），要么改为从 C 派生键表。收敛前核实一件事：A 里的 translate 和 B 里的 t 是否同一个 i18n 实例、翻译行为一致——不是的话先统一这个，再收敛。
+
+担心的 B 回归风险，风险点其实不在映射本身（键值一一对应，抄过去不会错），而在翻译函数来源和回落行为这两处，逐项核过即可。
+
+**3. 其余一致性缺口（逐条）**
+
+当前无 P0；第 1、2 条是收敛时要一起处理的 P1，第 3 条是 P2。
+
+① **回落策略分叉**——函数：`getBadgeLevelName`（A 与 B 同名不同义）。触发条件：后端返回映射外的等级（新增枚举、脏数据）。后果：同一个后端值，Trace.vue 显示本地化 unknown，A 的调用方显示英文原码，四语产品里用户可见不一致。最小修复：统一为本地化 unknown，A 补 unknown 回落；同名不同义本身也是漂移温床，收敛后自然消除。
+
+② **trace.badge_unknown 键的存在性未确认**——函数：B 的回落分支。触发条件：走到 unknown 回落。后果：贴出的范围只确认了四个等级键存在，没提 unknown；若四语任一缺键，vue-i18n 会渲染键名或告警，回落形同虚设。最小修复：核实四语都补齐。这是待核实项，不算已成立缺陷。
+
+③ **原型链查找**——函数：A 的 `BADGE_LEVEL_MAP[level] ?` 与 B 的 `names[level] ||` 同病。触发条件：level 命中 Object.prototype 上的键名（如 constructor、toString），通常只在 level 来自路由参数等不受信输入时发生。后果：查到的是继承的函数——A 把函数传给 translate、B 把函数当文案渲染，用户可见乱码。最小修复：加 `Object.hasOwn(map, level)` 守卫，一处一行。概率低，但既然要动这两处，顺手修掉。
+
+**收束**：先补 A 的键、改断言（今天就能合），再把 B 收敛到 C 作为单一源、统一回落为本地化 unknown，A 删掉或派生——三份映射变一份，这类缺口就不会再长出来。
+
+## 我方回源码裁决
+
+| 灵光结论 | 源码核验 | 本轮处置 |
+| --- | --- | --- |
+| A 零线上调用方，缺 DIAMOND 属潜伏风险 + 测试固化 | grep 全仓：`useTraceLogic` 仅被 `tests/useTraceLogic.test.js` import；后端 ENUM 含 DIAMOND；四语 `badge_diamond` 键存在 | 成立 |
+| 第一步：A 补 DIAMOND 键 + 改断言；注意测试 i18n setup | 测试 `tests/setup.js` 未 mock i18n，走真实模块；既有 BRONZE→中文断言已绿，DIAMOND 可解析为「钻石零碳者」 | **落地** |
+| 第二步：B 收敛到 C 单一源，独立提交 | 触及线上 Trace.vue，属结构重构；A 仍休眠 | **登记 backlog**，本轮不改页面 |
+| 缺口② badge_unknown 四语存在性 | grep 四语 `badge_unknown` 齐全（zh/en/ja/ko） | 核验通过，不落地 |
+| 缺口① 回落分叉（A 原样英文码 / B 本地化 unknown） | 属实，A 无调用方；随第二步收敛统一 | 并入 backlog ①② |
+| 缺口③ Object.hasOwn 原型链守卫 | 与 c-trace 已挂起①同项 | 沿用既有 backlog，不重复立卡 |

@@ -57,6 +57,10 @@ describe('dispatch utils - formatRemainingKg', () => {
     expect(formatRemainingKg(90)).toBe('90.0 kg')
     expect(formatRemainingKg(7.5)).toBe('7.5 kg')
   })
+  it('✓ tolerates non-numeric input', () => {
+    expect(formatRemainingKg(undefined)).toBe('0.0 kg')
+    expect(formatRemainingKg('abc')).toBe('0.0 kg')
+  })
 })
 
 describe('dispatch utils - hasAvailableCandidates', () => {

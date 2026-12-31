@@ -943,10 +943,16 @@ async function selftest() {
 
     // 静态资源必须支持 gzip：线上托管默认就压，体验站不压的话「弱网首屏」测出来的
     // 是一份不存在的部署形态 —— 原始 502KB 按 1.6Mbps 传要 2.5s，全算到首屏账上。
-    const gz = await fetch(`${base}/`, { headers: { 'Accept-Encoding': 'gzip' } })
-    checks.push(['首页响应带 Content-Encoding: gzip', gz.headers.get('content-encoding') === 'gzip'])
-    const plain = await fetch(`${base}/`, { headers: { 'Accept-Encoding': 'identity' } })
-    checks.push(['不接受 gzip 时回原始字节（Vary 守住了缓存正确性）', plain.headers.get('content-encoding') === null && plain.headers.get('vary') === 'Accept-Encoding'])
+    // 没有 dist 时静态分支只能 404，这两条在本机/CI 都没意义，标 skip 而不是 fail。
+    if (existsSync(join(DIST, 'index.html'))) {
+      const gz = await fetch(`${base}/`, { headers: { 'Accept-Encoding': 'gzip' } })
+      checks.push(['首页响应带 Content-Encoding: gzip', gz.headers.get('content-encoding') === 'gzip'])
+      const plain = await fetch(`${base}/`, { headers: { 'Accept-Encoding': 'identity' } })
+      checks.push(['不接受 gzip 时回原始字节（Vary 守住了缓存正确性）', plain.headers.get('content-encoding') === null && plain.headers.get('vary') === 'Accept-Encoding'])
+    } else {
+      checks.push(['首页响应带 Content-Encoding: gzip', 'skip'])
+      checks.push(['不接受 gzip 时回原始字节（Vary 守住了缓存正确性）', 'skip'])
+    }
     // 密钥轮换：JWKS 必须同时列出当前与旧 kid，旧凭证用旧公钥仍能验通。
     // 删掉旧公钥的后果不是「少一条记录」，而是把一批真凭证判成「无法验证」——
     // 在用户那儿跟「被篡改」是一回事。

@@ -225,6 +225,29 @@ func hasCode(rec IPRecord, code string) bool {
 // 创新维度 gets inflated, and the only reliable way to keep it out of the export
 // is to never make it available. If someone later adds Total to IPTally
 // because it "seems useful", this test tells them why it isn't.
+// TestIPLedger_RepoErrorPropagates pins the IP records load failure contract:
+// with a closed SQL handle ListAll fails and BuildLedger must return the wrapped
+// error and a nil ledger, not an empty tally that looks valid.
+func TestIPLedger_RepoErrorPropagates(t *testing.T) {
+	db := newIPTestDB(t)
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatalf("underlying sql.DB: %v", err)
+	}
+	if err := sqlDB.Close(); err != nil {
+		t.Fatalf("close sqlDB: %v", err)
+	}
+
+	svc := newIPService(db)
+	ledger, err := svc.BuildLedger()
+	if err == nil {
+		t.Fatal("expected IP repo error to propagate, got nil err")
+	}
+	if ledger != nil {
+		t.Fatal("expected nil ledger on failure")
+	}
+}
+
 func TestIPTallyHasNoMergedTotalField(t *testing.T) {
 	typ := reflect.TypeOf(IPTally{})
 	for i := 0; i < typ.NumField(); i++ {

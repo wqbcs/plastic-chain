@@ -257,6 +257,36 @@ func TestVerifyOrgChainDetectsTamperedSeal(t *testing.T) {
 	require.False(t, res.Verified)
 }
 
+// 9b. 删除整行是单证书核验的绝对盲区——被删的那条不会来请求核验。
+//     生产者链的序号连续性检查专门抓"删/插/换序"，这里钉住删行场景（与 carbon 链
+//     TestVerifyChainDetectsDeletedRecord 同构）：剩下 seq 1,3 出现缺口，必须被抓到。
+func TestVerifyOrgChainDetectsDeletedProducerRecord(t *testing.T) {
+	db := newOrgCertDB(t)
+	svc := newOrgCertSvcWithSeal(db)
+	ids := []uint64{seedCertifiableOrg(t, db), seedCertifiableOrg(t, db), seedCertifiableOrg(t, db)}
+	for _, id := range ids {
+		certifyOrg(t, svc, id)
+	}
+	repo := repository.NewCertRecordRepository(db)
+	recs, err := repo.ProducerListChain()
+	require.NoError(t, err)
+	require.Len(t, recs, 3)
+
+	// 删掉中间那条（seq=2），剩下 seq 1、3，序号出现缺口。
+	require.NoError(t, db.Unscoped().Delete(&model.CertRecord{}, recs[1].ID).Error)
+
+	res, err := svc.VerifyOrgChain()
+	require.NoError(t, err)
+	require.False(t, res.SeqContiguous, "序号出现缺口必须被发现")
+	require.False(t, res.Verified, "连续性断裂即整体判定失败")
+	require.NotNil(t, res.BreakAtSeq)
+	require.Equal(t, uint64(2), *res.BreakAtSeq, "断点报在缺失的序号处")
+	require.Contains(t, res.BreakReason, "不连续")
+	// 剩下两条记录的字段与印章仍然有效，断裂只来自序号缺口。
+	require.True(t, res.ContentsMatch)
+	require.True(t, res.SealsValid)
+}
+
 // 10. 检查点：链头随每次签发推进。
 func TestProducerCheckpointHeadAdvances(t *testing.T) {
 	db := newOrgCertDB(t)

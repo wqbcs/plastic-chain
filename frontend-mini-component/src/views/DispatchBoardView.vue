@@ -19,7 +19,7 @@
         <span class="summary-value">{{ formatNum(summary.saved_carbon_kg) }}</span>
       </div>
       <div class="summary-sub">
-        <span>统计区间：{{ summary.from || '开服' }} ~ {{ summary.to || '至今' }}</span>
+        <span>统计区间：{{ summary.from || '开服' }} ~ {{ summary.to || '至今' }}（全平台累计，不随上方日期筛选变化）</span>
         <el-button link type="primary" @click="loadSummary">刷新</el-button>
       </div>
     </el-card>
@@ -30,10 +30,14 @@
       <el-table-column prop="name" label="回收点" min-width="140" />
       <el-table-column label="负载率" width="240">
         <template #default="{ row }">
-          <el-progress
-            :percentage="Math.min(100, Math.round(row.load_pct * 100))"
-            :status="row.load_pct >= 0.9 ? 'exception' : row.load_pct >= 0.7 ? 'warning' : 'success'"
-          />
+          <div class="load-cell">
+            <el-progress
+              :percentage="Math.min(100, Math.round(row.load_pct * 100))"
+              :status="row.load_pct >= 0.9 ? 'exception' : row.load_pct >= 0.7 ? 'warning' : 'success'"
+              :show-text="false"
+            />
+            <span class="load-pct">{{ Math.round(row.load_pct * 100) }}%</span>
+          </div>
         </template>
       </el-table-column>
       <el-table-column prop="today_assigned" label="今日指派" width="110" />
@@ -47,7 +51,7 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
 import TableEmpty from '@/components/TableEmpty.vue'
 import { getDispatchBoard, getCarbonSummary, issueTeamCert } from '@/api/dispatch'
@@ -70,7 +74,7 @@ async function loadBoard() {
   loadError.value = false
   try {
     const data = await getDispatchBoard(date.value)
-    boards.value = (data && data.boards) || []
+    boards.value = ((data && data.boards) || []).slice().sort((a, b) => (b.load_pct || 0) - (a.load_pct || 0))
   } catch (e) {
     loadError.value = true
     /* 拦截器已提示 */
@@ -93,6 +97,15 @@ async function loadSummary() {
 }
 
 async function issueCert() {
+  try {
+    await ElMessageBox.confirm(
+      `将按全平台累计减排 ${formatNum(summary.value.saved_carbon_kg)} kg 出具一张平台碳证；重复出具会生成新的凭证记录。`,
+      '出具全平台碳证',
+      { confirmButtonText: '出具', cancelButtonText: '取消', type: 'warning' },
+    )
+  } catch {
+    return
+  }
   issuing.value = true
   try {
     const res = await issueTeamCert(null)
@@ -137,5 +150,19 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+.load-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.load-cell .el-progress {
+  flex: 1;
+}
+.load-pct {
+  width: 44px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--su-text-1);
 }
 </style>

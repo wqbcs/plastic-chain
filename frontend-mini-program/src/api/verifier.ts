@@ -129,14 +129,14 @@ export async function verifyDelivery(code: string, pointId?: number): Promise<Ve
   return res.data
 }
 
-/** 拒绝订单（附原因） */
-export async function rejectOrder(code: string, reason: string): Promise<RejectResult> {
+/** 拒绝订单（附原因 + 结构化理由码，FE-10） */
+export async function rejectOrder(code: string, reason: string, reasonCode: string): Promise<RejectResult> {
   const res = await api.request<RejectResult>({
     url: '/m/reject',
     method: 'POST',
     header: mAuthHeader(),
     preserveAuthorization: true,
-    data: { verification_code: code, reason },
+    data: { verification_code: code, reason, reason_code: reasonCode },
   })
   return res.data
 }

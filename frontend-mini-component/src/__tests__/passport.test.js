@@ -8,6 +8,7 @@ import {
   evidenceBadges,
   layerText,
   registryBadge,
+  ruleLabel,
   sealBadge,
   signatureText,
 } from '@/utils/passport'
@@ -92,12 +93,34 @@ describe('signatureText', () => {
 })
 
 describe('layerText', () => {
-  it('通过/不通过/未配置分别映射，未知原样回显', () => {
-    expect(layerText({ state: 'valid' }).type).toBe('success')
-    expect(layerText({ result: 'ok' }).type).toBe('success')
-    expect(layerText({ state: 'invalid' }).type).toBe('danger')
-    expect(layerText({ state: 'absent' }).type).toBe('warning')
-    expect(layerText({ state: 'weird' }).label).toBe('weird')
+  it('扁平契约：valid 布尔结论 + eIDAS status，通过/不通过分色', () => {
+    expect(layerText({ valid: true }).type).toBe('success')
+    expect(layerText({ valid: false, status: 'fail' }).type).toBe('danger')
+    expect(layerText({ valid: false, status: 'fail' }).label).toBe('不通过')
     expect(layerText(undefined).label).toBe('未返回')
+    expect(layerText({}).label).toBe('未返回')
+  })
+
+  it('eIDAS absent（本就没盖）归 warning，不当失败标红', () => {
+    expect(layerText({ valid: false, status: 'absent' }).type).toBe('warning')
+  })
+
+  it('eIDAS indeterminate（没法验）归 warning，绝不标绿', () => {
+    const r = layerText({ valid: false, status: 'indeterminate' })
+    expect(r.type).toBe('warning')
+    expect(r.type).not.toBe('success')
+  })
+})
+
+describe('ruleLabel', () => {
+  it('只展示稳定的层与规则 ID 码，不回显后端英文诊断文案', () => {
+    const label = ruleLabel({ id: 'schema.required.name', layer: 'content', message: 'missing required field "name"' })
+    expect(label).toBe('[content] schema.required.name')
+    expect(label).not.toContain('missing required field')
+  })
+
+  it('缺字段时回退占位码，不抛错', () => {
+    expect(ruleLabel({})).toBe('[?] ?')
+    expect(ruleLabel(undefined)).toBe('未知规则')
   })
 })
