@@ -136,17 +136,28 @@ export function signatureText(state?: string): { label: string; type: 'success' 
   }
 }
 
-/** 单层校验结论（seal / eidas / content）→ 一句话 + 色调 */
-export function layerText(layer?: { state?: string; result?: string }): {
+/** 单层校验结论（seal / eidas / content）。
+ *  与后端 VerifyDPP 扁平契约对齐：valid 是该层布尔结论；status 仅 eIDAS 下发
+ *  （ok / fail / indeterminate / absent）。indeterminate（没法验）不得标绿，
+ *  absent（本就没盖）也不当失败标红，如实区分「没验」和「验不过」。 */
+export function layerText(layer?: { valid?: boolean; status?: string }): {
   label: string
   type: 'success' | 'info' | 'warning' | 'danger'
 } {
-  if (!layer) return { label: '未返回', type: 'info' }
-  const raw = (layer.state || layer.result || '').toLowerCase()
-  if (raw === 'valid' || raw === 'ok' || raw === 'pass') return { label: '通过', type: 'success' }
-  if (raw === 'invalid' || raw === 'fail') return { label: '不通过', type: 'danger' }
-  if (raw === 'absent' || raw === 'not_configured' || raw === 'unknown') {
-    return { label: '无/未配置', type: 'warning' }
-  }
-  return { label: layer.state || layer.result || '未知', type: 'info' }
+  if (!layer || layer.valid === undefined) return { label: '未返回', type: 'info' }
+  if (layer.valid) return { label: '通过', type: 'success' }
+  const status = (layer.status || '').toLowerCase()
+  if (status === 'absent') return { label: '未应用', type: 'warning' }
+  if (status === 'indeterminate') return { label: '不可验', type: 'warning' }
+  return { label: '不通过', type: 'danger' }
+}
+
+/** 一条合规规则失败项：后台只展示稳定的层与规则 ID 码。
+ *  后端 dppval 的 message 是英文诊断文案，规则文案本地化归后端/backlog，前端不直显，
+ *  避免把内部英文报错抛给运营人员。 */
+export function ruleLabel(rule?: { id?: string; layer?: string }): string {
+  if (!rule) return '未知规则'
+  const layer = rule.layer || '?'
+  const id = rule.id || '?'
+  return `[${layer}] ${id}`
 }

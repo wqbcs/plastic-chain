@@ -29,7 +29,7 @@
 | `/organization-manage` | admin-organization-manage | 共 0 家「暂无组织」 |
 | `/contest-config` | admin-contest-config | 共 0 条「暂无赛事」 |
 | `/processing-shop-manage` | admin-processing-shop-manage | 账号未绑定加工坊，「尚未绑定加工坊」 |
-| `/passports` | admin-passports | 须先选加工坊组织（护照按组织隔离，防越权） |
+| `/passports` | admin-passports | 须先选加工坊组织（护照按组织隔离，防越权）；2026-12-31 修复校验抽屉与 VerifyDPP 扁平契约断裂（seal/eidas/content/conformance_errors 字段对齐，英文诊断不直显），见 `2026-12-31-admin-passport-verify-contract/验收记录.md`；真实渲染复核待 dev 通道恢复 |
 | `/dispatch-list` | admin-dispatch-list | 2026-12-30 复核已有 6 条派单，转非空归档（见上）；不再属空态 |
 | `/dispatch-audit` | admin-dispatch-audit | 2026-12-30 复核已有 6 条改派记录，转非空归档（见上）；不再属空态 |
 | `/satisfaction` | admin-satisfaction | 「该场景暂无调研数据」（30 天节流口径） |

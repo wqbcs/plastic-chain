@@ -37,22 +37,26 @@ export interface PassportSummary {
   updated_at: string
 }
 
-/** 六层联合校验里的一层结论 */
-export interface VerifyLayer {
-  state?: string
-  result?: string
+/** 单条合规规则失败项（后端 ConformanceRuleError：id / layer / message）。 */
+export interface ConformanceRuleError {
+  id?: string
+  layer?: string
+  /** 后端英文诊断文案；后台按 house 规则不直显，规则文案本地化见 backlog。 */
   message?: string
-  [key: string]: unknown
 }
 
-/** 联合校验响应：字段名与 DPP 公开端点保持一致，前端只做展示映射 */
+/** 联合校验响应：字段名与 DPP 公开端点 VerifyDPP 扁平契约一致，前端只做展示映射。 */
 export interface PassportVerifyResult {
   valid?: boolean
-  seal?: VerifyLayer
-  eidas?: VerifyLayer
-  content?: VerifyLayer
+  seal_valid?: boolean
+  seal_algo?: string
+  eidas_valid?: boolean
+  eidas_status?: string
+  content_valid?: boolean
+  conformance_status?: string
+  conformance_errors?: ConformanceRuleError[]
   signature?: { state?: string; kid?: string; signed_at?: string }
-  rules?: Array<{ id?: string; layer?: string; message?: string }>
+  dpp?: unknown
   [key: string]: unknown
 }
 
