@@ -1195,6 +1195,7 @@ signature_unknown_kid_hint: '署名はありますが対応する公開鍵が鍵
 
     a11y: {
       skip_to_content: 'メインコンテンツへジャンプ',
+      route_entered: '{title} を表示しました',
       back_to_top: 'トップへ戻る',
       loading_more: 'さらに読み込み中',
       image_description: '画像の説明',

@@ -131,7 +131,7 @@ export function useRouteAnnouncer(router, options = {}) {
       // 同步 document.title，读屏与浏览器历史都受益
       document.title = text
     }
-    announcer.polite(`已进入 ${title}`)
+    announcer.polite(translate('a11y.route_entered', { title }))
   })
 }
 

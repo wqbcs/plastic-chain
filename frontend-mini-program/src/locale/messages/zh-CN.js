@@ -1497,6 +1497,7 @@ signature_unknown_kid_hint: '签名在，但对应公钥不在公钥集里，先
     // 无障碍
     a11y: {
       skip_to_content: '跳至主内容',
+      route_entered: '已进入 {title}',
       back_to_top: '返回顶部',
       loading_more: '加载更多',
       image_description: '图片描述',

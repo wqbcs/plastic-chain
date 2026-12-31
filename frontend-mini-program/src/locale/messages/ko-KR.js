@@ -1195,6 +1195,7 @@ signature_unknown_kid_hint: '서명은 있으나 해당 공개 키가 키 집합
 
     a11y: {
       skip_to_content: '메인 콘텐츠로 이동',
+      route_entered: '{title}로 이동했습니다',
       back_to_top: '맨 위로 이동',
       loading_more: '더 많은 데이터 로딩 중',
       image_description: '이미지 설명',

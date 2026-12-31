@@ -1179,6 +1179,7 @@ signature_unknown_kid_hint: 'The signature exists but its public key is missing 
 
     a11y: {
       skip_to_content: 'Skip to main content',
+      route_entered: 'Navigated to {title}',
       back_to_top: 'Back to top',
       loading_more: 'Loading more',
       image_description: 'Image description',
