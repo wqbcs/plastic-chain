@@ -6,6 +6,7 @@ import (
 
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/repository"
+	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
 
@@ -16,6 +17,25 @@ func newTestInviteService(t *testing.T, db *gorm.DB) (InviteService, *repository
 	pointsRepo := repository.NewPointsTransactionRepository(db)
 	inviteRepo := repository.NewInviteRelationRepository(db)
 	return NewInviteService(inviteRepo, userRepo, pointsRepo), userRepo, inviteRepo
+}
+
+// TestInviteStats_RepoErrorPropagates pins the referral read failure contract:
+// with a closed SQL handle the invitee list and stats queries must return the
+// repo error with a nil slice and nil stats view.
+func TestInviteStats_RepoErrorPropagates(t *testing.T) {
+	db := setupTestDB(t)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	require.NoError(t, sqlDB.Close())
+	svc, _, _ := newTestInviteService(t, db)
+
+	rows, err := svc.ListInvitees(1, 10)
+	require.Error(t, err, "expected invitee list error to propagate")
+	require.Nil(t, rows)
+
+	stats, err := svc.GetInviteStats(1)
+	require.Error(t, err, "expected invite stats error to propagate")
+	require.Nil(t, stats)
 }
 
 func TestListInviteesReturnsMaskedSummary(t *testing.T) {

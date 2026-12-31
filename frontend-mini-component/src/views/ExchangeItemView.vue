@@ -41,19 +41,19 @@
 
     <el-table :data="items" v-loading="loading">
       <el-table-column prop="id" label="ID" width="80" />
-      <el-table-column prop="name" label="名称" />
+      <el-table-column prop="name" label="名称" min-width="150" show-overflow-tooltip />
       <el-table-column label="分类" width="110">
         <template #default="{ row }">{{ row.category_label || categoryLabel(row.category) }}</template>
       </el-table-column>
       <el-table-column label="二级类目" width="120">
         <template #default="{ row }">{{ row.category_l2_label || categoryL2Label(row.category_l2) }}</template>
       </el-table-column>
-      <el-table-column prop="required_points" label="所需积分" width="110" />
-      <el-table-column prop="stock_quantity" label="库存" width="90" />
+      <el-table-column prop="required_points" label="所需积分" width="110" align="right" />
+      <el-table-column prop="stock_quantity" label="库存" width="90" align="right" />
       <el-table-column label="供给类型" width="140">
         <template #default="{ row }">{{ supplyTypeLabel(row.supply_type) }}</template>
       </el-table-column>
-      <el-table-column prop="sort_order" label="排序" width="80" />
+      <el-table-column prop="sort_order" label="排序" width="80" align="right" />
       <el-table-column label="上架状态" width="100">
         <template #default="{ row }">
           <el-tag v-if="row.is_active" type="success" size="small">上架</el-tag>

@@ -3,8 +3,10 @@ package service
 import (
 	"testing"
 
+	"github.com/plastic-chain/backend/internal/dto"
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/repository"
+	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
 
@@ -16,6 +18,27 @@ func newTestUserService(t *testing.T, db *gorm.DB) *UserService {
 	inviteRepo := repository.NewInviteRelationRepository(db)
 	inviteSvc := NewInviteService(inviteRepo, userRepo, pointsRepo)
 	return NewUserService(userRepo, carbonRepo, pointsRepo, inviteSvc)
+}
+
+// TestUserList_RepoErrorPropagates pins the admin/center read failure contract:
+// with a closed SQL handle the user filter and points-transaction queries must
+// return the repo error, a nil slice and zero total.
+func TestUserList_RepoErrorPropagates(t *testing.T) {
+	db := setupTestDB(t)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	require.NoError(t, sqlDB.Close())
+	svc := newTestUserService(t, db)
+
+	rows, total, err := svc.ListUsers(dto.ListQuery{Page: 1, PageSize: 10})
+	require.Error(t, err, "expected user list error to propagate")
+	require.Nil(t, rows)
+	require.Zero(t, total)
+
+	txns, totalTxn, err := svc.ListPointsTransactions(1, 1, 10, "")
+	require.Error(t, err, "expected points transaction list error to propagate")
+	require.Nil(t, txns)
+	require.Zero(t, totalTxn)
 }
 
 func TestUserService_Register(t *testing.T) {

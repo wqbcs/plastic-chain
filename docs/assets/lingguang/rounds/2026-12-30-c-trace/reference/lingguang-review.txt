@@ -1,0 +1,48 @@
+# 灵光评审记录 · c-trace（溯源查询页未知码裸回落修复）
+
+日期：2026-12-30
+通道：源码分段投喂（文本通道，截图通道降级未取帧）；会话隔离，新开独立标签。
+涉及页面：
+- `frontend-mini-program/src/pages/Trace.vue`（C 端 `/trace` 溯源查询）
+
+## 会话记录
+
+- 旧会话 `36925e04`（`/chat?id=7adbc92f…`）此前卡在再生 spinner；旧 `92b7f410`（e81628c0）楔死勿用。
+- 本轮新开 `createBrowserTab` 空白 `/chat`（fresh 标签）：探针 composer 命中 TEXTAREA、无 `.ant-spin-spinning`，通道存活。三处函数片段贴入请教，回答正文在跨域 shim iframe（按 queryId 前 8 位定位）。
+
+## 源码取证
+
+Trace.vue 三处标签映射存在「未知状态/动作码裸回落 `|| code`」缺陷家族（与申诉页、兑换订单页同一家族）：
+
+1. `getStageLabel(stage)`：`map` 仅含 `RECYCLING / PRODUCTION / EXCHANGE`，未知码 `return map[stage] || stage`，原样把后端自由文本/内部码抛给用户。
+2. `getBadgeLevelName(level)`：`names` 仅含 `BRONZE / SILVER / GOLD`，漏契约枚举 `DIAMOND`；未知码 `return names[level] || level` 裸回落。
+3. `auditActionLabel(action)`：`map` 含 `MARK / REVOKE / UPDATE`，未知码 `return map[action] || action` 裸回落。
+
+## 后端契约核对（回源码裁决依据）
+
+- 时间线 `stage` 为自由文本：`backend/internal/service/source_product_service.go` `buildTimeline` 透传原始 `r.Stage`；`lifecycleKind` 把未知阶段归 `OTHER`，不做猜测。前端映射表不预防性补 `TRANSPORT / POSSESSION / RETURN / RECYCLING_AGAIN` 等当前契约未出现的码。
+- 徽章枚举 `BRONZE / SILVER / GOLD / DIAMOND`：`backend/sql/migrations/seed.go` 徽章 `ENUM`；`gamification_service.go` 四档定级。`badge_diamond` 词条四语已存在，前端映射漏了 `DIAMOND`。
+- 审计动作 `MARK / REVOKE / UPDATE`：`backend/internal/model/org_cert_audit_log.go` 三个常量，当前契约三动作已全覆盖。
+
+## 灵光结论与裁决
+
+| 编号 | 灵光结论 | 裁决 | 落地 / 依据 |
+| --- | --- | --- | --- |
+| P1-1 | 徽章映射漏 `DIAMOND`：最高等级用户看到英文码 | **落地** | `names` 补 `DIAMOND: t('trace.badge_diamond')`；兜底 `t('trace.badge_unknown')`。 |
+| P1-2 | `getStageLabel` OTHER/自由文本裸回落内部码 | **落地** | 兜底 `t('trace.stage_unknown')`（四语新增词条）。 |
+| P2-1 | `auditActionLabel` 裸回落仅作契约漂移保险丝 | **落地（收窄口径）** | 三动作契约已全覆盖，兜底 `t('trace.audit_unknown')`，不升 P1。 |
+| P2-2 | `map[stage]` 原型链键命中（`constructor` / `hasOwnProperty` 等继承属性名会返回函数对象） | **归 backlog** | 本轮不加 `Object.hasOwn` 守卫，与代码库既有 plain lookup 先例保持一致。 |
+
+## 伪问题不改（核对后驳回）
+
+- 每次调用重建 map / 重复 `t()`：性能可忽略，不重构为模块级常量。
+- `||` 在此恰好正确（空串也兜进未知），不换成 `??`。
+
+## 落地改动
+
+- `Trace.vue`：三处函数兜底改通用本地化「未知」；徽章映射补 `DIAMOND`。
+- 四语 locale 各新增 `trace.stage_unknown / trace.badge_unknown / trace.audit_unknown`：
+  - zh-CN：阶段未知 / 徽章未知 / 操作未知
+  - en-US：Unknown stage / Unknown badge / Unknown action
+  - ja-JP：不明な段階 / 不明な徽章 / 不明な操作
+  - ko-KR：단계 미확인 / 배지 미확인 / 작업 미확인

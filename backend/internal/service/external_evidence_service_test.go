@@ -798,6 +798,29 @@ func readReconPackage(t *testing.T, db *gorm.DB) (flat, md string, sheets []stri
 	return b.String(), md, sheets
 }
 
+// TestExternalEvidenceLedger_RepoErrorPropagates pins the evidence records load
+// failure contract: with a closed SQL handle ListAll fails and BuildLedger must
+// return the wrapped error and a nil ledger.
+func TestExternalEvidenceLedger_RepoErrorPropagates(t *testing.T) {
+	db := newEvReconTestDB(t)
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatalf("underlying sql.DB: %v", err)
+	}
+	if err := sqlDB.Close(); err != nil {
+		t.Fatalf("close sqlDB: %v", err)
+	}
+
+	svc := newEvReconService(db)
+	ledger, err := svc.BuildLedger()
+	if err == nil {
+		t.Fatal("expected evidence repo error to propagate, got nil err")
+	}
+	if ledger != nil {
+		t.Fatal("expected nil ledger on failure")
+	}
+}
+
 func TestEvidencePackageCarriesReconciliationSheet(t *testing.T) {
 	db := newEvReconTestDB(t)
 	seedEvidenceDocs(t, db)

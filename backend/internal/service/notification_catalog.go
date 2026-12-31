@@ -22,6 +22,8 @@ var notificationEventCatalog = []NotificationEventOption{
 	// "RECYCLING_ORDER_EXPIRED"（全大写）——既没进本目录，也让订阅页少了一类、
 	// C 端只能把它显示成笼统的「通知」。事件码统一小写下划线，与其它三类一致。
 	{EventType: "recycling_order_expired", Label: "回收单过期"},
+	// FE-10 申诉裁决回告：后台受理用户申诉后通知本人结论。
+	{EventType: "appeal_resolved", Label: "申诉裁决结果"},
 }
 
 // NotificationEventCatalog 返回目录副本，避免调用方修改共享切片。

@@ -72,6 +72,20 @@ func newTaskHarness(t *testing.T) *taskHarness {
 	return h
 }
 
+// TestTaskListProgress_RepoErrorPropagates pins the progress-list failure contract:
+// with a closed SQL handle the claim/carbon repo query fails and ListProgress must
+// return the error with a nil slice, not a zeroed successful progress board.
+func TestTaskListProgress_RepoErrorPropagates(t *testing.T) {
+	h := newTaskHarness(t)
+	sqlDB, err := h.db.DB()
+	require.NoError(t, err)
+	require.NoError(t, sqlDB.Close())
+
+	rows, err := h.svc.ListProgress(1)
+	require.Error(t, err, "expected repo query error to propagate")
+	require.Nil(t, rows)
+}
+
 func (h *taskHarness) fixNow(at time.Time) {
 	h.svc.(*taskService).now = func() time.Time { return at }
 }

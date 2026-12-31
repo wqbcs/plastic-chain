@@ -1,0 +1,36 @@
+# 灵光评审记录 · c-map-nearby-refresh（就近点位页刷新时序收口）
+
+日期：2026-12-30
+通道：源码分段投喂（文本通道，截图通道降级未取帧）；隔离新开 `/chat` 标签，沿用上一会话楔死后弃用重开的判别口径。
+涉及文件：
+- `frontend-mini-program/src/pages/MapNearby.vue`（C 端 `/map-nearby` 就近回收点）
+
+## 会话记录
+
+- 旧会话（`id=de15303d-…`）二次渲染饥饿弃用；旧会话（`id=12755845…`）探针 `snapshot_failed` 单页楔死，按手册坑位 148 弃用。
+- 新标签首进白屏，`goto` 同 URL 重载 + 等待水合后探针 composer 命中；把全家族扫描结论与本页 `load()` / `onRefresh()` 片段分段投喂。
+- 回答帧 `queryId=be42…`（会话 `id=3b78c109-8b20-4dd6-bb9a-634f6e3689d8`）。
+
+## 投喂源码要点
+
+- `onRefresh()` 改造前顺序：`await locateWithReason()` → 定位成功则 `origin=point`、`noteSuccess()`、立即 `showToast(t('mapNearby.refreshed'))`（已刷新）；定位失败 `noteFailure(res.reason)` 后弹 `tipSub`；最后才 `await load()`。
+- `load()`：序号守卫 `loadSeq`；`getNearby(lat, lng, 20)` 成功排序写 `points`；catch 按 401 / 其它分流——401 置 `needLogin` 清 error，其它走 `userFacingError(e, t, 'mapNearby.load_failed')` 写 error；finally 复位 `loading` 并打点位 ready 时间点。
+- 模板：`<ErrorBoundary :error="error" @retry="load">`；`<van-pull-refresh :model-value="loading" @refresh="onRefresh">`。
+- 请求层：非 2xx reject；`userFacingError` 已分类兜底，不直传英文原文。词条已有 `mapNearby.refreshed`、`mapNearby.load_failed`（四语齐备）。
+
+## 灵光结论与回源码裁决
+
+| 编号 | 灵光结论 | 裁决 | 落地 / 依据 |
+| --- | --- | --- | --- |
+| P0-1 | 成功 toast 疑似挂在定位回调上而非数据请求 resolve 之后：定位成功但点位列表加载失败时，仍弹「已刷新」，错误只在 ErrorBoundary 面板呈现 | **落地** | `load()` 成功返回 `true`、catch 与序号早退返回 `false`；`onRefresh()` 先记 `locateOk`，再 `await load()`；仅当 `ok && locateOk` 才弹 `refreshed`。 |
+| P1-2 | 定位失败分支应保留定位原因提示 | **核对保留** | `!locateOk` 分支仍弹 `tipSub.value`（定位失败原因文案），不改动其语义。 |
+| P2-3 | 点位请求失败是否要补弹「加载失败」toast | **不补弹** | 错误面板（ErrorBoundary + `userFacingError`）已呈现失败原因；401 路径本就无 toast，补弹会与登录提示重复。load 失败静默，由面板承担失败反馈。 |
+| 条① | 字符串型 rejection 会绕过兜底直显英文 | **前提不成立，不落地** | 全 C 端 src 搜 `reject('` / `throw '` / `Promise.reject('` 零命中；api 层全部 `new Error(...)` 对象；ErrorBoundary 收到 Error 对象走 `boundary_message` 兜底。仅记录规则前提。 |
+| 条③ | GamificationCenter catch 只存 Error 不弹提示、真值判断契约含糊 | **不落地** | 已复核：`loadCenter` catch 返回 null，页面 `onRefresh` 拿到 null 走 `else` 弹 `refresh_failed`；后端 200 恒非空契约上轮已核。 |
+
+## 伪问题 / 不扩项
+
+- 不把 `load()` 改成失败 throw 由页面 try/catch：保持现有 catch 内聚、页面读返回值的分工。
+- 本轮不新增词条：`mapNearby.refreshed` / `mapNearby.load_failed` 四语已存在。
+- 首屏 `locateThenLoad()`、`onPick()`、`relocate()` 均忽略 `load()` 返回值，无契约影响。
+- 并发 in-flight Promise 复用 / 请求序号守卫、401/5xx 分流给「去登录」出口等沿用既有 backlog，不单页改。

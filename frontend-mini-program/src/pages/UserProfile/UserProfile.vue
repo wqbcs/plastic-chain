@@ -85,6 +85,7 @@
 
           <van-notice-bar
             v-if="carbonFailed || certsFailed"
+            class="profile-tip"
             left-icon="info-o"
             :text="$t('profile.partial_failed')"
           />
@@ -246,6 +247,17 @@ onMounted(load)
 </script>
 
 <style scoped>
+/* 部分加载失败提示：与 Home 摘要提示同口径，退为一行深琥珀小字，不抢卡片注意力 */
+.profile-tip {
+  background: transparent;
+  padding: 4px 16px 0;
+  font-size: 13px;
+  color: var(--su-warn);
+}
+.profile-tip :deep(.van-notice-bar__text),
+.profile-tip :deep(.van-notice-bar__left-icon) {
+  color: var(--su-warn);
+}
 .profile-page {
   padding-top: 46px;
   padding-bottom: 24px;

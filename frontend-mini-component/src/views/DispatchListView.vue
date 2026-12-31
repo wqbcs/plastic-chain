@@ -12,17 +12,17 @@
       <el-table-column prop="source_order_id" label="关联订单" width="120" />
       <el-table-column prop="user_id" label="用户" width="100" />
       <el-table-column prop="assigned_point_id" label="指派回收点" width="120" />
-      <el-table-column label="指派距离(km)" width="140">
+      <el-table-column label="指派距离(km)" width="140" align="right">
         <template #default="{ row }">
           <el-tooltip :disabled="!distanceHint(row.assigned_distance_m)" :content="distanceHint(row.assigned_distance_m)" placement="top">
-            <span>{{ formatKm(row.assigned_distance_m) }}<span v-if="distanceHint(row.assigned_distance_m)" class="cell-note">同点位</span></span>
+            <span class="metric">{{ formatKm(row.assigned_distance_m) }}<span v-if="distanceHint(row.assigned_distance_m)" class="cell-note">同点位</span></span>
           </el-tooltip>
         </template>
       </el-table-column>
-      <el-table-column label="隐性碳减排(kg)" width="170">
+      <el-table-column label="隐性碳减排(kg)" width="170" align="right">
         <template #default="{ row }">
           <el-tooltip :disabled="!savedCarbonHint(row)" :content="savedCarbonHint(row)" placement="top">
-            <span>{{ formatNum(row.saved_carbon_kg) }}<span v-if="savedCarbonHint(row)" class="cell-note">无节省</span></span>
+            <span class="metric">{{ formatNum(row.saved_carbon_kg) }}<span v-if="savedCarbonHint(row)" class="cell-note">无节省</span></span>
           </el-tooltip>
         </template>
       </el-table-column>
@@ -36,9 +36,11 @@
       </el-table-column>
       <el-table-column label="操作" width="120" fixed="right">
         <template #default="{ row }">
-          <el-button size="small" type="warning" :disabled="row.status === 'MANUAL_OVERRIDE'" @click="openReassign(row)">
-            改派
-          </el-button>
+          <el-tooltip :disabled="row.status !== 'MANUAL_OVERRIDE'" content="已手动改派，不可再次改派">
+            <el-button size="small" type="warning" :disabled="row.status === 'MANUAL_OVERRIDE'" @click="openReassign(row)">
+              改派
+            </el-button>
+          </el-tooltip>
         </template>
       </el-table-column>
       <template #empty>
@@ -193,5 +195,8 @@ onMounted(load)
   margin-left: 6px;
   font-size: 11px;
   color: var(--su-text-3);
+}
+.metric {
+  font-variant-numeric: tabular-nums;
 }
 </style>

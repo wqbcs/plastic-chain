@@ -464,7 +464,7 @@ func (s *teamService) GetLeagueLeaderboard(orgID *uint64, scope, metric string, 
 			}
 			orgRows = append(orgRows, LeagueEntry{
 				Rank:        i + 1,
-				OrgID:       int64(oid),
+				OrgID:       int64(oid), // #nosec G115 -- orgID 为数据库组织 ID，取值远低于 int64 上界，DTO 口径即 int64，不发生实际回绕
 				OrgName:     r.TeamName,
 				Tier:        s.TierOf(i+1, len(tRows)),
 				Score:       r.Score,
@@ -479,7 +479,7 @@ func (s *teamService) GetLeagueLeaderboard(orgID *uint64, scope, metric string, 
 	if limit > len(rows) {
 		limit = len(rows)
 	}
-	orgIDInt64 := int64(oid)
+	orgIDInt64 := int64(oid) // #nosec G115 -- orgID 为数据库组织 ID，取值远低于 int64 上界，不发生实际回绕
 	return &LeagueResult{Scope: scope, Metric: metric, OrgID: &orgIDInt64, Entries: rows[:limit]}, nil
 }
 

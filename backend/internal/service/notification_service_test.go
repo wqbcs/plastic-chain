@@ -32,6 +32,22 @@ func newNotificationService(t *testing.T, db *gorm.DB) NotificationService {
 	return NewNotificationService(repo, repository.NewNotificationPreferenceRepository(db), nil)
 }
 
+// TestNotificationList_RepoErrorPropagates pins the list failure contract: with a
+// closed SQL handle the query must return the repo error, a nil slice and zero total.
+func TestNotificationList_RepoErrorPropagates(t *testing.T) {
+	db := setupNotificationDB(t)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	require.NoError(t, sqlDB.Close())
+
+	svc := newNotificationService(t, db)
+
+	rows, total, err := svc.ListForUser(1, 1, 10)
+	require.Error(t, err, "expected repo query error to propagate")
+	require.Nil(t, rows)
+	require.Zero(t, total)
+}
+
 func TestNotificationService_Notify(t *testing.T) {
 	db := setupNotificationDB(t)
 	svc := newNotificationService(t, db)

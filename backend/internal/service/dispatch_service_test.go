@@ -403,6 +403,26 @@ func TestDispatchRecommendMaterialFilterFailsOpen(t *testing.T) {
 	require.Equal(t, "未登记清单", pp[0].Name)
 }
 
+// TestDispatchBoard_RepoErrorPropagates pins the read failure contract: with a
+// closed SQL handle the active-point query and the task list query must return
+// the repo error, a nil slice and zero total, not a zeroed successful board.
+func TestDispatchBoard_RepoErrorPropagates(t *testing.T) {
+	db := newDispatchDB(t)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	require.NoError(t, sqlDB.Close())
+	svc := buildDispatchSvc(t, db)
+
+	loads, err := svc.Board("2026-08-11")
+	require.Error(t, err, "expected recovery point query error to propagate")
+	require.Nil(t, loads)
+
+	tasks, total, err := svc.ListTasks(1, 10, "")
+	require.Error(t, err, "expected dispatch task query error to propagate")
+	require.Nil(t, tasks)
+	require.Zero(t, total)
+}
+
 func buildDispatchSvc(t *testing.T, db *gorm.DB) DispatchService {
 	t.Helper()
 	locSvc := NewLocationService(repository.NewRecoveryPointRepository(db))

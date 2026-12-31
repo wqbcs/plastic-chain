@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>碳减排证书 · 参考稿</title>
+<style>
+:root{
+  --paper:#F5F1E6; --card:#FFFCF4;
+  --ink:#24312A; --ink2:#5F6D63; --ink3:#939C90;
+  --green:#1E4A3C; --amber:#B07B1E; --line:#DCD5C3;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{background:var(--paper)}
+body{
+  font-family:-apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;
+  color:var(--ink); background:var(--paper);
+  padding:24px 16px 40px;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:375px;margin:0 auto}
+.cert{background:var(--card);border:1px solid var(--ink);box-shadow:2px 2px 0 rgba(36,49,42,.85)}
+.cert-top{height:6px;background:var(--green)}
+.cert-body{padding:18px 20px 20px}
+.brand{display:flex;align-items:center}
+.brand-name{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600;letter-spacing:4px}
+.brand-name i{width:8px;height:8px;background:var(--green)}
+h1{font-size:21px;font-weight:600;letter-spacing:6px;margin:20px 0 0}
+.rule{height:2px;background:var(--ink);margin-top:12px}
+.metric{padding:18px 0 16px;border-bottom:1px dashed var(--line)}
+.metric-label{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink2);letter-spacing:2px}
+.metric-label i{width:5px;height:5px;background:var(--amber)}
+.metric-value{margin-top:6px;font-variant-numeric:tabular-nums}
+.metric-value b{font-size:46px;font-weight:700;color:var(--green);letter-spacing:-1px}
+.metric-value span{font-size:14px;color:var(--ink2);margin-left:8px}
+.fields{padding:4px 0 6px}
+.field{display:flex;align-items:baseline;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}
+.field:last-child{border-bottom:none}
+.field dt{font-size:12px;color:var(--ink2);letter-spacing:2px}
+.field dd{font-size:14px;font-weight:500}
+.level{color:var(--ink3);font-weight:400;padding:0 16px;border-bottom:1px dashed var(--amber)}
+.tear{border-top:1px dashed var(--ink);opacity:.45;margin:10px -20px 0}
+.meta{padding-top:12px}
+.meta-row{display:flex;justify-content:space-between;align-items:baseline;padding:4px 0}
+.meta-row span:first-child{font-size:11px;color:var(--ink3);letter-spacing:2px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;color:var(--ink2);word-break:break-all}
+.save{display:block;width:100%;margin-top:16px;padding:13px;background:var(--green);color:#F5F1E6;border:none;font-size:15px;letter-spacing:6px;font-family:inherit}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section class="cert">
+    <div class="cert-top"></div>
+    <div class="cert-body">
+      <header class="brand">
+        <span class="brand-name"><i></i>塑链</span>
+      </header>
+      <h1>碳减排证书</h1>
+      <div class="rule"></div>
+      <div class="metric">
+        <div class="metric-label"><i></i>累计减排量</div>
+        <div class="metric-value"><b>192.40</b><span>kg CO₂e</span></div>
+      </div>
+      <dl class="fields">
+        <div class="field"><dt>持证主体</dt><dd>个人</dd></div>
+        <div class="field"><dt>名称</dt><dd>兰工坪校区东门回收点</dd></div>
+        <div class="field"><dt>等级</dt><dd class="level">—</dd></div>
+      </dl>
+      <div class="tear"></div>
+      <div class="meta">
+        <div class="meta-row"><span>证书编号</span><span class="mono">CERT-CN-2026-0007</span></div>
+        <div class="meta-row"><span>签发日期</span><span class="mono">2026/11/19</span></div>
+        <div class="meta-row"><span>内容摘要</span><span class="mono">0b22as8228d02oda730ddo02…</span></div>
+      </div>
+    </div>
+  </section>
+  <button class="save" type="button">保存图片</button>
+</div>
+</body>
+</html>

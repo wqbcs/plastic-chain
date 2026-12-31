@@ -12,7 +12,9 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"net/http/pprof"
+	// SEC-5: pprof 处理函数只注册到 registerObservability 内的私有 mux，且该 mux 仅监听
+	// 127.0.0.1；gin 引擎 r 与 http.DefaultServeMux 均未对外暴露 /debug/pprof。
+	"net/http/pprof" // #nosec G108 -- pprof 隔离在 loopback 私有 mux，未挂到公开引擎
 	"os"
 	"strconv"
 	"time"
@@ -81,6 +83,7 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 	pointsRepo := repository.NewPointsTransactionRepository(db)
 	refreshRepo := repository.NewRefreshTokenRepository(db)
 	recyclingRepo := repository.NewRecyclingOrderRepository(db)
+	appealRepo := repository.NewAppealRepository(db)
 	verifyEffectRepo := repository.NewVerifyEffectRepository(db)
 	productRepo := repository.NewProductRepository(db)
 	itemRepo := repository.NewExchangeItemRepository(db)
@@ -272,6 +275,10 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 	satisfactionRepo := repository.NewSatisfactionRepository(db)
 	satisfactionService := service.NewSatisfactionService(satisfactionRepo)
 	satisfactionHandler := handler.NewSatisfactionHandler(satisfactionService)
+
+	// FE-10 争议申诉工单（C 端提交 / 后台裁决）。
+	appealSvc := service.NewAppealService(appealRepo, recyclingRepo, notificationService)
+	appealHandler := handler.NewAppealHandler(appealSvc)
 
 	authHandler := handler.NewAuthHandler(authService, userService, recoveryRepo)
 	userHandler := handler.NewUserHandler(userService)
@@ -546,6 +553,11 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 			// R13 P1 UX-4 NPS·CSI 满意度调研（C 端提交 + 节流检查）。
 			c.POST("/satisfaction/submit", satisfactionHandler.Submit)
 			c.GET("/satisfaction/can-submit", satisfactionHandler.CanSubmit)
+
+			// FE-10 争议申诉工单（C 端）。
+			c.POST("/appeals", appealHandler.Submit)
+			c.GET("/appeals", appealHandler.ListMine)
+			c.GET("/appeals/:id", appealHandler.GetMine)
 		}
 
 		admin := v1.Group("/admin")
@@ -569,6 +581,8 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 			admin.DELETE("/exchange-items/:id", adminHandler.DeleteItem)
 			admin.GET("/orders", adminHandler.ListOrders)
 			admin.GET("/recycling-orders", adminHandler.ListRecyclingOrders)
+			admin.GET("/recycling-orders/risk", adminHandler.ListRiskOrders)
+			admin.GET("/recycling-orders/risk/overview", adminHandler.RiskOverview)
 			admin.GET("/configs", adminHandler.ListConfigs)
 			admin.PUT("/configs/:key", adminHandler.UpdateConfig)
 
@@ -684,6 +698,11 @@ func BuildApp(db *gorm.DB) *gin.Engine {
 
 			// R13 P1 UX-4 NPS·CSI 满意度调研（后台聚合指标）。
 			admin.GET("/satisfaction/aggregate", satisfactionHandler.Aggregate)
+
+			// FE-10 争议申诉工单（后台受理 / 裁决）。
+			admin.GET("/appeals", appealHandler.List)
+			admin.GET("/appeals/overview", appealHandler.Overview)
+			admin.POST("/appeals/:id/resolve", appealHandler.Resolve)
 
 			// R12 第三波 FE-2 加工坊协作端（后台）
 			admin.GET("/processing-shops", processingShopHandler.ListShops)

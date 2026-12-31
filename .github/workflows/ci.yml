@@ -95,10 +95,11 @@ jobs:
       # 安全扫描: gosec 严格模式, 仅高危(HIGH)发现即阻断。
       # 排除 tests 目录以降低误报噪声; 如本 step 因网络/安装不稳阻塞整体,
       # 可临时将 continue-on-error 改为 true 并在 PR 描述注明"待固化"。
+      # 版本固定到本地已复扫验证的 v2.31.0, 避免 @latest 未来引入新规意外断门禁。
       - name: Security scan (gosec)
         working-directory: backend
         run: |
-          go install github.com/securego/gosec/v2/cmd/gosec@latest
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.31.0
           "$(go env GOPATH)/bin/gosec" -severity=high -exclude-dir=tests ./...
         continue-on-error: false
 
@@ -119,17 +120,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # 顺序约束：setup-node 的 cache: pnpm 要在 PATH 上找到 pnpm 才能恢复 pnpm store 缓存，
+      # 因此 pnpm/action-setup 必须先于 setup-node；反序会报 "Unable to locate executable file: pnpm"。
+      - name: Set up pnpm ${{ env.PNPM_VERSION }}
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
       - name: Set up Node ${{ env.NODE_VERSION }}
         uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
           cache-dependency-path: ${{ matrix.app }}/pnpm-lock.yaml
-
-      - name: Set up pnpm ${{ env.PNPM_VERSION }}
-        uses: pnpm/action-setup@v4
-        with:
-          version: ${{ env.PNPM_VERSION }}
 
       - name: Install dependencies (no npm install)
         working-directory: ${{ matrix.app }}

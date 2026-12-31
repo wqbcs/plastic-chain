@@ -29,6 +29,7 @@ const BADGE_LEVEL_MAP = {
   BRONZE: 'trace.badge_bronze',
   SILVER: 'trace.badge_silver',
   GOLD: 'trace.badge_gold',
+  DIAMOND: 'trace.badge_diamond',
 }
 
 // 审计动作

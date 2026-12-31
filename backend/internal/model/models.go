@@ -118,6 +118,11 @@ type RecyclingOrder struct {
 	Notes               string     `gorm:"column:notes;type:varchar(255);default:''" json:"notes"`
 	ImageURL            string     `gorm:"column:image_url;type:varchar(255)" json:"image_url"`
 
+	// RejectReasonCode 结构化驳回理由码（FE-10）：与申诉理由码同一份四类枚举
+	// MATERIAL_MISMATCH / WEIGHT_DIFF / NOT_OFFSITE / OTHER。notes 仍存自由文本，
+	// 结构化码独立成列，便于后台按码聚合、C 端按本地语言映射文案。
+	RejectReasonCode    string     `gorm:"column:reject_reason_code;type:varchar(24);default:'';index" json:"reject_reason_code"`
+
 	// PointAttribution 记录 RecoveryPointID **是怎么来的**（S8 数据血缘）。
 	//
 	// 加这一列不是为了整洁，而是因为归属方式决定了这个数字能不能上答辩台：
@@ -145,6 +150,15 @@ type RecyclingOrder struct {
 	// 取值：REAL（真实）/ DEMO（演示造数）/ TEST（自动化测试）。
 	// 默认 REAL 是刻意的：宁可漏标，不可把真实订单误标成演示而被人「合理地」忽略。
 	DataSource string `gorm:"column:data_source;type:varchar(8);not null;default:'REAL';index" json:"data_source"`
+
+	// 反作弊扫描结论（SP-8）。由 service 层调用纯函数扫描器 ScanOrderFraud 产出后落库：
+	// RiskScore 0–100，RiskLevel OK/WATCH/RISK，RiskFlags 为规则码 JSON 数组文本，
+	// RiskScannedAt 记录最近一次扫描时间。未扫描的存量行 RiskScore=0、RiskLevel=OK。
+	// 独立成列而不是塞进 notes：notes 会被业务写入覆盖，不能承担可信度判定（同 data_source 同理）。
+	RiskScore       int        `gorm:"column:risk_score;type:int;not null;default:0;index" json:"risk_score"`
+	RiskLevel       string     `gorm:"column:risk_level;type:varchar(16);not null;default:'OK';index" json:"risk_level"`
+	RiskFlags       string     `gorm:"column:risk_flags;type:varchar(512);default:''" json:"risk_flags"`
+	RiskScannedAt   *time.Time `gorm:"column:risk_scanned_at" json:"risk_scanned_at"`
 
 	CreatedAt time.Time `gorm:"column:created_at;autoCreateTime" json:"created_at"`
 	UpdatedAt time.Time `gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`

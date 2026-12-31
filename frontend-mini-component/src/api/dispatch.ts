@@ -4,45 +4,57 @@
  */
 import http from '@/api/index'
 
-/** 派单状态枚举 */
-export type DispatchTaskStatus = 'PENDING' | 'ASSIGNED' | 'IN_TRANSIT' | 'COMPLETED' | 'CANCELLED' | 'MANUAL_OVERRIDE'
+/** 派单状态枚举（与后端 model.DispatchStatus* 对齐：RECOMMENDED / ASSIGNED / MANUAL_OVERRIDE） */
+export type DispatchTaskStatus = 'RECOMMENDED' | 'ASSIGNED' | 'MANUAL_OVERRIDE'
 
-/** 派单记录 */
+/** 派单记录（字段对齐后端 model.DispatchTask JSON） */
 export interface DispatchTask {
   id: number
+  source_type: string
+  source_order_id: number
+  user_id: number
+  origin_lat: number
+  origin_lng: number
+  assigned_point_id: number
+  assigned_distance_m: number
+  candidate_json?: string
+  saved_carbon_kg: number
   status: DispatchTaskStatus
-  point_id: number
-  point_name?: string
-  weight_kg?: number
-  assigned_at?: string
-  completed_at?: string
+  operator_id?: number
   note?: string
+  created_at?: string
+  updated_at?: string
 }
 
-/** 调度看板聚合数据 */
+/** 看板单点位负载聚合（对齐后端 service.DispatchBoardLoad JSON） */
+export interface DispatchBoardPointLoad {
+  point_id: number
+  name: string
+  load_pct: number
+  today_assigned: number
+  pending_verify: number
+}
+
+/** 调度看板响应信封（GET /admin/dispatch/board → data.boards） */
 export interface DispatchBoard {
-  date: string
-  points: Array<{
-    point_id: number
-    point_name: string
-    load_rate: number
-    assigned_today: number
-    pending_verify: number
-  }>
-  total_assigned: number
-  total_pending: number
+  boards: DispatchBoardPointLoad[]
 }
 
-/** 碳减排汇总 */
+/** 全平台隐性碳减排汇总（GET /admin/dispatch/carbon-summary） */
 export interface CarbonSummary {
-  total_carbon_kg: number
-  daily: Array<{ date: string; carbon_kg: number }>
+  saved_carbon_kg: number
   from?: string
   to?: string
+  subject_type?: string
+  subject_id?: number
 }
 
-/** 团队证书数据 */
+/** 团队碳证记录（POST /admin/dispatch/certificates/team → data 为 CertRecord 公开子集） */
 export interface TeamCert {
+  id: number
+  cert_no: string
+  subject_type: string
+  subject_id: number
   carbon_kg: number
   issued_at: string
 }
@@ -68,7 +80,7 @@ export async function reassignDispatchTask(
   id: number,
   newPointID: number,
   note = '',
-): Promise<DispatchTask> {
+): Promise<{ task: DispatchTask; new_point_id: number }> {
   return http.post(`/admin/dispatch/tasks/${id}/reassign`, { new_point_id: newPointID, note })
 }
 

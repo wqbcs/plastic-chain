@@ -194,19 +194,20 @@ func TestRecyclingOrder_RejectOrder(t *testing.T) {
 	repo := NewRecyclingOrderRepository(db)
 	repo.Create(&model.RecyclingOrder{UserId: 1, MaterialType: "PET", WeightKg: 1.0, VerifyCode: "VC001"})
 
-	err := repo.RejectOrder("VC001", "质量不合格")
+	err := repo.RejectOrder("VC001", "质量不合格", "WEIGHT_DIFF")
 	require.NoError(t, err)
 
 	got, _ := repo.FindByID(1)
 	require.Equal(t, "REJECTED", got.Status)
 	require.Equal(t, "质量不合格", got.Notes)
+	require.Equal(t, "WEIGHT_DIFF", got.RejectReasonCode)
 }
 
 func TestRecyclingOrder_RejectOrder_NotFound(t *testing.T) {
 	db := setupRecyclingDB(t)
 	repo := NewRecyclingOrderRepository(db)
 
-	err := repo.RejectOrder("NONEXIST", "test")
+	err := repo.RejectOrder("NONEXIST", "test", "")
 	require.Error(t, err)
 }
 
@@ -597,4 +598,93 @@ func TestRecyclingOrder_ExpirePendingOlderThan_NothingDue(t *testing.T) {
 	closed, err := repo.ExpirePendingOlderThan(time.Now().Add(-2 * time.Hour))
 	require.NoError(t, err)
 	require.Empty(t, closed)
+}
+
+// ===== SP-8 反作弊风险结论落库与检索 =====
+
+func TestRecyclingOrder_DefaultRiskIsClean(t *testing.T) {
+	db := setupRecyclingDB(t)
+	repo := NewRecyclingOrderRepository(db)
+	require.NoError(t, repo.Create(&model.RecyclingOrder{UserId: 1, MaterialType: "PET", WeightKg: 2.0}))
+
+	got, err := repo.FindByID(1)
+	require.NoError(t, err)
+	require.Equal(t, 0, got.RiskScore)
+	require.Equal(t, "OK", got.RiskLevel)
+	require.Empty(t, got.RiskFlags)
+	require.Nil(t, got.RiskScannedAt)
+}
+
+func TestRecyclingOrder_UpdateFraudResult(t *testing.T) {
+	db := setupRecyclingDB(t)
+	repo := NewRecyclingOrderRepository(db)
+	require.NoError(t, repo.Create(&model.RecyclingOrder{UserId: 1, MaterialType: "PET", WeightKg: 30.0}))
+
+	require.NoError(t, repo.UpdateFraudResult(1, 60, "RISK", `["WEIGHT_OUTLIER"]`))
+
+	got, err := repo.FindByID(1)
+	require.NoError(t, err)
+	require.Equal(t, 60, got.RiskScore)
+	require.Equal(t, "RISK", got.RiskLevel)
+	require.Equal(t, `["WEIGHT_OUTLIER"]`, got.RiskFlags)
+	require.NotNil(t, got.RiskScannedAt)
+}
+
+func TestRecyclingOrder_ListRiskOrders(t *testing.T) {
+	db := setupRecyclingDB(t)
+	repo := NewRecyclingOrderRepository(db)
+
+	seed := func(score int, level, flags string) uint64 {
+		require.NoError(t, repo.Create(&model.RecyclingOrder{UserId: 1, MaterialType: "PET", WeightKg: 2.0}))
+		var last model.RecyclingOrder
+		require.NoError(t, db.Last(&last).Error)
+		require.NoError(t, repo.UpdateFraudResult(last.ID, score, level, flags))
+		return last.ID
+	}
+
+	okID := seed(0, "OK", "")
+	riskID := seed(60, "RISK", `["WEIGHT_OUTLIER"]`)
+	watchID := seed(20, "WATCH", `["LOW_AI_CONFIDENCE"]`)
+
+	// 空 level：只返回非 OK，按风险分倒序 → RISK 在前，WATCH 在后。
+	all, total, err := repo.ListRiskOrders("", 1, 10)
+	require.NoError(t, err)
+	require.Equal(t, int64(2), total)
+	require.Len(t, all, 2)
+	require.Equal(t, riskID, all[0].ID)
+	require.Equal(t, watchID, all[1].ID)
+
+	// 指定 level：只返回 RISK。
+	riskOnly, total, err := repo.ListRiskOrders("RISK", 1, 10)
+	require.NoError(t, err)
+	require.Equal(t, int64(1), total)
+	require.Equal(t, riskID, riskOnly[0].ID)
+
+	// OK 单不进风险列表。
+	for _, o := range all {
+		require.NotEqual(t, okID, o.ID)
+	}
+}
+
+func TestRecyclingOrder_CountRiskByLevel(t *testing.T) {
+	db := setupRecyclingDB(t)
+	repo := NewRecyclingOrderRepository(db)
+
+	seed := func(score int, level string) {
+		require.NoError(t, repo.Create(&model.RecyclingOrder{UserId: 1, MaterialType: "PET", WeightKg: 2.0}))
+		var last model.RecyclingOrder
+		require.NoError(t, db.Last(&last).Error)
+		require.NoError(t, repo.UpdateFraudResult(last.ID, score, level, ""))
+	}
+
+	seed(0, "OK")
+	seed(0, "OK")
+	seed(20, "WATCH")
+	seed(60, "RISK")
+
+	counts, err := repo.CountRiskByLevel()
+	require.NoError(t, err)
+	require.Equal(t, int64(2), counts["OK"])
+	require.Equal(t, int64(1), counts["WATCH"])
+	require.Equal(t, int64(1), counts["RISK"])
 }

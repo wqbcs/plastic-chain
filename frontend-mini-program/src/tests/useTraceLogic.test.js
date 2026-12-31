@@ -75,8 +75,12 @@ describe('getBadgeLevelName', () => {
     expect(getBadgeLevelName('GOLD')).toBe('黄金循环家')
   })
 
+  it('✓ DIAMOND → 钻石零碳者', () => {
+    expect(getBadgeLevelName('DIAMOND')).toBe('钻石零碳者')
+  })
+
   it('✓ 未知等级 → 原样返回（防御性）', () => {
-    expect(getBadgeLevelName('DIAMOND')).toBe('DIAMOND')
+    expect(getBadgeLevelName('PLATINUM')).toBe('PLATINUM')
   })
 })
 

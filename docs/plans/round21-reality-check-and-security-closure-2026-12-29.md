@@ -52,7 +52,7 @@
 | --- | --- | --- | --- |
 | OP-8 | 后台数据导出（ZIP+XLSX+CSV） | ✅ | `go.mod` 引入 `xuri/excelize/v2 v2.11.0`；`internal/service/evidence_service.go` 生成多 sheet XLSX + ZIP，`evidence_service_test.go` 可复现 |
 | SP-6 | 赛事举证数据包一键导出 | ✅ | `/competition/evidence-package`、`coverage-matrix`、`application-sheet`、`talent-report`、`ip-ledger`、`pitch-sheet`、`reconciliation` 等端点齐全 |
-| SP-8 | 数据可信度与反作弊评分 | 🟡 | 规则内核已落地，见 §3.5；落库字段 / 仓储读写 / 后台高亮 / SP-6 举证包对接待接线 |
+| SP-8 | 数据可信度与反作弊评分 | ✅ | 规则内核 + 落库 + 仓储检索 + 提交回路 + 后台风险端点与徽章闭环，见 §3.5；热配置接线 / 看板占比 / 举证引用 / 人工复核标记为后续增强 |
 | SP-7 | 五维自评看板 | ⬜ | 后台未见「赛事自评」维度页（自动取数 + 人工证据槽 + 权重可配置）。本轮未逐文件核，下一批推进时复核 |
 
 ### 2.3 批次 3 · 触达与现场健壮性
@@ -60,7 +60,7 @@
 | 编号 | 条目 | 状态 | 代码证据 / 缺口 |
 | --- | --- | --- | --- |
 | FE-9 | 回收点实时状态与可交投标识 | ✅ | round20 §9 已落地 `accepted_materials` / `last_cleared_at` / 清运天数 / 材质 fail-open 筛点 |
-| FE-10 | 争议申诉与工单闭环 | ⬜ | 无 `Appeal` 模型 / 端点 / 前端申诉页；`RejectOrder` 的结构化 `reject_reason_code` 下发待核 |
+| FE-10 | 争议申诉与工单闭环 | ✅ | 后端 `Appeal` 模型 + 状态机（OPEN/RESOLVED/CLOSED）+ 仓储/迁移 00014 + service/handler 6 条端点；C 端 `/appeals` 提交/列表/详情 + 驳回卡入口 + 抽屉菜单；后台申诉工单列表/裁决/概览；裁决经站内通知回告，非法状态迁移拒写并有单测。前置改造 00015：`recycling_orders.reject_reason_code` 结构化四类枚举，M 端扫码驳回传码、C 端按本地语言映射。遗留：证据图 `image_urls` 前端未接上传；超时率暂未进 `/metrics`；`due_at` 超时首版仅高亮未自动关闭 |
 | FE-13 | 微信订阅消息离线触达 | ⬜ | 后端无 `subscribeMessage.send` / 授权表；注意 `subscription_service.go` 是 **SaaS 计量计费**，与微信订阅消息同名不同物，勿混淆 |
 | OP-9 | 弱网请求队列与断线重放 | ⬜ | C 端无 `offlineQueue`；依赖 OP-6 幂等（已就绪），入队 / 重放 / 去重 / 超限丢弃 / 过期清理均未实现 |
 | SP-10 | 大屏投影自适应与断网兜底 | ✅ | 本轮闭合，见 §3.4；C 端 Dashboard 既有 `getCache/setCache` 三后端（wx.storage/localStorage/内存）落本地快照；后台 BigScreenView 补本地快照持久化 + ECharts resize 跟随；固定设计稿 transform scale 未采用（当前为流式 grid，非 1920×1080 固定稿，不强上 scale） |
@@ -125,9 +125,9 @@
 - **未采用项（奥卡姆剃刀）**：R14 提到的「固定设计 transform scale 自适应」未落地——当前大屏是流式 grid + 弹性列，并非 1920×1080 固定稿；强上 scale 会引入固定宽高比换算与居中偏移，得不偿失。ECharts resize 已覆盖投屏尺寸变化。
 - **门禁**：后台 `vitest run` 12 文件 140 例全绿；`vue-tsc` exit 0。
 
-### 3.5 SP-8：反作弊规则内核（纯函数扫描器，第一块）
+### 3.5 SP-8：反作弊评分（规则内核 + 落库 + 后台复核闭环）
 
-- **范围切分（分层解耦）**：SP-8 拆成「业务内核纯函数」与「外围落库 / 展示 / 举证对接」两层。本轮先落内核——自包含、零新依赖、不访问仓储、不落库、不发网络请求，可在任一调用点复用并独立单测；外围层（DB schema、仓储、handler 注入、后台风险高亮、SP-6 数据包引用）留下一轮，避免半成品链路进仓库。
+- **范围切分（分层解耦）**：SP-8 拆成「业务内核纯函数」与「外围落库 / 展示 / 举证对接」两层。内核自包含、零新依赖、不访问仓储、不落库、不发网络请求；外围层本轮已一并接上，风险单可落库、可检索、可在后台复核。
 - **规则**（基于 `RecyclingOrder` 既有字段，阈值内置缺省、可由 SysConfig 热配置覆盖）：
   - `WEIGHT_OUTLIER` 单单重量 ≥ `MaxWeightKg`（缺省 20kg）→ +60；
   - `LOW_AI_CONFIDENCE` AI 置信度存在且 < `MinAIConfidence`（缺省 0.6）→ +20；
@@ -135,15 +135,21 @@
   - `RAPID_BURST` 短窗口内同用户订单数 ≥ `BurstMaxCount`（缺省 5）→ +25；
   - `DEMO_SOURCE` 演示 / 测试数据单独打来源标记，**不计风险分、不计入对外口径**。
 - **产出**：`FraudReport{RiskScore 0–100, Level OK/WATCH/RISK, Flags[]}`；`OK`=0、`WATCH`=1–39、`RISK`≥40；分数封顶 100。规则码用显式字符串（直接进举证包 / 后台列表，现场可读，不用枚举整数）。
-- **代码**：`internal/service/fraud_scanner.go` + `fraud_scanner_test.go`（9 例：干净单 / nil / 四条单规则 / 多规则叠加封顶 100 / DEMO 不计分 / 自定义阈值覆盖）。
-- **待接线子项（下一轮）**：`risk_score/risk_level/risk_flags` 落库字段与 migration；仓储按风险分检索 / 排序；回收单提交与核验回路调用扫描器；后台风险单高亮与人工复核标记；SP-6 举证包引用「风险单占比」；阈值接 `sys_config` 热配置（复用 `readIntConfig` 缺失回退默认范式）。
-- **门禁**：`go build/vet/test ./...` 全绿。
+- **后端落地**：
+  - 内核：`internal/service/fraud_scanner.go` + `fraud_scanner_test.go`（9 例）。
+  - 模型：`RecyclingOrder` 补 `risk_score/risk_level/risk_flags/risk_scanned_at`；migration `00013_recycling_orders_risk.go` 幂等补列（MySQL/sqlite 同构）。
+  - 仓储：`UpdateFraudResult` 落结论、`ListRiskOrders` 按风险分倒序检索、`CountRiskByLevel` 分组计数、`CountRecentByUser` 短时多单信号；仓储测试 4 例。
+  - 回路：`SubmitOrder` 落库前 `applyFraudScan` 调用扫描器并写回订单；仓储抖动时信号回退 0，不阻断下单；service 接线测试 2 例。
+  - 端点：`GET /admin/recycling-orders/risk`（风险单列表）、`GET /admin/recycling-orders/risk/overview`（风险概览）；handler 测试 2 例。
+- **前端落地**：`api/admin.ts` 补风险字段类型 + `listRiskOrders`/`getRiskOverview`；`VerifyReviewView.vue` 表格加风险徽章列（RISK 红 / WATCH 橙 / 正常弱化）、详情弹窗展示风险判定与规则码；契约测试补 api 封装与行数据断言。
+- **剩余子项（下一轮）**：阈值接 `sys_config` 热配置（复用 `readIntConfig` 缺失回退默认范式）；DashboardView 风险单占比卡片；SP-6 举证包引用「风险单占比」；可再补核验员集中度、设备指纹多账号、重量与 AI 材质区间不匹配规则（视字段可得性）；人工复核标记（已复核 / 已排除）闭环。
+- **门禁**：后端 `go build/vet/test ./...` 全绿；后台 `vitest run` 12 文件 141 例全绿、`vue-tsc` exit 0。
 
 ## 4. 剩余缺口优先级（下一批入口）
 
 按 R14 排序逻辑（信任优先 → 赛事杠杆 → 依赖拓扑 → 零依赖 / S 级）：
 
-1. **SP-8 反作弊评分（P0，M）· 内核已落地**：规则扫描器 + 单测已就绪（§3.5）。下一轮接线：落库字段 / migration、仓储风险检索、提交与核验回路调用扫描器、后台风险高亮与人工复核、SP-6 数据包引用「风险单占比」、阈值接 `sys_config` 热配置。规则上可再补：核验员集中度、设备指纹多账号、重量与 AI 材质区间不匹配（视字段可得性）。
+1. **SP-8 反作弊评分（P0，M）· 核心闭环已落地**：规则扫描器 + 落库 + 仓储 + 提交回路 + 后台风险端点与徽章已就绪（§3.5）。下一轮增强：阈值接 `sys_config` 热配置、DashboardView 风险占比卡片、SP-6 举证包引用风险单占比、人工复核标记闭环；可再补核验员集中度 / 设备指纹多账号 / 重量与 AI 材质区间不匹配规则（视字段可得性）。
 2. **FE-10 申诉工单（P1，M）**：先核 `RejectOrder` 结构化理由码下发，再立 `Appeal` 状态机 + C 端 / 后台闭环。
 3. **FE-13 微信订阅消息（P1，M）**：先确认模板类目可达性（待确认问题 6），未授权降级站内通知；后端用标准库 `net/http`，零 SDK。
 4. **OP-9 离线队列（P1，M）**：依赖 OP-6 已就绪；仅幂等安全的 POST 入队，携带原始 `Idempotency-Key` 重放。

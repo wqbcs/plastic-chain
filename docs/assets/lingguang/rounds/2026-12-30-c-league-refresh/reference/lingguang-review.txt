@@ -1,0 +1,35 @@
+# 灵光评审记录 · c-league-refresh（跨校联赛页刷新口径）
+
+日期：2026-12-30
+通道：源码分段投喂（文本通道，截图通道降级未取帧）；上一会话楔死后隔离新开 `/chat` 标签。
+涉及文件：
+- `frontend-mini-program/src/pages/League.vue`（C 端 `/league` 跨校联赛）
+
+## 会话记录
+
+- 旧隔离会话（`id=12755845…`）探针报 `snapshot_failed` 单页楔死，按手册坑位 148 弃用，新开空白 `/chat`。
+- 新标签首进白屏，`goto` 同 URL 重载后探针 composer 命中（可见 textarea 高 32px），粘贴页面 `load()` / `onRefresh()` 片段 + 错误态/词条口径三问。
+- 回答帧 `queryId=c2bb…`（会话 `id=de15303d-3188-41f7-a326-cd2acf539ce0`）。
+
+## 投喂源码要点
+
+- `load()`：`if (loading.value) return` 守卫 → try `getLeague(orgID, scope, metric, 50)`，过滤 `organization_id > 0`；catch 走 `userFacingError(e, t, 'league.load_failed')` 写进 `error.value`；finally 复位 `loading`。
+- `onRefresh()`：`await load()` 后无条件 `showToast(t('league.refreshed'))`（文案「已刷新」）。
+- 模板：`<ErrorBoundary :error="error" @retry="load">`；`<van-pull-refresh :model-value="loading" @refresh="onRefresh">`。
+- 请求层：非 2xx reject；`userFacingError` 已按离线/不可达/404/5xx 分类兜底，不直传英文原文。词条已有 `league.refreshed`、`league.load_failed`（四语齐备）。
+
+## 灵光结论与回源码裁决
+
+| 编号 | 灵光结论 | 裁决 | 落地 / 依据 |
+| --- | --- | --- | --- |
+| P0-1 | `onRefresh` 失败仍无条件弹「已刷新」：`load()` 内部 catch 吞掉异常只写 error，await 拿到 undefined 照常弹成功提示 | **落地** | `load()` 返回三态：成功 `true`、catch `false`、守卫早退 `'busy'`；`onRefresh` 按返回值分流：`true` 弹 `refreshed`、`false` 弹 `load_failed`、`'busy'` 不重复提示。 |
+| P1-2 | 并发守卫早退路径返回 undefined（falsy）：若直接按布尔分流，并发在途触发下拉会被当成失败弹「加载失败」；早退应给明确值 | **落地** | 守卫早退显式返回 `'busy'`；`onRefresh` 仅对 `false` 弹失败，`'busy'` 静默（上一次加载在进行，其结果由那次加载自己提示）。 |
+| P2-3 | 正在加载中再次下拉：守卫拦下、一个请求都没发，原实现照样弹「已刷新」，属同一假成功家族 | **随 P1-2 一并收口** | 即 P1-2 的 `'busy'` 分支：拦截态不弹成功、也不误报失败。 |
+| — | 空数据（过滤后 0 行）走成功分支 | **核对后成立，不改** | 列表为空本就是加载成功，0 行弹失败属误报；灵光亦确认此口径合理。 |
+
+## 伪问题 / 不扩项
+
+- 错误文案透出：本页 catch 已走 `utils/apiFailure.js` 的 `userFacingError`，不直传 `e.message`，无英文原文透出；与上一轮 gamification store 修的是不同层（store 直存 message vs 页面已分类兜底）。
+- 不把 `load()` 改成失败 throw 由页面 try/catch：保持现有 catch 内聚、页面读返回值的分工。
+- 本轮不新增词条：`league.refreshed` / `league.load_failed` 四语已存在。
+- 并发 in-flight Promise 复用 / 请求序号守卫属 store 级并发语义，沿用既有 backlog，不单页改。

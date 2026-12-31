@@ -6,6 +6,7 @@ import {
   isVerifyCodeExpired,
   summarizeDeliveries,
   sortByCreatedDesc,
+  rejectReasonKey,
 } from '../utils/delivery'
 
 // 这层是投递记录页的全部判断逻辑：状态文案、核销码格式、过期判定、汇总、排序。
@@ -179,5 +180,20 @@ describe('applyRenewedCode', () => {
     expect(applyRenewedCode(null, { verify_code: '1' })).toBeNull()
     const order = { id: 1, verify_code: '111111' }
     expect(applyRenewedCode(order, null)).toBe(order)
+  })
+})
+
+describe('rejectReasonKey', () => {
+  it('四类理由码映射到申诉词条后缀', () => {
+    expect(rejectReasonKey('MATERIAL_MISMATCH')).toBe('material')
+    expect(rejectReasonKey('WEIGHT_DIFF')).toBe('weight')
+    expect(rejectReasonKey('NOT_OFFSITE')).toBe('not_offsite')
+    expect(rejectReasonKey('OTHER')).toBe('other')
+  })
+
+  it('未知码与空值回退 other，不抛错', () => {
+    expect(rejectReasonKey('HACKED')).toBe('other')
+    expect(rejectReasonKey('')).toBe('other')
+    expect(rejectReasonKey(null)).toBe('other')
   })
 })

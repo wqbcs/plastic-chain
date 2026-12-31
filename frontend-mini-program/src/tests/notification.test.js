@@ -76,4 +76,67 @@ describe('useNotificationStore - FE-3 通知中心', () => {
     expect(s.list.length).toBe(100)
     expect(s.list[0].id).toBe(120) // 最新在头部
   })
+
+  it('✓ loadSettings 拒绝不符合契约的目录响应，且不落缓存', async () => {
+    const api = await import('@/api/notification')
+    api.getNotificationSettings.mockResolvedValueOnce({ types: 'not-an-array' })
+    const s = useNotificationStore()
+    expect(await s.loadSettings()).toBeNull()
+    expect(s.settings).toBeNull()
+  })
+
+  it('✓ loadSettings 偏好缺键回落目录 default_on=false，不硬编码开启', async () => {
+    const api = await import('@/api/notification')
+    api.getNotificationSettings.mockResolvedValueOnce({
+      types: [{ event_type: 'verify_pass', label: '核验通过' }],
+      default_on: false,
+    })
+    api.getNotificationPreferences.mockResolvedValueOnce({ preferences: {} })
+    const s = useNotificationStore()
+    await s.loadSettings()
+    expect(s.subscriptions.verify_pass).toBe(false)
+  })
+
+  it('✓ loadSettings 显式偏好覆盖目录默认开关', async () => {
+    const api = await import('@/api/notification')
+    api.getNotificationSettings.mockResolvedValueOnce({
+      types: [{ event_type: 'verify_pass', label: '核验通过' }],
+      default_on: false,
+    })
+    api.getNotificationPreferences.mockResolvedValueOnce({ preferences: { verify_pass: true } })
+    const s = useNotificationStore()
+    await s.loadSettings()
+    expect(s.subscriptions.verify_pass).toBe(true)
+  })
+
+  it('✓ 同类型在途期间重复切换被忽略，回滚不会互相覆盖', async () => {
+    const api = await import('@/api/notification')
+    let resolvePref
+    api.updateNotificationPreference.mockImplementationOnce(
+      () => new Promise((r) => { resolvePref = r })
+    )
+    const s = useNotificationStore()
+    const first = s.toggleSubscription('verify_pass', false)
+    const second = s.toggleSubscription('verify_pass', true)
+    await expect(second).resolves.toBeUndefined() // 第二次在途期间被忽略
+    resolvePref({ ok: true })
+    await first
+    expect(s.subscriptions.verify_pass).toBe(false)
+  })
+
+  it('✓ 跨类型并发：A 失败只回滚 A，保留 B 的乐观更新', async () => {
+    const api = await import('@/api/notification')
+    let calls = 0
+    api.updateNotificationPreference.mockImplementation(() => {
+      calls += 1
+      return calls === 1 ? Promise.reject(new Error('net-a')) : Promise.resolve({ ok: true })
+    })
+    const s = useNotificationStore()
+    const pA = s.toggleSubscription('verify_pass', false)
+    const pB = s.toggleSubscription('planet_unlock', true)
+    await expect(pA).rejects.toThrow('net-a')
+    await pB
+    expect(s.subscriptions.verify_pass).toBeUndefined()
+    expect(s.subscriptions.planet_unlock).toBe(true)
+  })
 })

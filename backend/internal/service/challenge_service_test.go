@@ -6,6 +6,7 @@ import (
 
 	"github.com/plastic-chain/backend/internal/model"
 	"github.com/plastic-chain/backend/internal/repository"
+	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
 
@@ -16,6 +17,25 @@ func newTestChallengeService(t *testing.T, db *gorm.DB) ChallengeService {
 	carbonRepo := repository.NewCarbonRepository(db)
 	claimRepo := repository.NewChallengeClaimRepository(db)
 	return NewChallengeService(challengeRepo, pointsRepo, carbonRepo, claimRepo, db)
+}
+
+// TestChallengeQueries_RepoErrorPropagates pins the challenge read failure contract:
+// with a closed SQL handle the active list and progress queries must return the
+// repo error, a nil slice and nil progress view.
+func TestChallengeQueries_RepoErrorPropagates(t *testing.T) {
+	db := setupTestDB(t)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	require.NoError(t, sqlDB.Close())
+	svc := newTestChallengeService(t, db)
+
+	rows, err := svc.ListActive()
+	require.Error(t, err, "expected active list error to propagate")
+	require.Nil(t, rows)
+
+	prog, err := svc.GetProgress(1, 1)
+	require.Error(t, err, "expected progress query error to propagate")
+	require.Nil(t, prog)
 }
 
 func TestChallengeService_ListActive(t *testing.T) {

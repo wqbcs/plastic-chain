@@ -7,7 +7,7 @@
             <el-option v-for="t in types" :key="t.value" :label="t.label" :value="t.value" />
           </el-select>
         </el-form-item>
-        <el-form-item label="标题">
+        <el-form-item label="标题" required>
           <el-input v-model="form.title" placeholder="通知标题" style="max-width: 420px" />
         </el-form-item>
         <el-form-item label="正文">
@@ -33,16 +33,24 @@
             placeholder="逗号分隔的用户 ID，如 1,2,3"
             style="max-width: 420px"
           />
+          <div class="audience-hint">
+            已识别 {{ validAudienceIds.length }} 个有效 ID
+            <template v-if="invalidCount > 0">，{{ invalidCount }} 个格式无效</template>
+          </div>
         </el-form-item>
         <el-form-item>
           <el-button type="primary" :loading="sending" @click="onSend">发送</el-button>
-          <el-button @click="onRefreshStats">刷新统计</el-button>
         </el-form-item>
       </el-form>
     </el-card>
 
     <el-card shadow="never" class="stat-card">
-      <template #header>平台送达统计</template>
+      <template #header>
+        <div class="stat-header">
+          <span>平台送达统计</span>
+          <el-button :loading="statsLoading" @click="onRefreshStats">刷新统计</el-button>
+        </div>
+      </template>
       <div v-loading="statsLoading" class="stat-row">
         <div class="stat-item">
           <div class="stat-num">{{ stats.total || 0 }}</div>
@@ -63,7 +71,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import PageContainer from '@/components/PageContainer.vue'
 import * as notifyApi from '@/api/notification'
 
@@ -85,15 +93,38 @@ const unread = computed(() => (Number(stats.value.total) || 0) - (Number(stats.v
 
 function parseAudience() {
   if (form.value.scope !== 'specific') return []
-  return audienceText.value
-    .split(',')
-    .map((s) => Number(s.trim()))
-    .filter((n) => n > 0)
+  return validAudienceIds.value
 }
+
+const audienceParts = computed(() =>
+  audienceText.value.split(',').map((s) => s.trim()).filter(Boolean),
+)
+const validAudienceIds = computed(() =>
+  audienceParts.value.map(Number).filter((n) => Number.isInteger(n) && n > 0),
+)
+const invalidCount = computed(() => audienceParts.value.length - validAudienceIds.value.length)
+const typeLabel = computed(
+  () => types.find((t) => t.value === form.value.event_type)?.label || form.value.event_type,
+)
 
 async function onSend() {
   if (!form.value.title.trim()) {
     ElMessage.warning('请填写标题')
+    return
+  }
+  if (form.value.scope === 'specific' && validAudienceIds.value.length === 0) {
+    ElMessage.warning('请填写有效的用户 ID')
+    return
+  }
+  const scopeText =
+    form.value.scope === 'specific' ? `指定用户（${validAudienceIds.value.length} 个 ID）` : '全体用户'
+  try {
+    await ElMessageBox.confirm(
+      `将向 ${scopeText} 发送一条「${typeLabel.value}」通知：\n标题：${form.value.title.trim()}`,
+      '确认群发',
+      { confirmButtonText: '发送', cancelButtonText: '再检查一下', type: 'warning' },
+    )
+  } catch {
     return
   }
   sending.value = true
@@ -135,6 +166,16 @@ onMounted(onRefreshStats)
 <style scoped>
 .form-card {
   margin-bottom: 16px;
+}
+.audience-hint {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--su-text-3);
+}
+.stat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 .stat-row {
   display: flex;
