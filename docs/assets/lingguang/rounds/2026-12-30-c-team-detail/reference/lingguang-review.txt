@@ -1,0 +1,71 @@
+会话：https://www.lingguang.com/chat?id=18d9debe-e0d9-42b7-84eb-5f007bf784a1
+投喂方式：源码评审通道（截图通道降级）。TeamDetail.vue 全文 14641 字节，超单次 8800 字符通道上限，分三段同会话接续投喂：
+  ① template（6592 字符）；② script（5315 字符，附分级提问）；③ CSS（3271 字符，补令牌核对）。
+对象：C 端需登录「团队详情」/team-detail（Vue3 + Vant4 + 四语 i18n）。
+数据源：GET /leaderboard/team?scope=all&metric=carbon|points（找本队 entry）、GET /teams/:id/members、GET /teams/:id/goal；海报复用 SharePoster variant=team。
+契约已回源码核对：api/team.ts 与后端 team_service.go 的 TeamMemberEntry（rank/user_id/nickname/avatar_url/carbon_reduction_kg/is_captain/is_current_user/improved/joined_at）、TeamGoalView（team_id/configured/goal/progress）、TeamGoalProgress 字段逐一对齐，无契约漂移。
+
+---
+
+P0
+1. 首次直接点「生成团队分享卡」必失败，却仍弹成功
+
+SharePoster 挂在 v-if="sharePosterData" 上。onGenerateTeamPoster 在同步赋值后同一 tick 就读 posterRef，此时组件尚未挂载，posterRef 为 null；dataUrl=undefined 走了 else 分支，else 分支却和成功分支共用同一条「已生成分享卡」成功文案——实际没导出任何图，用户却被告知成功。
+触发条件：未先点「分享团队」、直接进页就点生成分享卡；或海报载荷刚赋值、组件首帧未渲染时点击。
+最小修改：赋值后 await nextTick() 再取 posterRef；dataUrl 取不到时走 share_failed 失败提示，不再回退成功文案。
+
+2. 「分享团队」无剪贴板/无分享动作，却提示已生成；导出成功与下载成功共用同一条文案
+
+onShareTeam 只组装海报载荷并 set 状态，既没复制链接也没触发系统分享，toast 用的却是「已生成分享卡」；而真正导出（下载 PNG）成功也弹同一条 share_copied，两种语义混在一个键里。
+触发条件：点「分享团队」按钮；以及海报下载成功时。
+最小修改：分享团队改为「海报已就绪，点下方按钮生成」一类新 i18n 键（share_ready）；导出成功保留「已生成分享卡」语义。
+
+P1
+3. 「团队 #id」兜底名被当成真实队名
+
+teamName 初始化为 team_default_name（团队 #{id}），只有当本队出现在榜单 entries 里才被 team_name 覆盖；members / goal 响应负载不带团队名。弱网下双榜单都失败、或本队排名在 1000 条开外时，页面永远显示默认占位名，用户会误以为这就是队名。
+触发条件：榜单请求失败 / 本队未进前 1000 / 榜单与成员接口口径不一致。
+最小修改：回后端确认成员/目标负载是否可带队名；若短期不带，占位名需在视觉上明确是「未命名」而非真名。
+
+4. goal 接口失败（goalView=null）时，「团队目标」cell-group 只剩孤标题
+
+模板两个内部分支分别判 goalView && !configured、goalView && configured；goalView 为 null 时两分支都不命中，外层 cell-group 标题仍在，卡片里空空如也。
+触发条件：GET /teams/:id/goal 失败或返回 null。
+最小修改：外层 cell-group 加 v-if="goalView"，整组不渲染；或给失败/加载占位。
+
+5. 三处 #1989fa 硬编码蓝断开主题令牌
+
+.overview-scores（碳/积分数值行）、.goal-stat-val（参与人数/总成员大数字）、van-progress color 都写死 Vant 默认蓝；主题主色是 --su-primary 深森林绿，令牌一换这三处漏色。
+触发条件：切换主题令牌或深色模式。
+最小修改：统一走 var(--su-primary)。注意：TIER_COLOR 内的 B 档蓝是等级配色，与 TeamLeaderboard 一致，不在此收敛范围。
+
+P2
+6. load() 开头不重置 notFound
+
+404 置过一次 notFound 后，重新 load() 若走到空态/正常分支，notFound 不会复位，空态残留。
+最小修改：load() 开头补 notFound.value = false。
+
+7. goalWindowText 只判 start_at，没判 end_at
+
+end_at 缺失时文案拖尾「12/1 -」；end_at 非法日期同理。
+最小修改：end_at 缺失或格式化失败时只显示起算日，不补分隔符。
+
+8. 海报载荷里的 recycles: 0 是死字段
+
+SharePoster team 分支仅在 d.recycles 真值时才渲染次数，0 falsy 不显示；载荷里写死 recycles: 0 既不生效也误导后续维护者以为团队海报带核销次数。
+最小修改：确认组件分支后删除该字段。
+
+9. dataURL link.download 在微信 WebView 常静默失效
+
+下载 PNG 的 <a download> 在内嵌 WebView 里经常不触发保存，应兜底展示海报图片、引导长按保存到相册。
+触发条件：微信/内嵌浏览器内打开分享卡。
+最小修改：扩展层兜底，优先展示海报图 + 长按保存提示。
+
+10. .detail-page padding-top: 48px 硬编码导航栏高度
+
+导航栏高度写死 48px；建议换 var(--van-nav-bar-height)。注意全站 9 个页面（Dashboard/Home/Leaderboard/MyDeliveries/MyImpact/PointsLedger/TeamLeaderboard/Trace/TeamDetail）都是 48px 惯例，单页改动会破坏一致性。
+
+11. 里程碑橙 .goal-stat-milestone 用 #fff3e0/#f57c00
+
+里程碑徽章橙与全局琥珀令牌体系（--su-accent #E0A33C、--su-warn #8A5200）未对齐；参照 PointsLedger 已有先例：浅橙底 #fff3e0 + 令牌琥珀字/图标。
+最小修改：图标与文字色改 var(--su-accent)，浅橙底保留。

@@ -217,8 +217,12 @@ func TestDashboardSnapshotNorthStarUsesCalendarMonth(t *testing.T) {
 		t.Fatalf("promote this-month order: %v", err)
 	}
 
-	// 上个月：已核验，但不属于本月 —— 只该进累计量，不该进月度北极星
-	lastMonthAt := time.Now().AddDate(0, -1, 0)
+	// 上个月：已核验，但不属于本月 —— 只该进累计量，不该进月度北极星。
+	// 不能用 time.Now().AddDate(0,-1,0)：月末（如 12/31）退一个月会落到不存在的
+	// 11/31，被 Go 归一化成 12/1，反而落进本月窗口。这里直接取上个月月中某天，
+	// 每个自然月都存在，规避 AddDate 跨月归一化滚动（与 period.TrailingMonths 同思路）。
+	now := time.Now()
+	lastMonthAt := time.Date(now.Year(), now.Month()-1, 15, 12, 0, 0, 0, now.Location())
 	lastMonth := model.RecyclingOrder{UserId: 1, MaterialType: "HDPE", WeightKg: 40}
 	if err := orderRepo.Create(&lastMonth); err != nil {
 		t.Fatalf("seed last-month order: %v", err)

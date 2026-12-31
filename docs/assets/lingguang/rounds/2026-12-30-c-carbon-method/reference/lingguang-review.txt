@@ -1,0 +1,51 @@
+会话：https://www.lingguang.com/chat?id=e97dda6c-4329-49e7-920c-ff7ecee7398b
+投喂方式：整份 CarbonMethod.vue（429 行）受输入通道 9000 字符上限截断，切两段同会话接续：第一段上下文 + template + script 前半（至 materialName），第二段 script 后半 + 分级评审问题。模型保留两段上下文并合评。
+对象：C 端公开免登录「碳核算方法学披露页」/carbon-method（Vue3 + Vant4 + 四语 i18n），数据源 GET /open/carbon/methodology。
+
+---
+
+后半段看完了，和前半段合起来评。先说结论：这页的骨架判断是对的——「缺失不渲染、不编数字、统一口径说一次」这三个决定都成立，safeHref 只放行 http(s)、dateOnly 拦掉 Go 零值、全文无 v-html，这几处防线值得保留。但有两个问题正好打在这页「可信披露」的命门上，是真 P0。
+
+P0（可信度/错误）
+
+1. uniqueValue 把「缺失」当成「一致」，统一口径区会替没披露的行背书
+位置：uniqueValue + hasOwnFacts。
+问题：set 先 filter(Boolean) 再判 size===1。7 行里 6 行 boundary 是「焚烧发电」、1 行为空时，set 只有一个值，照样收进 sharedBoundary；那行空值在 hasOwnFacts 里也因 falsy 判为「无独立事实」收成一行。结果是「统一口径」区声称全体边界一致，而实际有一行根本没披露——在披露页上这是事实性错报，和注释里「少一行比编一行强」的原则直接冲突。uncertainty、effective、source 同理。
+触发条件：后端任一行缺失这四个字段之一，其余行有值且相同。
+最小修改：uniqueValue 收敛前加一道「全员非空」校验，例如 coeffs.every(c => String(pick(c)||'').trim()) 不满足就返回 ''；hasOwnFacts 不用动（缺失行本来就不单列，但统一区不再误收）。
+
+2. formatFactor 的 toFixed(2) 改写了披露数字本身
+位置：formatFactor。
+问题：因子是这个页面的核心数据。0.025 会被显示成「0.03」（0.025.toFixed(2) 因浮点还可能得 0.02），2.3456 显示成 2.35。用户拿页面上的因子去复算「3.4 kg 怎么来的」会对不上账——而这页存在的理由就是回答这个问题。注释说「精度本就达不到」是对数据质量的猜测，不该由前端替后端四舍五入；script 头部自己写的「不复制任何因子数字、不做润色」被这行代码违反了。
+触发条件：任一因子小数位超过 2 位（排放因子里极常见）。
+最小修改：原样展示后端给的值（转字符串、去掉多余尾零即可），字号交给 CSS 收，不做数值改写。
+
+P1（披露表达/可读性）
+
+3. 已过期的因子照常展示，无任何「已失效」标记
+位置：effectiveLine / 模板 cm-item。
+问题：effective_to 早于今天的因子仍以正常样式出现在列表里，用户无法区分「现行口径」和「历史版本」。页面有生效期数据却不做时效判断，等于把判断成本甩给用户。
+触发条件：后端返回 effective_to 已过期的行（接口没承诺只返回现行数据）。
+最小修改：渲染时比较 effective_to 与当前日期，过期行加一个文字标记（如「已失效」小标签）或排到列表末尾，不动数据本身。
+
+4. 模板混用 <view> 与 <div>，若 view 未注册会压垮块级布局（需源码确认）
+位置：cm-hero / cm-disclaimer / cm-common / cm-section / cm-why 五处用了 <view>。
+问题：这是 Vue3 + Vant 的 H5，<view> 不是标准元素；若没有全局注册组件或 CSS 兜底 display:block，浏览器按 inline 渲染，hero、免责声明、统一口径区会失去块级换行，375 宽下直接挤成一团。
+触发条件：项目里没有 view 的全局 shim。
+最小修改：确认无 shim 就统一改回 div；有则忽略此条。
+
+P2（打磨）
+
+5. 只有 effective_to 时输出裸日期，语义不明
+位置：effectiveLine 最后一行 return `${to}`。
+问题：from 有「自 X 起」的包装，to 单独出现时只有一串日期，用户分不清是「截至」还是别的。
+触发条件：后端只给 effective_to。
+最小修改：补一个 t('carbonMethod.until', { date: to })，与 since 对称。
+
+6. 同名来源、不同 URL 时，链接整体消失
+位置：sharedSourceURL + 卡片 source 事实的 v-if。
+问题：各行 sourceLine 相同但 source_url 不同（或部分行有部分没有）时，uniqueValue 返回 ''，统一区不给链接；卡片行又因 sourceLine === shared 被收起，URL 信息被静默丢弃。
+触发条件：同源多行、URL 不一致。
+最小修改：接受「保守不展示」就维持现状（可在注释里写明这是有意取舍）；想展示就把链接判断与 sourceLine 判断解耦，各行有 URL 就各自给。
+
+附注：materialName 里 label !== key 的缺键判断，依赖 t() 对缺失键返回原 key 这一行为——如果 i18n store 有语言回退链，回退语言有翻译时四语会不一致，这点需要对照 store 实现确认，不算本轮缺陷。

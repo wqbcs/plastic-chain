@@ -12,7 +12,9 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"net/http/pprof"
+	// SEC-5: pprof 处理函数只注册到 registerObservability 内的私有 mux，且该 mux 仅监听
+	// 127.0.0.1；gin 引擎 r 与 http.DefaultServeMux 均未对外暴露 /debug/pprof。
+	"net/http/pprof" // #nosec G108 -- pprof 隔离在 loopback 私有 mux，未挂到公开引擎
 	"os"
 	"strconv"
 	"time"

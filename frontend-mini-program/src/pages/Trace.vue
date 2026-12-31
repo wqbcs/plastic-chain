@@ -453,7 +453,7 @@ function resetTrace() {
 
 function getStageLabel(stage) {
   const map = { RECYCLING: t('trace.stage_recycling'), PRODUCTION: t('trace.stage_production'), EXCHANGE: t('trace.stage_exchange') }
-  return map[stage] || stage
+  return map[stage] || t('trace.stage_unknown')
 }
 
 function getStageDescription(stage) {
@@ -463,8 +463,8 @@ function getStageDescription(stage) {
 }
 
 function getBadgeLevelName(level) {
-  const names = { BRONZE: t('trace.badge_bronze'), SILVER: t('trace.badge_silver'), GOLD: t('trace.badge_gold') }
-  return names[level] || level
+  const names = { BRONZE: t('trace.badge_bronze'), SILVER: t('trace.badge_silver'), GOLD: t('trace.badge_gold'), DIAMOND: t('trace.badge_diamond') }
+  return names[level] || t('trace.badge_unknown')
 }
 
 function formatDateTime(dateString) {
@@ -489,7 +489,7 @@ function openCertDetail() {
 // auditActionLabel：审计动作中文映射。
 function auditActionLabel(action) {
   const map = { MARK: t('trace.audit_mark'), REVOKE: t('trace.audit_revoke'), UPDATE: t('trace.audit_update') }
-  return map[action] || action
+  return map[action] || t('trace.audit_unknown')
 }
 
 // formatDate：认证有效期展示（空视为长期有效）。

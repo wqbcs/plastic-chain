@@ -71,8 +71,8 @@
           <van-empty v-if="!loading && !members.length" :description="t('teamGoal.empty_members')" />
         </van-cell-group>
 
-        <!-- F4 团队集体目标：进度条 + 阶梯解锁 + 参与广度 -->
-        <van-cell-group :title="t('teamGoal.title')">
+        <!-- F4 团队集体目标：进度条 + 阶梯解锁 + 参与广度；goal 接口失败时整组不渲染，避免只剩孤标题 -->
+        <van-cell-group v-if="goalView" :title="t('teamGoal.title')">
           <!-- 未配置占位 -->
           <view v-if="goalView && !goalView.configured" class="goal-empty">
             {{ goalEmptyText }}
@@ -92,7 +92,7 @@
               <van-progress
                 :percentage="goalView.progress ? Math.round(goalView.progress.pct) : 0"
                 :show-pivot="false"
-                color="#1989fa"
+                color="var(--su-primary)"
                 track-color="var(--su-line)"
               />
               <view class="goal-progress-meta">
@@ -140,7 +140,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, h } from 'vue'
+import { ref, computed, onMounted, h, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import teamApi from '@/api/team'
@@ -149,6 +149,7 @@ import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { useI18nStore } from '@/locale/i18n'
 import { fmtInt, fmtTrim } from '@/utils/number'
+import { avatarHue, avatarInitial } from '@/utils/leaderboard'
 
 const { t, locale } = useI18nStore()
 const TIER_COLOR = { S: '#f5a623', A: '#ee0a24', B: '#1989fa', C: '#07c160', D: '#969799' }
@@ -177,11 +178,10 @@ const posterRef = ref(null)
 const posterBusy = ref(false)
 
 function avatarColor(id) {
-  const hue = (Number(id) * 47) % 360
-  return `hsl(${hue}, 60%, 55%)`
+  return `hsl(${avatarHue(id)}, 60%, 55%)`
 }
 function avatarText(name) {
-  return name && name.length ? name.charAt(0) : '?'
+  return avatarInitial(name)
 }
 
 function applyEntry(metric, data) {
@@ -199,6 +199,7 @@ function applyEntry(metric, data) {
 async function load() {
   loading.value = true
   error.value = null
+  notFound.value = false
   try {
     const [carbonData, pointsData, memberData, goal] = await Promise.all([
       teamApi.getTeamLeaderboard('all', 'carbon', 1000, false).catch(() => ({ entries: [] })),
@@ -237,7 +238,6 @@ const teamSharePosterData = computed(() => {
   return {
     nickname: teamName.value,
     carbon_kg: Number(e.total_carbon_reduction_kg || 0),
-    recycles: 0,
     points: Number(e.total_points || 0),
     members: memberCount.value,
     rank: e.rank || null,
@@ -246,10 +246,10 @@ const teamSharePosterData = computed(() => {
   }
 })
 
-/** 点击"分享团队"：组装海报载荷，触发渲染 */
+/** 点击"分享团队"：组装海报载荷，触发渲染（不复制、不下载，只提示已就绪） */
 function onShareTeam() {
   sharePosterData.value = teamSharePosterData.value
-  showToast(t('teamGoal.share_copied'))
+  showToast(t('teamGoal.share_ready'))
 }
 
 /** 点击"生成团队分享卡"：调 SharePoster.toDataURL 导出 */
@@ -259,6 +259,8 @@ async function onGenerateTeamPoster() {
   }
   posterBusy.value = true
   try {
+    // SharePoster 挂在 v-if 上：刚赋完值同 tick 组件尚未挂载，posterRef 为 null，需等下一帧再取。
+    await nextTick()
     const dataUrl = await posterRef.value?.toDataURL?.()
     if (dataUrl && typeof window !== 'undefined') {
       const link = document.createElement('a')
@@ -267,7 +269,7 @@ async function onGenerateTeamPoster() {
       link.click()
       showToast(t('teamGoal.share_copied'))
     } else {
-      showToast(t('teamGoal.share_copied'))
+      showToast(t('teamGoal.share_failed'))
     }
   } catch {
     showToast(t('teamGoal.share_failed'))
@@ -283,16 +285,20 @@ function onStartPK() {
 
 // ===== F4 团队目标辅助 =====
 
-/** 目标窗口文本（start_at ~ end_at），无窗口则空。 */
+/** 目标窗口文本（start_at ~ end_at），无窗口则空；end_at 缺失时只显示起算日。 */
 const goalWindowText = computed(() => {
   const g = goalView.value && goalView.value.goal
   if (!g || !g.start_at) return ''
   const fmt = (d) => {
+    if (!d) return ''
     const t = new Date(d)
     if (isNaN(t.getTime())) return ''
     return `${t.getMonth() + 1}/${t.getDate()}`
   }
-  return `${fmt(g.start_at)} - ${fmt(g.end_at)}`
+  const start = fmt(g.start_at)
+  const end = fmt(g.end_at)
+  if (!end) return start
+  return `${start} - ${end}`
 })
 
 /** 未配置目标占位文案。 */
@@ -341,7 +347,7 @@ onMounted(load)
 .overview-info { flex: 1; }
 .overview-name { font-size: 18px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
 .overview-meta { display: flex; gap: 14px; font-size: 13px; color: var(--su-text-2); margin: 4px 0; }
-.overview-scores { display: flex; gap: 14px; font-size: 13px; color: #1989fa; }
+.overview-scores { display: flex; gap: 14px; font-size: 13px; color: var(--su-primary); }
 .actions { display: flex; gap: 10px; padding: 10px 16px; }
 
 /* ===== F7 团队分享海报（复用 SharePoster，参照 Trace.vue .share-poster-section） ===== */
@@ -445,7 +451,7 @@ onMounted(load)
 .goal-stat-val {
   font-size: 18px;
   font-weight: 700;
-  color: #1989fa;
+  color: var(--su-primary);
 }
 .goal-stat-label {
   font-size: 11px;
@@ -457,10 +463,10 @@ onMounted(load)
 }
 .goal-stat-milestone span {
   font-size: 12px;
-  color: #f57c00;
+  color: var(--su-accent);
   font-weight: 500;
 }
 .goal-stat-milestone :deep(.van-icon) {
-  color: #f57c00;
+  color: var(--su-accent);
 }
 </style>

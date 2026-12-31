@@ -246,11 +246,18 @@ func TestNorthStarMonthlyGauge(t *testing.T) {
 	skipped := model.RecyclingOrder{UserId: 2, MaterialType: "HDPE", WeightKg: 99}
 	require.NoError(t, orderRepo.Create(&skipped))
 
-	// 上月已核验 30kg：进累计、不进本月
+	// 上月已核验 30kg：进累计、不进本月。
+	// 不能用 time.Now().AddDate(0,-1,0)：月末（如 12/31）退一个月会落到不存在的
+	// 11/31，被 Go 归一化成 12/1，反而落进本月窗口。这里直接取上个月月中某天，
+	// 每个自然月都存在，规避 AddDate 跨月归一化滚动（与 period.TrailingMonths 同思路）。
 	backdated := model.RecyclingOrder{UserId: 3, MaterialType: "PP", WeightKg: 30}
 	require.NoError(t, orderRepo.Create(&backdated))
+	lastMonthAt := func() time.Time {
+		now := time.Now()
+		return time.Date(now.Year(), now.Month()-1, 15, 12, 0, 0, 0, now.Location())
+	}()
 	require.NoError(t, db.Model(&model.RecyclingOrder{}).Where("id = ?", backdated.ID).
-		Update("created_at", time.Now().AddDate(0, -1, 0)).Error)
+		Update("created_at", lastMonthAt).Error)
 	require.NoError(t, orderRepo.UpdateStatus(backdated.ID, "VERIFIED", nil))
 
 	biz := NewBusinessMetrics(orderRepo, nil, nil, nil, nil, nil)

@@ -16,6 +16,8 @@
 | `/notification-broadcast` | admin-notification-broadcast | 群发表单（事件类型/标题/正文/接收范围/发送）；送达统计 50 累计 / 0 已读 / 50 未读 | `2026-12-29-admin-notification-broadcast/before/` | **已评审**，见该目录 `验收记录.md` |
 | `/bigscreen` | admin-bigscreen | 参与 70、累计减排 115.5kg；团队榜 3、个人榜 8；深色大屏 | `2026-12-29-admin-bigscreen/`（before + after + 验收记录） | **已评审并修复**，见该目录 `验收记录.md` |
 | `/dispatch-board` | admin-dispatch-board | 全平台隐性碳减排 1.17kg；3 点位负载率表（兰州西站 / 兰工坪校区东门 / 彭家坪校区东门） | `2026-12-29-admin-dispatch-board/before/` | **已评审**，见该目录 `验收记录.md` |
+| `/dispatch-list` | admin-dispatch-list | 6 条派单；列 派单ID/关联订单/用户/回收点/距离/隐性碳减排/状态/时间/改派；ASSIGNED 可改派、MANUAL_OVERRIDE 禁用 | 无 before 图（截图通道超时，DOM 取证） | **已评审**，见 `2026-12-30-admin-dispatch-list/验收记录.md` |
+| `/dispatch-audit` | admin-dispatch-audit | 6 条改派记录；列 派单ID/关联订单/用户/回收点/状态/操作员/改派备注/时间；只读留痕表 | 无 before 图（截图通道超时，DOM 取证） | **已评审**，见 `2026-12-30-admin-dispatch-audit/验收记录.md` |
 
 此前已归档的两屏：`/dashboard`（运营看板，`2026-12-29-admin-dashboard/`）、`/verify-review`（核验审核，`2026-12-29-admin-verify-review/`）。
 
@@ -27,9 +29,9 @@
 | `/organization-manage` | admin-organization-manage | 共 0 家「暂无组织」 |
 | `/contest-config` | admin-contest-config | 共 0 条「暂无赛事」 |
 | `/processing-shop-manage` | admin-processing-shop-manage | 账号未绑定加工坊，「尚未绑定加工坊」 |
-| `/passports` | admin-passports | 须先选加工坊组织（护照按组织隔离，防越权） |
-| `/dispatch-list` | admin-dispatch-list | 共 0 条派单 |
-| `/dispatch-audit` | admin-dispatch-audit | 共 0 条改派记录 |
+| `/passports` | admin-passports | 须先选加工坊组织（护照按组织隔离，防越权）；2026-12-31 修复校验抽屉与 VerifyDPP 扁平契约断裂（seal/eidas/content/conformance_errors 字段对齐，英文诊断不直显），见 `2026-12-31-admin-passport-verify-contract/验收记录.md`；真实渲染复核待 dev 通道恢复 |
+| `/dispatch-list` | admin-dispatch-list | 2026-12-30 复核已有 6 条派单，转非空归档（见上）；不再属空态 |
+| `/dispatch-audit` | admin-dispatch-audit | 2026-12-30 复核已有 6 条改派记录，转非空归档（见上）；不再属空态 |
 | `/satisfaction` | admin-satisfaction | 「该场景暂无调研数据」（30 天节流口径） |
 | `/appeals` | admin-appeals | 共 0 条「暂无申诉工单」 |
 

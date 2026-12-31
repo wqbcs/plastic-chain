@@ -1,0 +1,102 @@
+# 灵光（lingguang.com）源码边界评审 · 后台护照校验抽屉契约对齐
+
+- 日期：2026-12-31
+- 类型：源码静态评审（不耗生成配额，无图片/视频/HTML 产物）
+- 范围：仅投喂后台视图 / 类型 / 纯函数映射 + 后端 VerifyDPP 响应形状 + C 端消费者参照，未假设其他接口
+
+## 通道状态（诚实记录）
+
+开工前 `listTabs` 轻调用正常，页面同时挂着 **13 个灵光 chat 标签**（含上一轮保留的会话 `16ab9d63-760f-4c57-8379-d9ba86e5c502` 双标签），远超 Skill 台账 #85/#101 的「≤3 个、其中仅 1 个 chat」阈值。
+
+对首个健康候选标签 `getTab` + `evaluate` 探针即报 `TASK_TIMEOUT: Runtime Channel reply from handler "bu"`（channel busy）。按 Skill #69/#146 止损边界：不再死磕、不 reload 硬刚、不空转烧轮次；本轮**灵光回答未取回**，裁决依据改为既有源码契约 + 后端响应组装核验 + C 端消费者侧参照，待通道恢复后回会话补读对账。
+
+## 投喂的源码事实
+
+### 后端 VerifyDPP 响应（扁平）
+
+`backend/internal/handler/batch_passport_handler.go` L506-530：
+
+```go
+out := gin.H{
+    "dpp":                result.DPP,
+    "seal_valid":         result.SealValid,
+    "seal_algo":          result.SealAlgo,
+    "eidas_valid":        result.EIDASValid,
+    "eidas_status":       result.EIDASStatus,
+    "content_valid":      result.ContentValid,
+    "conformance_status": result.ConformanceStatus,
+    "conformance_errors": result.ConformanceErrors,
+}
+if result.Signature != nil {
+    out["signature"] = result.Signature
+    out["signature_state"] = result.Signature.State
+    out["signature_kid"] = result.Signature.Kid
+    out["signature_signed_at"] = result.Signature.SignedAt
+}
+signatureBroken := result.Signature != nil && result.Signature.State == service.SigStateInvalid
+out["valid"] = result.SealValid && result.ContentValid && !signatureBroken
+c.JSON(200, gin.H{"data": out})
+```
+
+- eIDAS 状态枚举（service L617-622）：`ok / fail / indeterminate / absent`；`EIDASValid` 仅在 `ok` 时为 true。
+- 规则失败项 `ConformanceRuleError{ID, Layer, Message}`，JSON `id / layer / message`；`Message` 为 dppval 英文诊断文案。
+- 消费者侧 `DPPScan.vue` 读取：`seal_valid / eidas_valid / content_valid / eidas_status / signature_state / dpp`（扁平），与后端对齐。
+
+### 后台视图旧读（嵌套，分叉侧）
+
+`views/PassportListView.vue` 模板：
+
+```html
+<el-tag :type="layerText(verifyResult.seal).type">{{ layerText(verifyResult.seal).label }}</el-tag>
+<el-tag :type="layerText(verifyResult.eidas).type">{{ layerText(verifyResult.eidas).label }}</el-tag>
+<el-tag :type="layerText(verifyResult.content).type">{{ layerText(verifyResult.content).label }}</el-tag>
+<ul v-if="verifyResult.rules?.length">
+  <li v-for="(r,i) in verifyResult.rules">[{{ r.layer || '?' }}] {{ r.message || r.id }}</li>
+</ul>
+```
+
+`utils/passport.ts` 旧映射：
+
+```ts
+export function layerText(layer?: { state?: string; result?: string }) {
+  if (!layer) return { label: '未返回', type: 'info' }
+  const raw = (layer.state || layer.result || '').toLowerCase()
+  // valid/ok/pass → success；invalid/fail → danger；absent/not_configured/unknown → warning；其余原样回显
+}
+```
+
+## 请教问题（原样留档）
+
+1. 后台抽屉是否应直接对齐后端扁平字段 `seal_valid / eidas_valid / eidas_status / content_valid / conformance_errors`？旧的嵌套 `seal/eidas/content` 抽象是否为错误契约？
+2. eIDAS `indeterminate`（没法验）与 `absent`（本就没盖）应分别归到什么色调？是否都不得标绿、也不得当失败标红？
+3. `conformance_errors` 的英文 dppval 诊断 message 是否应在中文后台直显？还是只展示稳定 `layer / id` 码，中文规则文案本地化归后端？
+4. `layerText` 旧入参 `{state,result}` 是否还有其他调用方依赖？重构为扁平 `{valid,status}` 的边界是什么？
+
+## 我方回源码裁决（通道降级下的独立结论）
+
+| 待裁问题 | 源码核验 | 本轮处置 |
+| --- | --- | --- |
+| 视图是否错读嵌套形状 | 后端 `out` 无 `seal/eidas/content` 嵌套对象；`verifyResult.seal/eidas/content` 恒为 undefined，三层兜底「未返回」；C 端 DPPScan 已按扁平字段正确消费，证明扁平是真实契约 | **落地**：三行改读 `seal_valid / eidas_valid+eidas_status / content_valid` |
+| 规则列表字段名 | 后端字段为 `conformance_errors`，视图旧读 `rules` 恒空 | **落地**：列表绑 `conformance_errors` |
+| eIDAS absent/indeterminate 色调 | service 注释明确「没法验不能报验过，没盖也不能判伪造」；ADR：indeterminate 不得标绿 | **落地**：absent→未应用 warning，indeterminate→不可验 warning；非 ok 且非这两态 → 不通过 danger |
+| 英文 message 是否直显 | dppval message 是英文诊断；后台为中文界面；`localizeMessage` 未覆盖这些规则文案，映射后会退化成通用「操作失败」，不如稳定码可读 | **落地**：`ruleLabel` 只出 `[layer] id`，英文 message 不进标签；规则文案本地化归后端/backlog，前端不做 code→文案逐条映射 |
+| 旧 `layerText` 其他调用方 | grep 全后台仅视图三行 + 本测试引用；无其他消费者 | **落地**：重构入参为扁平 `{valid,status}`，同步更新测试契约 |
+| `signature?.state` / `valid` | 后端 `signature` 为嵌套对象、`valid` 为顶层布尔，与旧视图一致 | **保留**，不改 |
+| 类型接口 | `PassportVerifyResult` 旧声明嵌套 `seal/eidas/content/rules`，与真实契约不符 | **落地**：改为扁平字段，移除旧 `VerifyLayer` |
+
+## 落地改动
+
+1. `frontend-mini-component/src/utils/passport.ts`
+   - `layerText` 改为扁平 `{valid,status}` 契约；新增 `ruleLabel(rule)` 规则码守卫。
+2. `frontend-mini-component/src/api/passport.ts`
+   - `PassportVerifyResult` 扁平字段；`ConformanceRuleError` 类型；移除 `VerifyLayer`。
+3. `frontend-mini-component/src/views/PassportListView.vue`
+   - 三行层结论改读扁平字段；规则列表改绑 `conformance_errors` 并用 `ruleLabel`；补 import。
+4. `frontend-mini-component/src/__tests__/passport.test.js`
+   - `layerText` 扁平契约回归（通过/不通过/未返回/absent/indeterminate）；`ruleLabel` 英文不直显 + 缺字段回退。
+
+## 挂起（不在本轮闭环）
+
+- dppval 规则失败项中文文案本地化：归后端 errcode/dppval 文案范畴，与 R20 §5 既有「后端 errcode→本地化映射」并案；前端不逐条造映射。
+- 后台抽屉真实渲染截图复核：待 5174 dev 通道恢复后补二轮视觉评审。
+- 灵光对账：待浏览器通道排空（标签压回 ≤3）后，可回会话补读本批问题回答，与上述源码裁决对账。

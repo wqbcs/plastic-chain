@@ -9,7 +9,24 @@
 
   <view class="notify-page">
     <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
-      <van-empty v-if="!store.loading && store.list.length === 0" :description="t('notify.empty')" />
+      <van-empty
+        v-if="!store.loading && loadFailed"
+        :description="t('notify.load_failed')"
+      />
+      <van-button
+        v-if="!store.loading && loadFailed"
+        size="small"
+        plain
+        type="primary"
+        class="retry-btn"
+        @click="load"
+      >
+        {{ t('common.retry') }}
+      </van-button>
+      <van-empty
+        v-else-if="!store.loading && store.list.length === 0"
+        :description="t('notify.empty')"
+      />
 
       <van-cell-group v-else inset>
         <van-cell
@@ -65,20 +82,39 @@ const router = useRouter()
 const store = useNotificationStore()
 const { t } = useI18nStore()
 const refreshing = ref(false)
+const loadFailed = ref(false)
 
-onMounted(() => {
-  store.loadList().catch(() => showToast(t('notify.load_failed')))
+async function load() {
+  try {
+    await store.loadList()
+    loadFailed.value = false
+  } catch (e) {
+    // 仅在手里还没有数据时才切失败态；已有列表时刷新失败保留旧数据，只弹提示。
+    if (!store.list.length) loadFailed.value = true
+    showToast(t('notify.load_failed'))
+  }
   store.refreshStats()
-})
+}
+
+onMounted(load)
 
 function onBack() {
-  router.back()
+  // 深链直开时历史栈可能为空，router.back() 无出口；沿用全局先例兜底回首页。
+  if (router.options.history.state && router.options.history.state.back) {
+    router.back()
+  } else {
+    router.push('/')
+  }
 }
 
 async function onRefresh() {
   try {
     await store.loadList()
     await store.refreshStats()
+    loadFailed.value = false
+  } catch (e) {
+    if (!store.list.length) loadFailed.value = true
+    showToast(t('notify.load_failed'))
   } finally {
     refreshing.value = false
   }
@@ -90,7 +126,7 @@ async function onOpen(item) {
       await markNotificationRead(item.id)
       store.applyRead([item.id])
     } catch (e) {
-      /* 静默：本地先标记为已读，后端失败下次刷新纠正 */
+      /* 静默：本地先标记为已读，列表整体替换语义下下次刷新会以后端为准纠正 */
       store.applyRead([item.id])
     }
   }
@@ -187,5 +223,10 @@ function formatTime(ts) {
   margin: 16px auto;
   display: block;
   width: 60%;
+}
+
+.retry-btn {
+  margin: 0 auto;
+  display: block;
 }
 </style>

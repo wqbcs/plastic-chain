@@ -2,44 +2,44 @@
   <van-nav-bar :title="t('leaderboard.team_rank')" :left-text="t('leaderboard.back')" left-arrow @click-left="goBack" :border="false" fixed />
 
   <view class="team-page">
+    <!-- 我的团队卡片 / 加入团队入口：放在错误边界之外，榜单失败时仍保留可点 -->
+    <view v-if="myTeam" class="my-team-card" @click="goDetail(myTeam.team_id)">
+      <view class="my-team-head">
+        <span class="my-team-title">{{ t('leaderboard.my_team') }}</span>
+        <TierTag v-if="myTeam.entry" :tier="myTeam.entry.tier" />
+      </view>
+      <view class="my-team-name">{{ teamName(myTeam) }}</view>
+      <view class="my-team-meta">
+        <span v-if="myTeam.entry">{{ t('leaderboard.rank_prefix') }} #{{ myTeam.entry.rank }}</span>
+        <span>{{ myTeam.role === 'captain' ? t('leaderboard.captain') : t('leaderboard.member') }}</span>
+        <span class="my-team-link">{{ t('leaderboard.view_detail') }} ›</span>
+      </view>
+    </view>
+
+    <view v-else-if="myTeamLoaded && !myTeamError" class="join-card">
+      <van-field
+        v-model="inviteCode"
+        :placeholder="t('leaderboard.join_placeholder')"
+        :border="false"
+        class="join-field"
+      />
+      <van-button type="primary" size="small" :loading="joining" @click="onJoin">{{ t('leaderboard.join') }}</van-button>
+    </view>
+
     <ErrorBoundary :error="error" @retry="load">
-      <!-- 我的团队卡片 / 加入团队入口 -->
-      <view v-if="myTeam" class="my-team-card" @click="goDetail(myTeam.team_id)">
-        <view class="my-team-head">
-          <span class="my-team-title">{{ t('leaderboard.my_team') }}</span>
-          <TierTag :tier="myTeam.entry ? myTeam.entry.tier : 'D'" />
-        </view>
-        <view class="my-team-name">{{ teamName(myTeam) }}</view>
-        <view class="my-team-meta">
-          <span v-if="myTeam.entry">{{ t('leaderboard.rank_prefix') }} #{{ myTeam.entry.rank }}</span>
-          <span>{{ myTeam.role === 'captain' ? t('leaderboard.captain') : t('leaderboard.member') }}</span>
-          <span class="my-team-link">{{ t('leaderboard.view_detail') }} ›</span>
-        </view>
-      </view>
-
-      <view v-else class="join-card">
-        <van-field
-          v-model="inviteCode"
-          :placeholder="t('leaderboard.join_placeholder')"
-          :border="false"
-          class="join-field"
-        />
-        <van-button type="primary" size="small" :loading="joining" @click="onJoin">{{ t('leaderboard.join') }}</van-button>
-      </view>
-
+      <!-- 下拉刷新：用户手动刷新榜单（小程序原生下拉 + 浏览器降级） -->
       <van-pull-refresh :model-value="refreshing" @update:model-value="refreshing = $event" @refresh="onRefresh">
+        <!-- 指标切换与范围筛选放在骨架屏之外：切换时筛选器不随列表一起消失，布局不跳 -->
+        <van-tabs v-model:active="metric" @change="onMetricChange">
+          <van-tab :title="t('leaderboard.carbon_rank')" name="carbon" />
+          <van-tab :title="t('leaderboard.points_rank')" name="points" />
+        </van-tabs>
+
+        <van-dropdown-menu active-color="var(--su-primary, #1F4D33)">
+          <van-dropdown-item v-model="scope" :options="scopeOptions" @change="onScopeChange" />
+        </van-dropdown-menu>
+
         <SkeletonLoader :loading="loading" :row="6">
-          <!-- 指标切换：碳减排 / 积分 -->
-          <van-tabs v-model:active="metric" @change="onMetricChange">
-            <van-tab :title="t('leaderboard.carbon_rank')" name="carbon" />
-            <van-tab :title="t('leaderboard.points_rank')" name="points" />
-          </van-tabs>
-
-          <!-- scope 下拉：总 / 周 / 月 / 赛季 -->
-          <van-dropdown-menu active-color="#1989fa">
-            <van-dropdown-item v-model="scope" :options="scopeOptions" @change="onScopeChange" />
-          </van-dropdown-menu>
-
           <van-list>
             <van-cell
               v-for="e in entries"
@@ -78,7 +78,7 @@ import { ref, computed, onMounted, h } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import teamApi from '@/api/team'
-import { isUserFacingMessage } from '@/utils/apiFailure'
+import { failureKind, isUserFacingMessage } from '@/utils/apiFailure'
 import SkeletonLoader from '@/components/SkeletonLoader.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { useI18nStore } from '@/locale/i18n'
@@ -108,11 +108,17 @@ const entries = ref([])
 // 判定逻辑与个人榜共用同一个纯函数，避免两处各写一遍。
 const hasDemoTeam = computed(() => hasDemoEntries(entries.value))
 const myTeam = ref(null)
+// myTeamLoaded：我的团队请求结束（成功或失败）后才决定是否显示加入入口，避免已入队用户先看到加入卡闪现。
+const myTeamLoaded = ref(false)
+// myTeamError：/teams/mine 非 404 失败时置位，此时不把用户引导回加入入口。
+const myTeamError = ref(false)
 const inviteCode = ref('')
 const joining = ref(false)
 const loading = ref(true)
 const refreshing = ref(false)
 const error = ref(null)
+// 榜单请求序号：连续切换指标/范围时，慢返回的过期响应不得覆盖新榜单。
+let reqSeq = 0
 
 function teamName(mt) {
   return mt && mt.entry && mt.entry.team_name ? mt.entry.team_name : t('leaderboard.unnamed_team')
@@ -149,21 +155,33 @@ async function loadMyTeam() {
     const data = await teamApi.getMyTeam()
     myTeam.value = data && data.team_id ? data : null
   } catch (err) {
-    myTeam.value = null // 未入队（404）视为无团队卡片
+    // 仅 404（确实未入队）才视为无团队；5xx / 断网等不能静默替用户判成「没队」，
+    // 否则有队用户会被加入入口引导重复提交。
+    if (failureKind(err) === 'notFound') {
+      myTeam.value = null
+    } else {
+      myTeamError.value = true
+      showToast(t('leaderboard.load_failed_team'))
+    }
+  } finally {
+    myTeamLoaded.value = true
   }
 }
 
 async function loadLeaderboard(force = false) {
+  const seq = ++reqSeq
   loading.value = true
   error.value = null
   try {
     const data = await teamApi.getTeamLeaderboard(scope.value, metric.value, 50, force)
+    if (seq !== reqSeq) return // 过期响应丢弃：避免慢请求把新榜单覆盖回旧口径
     entries.value = (data && data.entries) || []
   } catch (err) {
+    if (seq !== reqSeq) return
     error.value = err
     showToast(t('leaderboard.load_failed_team'))
   } finally {
-    loading.value = false
+    if (seq === reqSeq) loading.value = false
   }
 }
 
@@ -174,7 +192,8 @@ async function load() {
 async function onRefresh() {
   refreshing.value = true
   try {
-    await load()
+    // 下拉刷新语义是「拿最新数据」：force 使后端 5 分钟缓存失效，否则刷新名不副实。
+    await Promise.all([loadMyTeam(), loadLeaderboard(true)])
   } finally {
     refreshing.value = false
   }
@@ -201,12 +220,12 @@ async function onJoin() {
   }
 }
 
-function onMetricChange(name) {
-  metric.value = name
+function onMetricChange() {
+  // v-model:active 已同步 metric，这里只需重拉榜单
   loadLeaderboard(false)
 }
-function onScopeChange(name) {
-  scope.value = name
+function onScopeChange() {
+  // v-model 已同步 scope，这里只需重拉榜单
   loadLeaderboard(false)
 }
 function goDetail(teamId) {
@@ -248,7 +267,7 @@ onMounted(load)
 .my-team-title { font-size: 13px; color: var(--su-text-2); }
 .my-team-name { font-size: 18px; font-weight: 600; margin: 6px 0; }
 .my-team-meta { display: flex; gap: 12px; font-size: 13px; color: var(--su-text-2); align-items: center; }
-.my-team-link { margin-left: auto; color: #1989fa; }
+.my-team-link { margin-left: auto; color: var(--su-primary, #1F4D33); }
 .join-card {
   display: flex;
   align-items: center;
