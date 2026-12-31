@@ -1,0 +1,58 @@
+# 灵光评审记录 · m-verify-pending（核验员待核验队列）
+
+会话：隔离灵光会话 `/chat?id=7a44e387-b390-462b-9124-c844f51169cd`
+通道：源码分段投喂（文本通道，截图通道降级未取帧）；两段 `VerifyPending.vue` + `ErrorBoundary.vue` 契约。
+日期：2026-12-30
+
+## 第一轮评审（边界审查）
+
+骨架健康，分页/刷新/定时器卸载等常规坑大多已堵；以下为真实可触发条目，按影响排序。
+
+### P1
+
+- **P1-1 首载失败与「真无单」混同**
+  - 触发条件：进页时 `listPendingOrders` 首次请求失败（断网/服务不可用）。
+  - 用户后果：toast 一闪而过，之后 `orders` 为空、`loading` 为 false，页面渲染「passed」图标的空态文案——核验员把网络故障当成「今天没人投递」，站在点位白等，且想不到下拉重试。
+  - 最小修复：加 `loadFailed` ref，`reload()` 成功置 false、catch 置 true；空态条件补 `&& !loadFailed`；失败时用现有 ErrorBoundary 受控用法包裹列表区（`:error="t('verifyPending.load_failed')"`，`@retry="reload"`），失败原因常驻且可重试。
+
+- **P1-2 下拉刷新与加载更多在途竞态，可产生重复单**
+  - 触发条件：`onLoadMore` 请求在途时用户下拉刷新（或反之）。两条 `fetchPage` 并发，`reload` 的 `fetchPage(1)` 先返回整体替换 `orders`，随后在途的 `fetchPage(page+1)` 返回把旧快照下一页 concat 上去。
+  - 用户后果：列表重复卡片或跨页错位；服务端两次请求间有新单插入时，同一单出现两次，核验员可能对同一袋料扫两次账。
+  - 最小修复：`fetchPage` 加单调递增序号守卫——进入时 `const seq = ++reqSeq`，await 返回后 `if (seq !== reqSeq) return` 丢弃过期响应。
+
+### P2
+
+- **P2-1 翻页失败被 `finished=true` 谎报成「没有更多了」**
+  - 触发条件：翻到第 2 页以后某次 `onLoadMore` 失败。
+  - 用户后果：toast 后列表收尾显示「没有更多了」，后面还有未加载的单；核验员以为全部看完，漏掉后排待核单。
+  - 最小修复：`onLoadMore` catch 保留 toast，但不再置 `finished=true`；加 `loadMoreFailed` 态，收尾文案改显「加载失败，下拉可重试」；比直接放开 finished 更稳，避免 van-list 底部立即重试造成 toast 连发。
+
+- **P2-2 头部计数口径 + 缺有效期冒充「即将过期」**
+  - a) 总单数超过一页（PAGE_SIZE=20）时，`validOrders.length` 只是已加载有效单数，与注释承诺的「我这儿还有几单要核」口径不符。
+  - b) 某单 `verify_code_expires_at` 缺失或解析失败，`expiresAt` 返回 0，`remainText` 落进 `ms<=0` 分支永远显示「即将过期」；秒级文案 15 秒才刷新一次，也可能展示早已失效的「剩余 n 秒」。
+  - 最小修复：a) 头部计数仅在 finished 时给总数，未加载完不承诺（或文案改「已加载 n 单」）；b) `remainText` 开头对 `!expiresAt(o)` 走 `createdText(o)` 或占位符，<60s 分支统一显示「不足 1 分钟」，去掉秒级输出。
+
+### 已防护（灵光确认）
+
+- `onUnmounted` 清理定时器，离开页面即停。
+- `onLoadMore` 对 `finished` 短路 + van-list `v-model:loading` 防同通道重复触发。
+- `fetchPage` 的 `rows.length < PAGE_SIZE` 兜底，total 异常时不无限翻页。
+- `createdText` / `remainText` 对 `Date.parse` 结果做 `Number.isFinite` 守卫，不抛异常。
+- `reload` / `onLoadMore` 的 catch 保证 `refreshing`、`loading` 在 finally 复位，失败不卡死下拉动画。
+- `res.orders` 非数组回退空数组、`res.total` 非数值回退 0。
+
+## 第二轮复核（落地后回送补丁）
+
+四点方向都对，但点 1 要收窄触发条件、点 3 换 van-list 内建 error 机制、点 2 补 loading 复位权归属，三处改完才算闭环。
+
+1. **ErrorBoundary 触发条件（成立，收窄）**：`reload` 是首载和下拉刷新共用的；刷新失败也置 `loadFailed` 会把已加载完整列表整块替换成错误面板——原逻辑刷新失败只弹 toast、列表保留。用户手里有 19 单在途数据，一次刷新抖动就看不见了。最小修：catch 里 `if (!orders.value.length) loadFailed.value = true`，只有首载失败才切面板，刷新失败维持 toast + 原列表。
+2. **seq 守卫（数据层面成立）**：迟到响应不会 concat 旧快照；但配合 loading 复位时序有漏洞（见第 3 条）。
+3. **loading 复位权（成立）**：load-more 在途（seq=1）→ 下拉刷新（seq=2）→ seq=1 先返回被丢弃，但它的 finally 仍把 loading 复位为 false，van-list watch 立即 check，用户停在底部就重发 load（seq=3）→ 刷新响应（seq=2）反被守卫误杀，page2 concat 到旧列表，重复单回归。最小修：`onLoadMore` 入口 `if (refreshing.value) { loading.value = false; return }`，翻页让道刷新。
+4. **loadMoreFailed 手写收尾文案（成立，改内建 error）**：失败后 `finished=false`、`loading=false`，没走 van-list 内建 error 机制，List watcher 触发 check，用户在底部（翻页时几乎必然在底部）立即重发 load → 又失败 → toast → 请求循环。修法：改用 List 内建 `v-model:error="loadMoreFailed"` + `:error-text`，error 态停止自动触发，点击 error-text 才重试，替代手写 finishedText 分支。
+5. **包裹范围（已防护）**：「去扫码」按钮与 hint 留在 ErrorBoundary 外，首载失败核验员仍保留直接去扫的行动出口，不被错误面板锁死。
+6. **双空占位（P2）**：`expires_at` 与 `created_at` 都非法时 `createdText` 返回空串，槽位空白；按空值口径给「—」更稳。
+7. **头部计数 backlog（同意）**：有效/过期拆分计数需后端配合，前端硬凑只会造出第三个口径，归 backlog。
+
+### 复核中驳回 / 非阻塞
+
+- ErrorBoundary 重试挂载：驳回（已防护）。面板↔槽位由 v-if 切换，重试成功后子树整体重挂；卡片 v-for 有 key 不重复，van-list 重挂后 loading/finished 读最新状态，无漏渲染。唯一小瑕疵：retry 期间面板无 loading 反馈且可连点，数据有 seq 守卫兜底，体验项后续可给按钮加 disabled，不阻塞。

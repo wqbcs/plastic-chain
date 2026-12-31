@@ -100,15 +100,15 @@
             </div>
             <div class="verify-row">
               <span class="verify-name">印章（seal）</span>
-              <el-tag :type="layerText(verifyResult.seal).type" size="small">{{ layerText(verifyResult.seal).label }}</el-tag>
+              <el-tag :type="layerText({ valid: verifyResult.seal_valid }).type" size="small">{{ layerText({ valid: verifyResult.seal_valid }).label }}</el-tag>
             </div>
             <div class="verify-row">
               <span class="verify-name">eIDAS</span>
-              <el-tag :type="layerText(verifyResult.eidas).type" size="small">{{ layerText(verifyResult.eidas).label }}</el-tag>
+              <el-tag :type="layerText({ valid: verifyResult.eidas_valid, status: verifyResult.eidas_status }).type" size="small">{{ layerText({ valid: verifyResult.eidas_valid, status: verifyResult.eidas_status }).label }}</el-tag>
             </div>
             <div class="verify-row">
               <span class="verify-name">内容一致性</span>
-              <el-tag :type="layerText(verifyResult.content).type" size="small">{{ layerText(verifyResult.content).label }}</el-tag>
+              <el-tag :type="layerText({ valid: verifyResult.content_valid }).type" size="small">{{ layerText({ valid: verifyResult.content_valid }).label }}</el-tag>
             </div>
             <div class="verify-row">
               <span class="verify-name">离线签名</span>
@@ -116,8 +116,8 @@
                 {{ signatureText(verifyResult.signature?.state).label }}
               </el-tag>
             </div>
-            <ul v-if="verifyResult.rules?.length" class="verify-rules">
-              <li v-for="(r, i) in verifyResult.rules" :key="i">[{{ r.layer || '?' }}] {{ r.message || r.id }}</li>
+            <ul v-if="verifyResult.conformance_errors?.length" class="verify-rules">
+              <li v-for="(r, i) in verifyResult.conformance_errors" :key="i">{{ ruleLabel(r) }}</li>
             </ul>
           </div>
           <div v-else class="verify-hint">点「重新校验」拉取一次真实结论。</div>
@@ -134,7 +134,7 @@ import TableEmpty from '@/components/TableEmpty.vue'
 import { listOrganizations } from '@/api/organization'
 import { getPassport, listPassportsByOrg, verifyPassport } from '@/api/passport'
 import { fmtDateTime, fmtKg } from '@/utils/format'
-import { evidenceBadges, layerText, signatureText } from '@/utils/passport'
+import { evidenceBadges, layerText, ruleLabel, signatureText } from '@/utils/passport'
 
 const STATUS_LABEL = { PENDING: '待生产', PRODUCING: '生产中', DONE: '已完成', SHIPPED: '已发货' }
 function statusLabel(s) {

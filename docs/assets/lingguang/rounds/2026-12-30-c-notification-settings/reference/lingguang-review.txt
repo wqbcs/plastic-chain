@@ -1,0 +1,66 @@
+# 灵光评审正文（2026-12-30，C 端 /notification-settings）
+
+会话：隔离会话（源码分段投喂，截图通道降级走文本通道）。
+对象：`frontend-mini-program/src/pages/NotificationSettings.vue` + `src/store/notification.js`。
+契约：`GET /notifications/settings` → `{ types:[{event_type,label}], default_on:boolean }`；`GET /notifications/preferences` → `{ preferences:{event_type:boolean} }`；`PUT /notifications/preferences` 体 `{event_type,enabled}`，后端校验 event_type 必须在目录内。
+
+## 第一轮评审（首轮，模型原始结论）
+
+两段合并看完了。先给总判断：没有 P0——主链路（乐观更新 + 失败回滚 + throw 感知调用方）是成立的，问题集中在 default_on 口径不一致和缓存生命周期上。按影响排序：
+
+### P1-1 default_on 只在降级路径生效，成功路径硬编码「默认开」
+位置：store loadSettings 成功路径的 init[t.event_type] = !(preferences && preferences[t.event_type] === false)；页面 isOn 的兜底 return true。
+触发条件：目录里某类型 default_on: false，且用户偏好中无该键（新用户或新上线的类型）。页面兜底还会在「偏好拉取失败 + 本地缓存缺新类型」时触发。
+后果：开关显示 ON，但服务端按未订阅处理——用户以为能收到通知，实际收不到。而且两条路径口径互相矛盾：降级路径用了 default_on，成功路径和页面兜底都硬编码 true。
+最小修复：成功路径改为 init[t.event_type] = preferences?.[t.event_type] ?? (settings.value.default_on !== false)；页面 isOn 兜底不硬编码 true，改从 store 取 default_on（loadSettings 成功后 subscriptions 已覆盖全目录，兜底只剩降级场景会走到）。
+
+### P1-2 坏响应污染 settings 缓存，加载失败常驻无法自愈
+位置：store loadSettings，settings.value = data 赋值前无校验。
+触发条件：网关或后端返回 200 但 body 不符合契约（types 缺失或非数组）。
+后果：本次进页面显示加载失败，但坏数据已落进 settings.value；之后每次进页 if (settings.value) return 直接命中缓存返回坏数据，loadError 常驻直到整页刷新——网络恢复了也救不回来。页面里 !Array.isArray(settings.types) 的防御被 store 缓存整个绕过。
+最小修复：赋值前校验，if (!data || !Array.isArray(data.types)) return null 通过后再 settings.value = data。
+
+### P1-3 reset 不清订阅状态，缓存键不分用户（条件性，先确认调用方）
+位置：store reset()；SUBS_CACHE_KEY / UNREAD_CACHE_KEY 两个设备级常量。
+触发条件：reset 被用作登出或切换账号（这点需要你确认调用方）；或同设备换账号后偏好接口失败、走本地缓存降级。
+后果：下一个账号进设置页，loadSettings 命中内存缓存早退，看到并操作上一个账号的目录与开关状态；偏好拉取失败时还会读到上一账号的本地缓存。展示错误叠加可信度问题。
+最小修复：reset 里补 settings.value = null; subscriptions.value = null 并清掉两个缓存键；或者缓存键拼接用户标识。若 reset 实际不用于登出，这条降级为可改可不改。
+
+### P2-1 开关无在途锁，失败回滚会互相覆盖
+位置：toggleSubscription + 页面 onToggle。
+触发条件：同一开关快速连点两次（弱网下第一次请求还在途），且第一次失败。
+后果：第一次的 catch 用旧 prev 整体回滚，抹掉第二次的乐观更新；若第二次实际成功，服务端与界面状态相反，用户看到的订阅状态不可信。
+最小修复：按 event_type 记录在途请求（串行化，或置该行开关 disabled 直到 settle）；回滚时只回滚未被后续修改覆盖的键。
+
+### P2-2 加载期间空态闪现
+位置：页面模板 van-empty v-else-if="!types.length"。
+触发条件：每次进入页面，onMounted 的请求未返回前。
+后果：先渲染「暂无订阅类型」再弹出列表，弱网下空态停留更久，用户会误以为没有可订阅项。
+最小修复：加 loading ref，请求 settle 前显示加载态，空态只在加载完成后判定。
+
+可保留：乐观更新 + 回滚 + throw 的模式、van-switch 用 active-color（Vant 4 Switch 确实是这个 prop）、目录不伪造默认值、unwrapPage 的字段防御——这些是对的，不用动。
+
+## 第二轮复核（落地后回送补丁，模型原始结论）
+
+复核完了。总判断：上轮 P1-1、P1-2、P2-2 的修复都成立，没有新增 P0/P1；但有 1 个残留问题和 1 个判断要纠正。
+
+### 残留问题（上轮 P2-1 修复不完整）：跨类型并发回滚仍会互相覆盖
+位置：toggleSubscription 的回滚分支。pendingTypes 只串行化了同类型，但回滚恢复的是整个 prev 快照。
+触发条件：快速先后切换两个不同类型的开关（不同类型不会被 pending 拦住），且前一个请求失败。时序：toggle(A) 快照 S0 → toggle(B) 快照 S0+A → A 失败 → 整体回滚到 S0+A，B 的乐观值被抹掉；若 B 实际成功，服务端 B=on、界面 B=off。
+后果：与上轮同一性质——界面订阅状态与服务端相反，用户不可信。
+最小修复：回滚只恢复受影响的键，不整体覆盖：subscriptions.value = { ...subscriptions.value, [eventType]: prev[eventType] }。同类型已被 pending 锁住，期间该键不会被改，这样跨类型的并发更新得以保留。
+
+### 可改可不改
+pending 期间再次点击被静默丢弃：受控开关不会假翻转（model-value 没变，Vant 会弹回原位），行为是安全的；只是用户第二次点击的意图被无声吞掉，settle 后需要再点一次。想更好可以在失败回滚后补一次 toast 或在 settle 时同步一次状态，不做也行。
+
+### 关于 reset 的判断：不成立，风险只是换了位置
+「不动 reset」本身可以，但结论「无调用方所以无风险」反了——reset 没被调用，恰恰意味着登出路径对通知 store 什么都不清。暴露点不在 reset 实现彻不彻底，而在登出流程本身：
+- 如果登出是 SPA 内路由跳转（router.push 到登录页），pinia 是应用级单例，settings.value、subscriptions.value 原样存活；同设备换账号进设置页，loadSettings 早退命中上一账号的缓存，看到并操作的是别人的开关状态。
+- 如果登出是整页刷新（location 跳转），内存态自清，只剩 SUBS_CACHE_KEY 设备级缓存跨账号的问题，且偏好拉取成功时会自愈——严重度降到 P2。
+所以 backlog 条目建议改写为：「登出/切换账号时清空通知 store 的 settings/subscriptions 并清两个缓存键，或缓存键加用户维度」，而不是「完善 reset」。修复位置在登出流程，不在 reset 函数里。建议顺手确认一下登出到底是路由跳转还是整页刷新，这决定这条 backlog 的严重度。
+
+## 源码核对补充（裁决依据，非模型结论）
+
+- 后端 `notification_handler.go` Settings L66-69：`default_on` 为全局常量 `true`，目录项 `NotificationEventOption` 只带 `event_type/label`，无 per-type 默认开关；当前线上不存在 default_on=false 的类型，P1-1 为前向口径一致性修复，今日行为零变化。
+- 目录 `notification_catalog.go` 5 类：verify_pass / streak_unlock / planet_unlock / recycling_order_expired / appeal_resolved。
+- 前端登出：`Home.vue` onLogout 为 `await api.logout().catch(); router.replace('/login')`，SPA 路由跳转；`api.logout` 只 clearTokens，不做整页刷新。pinia 单例内存态与 `notify_subscriptions` 本地缓存会跨账号存活 → 第二轮复核纠正后的 backlog 成立，挂登出流程专项。

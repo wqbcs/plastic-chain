@@ -20,7 +20,7 @@
           </view>
 
           <view class="form-label">{{ t('appeals.reason_label') }}</view>
-          <view class="reason-group" role="radiogroup">
+          <view class="reason-group">
             <button
               v-for="reason in reasonCodes"
               :key="reason"
@@ -83,6 +83,10 @@
             </view>
           </view>
 
+          <view v-if="total > items.length" class="appeal-hint">
+            {{ t('appeals.total_hint', { total: total, size: items.length }) }}
+          </view>
+
           <van-empty
             v-if="!loading && !items.length"
             :description="t('appeals.empty')"
@@ -98,8 +102,9 @@
  * MyAppeals - FE-10 争议申诉（C 端）
  *
  * 行为：
- *   - 路由 query.order_id 存在且为有效订单时，顶部展示申诉表单；否则只看历史工单。
- *   - 提交后刷新列表并复位表单；重复申诉、非驳回订单等冲突由后端校验，前端只回显提示。
+ *   - 路由 query.order_id 存在且格式合法时，顶部展示申诉表单；订单是否可申诉（归属本人、
+ *     处于被驳回状态、未重复申诉）由后端校验，前端只做正整数格式校验。
+ *   - 提交成功后关闭表单并刷新列表；重复申诉、非驳回订单等冲突由后端校验，前端只回显提示。
  *   - 状态/理由码与后端 model.Appeal 保持一致：OPEN / RESOLVED / CLOSED。
  */
 import { computed, onMounted, ref } from 'vue'
@@ -116,6 +121,7 @@ const route = useRoute()
 const router = useRouter()
 
 const items = ref([])
+const total = ref(0)
 const loading = ref(false)
 const submitting = ref(false)
 const error = ref(null)
@@ -125,9 +131,10 @@ const reasonCode = ref(null)
 const description = ref('')
 
 const formOrderId = computed(() => {
-  const raw = route.query.order_id
+  const raw = String(route.query.order_id ?? '')
+  if (!/^\d+$/.test(raw)) return null
   const n = Number(raw)
-  return Number.isInteger(n) && n > 0 ? n : null
+  return n > 0 ? n : null
 })
 
 const canSubmit = computed(() => Boolean(reasonCode.value) && !submitting.value)
@@ -152,7 +159,7 @@ function statusLabel(status) {
     RESOLVED: t('appeals.status_resolved'),
     CLOSED: t('appeals.status_closed'),
   }
-  return map[status] || status
+  return map[status] || t('appeals.status_unknown')
 }
 
 function statusTagType(status) {
@@ -173,8 +180,11 @@ async function load() {
   try {
     const res = await listAppeals({ page: 1, page_size: 50 })
     items.value = Array.isArray(res && res.items) ? res.items : []
+    total.value = Number(res && res.pagination && res.pagination.total) || items.value.length
   } catch (e) {
-    error.value = e
+    // 仅在手里还没有数据时才切错误面板；已有列表时刷新失败保留旧数据，只弹提示。
+    if (!items.value.length) error.value = e
+    else showToast(t('errorState.state_message'))
     captureError(e, { page: 'MyAppeals', phase: 'list' })
   } finally {
     loading.value = false
@@ -193,6 +203,8 @@ async function onSubmit() {
     showToast(t('appeals.submit_ok'))
     reasonCode.value = null
     description.value = ''
+    // 提交成功后关闭申诉表单：清掉 order_id，避免在同一订单上连续重复提交。
+    router.replace({ query: { ...route.query, order_id: undefined } })
     await load()
   } catch (e) {
     showToast(t('appeals.submit_failed'))
@@ -203,7 +215,12 @@ async function onSubmit() {
 }
 
 function goBack() {
-  router.back()
+  // 深链直开时历史栈可能为空，router.back() 无出口；沿用全局先例兜底回首页。
+  if (router.options.history.state && router.options.history.state.back) {
+    router.back()
+  } else {
+    router.push('/')
+  }
 }
 
 onMounted(() => load())
@@ -312,6 +329,13 @@ onMounted(() => load())
   margin-top: 8px;
   font-size: 12px;
   color: var(--su-text-3);
+}
+
+.appeal-hint {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--su-text-3);
+  text-align: center;
 }
 
 .appeal-resolution {

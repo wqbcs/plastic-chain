@@ -59,27 +59,36 @@ export const useNotificationStore = defineStore('notification', () => {
   /** 拉取订阅目录 + 服务端偏好（首次访问设置页） */
   async function loadSettings() {
     if (settings.value) return settings.value
+    let data
     try {
-      const data = await getNotificationSettings()
-      settings.value = data
+      data = await getNotificationSettings()
     } catch (e) {
       return null
     }
+    // 坏响应（200 但 body 不符合契约）不进缓存，否则下次进页命中早退、加载失败常驻。
+    if (!data || !Array.isArray(data.types)) {
+      return null
+    }
+    settings.value = data
 
-    // 偏好以服务端为唯一事实来源；未出现的键 = 默认开启。
+    const defaultOn = data.default_on !== false
+    // 偏好以服务端为唯一事实来源；未出现的键回落目录默认开关，而不是硬编码开启。
     // 拉取失败时才退回本机缓存，且不伪造目录。
     try {
       const { preferences } = await getNotificationPreferences()
       const init = {}
-      for (const t of settings.value.types || []) {
-        init[t.event_type] = !(preferences && preferences[t.event_type] === false)
+      for (const t of data.types || []) {
+        init[t.event_type] =
+          preferences && preferences[t.event_type] !== undefined
+            ? preferences[t.event_type]
+            : defaultOn
       }
       subscriptions.value = init
       setCache(SUBS_CACHE_KEY, init)
     } catch (e) {
       if (!subscriptions.value) {
         const init = {}
-        for (const t of settings.value.types || []) init[t.event_type] = settings.value.default_on !== false
+        for (const t of data.types || []) init[t.event_type] = defaultOn
         subscriptions.value = init
         setCache(SUBS_CACHE_KEY, init)
       }
@@ -87,19 +96,30 @@ export const useNotificationStore = defineStore('notification', () => {
     return settings.value
   }
 
+  // 同类型在途的请求串行化：快速连点第二次切换直接忽略，避免第一次失败回滚
+  // 整体覆盖第二次的乐观更新，导致服务端与界面状态相反。
+  const pendingTypes = new Set()
+
   /** 切换某事件类型订阅开关（服务端持久化；失败时回滚本地状态） */
   async function toggleSubscription(eventType, on) {
+    if (pendingTypes.has(eventType)) return
     const next = Boolean(on)
     const prev = subscriptions.value ? { ...subscriptions.value } : {}
+    pendingTypes.add(eventType)
     subscriptions.value = { ...prev, [eventType]: next }
     setCache(SUBS_CACHE_KEY, subscriptions.value)
     try {
       await updateNotificationPreference(eventType, next)
     } catch (e) {
-      // 不能假装保存成功：恢复上一个值并让调用方感知失败。
-      subscriptions.value = prev
-      setCache(SUBS_CACHE_KEY, prev)
+      // 不能假装保存成功：只回滚本次受影响的键，避免整体快照覆盖其它类型在途的乐观更新。
+      const restored = { ...subscriptions.value }
+      if (prev[eventType] === undefined) delete restored[eventType]
+      else restored[eventType] = prev[eventType]
+      subscriptions.value = restored
+      setCache(SUBS_CACHE_KEY, restored)
       throw e
+    } finally {
+      pendingTypes.delete(eventType)
     }
   }
 

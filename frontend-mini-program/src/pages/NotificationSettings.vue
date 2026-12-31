@@ -31,7 +31,7 @@
     </view>
 
     <van-empty v-if="loadError" :description="t('notify.settings_load_failed')" />
-    <van-empty v-else-if="!types.length" :description="t('notify.settings_empty')" />
+    <van-empty v-else-if="!loading && !types.length" :description="t('notify.settings_empty')" />
 
     <view class="note-card">
       <div class="note-item">{{ t('notify.settings_note_sync') }}</div>
@@ -52,22 +52,26 @@ const store = useNotificationStore()
 const { t } = useI18nStore()
 const types = ref([])
 const loadError = ref(false)
+const loading = ref(true)
 
 onMounted(async () => {
   const settings = await store.loadSettings()
   if (!settings || !Array.isArray(settings.types)) {
     // 不伪造默认目录：目录必须来自服务端，否则会展示「永远不会到达的通知」。
     loadError.value = true
+    loading.value = false
     return
   }
   types.value = settings.types
+  loading.value = false
 })
 
 function isOn(type) {
   if (store.subscriptions && type in store.subscriptions) {
     return store.subscriptions[type]
   }
-  return true // 默认开启
+  // 偏好缺键回落目录默认开关；目录也未取到时才按开启兜底。
+  return store.settings ? store.settings.default_on !== false : true
 }
 
 function iconFor(type) {
