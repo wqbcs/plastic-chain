@@ -76,7 +76,7 @@ jobs:
       # go test ./... 已经覆盖这组断言，但那条命令红的时候不会告诉你是
       # 「口径漂移」还是「任意一条无关测试挂了」。这一条专门指名问题。
       - name: Set up Node ${{ env.NODE_VERSION }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
 
@@ -128,7 +128,7 @@ jobs:
           version: ${{ env.PNPM_VERSION }}
 
       - name: Set up Node ${{ env.NODE_VERSION }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
@@ -371,7 +371,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up Node ${{ env.NODE_VERSION }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
 
